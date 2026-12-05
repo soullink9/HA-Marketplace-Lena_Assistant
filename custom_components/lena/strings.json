@@ -3,11 +3,25 @@
     "step": {
       "user": {
         "title": "Lena",
-        "description": "Adds Lena's feelings, her memory list and her tools. Afterwards, open Configure to tell her about your house, then tick Lena under Control Home Assistant in your Ollama conversation agent."
+        "description": "Adds Lena: her character, feelings, memory list and tools. With an Ollama server in Home Assistant, she can also set up her voice assistant for you. Afterwards, open Configure to tell her about your house.",
+        "data": {
+          "set_up_assistant": "Set up Lena's voice assistant",
+          "assistant_server": "Ollama server",
+          "assistant_model": "Model"
+        },
+        "data_description": {
+          "set_up_assistant": "Makes a conversation agent called Lena on this Ollama server, with her settings (only the Lena API, a 32768 context window), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
+          "assistant_server": "The Ollama server, from Home Assistant's Ollama integration.",
+          "assistant_model": "A model that's already on that server (ollama pull gemma4:12b), at least as big as gemma4:12b, with tool calling."
+        }
       }
     },
     "abort": {
       "single_instance_allowed": "Lena is already set up."
+    },
+    "error": {
+      "no_ollama": "That Ollama server isn't set up in Home Assistant any more.",
+      "no_agent": "The Lena agent didn't appear on the Ollama server. Check that the Ollama integration is loaded, then try again."
     }
   },
   "options": {
@@ -141,11 +155,29 @@
               "access_users": "Also allow"
             },
             "data_description": {
-              "access_users": "Home Assistant users who aren't admins but sign in the Lena app, Open WebUI's Lena filter, or the voice bridge (its mood). Leave out children's and guests' accounts."
+              "access_users": "Home Assistant users who aren't admins but sign in the Lena app. Leave out children's and guests' accounts."
+            }
+          },
+          "voice_assistant": {
+            "name": "Her voice assistant",
+            "description": "The Ollama agent and Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
+            "data": {
+              "set_up_assistant": "Set up Lena's voice assistant",
+              "assistant_server": "Ollama server",
+              "assistant_model": "Model"
+            },
+            "data_description": {
+              "set_up_assistant": "Makes a conversation agent called Lena on this Ollama server, with her settings (only the Lena API, a 32768 context window), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
+              "assistant_server": "The Ollama server, from Home Assistant's Ollama integration.",
+              "assistant_model": "A model that's already on that server (ollama pull gemma4:12b), at least as big as gemma4:12b, with tool calling."
             }
           }
         }
       }
+    },
+    "error": {
+      "no_ollama": "That Ollama server isn't set up in Home Assistant any more.",
+      "no_agent": "The Lena agent didn't appear on the Ollama server. Check that the Ollama integration is loaded, then try again."
     }
   },
   "entity": {
@@ -196,7 +228,7 @@
     },
     "add_event": {
       "name": "Add event",
-      "description": "Adds an event to a calendar exposed to Assist, the way Lena does when asked. Open WebUI's Lena tool uses it.",
+      "description": "Adds an event to a calendar exposed to Assist, the way Lena does when asked.",
       "fields": {
         "calendar": {
           "name": "Calendar",
@@ -432,7 +464,7 @@
     },
     "remember": {
       "name": "Remember",
-      "description": "Saves something to Lena's memory, optionally with who it's about and a day to ask how it went. Open WebUI's Lena tool uses it.",
+      "description": "Saves something to Lena's memory, optionally with who it's about and a day to ask how it went.",
       "fields": {
         "fact": {
           "name": "Fact",

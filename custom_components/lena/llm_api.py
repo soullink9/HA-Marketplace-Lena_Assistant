@@ -1,15 +1,27 @@
-"""The "Lena" choice under Control Home Assistant in a conversation agent.
+"""The "Lena" LLM API: all of Lena, for Home Assistant's Ollama conversation agent.
 
-Tick it next to Assist in your Ollama agent's settings. Every request then carries the time,
-who's home, how she feels and what she remembers, and she gets her tools: remember_fact,
-forget_fact, update_fact, record_feeling, house_history, set_alarm, set_reminder,
-cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce and, when there's a calendar she
-may write to, add_calendar_event. Timers are Home Assistant's own tools, there for every Lena display (an
-Assist satellite with timers).
-Her character itself comes from the model's Modelfile.
+Tick only "Lena" under Control Home Assistant in the agent's settings (her setup does it for you, see
+assistant.py). It brings everything she needs in one prompt, in this order:
+
+1. Her character (character.md), who she is and how she talks.
+2. Home Assistant's own Assist part: the devices exposed to Assist and the tools to control them, taken
+   from the Assist API itself, so the house works exactly as Assist does.
+3. Her context: the time, who's home, how she feels and what she remembers.
+4. Her memory rules, and last the short reminder to call a tool before saying something's done.
+
+One API rather than Assist and Lena ticked side by side: with two, Home Assistant introduces each one as
+"instructions for tools" and puts hers after the whole device list, so her character would read as tool
+instructions.
+
+Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
+set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce and, when there's a
+calendar she may write to, add_calendar_event. Timers are Home Assistant's own tools, there for every Lena
+display (an Assist satellite with timers).
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, llm
@@ -26,6 +38,14 @@ ADDS = llm.ToolAnnotations(destructive=False, open_world=False)
 SETS = llm.ToolAnnotations(destructive=False, idempotent=True, open_world=False)
 CHANGES = llm.ToolAnnotations(destructive=True, open_world=False)
 REMOVES = llm.ToolAnnotations(destructive=True, idempotent=True, open_world=False)
+
+CHARACTER = Path(__file__).with_name("character.md")
+
+
+def load_character() -> str:
+    """Her character, word for word from character.md. Reads a file, so it runs in the executor."""
+    return CHARACTER.read_text(encoding="utf-8").strip()
+
 
 SPOKEN = "You're talking through Home Assistant, so your replies are usually spoken aloud through the house's speakers."
 
@@ -49,7 +69,7 @@ class RememberTool(llm.Tool):
     annotations = ADDS
     integration = DOMAIN
     description = (
-        "Save something to your memory, which is shared with the chat app and the phone. Use it when someone "
+        "Save something to your memory, which is shared with the Lena app and the phone. Use it when someone "
         "asks you to remember something, or tells you a lasting fact that clearly matters."
     )
     parameters = vol.Schema({
@@ -133,7 +153,7 @@ class FeelTool(llm.Tool):
 class AddEventTool(llm.Tool):
     """add_calendar_event: puts an event on one of the house's calendars through calendar.create_event
     (Home Assistant's own tools can only read calendars). The work is in events.py, shared with the
-    lena.add_event action that Open WebUI uses.
+    lena.add_event action for automations.
     """
     name = "add_calendar_event"
     title = "Add a calendar event"
@@ -333,15 +353,22 @@ class HistoryTool(_DisplayTool):
 
 
 class LenaAPI(llm.API):
-    """Her context and tools, added to whatever else the agent uses (usually Assist)."""
+    """All of Lena for a conversation agent: her character, Assist's house tools, her context and her own
+    tools, in one API (see the top of this file for why one).
+    """
 
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
-        """Her context (time, home, feelings, memory) as the API prompt, ending with the reminder to
-        call a tool before saying something's done, and her tools, for one conversation.
+        """Her character, then Assist's prompt (the exposed devices), then her context (time, home,
+        feelings, memory), ending with the reminder to call a tool before saying something's done; and
+        Assist's tools beside her own, for one conversation.
         """
         core = _core(self.hass)
+        # Home Assistant's own Assist API, as the agent would get it if Assist were ticked: same devices,
+        # same tools, same rules.
+        assist = await llm.async_get_api(self.hass, llm.LLM_API_ASSIST, llm_context)
         moments = [m for m in core.catalog.moments if m not in HOUSE_MOMENTS]
         tools: list[llm.Tool] = [
+            *assist.tools,
             RememberTool(), ForgetTool(), UpdateFactTool(), HistoryTool(),
             SetAlarmTool(), SetReminderTool(), CancelReminderTool(), ListRemindersTool(),
             SetVolumeTool(), AnnounceTool(),
@@ -357,6 +384,13 @@ class LenaAPI(llm.API):
         person = core.person_for(user_id=user) if user else None
         core.talked(person)
         context = core.context(person=person, device_id=llm_context.device_id, talking=True)
-        # The reminder goes last: it only works there (see HOUSE_REMINDER in brain.py).
-        prompt = "\n\n".join([SPOKEN, context, brain.MEMORY_RULES, brain.HOUSE_REMINDER])
-        return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context, tools=tools)
+        # Her character first, so she reads it before anything else; the reminder last: it only works
+        # there (see HOUSE_REMINDER in brain.py).
+        parts = [core.character, assist.api_prompt, SPOKEN, context, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
+        prompt = "\n\n".join(part for part in parts if part)
+        return llm.APIInstance(
+            api=self, api_prompt=prompt, llm_context=llm_context, tools=tools,
+            # Assist's tools describe their arguments with Home Assistant's selectors; this turns those
+            # into what the model reads, and leaves her own tools' plain arguments as they are.
+            custom_serializer=assist.custom_serializer,
+        )

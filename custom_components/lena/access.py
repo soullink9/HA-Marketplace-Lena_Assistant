@@ -4,8 +4,7 @@ in Lena's options (Configure → Who may use Lena).
 Home Assistant lets every signed-in user call any web address an integration adds. Lena's give out her
 memory (what the household told her about each other), who's home, the house's photos, and let a caller
 speak for a display. In a household with children's or guests' accounts that's too much, so only admins
-get in by default; the accounts the Lena app, Open WebUI's filter and the voice bridge sign in with are
-added there when they aren't admins.
+get in by default; the accounts the Lena app signs in with are added there when they aren't admins.
 """
 
 from __future__ import annotations

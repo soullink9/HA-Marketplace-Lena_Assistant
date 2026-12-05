@@ -272,14 +272,6 @@ check("weekday" in learned and "weekend" not in learned and abs(learned["weekday
       "routines: a regular habit is learned, and noticed only when it's well past its time")
 check(brain.learn_routine({date(2026, 11, 2) + timedelta(days=i): (i * 97) % 1440 for i in range(10)}) == {},
       "an irregular habit isn't a routine")
-check(brain.voice_tone(brain.Feelings(mood="Cheerful", energy="Wired")) == {"speed": 1.112, "pitch": 1.061, "volume": 1.0}
-      and brain.voice_tone(brain.Feelings(), quiet=True)["volume"] < 1,
-      "her voice follows her feelings, and softens in a quiet room")
-# The app's VoiceTone (Voice.kt) and the integration's (for the voice bridge) are the same numbers.
-voice_kt = (ROOT / "android/app/src/main/kotlin/io/github/soullink9/lena/Voice.kt").read_text()
-kt_pairs = {name: (float(a), float(b)) for name, a, b in re.findall(r'"(\w+)" to \(([\d.]+)f to ([\d.]+)f\)', voice_kt)}
-check(kt_pairs == {**brain.VOICE_ENERGY, **brain.VOICE_MOOD},
-      "her voice's tones are the same in the app (Voice.kt) and the integration (brain.py)")
 
 # Around the house: goodnight, celebrations and holidays, the seasons, curiosity, shopping, upkeep, photos.
 from zoneinfo import ZoneInfo  # noqa: E402

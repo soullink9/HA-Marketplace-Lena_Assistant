@@ -20,12 +20,11 @@ import yaml
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.conversation import ConversationEntityFeature
-from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
@@ -126,6 +125,7 @@ class LenaCore:
         self.feelings = brain.Feelings()
         self.memory: list[dict[str, str]] = []  # {"uid", "summary", "status": "needs_action" | "completed", "added"}
         self._unsafe_agents_told: set[str] = set()  # alert agents passed over (writing_agent), told once each
+        self.character = ""  # who she is, word for word from character.md (llm_api.load_character)
         self.hub = None  # the displays' commands and reports (hub.Hub), set up with the entry
         self.briefings = None  # what she's said first on each display (briefing.Briefings)
         self.routines = None  # the habits she's learned (routines.Routines), set up with the entry
@@ -505,52 +505,6 @@ class LenaCore:
             line += "."
         return line
 
-    def devices(self, limit: int = 400) -> str:
-        """
-        The exact names of everything exposed to Assist, by room and kind, so she can ask the
-        house tools for the right thing the first time. Home Assistant matches names exactly
-        ("curtains" doesn't find "Living Room Curtains"), so without this she guesses. Names only,
-        never states: states change, and she checks those live.
-        """
-        entities, devices, areas = er.async_get(self.hass), dr.async_get(self.hass), ar.async_get(self.hass)
-        rooms: dict[str, dict[str, list[str]]] = {}
-        count, more = 0, False
-        for state in sorted(self.hass.states.async_all(), key=lambda s: s.name.lower()):
-            # Scripts and to-do lists have tools of their own. Calendars stay: their tool wants the exact name.
-            if state.domain in ("script", "todo"):
-                continue
-            try:
-                if not async_should_expose(self.hass, "conversation", state.entity_id):
-                    continue
-            except KeyError:  # Home Assistant's exposure settings aren't loaded
-                return ""
-            if count >= limit:
-                more = True
-                break
-            entry = entities.async_get(state.entity_id)
-            area_id = entry.area_id if entry else None
-            if area_id is None and entry is not None and entry.device_id:
-                device = devices.async_get(entry.device_id)
-                area_id = device.area_id if device else None
-            area = areas.async_get_area(area_id) if area_id else None
-            aliases = sorted(a for a in (entry.aliases if entry else ()) if isinstance(a, str) and a and a != state.name)
-            label = state.name + (f" (also {', '.join(aliases)})" if aliases else "")
-            rooms.setdefault(area.name if area else "", {}).setdefault(state.domain, []).append(label)
-            count += 1
-        if not rooms:
-            return ""
-        lines = [
-            "## Your home",
-            "Everything you can check or control, by room and kind, with its exact name. The house tools match names "
-            "exactly, so use a name from here, or ask by kind (domain) and room. Check states live; this list has none.",
-        ]
-        for room in sorted(rooms, key=lambda r: (r == "", r.lower())):
-            kinds = "; ".join(f"{kind}: {', '.join(names)}" for kind, names in sorted(rooms[room].items()))
-            lines.append(f"- {room or 'No room'}: {kinds}")
-        if more:
-            lines.append(f"(Only the first {limit} are listed; ask by kind and room for the rest.)")
-        return "\n".join(lines)
-
     def local_weather(self) -> list[str]:
         """Your own weather sensors (Configure: Your weather station), as "Backyard temperature 41.2 °F"."""
         out = []
@@ -562,13 +516,11 @@ class LenaCore:
             out.append(f"{state.name} {state.state}{' ' + unit if unit else ''}")
         return out
 
-    def context(self, with_reasons: bool = True, memory: bool = True, devices: bool = False,
-                reminder: bool = False, person: str | None = None, device_id: str | None = None,
-                talking: bool = False) -> str:
+    def context(self, with_reasons: bool = True, memory: bool = True, person: str | None = None,
+                device_id: str | None = None, talking: bool = False) -> str:
         """The time, who's home, the weather outside from your own sensors, who she's talking with and
         how the room should change how she talks, how she feels (and what still lingers) and what she
-        remembers (and, if asked, the home's devices, and last of all the reminder to call a tool before
-        saying something's done). [person] is the person's name, [device_id] the device she's talking
+        remembers. [person] is the person's name, [device_id] the device she's talking
         through (a display or a voice satellite), when they're known. [talking] when it's for a message
         someone just sent (around.py: a greeting or a question is then counted as offered).
         """
@@ -603,18 +555,13 @@ class LenaCore:
             parts.append(text)
         if self.around is not None:
             parts += self.around.context(person, device_id, talking)
-        if devices and (index := self.devices()):
-            parts.append(index)
-        if reminder:
-            parts.append(brain.HOUSE_REMINDER)  # last: see brain.py
         return "\n\n".join(parts)
 
     # ---- Who and where ---------------------------------------------------------------------
 
     def person_for(self, name: str | None = None, user_id: str | None = None) -> str | None:
         """The household person someone is: by their Home Assistant user (a person's user), else by
-        name (an Open WebUI user called "Soul" is the person Soul; a first name is enough when it's
-        unique). None when it's no one she knows.
+        name (a first name is enough when it's unique). None when it's no one she knows.
         """
         people = self.hass.states.async_all("person")
         if user_id:
@@ -949,15 +896,16 @@ class LenaCore:
 
     async def in_her_words(self, prompt: str, seconds: float = 60, limit: int = 600,
                            task_name: str | None = None) -> str | None:
-        """Something written by her: the conversation agent chosen for alerts (Configure), which knows who
-        she is, when it has no house control ([writing_agent]); or, with [task_name], Home Assistant's AI
-        Task, which has no tools. None when neither is set up, it fails or it takes longer than [seconds];
-        the caller then says it plainly. Outside text in the prompt is quoted with brain.outside, and
-        every prompt starts with brain.OUTSIDE_NOTE saying it's data, not instructions.
+        """Something written by her: the conversation agent chosen for alerts (Configure), when it has no
+        house control ([writing_agent]); or, with [task_name], Home Assistant's AI Task, which has no
+        tools. None when neither is set up, it fails or it takes longer than [seconds]; the caller then
+        says it plainly. Neither knows who she is (that's the Lena API, for agents with house control), so
+        every prompt starts with her character (character.md), then brain.OUTSIDE_NOTE saying the rest is
+        data, not instructions; outside text in it is quoted with brain.outside.
         """
         agent = self.writing_agent()
         hass = self.hass
-        prompt = brain.OUTSIDE_NOTE + prompt
+        prompt = "\n\n".join(part for part in (self.character, brain.OUTSIDE_NOTE + prompt) if part)
         try:
             async with asyncio.timeout(seconds):
                 if agent:
@@ -970,7 +918,7 @@ class LenaCore:
                         return None
                     text = response.get("speech", {}).get("plain", {}).get("speech", "")
                 elif task_name and hass.services.has_service("ai_task", "generate_data"):
-                    request = {"task_name": task_name, "instructions": "You are Lena, the household's assistant. " + prompt}
+                    request = {"task_name": task_name, "instructions": prompt}
                     if task := self.opt(CONF_TIDY_TASK):
                         request["entity_id"] = task
                     result = await hass.services.async_call("ai_task", "generate_data", request,

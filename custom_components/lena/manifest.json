@@ -3,11 +3,13 @@
   "name": "Lena",
   "after_dependencies": [
     "ai_task",
+    "assist_pipeline",
     "calendar",
     "conversation",
     "http",
     "media_player",
     "media_source",
+    "ollama",
     "recorder",
     "tts"
   ],
@@ -21,7 +23,8 @@
   "dependencies": [
     "assist_satellite",
     "http",
-    "intent"
+    "intent",
+    "llm"
   ],
   "documentation": "https://github.com/soullink9/Lena-Personal_AI_Assistant/blob/main/docs/home-assistant/Installation.md",
   "integration_type": "service",

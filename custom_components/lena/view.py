@@ -1,15 +1,9 @@
-"""GET /api/lena/context: how Lena feels and what she remembers, for Open WebUI and the Lena app.
+"""GET /api/lena/context: how Lena feels and what she remembers, for the Lena app.
 
 An admin's long-lived access token can read it, or one of a user chosen in her options (access.py).
-Also carries the weather, for the Lena app's display. Add ?memory=0 to leave her memory out, ?reasons=0 to leave out why she feels the way she does, or ?devices=1 to add the exact names of the devices exposed to Assist, by room (for Open WebUI, whose house tools match names exactly), followed by the reminder to call a tool before saying something's done.
-
-Who and where, for Open WebUI's filter: ?user=<the Open WebUI user's name> says who she's talking with (the
-household person of that name) and when they last talked, and ?device=<a Lena display's device id> which
-room she's in, so she keeps it soft in a bedroom at night. Add &talking=1 when it's for a message someone
-just sent, so "when you last talked" moves on.
-
-"voice" is how her voice follows her feelings ({"speed", "pitch", "volume"}, 1 for unchanged), for the voice
-bridge, and "quiet" whether the display's room wants quiet now.
+Also carries the weather, for the Lena app's display, and "agent", the conversation agent her setup made
+(assistant.py), so the app talks to her without being told which agent she is. Add ?memory=0 to leave her
+memory out, or ?reasons=0 to leave out why she feels the way she does.
 """
 
 from __future__ import annotations
@@ -20,13 +14,13 @@ from aiohttp import web
 
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
-from . import access, brain
+from . import access, assistant
 from .const import DOMAIN
 
 
 class LenaContextView(HomeAssistantView):
-    """GET /api/lena/context, for admins and the users chosen in her options (it's what Open WebUI's
-    filter calls with a token).
+    """GET /api/lena/context, for admins and the users chosen in her options (the Lena app calls it with
+    its token).
     """
     url = "/api/lena/context"
     name = "api:lena:context"
@@ -43,23 +37,11 @@ class LenaContextView(HomeAssistantView):
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         f = core.feelings
-        person = core.person_for(name=request.query.get("user")[:100]) if request.query.get("user") else None
-        device = request.query.get("device") or None
-        talking = request.query.get("talking") == "1"
-        if person and talking:
-            core.talked(person)
-        quiet = core.quiet(device)
         return self.json({
-            # Ready to add to a chat's system message: the time, who's home, feelings, memory.
+            # The time, who's home, feelings, memory: what Assist gets with her character.
             "context": core.context(
                 with_reasons=request.query.get("reasons") != "0",
                 memory=request.query.get("memory") != "0",
-                devices=request.query.get("devices") == "1",
-                # With the devices comes the reminder to really use the house tools on them.
-                reminder=request.query.get("devices") == "1",
-                person=person,
-                device_id=device,
-                talking=talking,
             ),
             "feelings": {
                 "mood": f.mood,
@@ -70,9 +52,7 @@ class LenaContextView(HomeAssistantView):
             },
             "memory": core.memories(),
             "weather": core.weather_now(),
-            "person": person,
-            "quiet": quiet,
-            "voice": brain.voice_tone(f, quiet),
+            "agent": assistant.lena_agent(hass),
         })
 
 

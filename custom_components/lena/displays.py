@@ -5,8 +5,7 @@ room the usual way (Settings > Devices & services > Lena > the display > Area). 
 
 - Assist knows where it's being spoken to: the app sends its device with each question, so "turn on the
   lights" means that room's, as on a Home Assistant Voice satellite.
-- The app learns its room and the speakers in it, so music asked for without a room plays there, and
-  Lena is told which room she's in when Open WebUI answers.
+- The app learns its room and the speakers in it, so music asked for without a room plays there.
 - Each display is an Assist satellite (assist_satellite.py): Home Assistant's announcements, conversations
   it starts, its timers and the wake word choice reach the tablet.
 """

@@ -503,7 +503,7 @@ def describe(f: Feelings, cat: Catalog, with_reasons: bool = True, still: str = 
 
 MEMORY_RULES = (
     "## Your memory\n"
-    "This list is your memory, shared with the chat app and the phone. Use remember_fact when someone asks you "
+    "This list is your memory, shared with the Lena app and the phone. Use remember_fact when someone asks you "
     "to remember something, or tells you a lasting fact that clearly matters (a preference, a routine, a name, a "
     "standing rule): one short statement in the third person, under fifteen words, saying who it's about, like "
     "\"Alex likes the office at seventy degrees.\" Don't save passing moods, one-off requests, things already "
@@ -511,8 +511,8 @@ MEMORY_RULES = (
     "asked to forget something."
 )
 
-# The last thing she reads before a message. Her rules for running the house are in the Modelfile,
-# a long way from the tools, and she would say "turning on the lamp now" or "unlocking the front
+# The last thing she reads before a message. Her rules for running the house are in her character,
+# a long way from the end, and she would say "turning on the lamp now" or "unlocking the front
 # door" without calling anything, and unlock on a bare "unlock it" without asking. Said again here,
 # right beside the tools, she calls the tool every time and asks first.
 #
@@ -546,11 +546,11 @@ def remembered(memories: list[str]) -> str:
 
 # ---- Who and where ----------------------------------------------------------------------------
 # Who she's talking to, how long it's been since they last talked, and how the room she's in should
-# change how she sounds. The integration knows the person (the Open WebUI user or the Home Assistant
+# change how she sounds. The integration knows the person (the Home Assistant
 # user) and the room (the display's or the voice satellite's area); these turn that into her words.
 
 # Messages closer together than this are one conversation; a longer gap starts a new one, and the one
-# before it counts as "the last time you talked". The same gap as the time-passing notes (lena_filter.py).
+# before it counts as "the last time you talked". Assist starts a new conversation after a few quiet minutes anyway.
 TALK_GAP = timedelta(minutes=30)
 
 
@@ -895,31 +895,6 @@ def routine_line(name: str, learned: dict[str, dict], now: datetime) -> str:
     group = _group(now.date())
     usual = clock_words(learned[group]["usual"])
     return f"Not like most {group}s: {name} usually happens around {usual}, and it hasn't yet today."
-
-
-# ---- Her voice ------------------------------------------------------------------------------------
-# How her voice follows her feelings, for the voice bridge (Open WebUI's page): a touch slower and lower
-# when she's groggy or wistful, quicker and brighter when she's wired or cheerful. The same numbers as
-# the app's VoiceTone (Voice.kt), which tools/check.py keeps equal, and softer in a bedroom at night.
-
-VOICE_ENERGY = {"Groggy": (0.93, 0.97), "Wired": (1.08, 1.03), "Drained": (0.88, 0.95)}
-VOICE_MOOD = {
-    "Cheerful": (1.03, 1.03), "Playful": (1.04, 1.03), "Smug": (0.98, 1.0), "Curious": (1.02, 1.02),
-    "Focused": (1.03, 1.0), "Restless": (1.05, 1.0), "Wistful": (0.94, 0.97), "Grumpy": (0.98, 0.96),
-    "Uneasy": (1.04, 1.01), "Fond": (0.97, 1.01),
-}
-
-
-def voice_tone(f: Feelings, quiet: bool = False) -> dict[str, float]:
-    """Her voice now: {"speed", "pitch", "volume"}, each 1 for unchanged."""
-    es, ep = VOICE_ENERGY.get(f.energy, (1.0, 1.0))
-    ms, mp = VOICE_MOOD.get(f.mood, (1.0, 1.0))
-    speed = min(1.15, max(0.85, es * ms))
-    pitch = min(1.08, max(0.92, ep * mp))
-    volume = 1.0
-    if quiet:
-        speed, volume = max(0.85, speed * 0.95), 0.7
-    return {"speed": round(speed, 3), "pitch": round(pitch, 3), "volume": volume}
 
 
 # ---- Around the house -------------------------------------------------------------------------------

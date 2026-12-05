@@ -2,8 +2,8 @@
 
 The tests (tests/) need Home Assistant's test harness, which is published a little after each Home
 Assistant release. This check needs only Home Assistant itself, so it can try a release the day it comes
-out: Lena must load, her context endpoint must answer, one of her Assist tools must answer the way this
-Home Assistant expects, renaming one of her entities must keep it, and she must unload cleanly. Every warning
+out: Lena must load, her context endpoint must answer, her API must bring her character first and Assist's
+own tools beside hers, one of her Assist tools must answer the way this Home Assistant expects, renaming one of her entities must keep it, and she must unload cleanly. Every warning
 or error Home Assistant logs about her (including its notes on things she uses that are deprecated) is listed.
 
     python startup_check.py CONFIG_DIR
@@ -31,6 +31,7 @@ from homeassistant.helpers.entity import _entity_class_requires_readd
 from homeassistant.helpers.entity_platform import async_get_platforms
 
 REPO = Path(__file__).resolve().parents[2]
+CHARACTER = (REPO / "custom_components" / "lena" / "character.md").read_text(encoding="utf-8").strip()
 
 CONFIGURATION = """\
 homeassistant:
@@ -75,7 +76,8 @@ async def check(config_dir: Path) -> int:
         await hass.async_stop()
         return 1
 
-    # Adding Lena, as Settings → Devices & services → Add integration does: one empty form.
+    # Adding Lena, as Settings → Devices & services → Add integration does: one form, empty here because
+    # there's no Ollama server to set her voice assistant up on.
     result = await hass.config_entries.flow.async_init("lena", context={"source": "user"})
     if result["type"] == "form":
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -85,7 +87,7 @@ async def check(config_dir: Path) -> int:
     print(f"Home Assistant {__version__}: Lena {'loaded' if loaded else 'did not load'}"
           f" ({entries[0].state.value if entries else 'no entry'})")
 
-    # Her context over HTTP with a long-lived token, exactly as Open WebUI and the app ask for it, so
+    # Her context over HTTP with a long-lived token, exactly as the app asks for it, so
     # Home Assistant's own sign-in and HTTP layers are part of the check.
     context_ok = False
     if loaded:
@@ -102,7 +104,7 @@ async def check(config_dir: Path) -> int:
                 "http://127.0.0.1:8123/api/lena/context", headers={"Authorization": f"Bearer {token}"}
             ) as response:
                 body = await response.json()
-                context_ok = response.status == 200 and "context" in body and "feelings" in body
+                context_ok = response.status == 200 and "context" in body and "feelings" in body and "agent" in body
                 print(f"Her context: HTTP {response.status}, mood {body.get('feelings', {}).get('mood')!r}")
         except Exception as e:  # noqa: BLE001 - any failure is the finding
             print(f"Her context didn't answer: {e!r}")
@@ -117,8 +119,13 @@ async def check(config_dir: Path) -> int:
             result = await api.async_call_tool(
                 llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "The start-up check ran."})
             )
-            tool_ok = isinstance(result, llm.ToolResult) and not result.error
-            print(f"Her tools: {len(api.tools)}, remember_fact answered {result!r}")
+            # Her character first, word for word, and Assist's own house tools (Home Assistant's, not hers)
+            # among hers: the agent ticks only "Lena".
+            first = api.api_prompt.startswith(CHARACTER)
+            assist_tools = sorted(t.name for t in api.tools if t.integration != "lena")
+            tool_ok = isinstance(result, llm.ToolResult) and not result.error and first and bool(assist_tools)
+            print(f"Her tools: {len(api.tools)} ({len(assist_tools)} from Assist), character first: {first}, "
+                  f"remember_fact answered {result!r}")
         except Exception as e:  # noqa: BLE001 - any failure is the finding
             print(f"Her tools didn't answer: {e!r}")
 

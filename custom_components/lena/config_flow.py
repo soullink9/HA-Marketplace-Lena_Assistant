@@ -1,5 +1,6 @@
-"""Adding Lena (one click) and her settings (Configure): who she misses, what she notices, her day, and, in
-sections, her rooms and household, speaking first, the wake word, routines and her own opinions."""
+"""Adding Lena (one step: whether to set up her voice assistant) and her settings (Configure): who she
+misses, what she notices, her day, and, in sections, her rooms and household, speaking first, the wake word,
+routines, her own opinions and her voice assistant."""
 
 from __future__ import annotations
 
@@ -28,8 +29,11 @@ from homeassistant.helpers.selector import (
 )
 import probatio as vol
 
-from . import brain
+from . import assistant, brain
 from .const import (
+    CONF_ASSISTANT_MODEL,
+    CONF_ASSISTANT_SERVER,
+    CONF_ASSISTANT_SET_UP,
     CONF_ACCESS_USERS,
     CONF_ALERT_AGENT,
     CONF_ALERT_ALL_CLEAR,
@@ -73,17 +77,61 @@ from .const import (
 )
 
 
+def _assistant_fields(hass, server: str | None, model: str | None, set_up: bool) -> dict:
+    """The voice assistant's fields: the tick, which Ollama server and which model. Empty when Home
+    Assistant has no Ollama server yet (add the Ollama integration first, then run it from Configure).
+    """
+    servers = assistant.ollama_servers(hass)
+    if not servers:
+        return {}
+    return {
+        vol.Required(CONF_ASSISTANT_SET_UP, default=set_up): BooleanSelector(),
+        vol.Required(CONF_ASSISTANT_SERVER, default=server or servers[0][0]): SelectSelector(SelectSelectorConfig(
+            options=[SelectOptionDict(value=entry_id, label=title) for entry_id, title in servers],
+            mode=SelectSelectorMode.DROPDOWN,
+        )),
+        vol.Required(CONF_ASSISTANT_MODEL, default=model or assistant.DEFAULT_MODEL): TextSelector(),
+    }
+
+
+async def _async_assistant(hass, settings: dict[str, Any]) -> dict[str, str]:
+    """Sets up her voice assistant when the tick is on (assistant.py), and takes the tick out of
+    [settings] either way, so it's never saved. The form's errors, empty when it worked or wasn't asked.
+    """
+    if not settings.pop(CONF_ASSISTANT_SET_UP, False):
+        return {}
+    try:
+        await assistant.async_set_up(hass, settings.get(CONF_ASSISTANT_SERVER, ""), settings.get(CONF_ASSISTANT_MODEL, ""))
+    except assistant.SetupError as error:
+        return {"base": str(error)}
+    return {}
+
+
 class LenaConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Adding Lena: one click, no questions. She's a single entry per Home Assistant
-    (single_config_entry in the manifest); everything else is set later under Configure.
+    """Adding Lena: one step. She's a single entry per Home Assistant (single_config_entry in the
+    manifest); everything else is set later under Configure.
     """
     VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The only step: create the entry with empty options, so every setting starts at its default."""
+        """The only step: with an Ollama server in Home Assistant, whether to set up her voice assistant on
+        it (ticked to start with). Creates the entry with only the assistant's server and model as options,
+        so every other setting starts at its default.
+        """
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(title=NAME, data={}, options={})
-        return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
+            options = dict(user_input)
+            errors = await _async_assistant(self.hass, options)
+            if not errors:
+                return self.async_create_entry(title=NAME, data={}, options=options)
+        values = user_input or {}
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(_assistant_fields(
+                self.hass, values.get(CONF_ASSISTANT_SERVER), values.get(CONF_ASSISTANT_MODEL), True,
+            )),
+            errors=errors,
+        )
 
     @staticmethod
     @callback
@@ -103,8 +151,9 @@ class LenaOptionsFlow(OptionsFlowWithReload):
     """Configure: her house, her day, how quickly her feelings move, alerts, and tidying her memory."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Configure: the people, sensors and calendars she watches, her day, how moody she is, and
-        alerts. Saving reloads her with the new settings.
+        """Configure: the people, sensors and calendars she watches, her day, how moody she is, alerts
+        and her voice assistant. Saving sets up the voice assistant when it's ticked (and shows why when it
+        can't), then reloads her with the new settings.
         """
         if user_input is not None:
             # The sections' settings are saved flat, beside the others, so they're all read the same way.
@@ -114,7 +163,11 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                     flat.update(value)
                 else:
                     flat[key] = value
-            return self.async_create_entry(data=flat)
+            errors = await _async_assistant(self.hass, flat)
+            if not errors:
+                return self.async_create_entry(data=flat)
+        else:
+            errors = {}
         o = self.config_entry.options
 
         def default(key: str) -> dict[str, Any]:
@@ -138,7 +191,7 @@ class LenaOptionsFlow(OptionsFlowWithReload):
             f"notify.{name}" for name in self.hass.services.async_services().get("notify", {})
             if name.startswith("mobile_app_")
         )
-        schema = vol.Schema({
+        fields_schema: dict[Any, Any] = {
             vol.Optional(CONF_PEOPLE, description=default(CONF_PEOPLE)):
                 EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
             vol.Optional(CONF_WEATHER, description=default(CONF_WEATHER)):
@@ -210,11 +263,14 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(CONF_CELEBRATE, description=default(CONF_CELEBRATE)):
                     EntitySelector(EntitySelectorConfig(domain=["script", "scene"])),
             }), {"collapsed": True}),
-            # Who may use her web addresses (the Lena app, Open WebUI's filter, the voice bridge): admins always.
+            # Who may use her web addresses (the Lena app): admins always.
             vol.Required("access"): section(vol.Schema({
                 vol.Optional(CONF_ACCESS_USERS, description=default(CONF_ACCESS_USERS)): SelectSelector(SelectSelectorConfig(
                     options=users, multiple=True, mode=SelectSelectorMode.DROPDOWN,
                 )),
             }), {"collapsed": True}),
-        })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        }
+        # Her voice assistant: the Ollama agent and pipeline (assistant.py), only made or put back when ticked.
+        if fields := _assistant_fields(self.hass, o.get(CONF_ASSISTANT_SERVER), o.get(CONF_ASSISTANT_MODEL), False):
+            fields_schema["voice_assistant"] = section(vol.Schema(fields), {"collapsed": not errors})
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields_schema), errors=errors)

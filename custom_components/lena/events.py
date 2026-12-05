@@ -6,7 +6,7 @@ it, through Home Assistant's own calendar.create_event action, in two places tha
 below:
 
 - the add_calendar_event tool, for Home Assistant's agents (llm_api.py), and
-- the lena.add_event action, which Open WebUI's Lena tool calls over REST (lena_tools.py).
+- the lena.add_event action, for automations and scripts.
 
 She may add to the calendars exposed to Assist that accept new events (local calendars, Google,
 CalDAV and the like; read-only ones such as holidays don't). She names a calendar as it's shown,

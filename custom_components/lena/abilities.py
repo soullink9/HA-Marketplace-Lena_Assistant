@@ -4,8 +4,8 @@ correcting what she remembers.
 Timers are Home Assistant's own (its timer intents, for the display as an Assist satellite); alarms,
 reminders and the volume are Lena's, since Home Assistant has none of its own.
 
-Shared by her tools in Assist (llm_api.py) and the lena.* actions that her Open WebUI tools call, so she
-behaves the same whichever answers. Each returns a small dict for her to read back, or raises
+Shared by her tools in Assist (llm_api.py) and the lena.* actions for automations (actions.py), so they
+behave the same. Each returns a small dict for her to read back, or raises
 AbilityError with a sentence she can act on (ask which room, say it differently).
 
 Timers, alarms and reminders ring on the display: the one named ("remind the kitchen…"), else the one

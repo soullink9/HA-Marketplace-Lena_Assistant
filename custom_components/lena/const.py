@@ -48,6 +48,12 @@ CONF_SHOPS = "shops"
 CONF_UPKEEP = "upkeep"
 CONF_CELEBRATE = "celebrate_with"
 
+# Her voice assistant (assistant.py): the Ollama server and model her agent uses, and the tick that makes
+# (or puts back) the agent and pipeline. The tick is never saved.
+CONF_ASSISTANT_SERVER = "assistant_server"
+CONF_ASSISTANT_MODEL = "assistant_model"
+CONF_ASSISTANT_SET_UP = "set_up_assistant"
+
 # The sections of Configure that group the newer settings. Each section's values are saved flat with
 # the rest (config_flow.py), so every setting is read the same way (LenaCore.opt).
 SECTIONS = {
@@ -58,6 +64,7 @@ SECTIONS = {
     "personality": (CONF_HERS_DAYS, CONF_CURIOUS),
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
     "access": (CONF_ACCESS_USERS,),
+    "voice_assistant": (CONF_ASSISTANT_SET_UP, CONF_ASSISTANT_SERVER, CONF_ASSISTANT_MODEL),
 }
 
 # Tapping an alert on a phone opens the Lena app, listening (through the Home Assistant companion app).
@@ -71,4 +78,3 @@ SIGNAL_PHASE = "lena_phase"
 
 # Moments she can set herself with the feel tool; the rest come from the house.
 HOUSE_MOMENTS = {"Worried", "Relieved"}
-

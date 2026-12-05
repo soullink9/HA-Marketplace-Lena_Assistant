@@ -4,7 +4,7 @@ Sets up one Lena (there's only ever one), her Mood, Energy and Moment dropdowns,
 to-do list, the "Lena" choice under Control Home Assistant in a conversation agent, the
 lena.feel, lena.add_event, lena.announce, lena.tidy_memory and lena.undo_memory_tidy actions and
 the actions behind her newer tools (actions.py: timers, alarms, reminders, volume, correcting a memory,
-the house's history), /api/lena/context for Open WebUI and the Lena app, /api/lena/media for the app's
+the house's history), /api/lena/context for the Lena app, /api/lena/media for the app's
 photo slideshow, /api/lena/display, where each Lena app registers as a display you can put in a room
 (see displays.py), /api/lena/display/sync, where displays collect what they're asked to do and report what
 they're doing (hub.py), /api/lena/display/briefing, where they ask whether to speak first (briefing.py), and
@@ -30,7 +30,7 @@ from .core import LenaCore, load_catalog
 from .displays import LenaDisplayView, display_id_of, displays
 from .briefing import Briefings, LenaBriefingView
 from .hub import Hub, LenaSyncView, TargetError
-from .llm_api import LenaAPI
+from .llm_api import LenaAPI, load_character
 from .routines import Routines
 from .view import LenaContextView, LenaMediaView
 from .wake import Arbiter, LenaWakeView
@@ -47,6 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     """
     catalog = await hass.async_add_executor_job(load_catalog)
     core = LenaCore(hass, entry, catalog)
+    core.character = await hass.async_add_executor_job(load_character)
     core.hub = Hub(hass, entry.entry_id)
     core.briefings = Briefings(hass)
     await core.briefings.async_load()
@@ -95,7 +96,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, "feel"))
 
     async def add_event(call: ServiceCall) -> dict:
-        """The lena.add_event action: what Open WebUI's Lena tool calls to put an event on a calendar,
+        """The lena.add_event action: puts an event on a calendar from an automation or script,
         the same way her add_calendar_event tool does in Home Assistant. Returns what was added; a
         problem (an unknown calendar, a badly written time, the calendar refusing) is an error with
         a message she can act on.

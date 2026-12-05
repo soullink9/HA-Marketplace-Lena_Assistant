@@ -1,11 +1,9 @@
-"""The lena.* actions behind her newer tools, for Open WebUI (her tools there call these over Home
-Assistant's REST API) and for automations: timers (Home Assistant's own, through its timer intents),
+"""The lena.* actions behind her newer tools, for automations and scripts: timers (Home Assistant's own, through its timer intents),
 alarms, reminders, volume, the intercom, remembering (with who it's about and a day to come back to it),
 correcting a memory, and the house's history. Her tools in Assist
 call the same code directly (llm_api.py), except timers, which Assist has as its own tools.
 
-device_id is the display she was asked through (the Lena app sends it to Open WebUI with each question);
-room, when given, picks the room's display instead.
+device_id is the display to act on; room, when given, picks the room's display instead.
 """
 
 from __future__ import annotations
@@ -76,7 +74,7 @@ def register(hass: HomeAssistant, entry) -> None:
 
 def remembered(core, d: dict[str, Any]) -> dict[str, Any]:
     """Saves a memory with its details (who it's about, a day to come back to it, its kind, who said it;
-    by name, the Open WebUI user for "by") and says what was saved.
+    by name, for "by") and says what was saved.
     """
     if not str(d.get("fact") or "").strip():
         raise abilities.AbilityError("Say what to remember")

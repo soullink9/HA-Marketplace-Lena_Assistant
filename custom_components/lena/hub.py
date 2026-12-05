@@ -1,6 +1,6 @@
 """What Lena asks her displays to do, and what they tell her back.
 
-Her tools (in Assist and in Open WebUI) set timers, alarms and reminders, change the volume, and say
+Her tools in Assist set timers, alarms and reminders, change the volume, and say
 things on displays: those happen on the tablet or phone, so they're queued here for the display and the
 app collects them (POST /api/lena/display/sync). A wall display syncs every few seconds; a phone right
 after each answer. At the same time the app reports its own timers, alarms and reminders and its volume,

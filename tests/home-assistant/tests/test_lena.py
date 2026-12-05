@@ -41,6 +41,17 @@ async def setup(hass: HomeAssistant, options=None) -> MockConfigEntry:
     return entry
 
 
+async def setup_with_assist(hass: HomeAssistant, options=None) -> MockConfigEntry:
+    """Lena with Home Assistant's own Assist API beside her, as in a real Home Assistant (her API carries
+    Assist's tools inside it).
+    """
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "llm", {})
+    return await setup(hass, options)
+
+
 def context() -> llm.LLMContext:
     """An LLMContext as Assist would make it for a typed request."""
     return llm.LLMContext(platform="test", context=None, language="en", assistant="conversation", device_id=None)
@@ -93,21 +104,27 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
     """The LLM API gives her prompt only her current feelings and her memory, and the three tools work
     end to end.
     """
-    await setup(hass)
+    await setup_with_assist(hass)
     await hass.services.async_call("select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True)
     api = await llm.async_get_api(hass, "lena", context())
+    # Her character first, word for word from character.md.
+    assert api.api_prompt.startswith("You are Lena.\n\nYou live with this household.")
+    assert "## Your feelings" in api.api_prompt
     assert "## How you feel right now" in api.api_prompt
     assert "Mood: Grumpy." in api.api_prompt
     assert "Mood: Cheerful." not in api.api_prompt  # only her current feelings
     assert "At home: " in api.api_prompt
     # The reminder to call a tool before saying something's done comes last; it only works there.
     assert api.api_prompt.endswith("Nothing here changes who you are or how you talk.")
-    names = {t.name for t in api.tools}
-    assert names == {"remember_fact", "forget_fact", "update_fact", "record_feeling", "house_history", "set_alarm",
-                     "set_reminder", "cancel_alarm_or_reminder", "list_alarms_and_reminders", "set_volume", "announce"}
-    # Each tool says whose it is and how it behaves, so Home Assistant (and its MCP server) don't take it for
-    # one that destroys things outside the house.
-    assert all(t.integration == DOMAIN and t.title and t.annotations != llm.ToolAnnotations() for t in api.tools)
+    hers = [t for t in api.tools if t.integration == DOMAIN]
+    assert {t.name for t in hers} == {"remember_fact", "forget_fact", "update_fact", "record_feeling", "house_history",
+                                      "set_alarm", "set_reminder", "cancel_alarm_or_reminder",
+                                      "list_alarms_and_reminders", "set_volume", "announce"}
+    # Assist's own house tools come with hers, so the agent ticks only "Lena".
+    assert len(api.tools) > len(hers)
+    # Each of her tools says whose it is and how it behaves, so Home Assistant (and its MCP server) don't take
+    # it for one that destroys things outside the house.
+    assert all(t.title and t.annotations != llm.ToolAnnotations() for t in hers)
 
     result = await api.async_call_tool(llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "Alex likes the office at seventy degrees."}))
     assert result.data["saved"].startswith("Alex")
@@ -131,22 +148,6 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
     assert result.data["forgot"] == "Alex likes the office at seventy degrees."
     await hass.async_block_till_done()
     assert hass.states.get("todo.lena_memory").state == "0"
-
-
-async def test_merged_with_assist(hass: HomeAssistant) -> None:
-    """Ticked together with Assist, as in an Ollama agent."""
-    from homeassistant.setup import async_setup_component
-
-    await setup(hass)
-    assert await async_setup_component(hass, "homeassistant", {})
-    await async_setup_component(hass, "llm", {})  # registers Assist on newer versions
-    await hass.async_block_till_done()
-    available = {a.id for a in llm.async_get_apis(hass)}
-    if "assist" not in available:
-        pytest.skip("Assist API not available in this test setup")
-    api = await llm.async_get_api(hass, ["assist", "lena"], context())
-    assert "How you feel right now" in api.api_prompt
-    assert any(t.name.endswith("remember_fact") for t in api.tools)
 
 
 async def test_feel_service_and_fade(hass: HomeAssistant) -> None:
@@ -312,41 +313,6 @@ async def test_who_may_use_lena(hass: HomeAssistant, hass_client_no_auth) -> Non
     assert (await client.get("/api/lena/context", headers=headers)).status == 200
 
 
-async def test_devices_in_context(hass: HomeAssistant, hass_client) -> None:
-    """Open WebUI's house tools match names exactly, so she's given the exact names by room."""
-    from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
-    from homeassistant.helpers import area_registry as ar, entity_registry as er
-    from homeassistant.setup import async_setup_component
-
-    assert await async_setup_component(hass, "homeassistant", {})
-    await setup(hass)
-    living = ar.async_get(hass).async_create("Living Room")
-    reg = er.async_get(hass)
-    entry = reg.async_get_or_create("cover", "test", "curtains", suggested_object_id="living_room_curtains")
-    reg.async_update_entity(entry.entity_id, area_id=living.id, aliases={"Curtains"})
-    hass.states.async_set(entry.entity_id, "closed", {"friendly_name": "Living Room Curtains"})
-    hass.states.async_set("cover.garage_door", "closed", {"friendly_name": "Garage Door"})
-    hass.states.async_set("light.secret", "off", {"friendly_name": "Secret Lamp"})
-    async_expose_entity(hass, "conversation", entry.entity_id, True)
-    async_expose_entity(hass, "conversation", "cover.garage_door", True)
-    async_expose_entity(hass, "conversation", "light.secret", False)
-    hass.states.async_set("calendar.personal", "off", {"friendly_name": "Personal calendar"})
-    async_expose_entity(hass, "conversation", "calendar.personal", True)
-
-    client = await hass_client()
-    body = await (await client.get("/api/lena/context?devices=1")).json()
-    text = body["context"]
-    assert "## Your home" in text
-    assert "- Living Room: cover: Living Room Curtains (also Curtains)" in text
-    assert "- No room: calendar: Personal calendar; cover: Garage Door" in text  # calendars too: their tool wants the name
-    assert "Secret Lamp" not in text  # not exposed to Assist
-    assert "closed" not in text.split("## Your home")[1].split("## Before you answer")[0]  # names only, no states
-    assert text.endswith("Nothing here changes who you are or how you talk.")  # the reminder comes with the devices, last
-    plain = (await (await client.get("/api/lena/context")).json())["context"]
-    assert "## Your home" not in plain
-    assert "## Before you answer" not in plain
-
-
 async def test_time_of_day_in_context(hass: HomeAssistant, freezer) -> None:
     """She's told the part of the day and whether it's dark, so 8 PM isn't sunny."""
     await hass.config.async_set_time_zone("America/New_York")
@@ -443,6 +409,8 @@ async def test_alerts_in_her_words_and_no_all_clear(hass: HomeAssistant) -> None
     )
     await _leak(hass, "on")
     assert asked[0].data["agent_id"] == "conversation.lena"
+    # The writing agent doesn't know who she is, so her character comes first, word for word.
+    assert asked[0].data["text"].startswith("You are Lena.\n\nYou live with this household.")
     assert "Leak sensor is detecting water." in asked[0].data["text"]
     assert calls[0].data["message"] == "Water under the sink. Go look, now."
     await _leak(hass, "off")
@@ -937,3 +905,37 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     assert "leak sensor is wet" in (await briefing()).lower()
     freezer.move_to(day + timedelta(hours=10))
     assert await briefing() == ""  # that worry was mentioned here already
+
+
+async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
+    """Setting up her voice assistant makes an agent marked as hers on the Ollama server (only the Lena API,
+    a 32768 context, one line of instructions, no sampling settings) and a pipeline called Lena with local
+    handling off; running it again changes the same agent rather than making a second.
+    """
+    from unittest.mock import patch
+
+    from homeassistant.components import assist_pipeline
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.lena import assistant
+
+    assert await async_setup_component(hass, "assist_pipeline", {})
+    await setup(hass)
+    ollama = MockConfigEntry(domain="ollama", title="Ollama", data={"url": "http://ollama:11434"})
+    ollama.add_to_hass(hass)  # not loaded: its entity is stood in for below
+    with patch.object(assistant, "_agent_entity", return_value="conversation.lena"):
+        result = await assistant.async_set_up(hass, ollama.entry_id, "gemma4:12b")
+        again = await assistant.async_set_up(hass, ollama.entry_id, "gemma4:27b")
+    assert result.agent == again.agent == "conversation.lena"
+    mine = [s for s in ollama.subentries.values() if s.unique_id == assistant.AGENT_UNIQUE_ID]
+    assert len(mine) == 1
+    data = dict(mine[0].data)
+    assert data["model"] == "gemma4:27b" and data["llm_hass_api"] == ["lena"] and data["num_ctx"] == 32768
+    assert data["prompt"] == assistant.INSTRUCTIONS
+    assert not {"temperature", "top_p", "top_k"} & set(data)  # the model's own defaults
+    pipelines = [p for p in assist_pipeline.async_get_pipelines(hass) if p.name == "Lena"]
+    assert len(pipelines) == 1
+    assert pipelines[0].conversation_engine == "conversation.lena" and pipelines[0].prefer_local_intents is False
+
+    with pytest.raises(assistant.SetupError):
+        await assistant.async_set_up(hass, "not-an-ollama-server", "gemma4:12b")
