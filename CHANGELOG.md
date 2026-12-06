@@ -2,6 +2,19 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions follow [Semantic Versioning](https://semver.org/); while it's below 1.0, anything may still change between releases.
 
+## [0.7.1] - 2026-12-06
+
+The app builds again: 0.7.0's build stopped compiling the Ask sheet, so 0.7.0's app was never published. **Update the app** (it's 0.7.0's app, published for the first time). If you haven't moved to 0.7.0 yet, follow 0.7.0's steps below too.
+
+### App
+
+- **The Ask sheet's menu compiles.** A line in its menu (Copy her answer) was written twice in 0.7.0, which stopped `compileReleaseKotlin` with "No value passed for parameter 'onClick'". Nothing else changes.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v0.7.0)
+- Lena Android App: Need to update
+
 ## [0.7.0] - 2026-12-06
 
 Lena lives in Home Assistant now, and only there. Her character moves, word for word, from the Modelfile into the Lena integration, which sends it to Home Assistant's own Ollama agent with every request, and one tick-box in setup makes her agent and her voice assistant. The app becomes a voice front end for that assistant. Open WebUI, the Modelfile and the voice bridge are gone. **Update the integration and the app, then follow [Moving from Open WebUI and the Modelfile](docs/home-assistant/Installation.md#moving-from-open-webui-and-the-modelfile-before-070).** Needs Home Assistant 2026.12 or newer.
