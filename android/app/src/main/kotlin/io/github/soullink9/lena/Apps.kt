@@ -78,7 +78,7 @@ private fun launcherApps(c: Context): List<LauncherApp> {
 
 /**
  * The apps list, for the wall display (where Lena is the home screen and there's no other way to open
- * apps): from Apps on the dashboards' bar or Home Assistant's menu, and at the bottom of the chats' menu.
+ * apps): from Apps on the dashboards' bar or Home Assistant's menu.
  *
  * **Edit** chooses which apps it shows. Hidden apps only leave this list: Android, its launcher and its
  * settings don't change. The choice stays through Return to defaults ([Prefs.hiddenApps]).

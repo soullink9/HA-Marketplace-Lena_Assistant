@@ -26,7 +26,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -38,15 +37,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
@@ -57,7 +52,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -82,22 +76,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.Date
@@ -133,7 +122,7 @@ class DashboardActivity : ComponentActivity() {
 
         /**
          * Dashboard mode: the wall display is this device's home screen (Android settings → Default apps →
-         * Home app → Lena). Only then are the dashboards and your chats full screen, and only then does the
+         * Home app → Lena). Only then are the dashboards full screen, and only then does the
          * screen saver come on by itself. Anywhere else, the wall display is a normal screen.
          */
         fun isHomeScreen(c: Context): Boolean {
@@ -221,7 +210,7 @@ class DashboardActivity : ComponentActivity() {
      */
     private var dashboardMode = false
 
-    /** Whether this is an Android TV: no chat, and the remote instead of touch ([Tv]). */
+    /** Whether this is an Android TV: the remote instead of touch ([Tv]). */
     private val tv by lazy { Tv.isTv(this) }
 
     /** The TV remote: OK held (or its search button) to talk, Menu for Settings. */
@@ -294,7 +283,7 @@ class DashboardActivity : ComponentActivity() {
         }
         setContent { LenaTheme { Screen() } }
         if (dashboardMode && intent?.getBooleanExtra(EXTRA_IDLE, false) == true) dim()
-        // On the wall all day: keep Open WebUI and Home Assistant ready for whenever someone talks to her.
+        // On the wall all day: keep Home Assistant ready for whenever someone talks to her.
         Connections.keepAlive(this)
         DisplaySync.watch(this, AskActivity.From.DASHBOARD)
     }
@@ -525,15 +514,6 @@ class DashboardActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    /**
-     * The Chat | Home switch's Chat: your chats, in the same view as this screen. In dashboard mode they're
-     * a visit, and come back here after a while alone (Settings → Wall display → When no one's around).
-     */
-    private fun openChats() {
-        // Open WebUI's chats, or Lena's own chat when Assist answers.
-        startActivity(AssistChatActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** Calls one of the page's `window.lena` functions (assets/js/home_assistant.js), if it's there yet. */
@@ -920,7 +900,7 @@ class DashboardActivity : ComponentActivity() {
     }
 
     /**
-     * The one bar across the top: Home Assistant's menu (back is the back gesture), the Chat | Home switch,
+     * The one bar across the top: Home Assistant's menu (back is the back gesture),
      * the time and weather, the next timer or alarm, the dashboard's views, how she feels (tap to talk), and apps and settings.
      * (Reloading is Settings → Connections → Refresh all connections.)
      */
@@ -941,8 +921,6 @@ class DashboardActivity : ComponentActivity() {
                     start = if (tv) 24.dp else 8.dp, end = if (tv) 32.dp else if (narrow) 8.dp else 16.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 IconButton(onClick = ::menu) { Icon(Icons.Rounded.Menu, "Home Assistant's menu") }
-                // A TV has no keyboard to chat with: the wall display is all there is ([Tv]).
-                if (!tv) ScreenSwitcher(MainScreen.HOME, { if (it == MainScreen.CHAT) openChats() })
                 if (!narrow) Column(Modifier.padding(start = 4.dp, end = 6.dp)) {
                     Text(DateFormat.getTimeFormat(this@DashboardActivity).format(clock), style = MaterialTheme.typography.titleLarge)
                     Text(

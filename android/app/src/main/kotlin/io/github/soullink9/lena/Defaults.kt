@@ -8,14 +8,8 @@ package io.github.soullink9.lena
  * reads these; adjustments/defaults.env is where they're changed.
  */
 object Defaults {
-    /** Connections › Who answers › Lena answers through: Open WebUI */
-    val ANSWERS: Answerer = Answerer.OPEN_WEBUI
-    /** Connections › Model › Her context size: 32768 */
-    const val CONTEXT_TOKENS: Int = 32_768
     /** Wall display › Screensaver › Screensaver after: 2 minutes */
     const val DIM_SECONDS: Int = 120
-    /** Wall display › Screensaver › Back from your chats after: 1 minute */
-    const val RETURN_SECONDS: Int = 60
     /** Wall display › Screensaver › Each photo for: 1 minute */
     const val SLIDE_SECONDS: Int = 60
     /** Wall display › Screensaver › Transition: Fade */
@@ -50,10 +44,10 @@ object Defaults {
     val WAKE_SENSITIVITY: WakeSensitivity = WakeSensitivity.STRICT
     /** Talking to Lena › How she looks and sounds › Her look: Orb */
     val ASK_STYLE: AskStyle = AskStyle.ORB
-    /** Talking to Lena › How she looks and sounds › Hearing you: On this phone */
-    val HEARING: Hearing = Hearing.PHONE
-    /** Talking to Lena › How she looks and sounds › Her voice: Your server's voice */
-    val SPEAKING: Speaking = Speaking.SERVER
+    /** Talking to Lena › How she looks and sounds › Hearing you: Home Assistant */
+    val HEARING: Hearing = Hearing.HOME_ASSISTANT
+    /** Talking to Lena › How she looks and sounds › Her voice: Home Assistant's voice */
+    val SPEAKING: Speaking = Speaking.HOME_ASSISTANT
     /** Talking to Lena › How she looks and sounds › Her voice follows her mood: Off */
     const val MOOD_VOICE: Boolean = false
     /** Talking to Lena › How she looks and sounds › Adjust her volume: On */
@@ -72,20 +66,6 @@ object Defaults {
     val ASSIST: AssistAction = AssistAction.ASK
     /** Talking to Lena › Interacting with Lena › On the lock screen: Off */
     const val LOCK_SCREEN: Boolean = false
-    /** Chat screen configuration › Chat screen › Lena's look: On */
-    const val LENA_LOOK: Boolean = true
-    /** Chat screen configuration › Chat screen › Open WebUI's own menus: Off */
-    const val OPEN_WEBUI_MENUS: Boolean = false
-    /** Chat screen configuration › Chat screen › Chat | Home switch: On */
-    const val HOME_SWITCH: Boolean = true
-    /** Chat screen configuration › Chat screen › Pinned chats: 5 */
-    const val PINNED_SHOWN: Int = 5
-    /** Chat screen configuration › Chat screen › Folders: On */
-    const val DRAWER_FOLDERS: Boolean = true
-    /** Chat screen configuration › Chat screen › All chats list style: Slim groups */
-    val CHAT_LIST: ChatListStyle = ChatListStyle.SLIM
-    /** Device customization › Notifications › Reply notifications: Off */
-    const val NOTIFY_REPLIES: Boolean = false
     /** Device customization › Notifications › Alerts on this device: Off */
     const val ALERTS: Boolean = false
     /** Device customization › Widgets and tile › Her mood on the widget: Off */

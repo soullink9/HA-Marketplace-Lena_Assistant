@@ -1,6 +1,5 @@
 package io.github.soullink9.lena
 
-import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -9,11 +8,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.glance.appwidget.updateAll
@@ -26,26 +23,20 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import kotlinx.coroutines.delay
-import java.io.IOException
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /** Lena's notifications. Content stays hidden on a locked screen unless you allow it in Android's settings. */
 object Notify {
-    const val REPLIES = "replies"
     const val SCHEDULED = "scheduled"
 
     /**
-     * Creates the notification channels (repeating this is harmless), so each kind can be silenced on its
-     * own in Android's settings.
+     * Creates the notification channel (repeating this is harmless), so it can be silenced on its own in
+     * Android's settings. (The old "Finished replies" channel is deleted.)
      */
     private fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(REPLIES, "Finished replies", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "When Lena finishes a reply you left" }
-        )
+        nm.deleteNotificationChannel("replies")
         nm.createNotificationChannel(
             NotificationChannel(SCHEDULED, "Scheduled prompts", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = "Answers to your scheduled prompts" }
@@ -53,16 +44,14 @@ object Notify {
     }
 
     /**
-     * Shows a notification that opens the chat. One per chat (its id is the chat's), so a newer answer
+     * Shows a notification that opens Lena. One per title (a scheduled prompt's name), so a newer answer
      * replaces the older one. On the lock screen only "Lena replied" shows, not the text.
      */
-    fun show(c: Context, channel: String, title: String, text: String, chatId: String?) {
+    fun show(c: Context, channel: String, title: String, text: String) {
         if (!c.notificationsAllowed()) return
         channels(c)
-        val id = (chatId ?: title).hashCode()
-        val open = Intent(c, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_CHAT)
-            .putExtra(MainActivity.EXTRA_CHAT_ID, chatId)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val id = title.hashCode()
+        val open = Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val tap = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val public = Notification.Builder(c, channel)
             .setSmallIcon(R.drawable.ic_stat_logo)
@@ -87,58 +76,7 @@ object Notify {
 
 private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-/** Waits for a reply you left to finish, then notifies you with its start. */
-class ReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-
-    companion object {
-        /** One job per chat, so leaving the same chat twice doesn't follow it twice. */
-        private fun name(chatId: String) = "reply-$chatId"
-
-        /** Starts watching a chat's answer once there's a network. */
-        fun enqueue(c: Context, chatId: String) {
-            WorkManager.getInstance(c).enqueueUniqueWork(
-                name(chatId),
-                ExistingWorkPolicy.KEEP,
-                OneTimeWorkRequestBuilder<ReplyWorker>()
-                    .setInputData(workDataOf("chat_id" to chatId))
-                    .setConstraints(online)
-                    .build(),
-            )
-        }
-
-        /** Back in the chat before the answer finished: no notification needed. */
-        fun cancel(c: Context, chatId: String) {
-            WorkManager.getInstance(c).cancelUniqueWork(name(chatId))
-        }
-    }
-
-    /**
-     * Waits (up to nine minutes, inside WorkManager's ten-minute limit) for the answer to finish, then
-     * notifies with its start. Signed out just stops; other failures retry twice.
-     */
-    override suspend fun doWork(): Result {
-        val chatId = inputData.getString("chat_id") ?: return Result.failure()
-        val api = Api.from(applicationContext) ?: return Result.failure()
-        val deadline = System.currentTimeMillis() + 9 * 60_000
-        return try {
-            while (api.runningTasks(chatId) > 0) {
-                if (System.currentTimeMillis() > deadline) return Result.success()
-                delay(3000)
-            }
-            val (title, text) = api.latest(chatId)
-            Notify.show(applicationContext, Notify.REPLIES, title, text.take(600).ifBlank { "Your reply is ready." }, chatId)
-            Result.success()
-        } catch (_: AuthException) {
-            Logs.w("Notifications", "Couldn't follow a reply: not signed in")
-            Result.success()
-        } catch (e: Exception) {
-            Logs.w("Notifications", "Couldn't follow a reply (try ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else Result.success()
-        }
-    }
-}
-
-/** Sends a scheduled prompt (to Open WebUI, or to Assist when it answers), waits for the answer and notifies you with it. */
+/** Sends a scheduled prompt to Home Assistant's Assist and notifies you with the answer. */
 class PromptWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     companion object {
@@ -160,87 +98,34 @@ class PromptWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 
     /**
-     * Sends the prompt (into its named chat if it has one), waits for the answer and notifies you with it.
-     * A schedule that was deleted or paused since the alarm was set is skipped. With Assist chosen in
-     * Settings → Connections → Who answers, it goes to Assist instead.
+     * Sends the prompt to Home Assistant's Assist (her agent) and notifies you with its answer. Each run
+     * asks on its own, outside the ongoing conversation. A schedule that was deleted or paused since the
+     * alarm was set is skipped.
      */
     override suspend fun doWork(): Result {
         val c = applicationContext
         val id = inputData.getString("schedule_id") ?: return Result.failure()
         val schedule = Prefs.schedules(c).firstOrNull { it.id == id && it.enabled } ?: return Result.success()
-        if (Prefs.answers(c) == Answerer.ASSIST) return throughAssist(c, schedule)
-        val api = Api.from(c) ?: return Result.failure()
-        val title = schedule.title
-        return try {
-            val model = api.defaultModel(c) ?: return Result.success()
-            // With a chat name, every run goes into that chat (made the first time), so several
-            // prompts can share one history; otherwise each run is a chat of its own.
-            val chatName = schedule.chat.trim()
-            val existing = if (chatName.isEmpty()) null else api.chatTitled(chatName)?.id
-            // Unless you chose to show it, the chat shows the prompt's name and her answer; the prompt
-            // itself goes to her with this request only.
-            val quiet = !schedule.showPrompt
-            val started = api.ask(
-                if (quiet) title else schedule.prompt, model, chatId = existing,
-                newTitle = chatName.ifEmpty { if (quiet) title else null },
-                contextTokens = Prefs.contextTokens(c),
-                instruction = if (quiet) "This is \u201C$title\u201D, one of the prompts you run on a schedule; no one typed it just now. " +
-                    "Your reply is what this asks for, as if you'd been asked directly: ${schedule.prompt}" else null,
-            )
-            var last = Reply("", false)
-            api.follow(started.chatId, started.messageId).collect { last = it }
-            // Belt and braces: if Open WebUI renamed the chat after answering, give it its name back,
-            // so the next run finds it.
-            val wanted = chatName.ifEmpty { if (quiet) title else "" }
-            if (wanted.isNotEmpty()) {
-                delay(3_000)
-                runCatching {
-                    if (api.chat(started.chatId).optString("title") != wanted) api.renameChat(started.chatId, wanted)
-                }
-            }
-            val text = Markdown.plain(last.content).take(900).ifBlank { "Lena answered. Tap to read it." }
-            Notify.show(c, Notify.SCHEDULED, title, text, started.chatId)
-            Result.success()
-        } catch (_: AuthException) {
-            Logs.w("Scheduled prompts", "Couldn't run one: not signed in")
-            Notify.show(c, Notify.SCHEDULED, title, "Open Lena and sign in again so scheduled prompts can run.", null)
-            Result.success()
-        } catch (e: Exception) {
-            Logs.w("Scheduled prompts", "Couldn't run one (try ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry()
-            else {
-                Notify.show(c, Notify.SCHEDULED, title, "Couldn't reach your server for this scheduled prompt.", null)
-                Result.success()
-            }
-        }
-    }
-
-    /**
-     * Sends the prompt to Home Assistant's Assist and notifies you with the start of its answer. The whole
-     * answer is in Lena's own chat ([AssistLog]), which the notification opens. Each run asks on its own,
-     * outside the ongoing conversation, and the schedule's chat name isn't used.
-     */
-    private suspend fun throughAssist(c: Context, schedule: Schedule): Result {
         val title = schedule.title
         val house = HomeAssistant.from(c)
         if (house == null) {
-            Notify.show(c, Notify.SCHEDULED, title, "Set up Home Assistant in Lena's settings so scheduled prompts can go through Assist.", null)
+            Notify.show(c, Notify.SCHEDULED, title, "Set up Home Assistant in Lena's settings so scheduled prompts can go through Assist.")
             return Result.success()
         }
         return try {
-            val answer = AssistChat.ask(c, schedule.prompt, label = "Scheduled · $title", conversation = false)
+            val answer = AssistChat.ask(c, schedule.prompt, conversation = false)
             val text = Markdown.plain(answer).take(900).ifBlank { "Assist didn't say anything." }
-            Notify.show(c, Notify.SCHEDULED, title, text, null)
+            Notify.show(c, Notify.SCHEDULED, title, text)
             Result.success()
         } catch (e: HaAuthException) {
             Logs.w("Scheduled prompts", "Couldn't run one through Assist: ${e.message}")
-            Notify.show(c, Notify.SCHEDULED, title, e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant."), null)
+            Notify.show(c, Notify.SCHEDULED, title, e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant."))
             Result.success()
         } catch (e: Exception) {
             Logs.w("Scheduled prompts", "Couldn't run one through Assist (try ${runAttemptCount + 1})", e)
             if (runAttemptCount < 2) Result.retry()
             else {
-                Notify.show(c, Notify.SCHEDULED, title, "Couldn't reach Home Assistant for this scheduled prompt.", null)
+                Notify.show(c, Notify.SCHEDULED, title, "Couldn't reach Home Assistant for this scheduled prompt.")
                 Result.success()
             }
         }
@@ -387,75 +272,5 @@ object Shortcuts {
                 .build()
         }
         c.getSystemService(ShortcutManager::class.java).dynamicShortcuts = list
-    }
-}
-
-/** Compacts a chat once it has gone quiet, when it's long enough to need it (see [Compaction]). */
-class CompactWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-
-    companion object {
-        private fun name(chatId: String) = "compact-$chatId"
-
-        /**
-         * Compacts [chatId] [Compaction.QUIET_MINUTES] after now. Each question starts the wait again, so it
-         * only runs once the conversation has stopped.
-         */
-        fun schedule(c: Context, chatId: String, modelId: String) {
-            WorkManager.getInstance(c).enqueueUniqueWork(
-                name(chatId),
-                ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<CompactWorker>()
-                    .setInputData(workDataOf("chat_id" to chatId, "model_id" to modelId))
-                    .setInitialDelay(Compaction.QUIET_MINUTES, TimeUnit.MINUTES)
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, Compaction.QUIET_MINUTES, TimeUnit.MINUTES)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .build(),
-            )
-        }
-    }
-
-    /**
-     * Looks at the chat and compacts it if it's long enough. An answer still being written (or one
-     * started meanwhile, which Open WebUI refuses to compact during) waits a few minutes more, twice at most.
-     */
-    override suspend fun doWork(): Result {
-        val chatId = inputData.getString("chat_id") ?: return Result.failure()
-        val modelId = inputData.getString("model_id") ?: return Result.failure()
-        val c = applicationContext
-        val api = Api.from(c) ?: return Result.success()
-        return try {
-            if (api.runningTasks(chatId) > 0) return later("an answer is still being written")
-            val chat = api.chatOrNull(chatId) ?: return Result.success()
-            val model = runCatching { api.models().firstOrNull { it.id == modelId } }.getOrNull()
-            val threshold = Compaction.threshold(api.compactThreshold(chat), model?.compactThreshold)
-                ?: return Result.success() // compaction is off
-            val contextTokens = Prefs.contextTokens(c)
-            val budget = Compaction.historyTokens(contextTokens, threshold, api.promptOverhead(chat, contextTokens, threshold))
-            val history = chat.optJSONObject("chat")?.optJSONObject("history") ?: return Result.success()
-            val messages = history.optJSONObject("messages") ?: return Result.success()
-            val current = if (history.isNull("currentId")) null else history.optString("currentId")
-            val (branch, summary) = api.branch(messages, current)
-            val chars = branch.sumOf { it.optString("content").length + 16 } + (summary?.length ?: 0)
-            if (!Compaction.worthCompacting(chars, budget)) return Result.success()
-            val started = System.currentTimeMillis()
-            val result = api.compact(chatId, modelId)
-            val usage = result.optJSONObject("context_usage")
-            Logs.i("Open WebUI", "Compacted the chat while it was quiet: ${result.optBoolean("compacted")}, " +
-                "${result.optInt("dropped_messages")} messages summarized in ${(System.currentTimeMillis() - started) / 1000} s" +
-                (usage?.let { ", now ${it.optInt("percent")}% of the threshold" } ?: ""))
-            Result.success()
-        } catch (_: AuthException) {
-            Result.success()
-        } catch (_: ConflictException) {
-            later("an answer started meanwhile")
-        } catch (e: IOException) {
-            Logs.w("Open WebUI", "Couldn't compact the chat (try ${runAttemptCount + 1})", e)
-            if (runAttemptCount < 2) Result.retry() else Result.success()
-        }
-    }
-
-    private fun later(why: String): Result {
-        Logs.i("Open WebUI", "Compacting the chat later: $why")
-        return if (runAttemptCount < 2) Result.retry() else Result.success()
     }
 }

@@ -47,6 +47,10 @@ data class AssistAgent(val id: String, val name: String)
 /** Assist's answer, and the conversation it belongs to (sent back with the next question, to continue it). */
 data class AssistReply(val speech: String, val conversationId: String?)
 
+/** When Lena's agent was last looked up, and what it was ([HomeAssistant.lenaAgent]). */
+@Volatile
+private var lenaAgentFound: Pair<Long, String?>? = null
+
 /**
  * The optional link to your Home Assistant, where Lena's feelings and shared memory live.
  *
@@ -358,6 +362,19 @@ class HomeAssistant(
             readTimeoutMs = 60_000)
     }
 
+    /**
+     * [text] spoken by Home Assistant's text-to-speech [voice] (a tts entity: Piper, Cloud...), as audio for
+     * this device to play: Home Assistant makes it (POST /api/tts_get_url) and the file comes from its own
+     * address ([bytes]).
+     */
+    suspend fun speech(voice: String, text: String): ByteArray {
+        val r = JSONObject(call("POST", "/api/tts_get_url", JSONObject()
+            .put("engine_id", voice).put("message", text).put("cache", true), readTimeoutMs = 60_000))
+        val path = r.optString("path").takeIf { it.startsWith("/") }
+            ?: throw IOException("Home Assistant's text-to-speech didn't give an address")
+        return bytes(path)
+    }
+
     /** Cancels one of Home Assistant's timers by its id (lena.cancel_timer). */
     suspend fun cancelHaTimer(timerId: String) {
         call("POST", "/api/services/lena/cancel_timer", JSONObject().put("timer_id", timerId))
@@ -486,6 +503,23 @@ class HomeAssistant(
             )
         }
         return HouseNow(feelings, weather)
+    }
+
+    /**
+     * Lena's own conversation agent: the one the Lena integration's setup made (conversation.lena), as its
+     * /api/lena/context says, or null when there's none or the integration isn't set up. Remembered for
+     * ten minutes, so asking her doesn't cost an extra request each time.
+     */
+    suspend fun lenaAgent(): String? {
+        lenaAgentFound?.let { (at, id) -> if (System.currentTimeMillis() - at < 10 * 60_000L) return id }
+        val body = try {
+            JSONObject(call("GET", "/api/lena/context?memory=0"))
+        } catch (e: IOException) {
+            if (e.message == "HTTP 404") return null else throw e
+        }
+        val id = if (body.isNull("agent")) null else body.optString("agent").ifBlank { null }
+        lenaAgentFound = System.currentTimeMillis() to id
+        return id
     }
 
     /** An entity's state ("on", "off", "home"...), or null if it doesn't exist. */

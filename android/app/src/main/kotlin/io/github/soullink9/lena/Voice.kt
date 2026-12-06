@@ -1,6 +1,5 @@
 package io.github.soullink9.lena
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -83,7 +82,7 @@ class EarError(val code: Int) : IOException("Speech recognition error $code") {
  * answers. Within a sheet, the speech service runs one session at a time and refuses a new one while the
  * last is still closing ("error 10", ERROR_TOO_MANY_REQUESTS), so a new session waits a moment after the
  * last is cancelled, and a busy recognizer gets a pause and another try. A session that never gets ready
- * is given up after a few seconds, so listening can't hang; the sheet then uses your server.
+ * is given up after a few seconds, so listening can't hang; the sheet then uses Home Assistant's speech-to-text.
  */
 class PhoneEar(private val context: Context) : Ear {
 
@@ -376,7 +375,7 @@ class PhoneEar(private val context: Context) : Ear {
 
 /**
  * An ear that records until you stop talking and then has the recording turned into text somewhere else:
- * your Open WebUI ([ServerEar]) or Home Assistant ([HaEar]). The text appears all at once, after you stop,
+ * Home Assistant ([HaEar]). The text appears all at once, after you stop,
  * unlike on the phone.
  */
 abstract class RecordingEar : Ear {
@@ -482,11 +481,6 @@ abstract class RecordingEar : Ear {
     }
 }
 
-/** Open WebUI's speech-to-text (the same engine call mode uses). */
-class ServerEar(private val api: Api) : RecordingEar() {
-    override suspend fun transcribe(pcm: ByteArray): String = api.transcribe(wav(pcm, RATE))
-}
-
 /**
  * Home Assistant's speech-to-text (Settings → Talking to Lena → Hearing you → Home Assistant), the engine
  * its voice assistants use: Whisper, Speech-to-Phrase, Home Assistant Cloud. Like a Home Assistant Voice
@@ -569,11 +563,19 @@ private fun pieces(text: String): List<String> {
     return out
 }
 
-/** Your Open WebUI's text-to-speech: the same voice as call mode. */
-class ServerMouth(private val context: Context, private val api: Api) : Mouth {
+/**
+ * Home Assistant's text-to-speech on this device (Her voice → Home Assistant's voice): the voice its voice
+ * assistants use (Piper, Home Assistant Cloud...), made there and played here, so she sounds the same on
+ * every display and speaker. [voice] is a tts entity, or "" for Home Assistant's first.
+ */
+class HaMouth(private val context: Context, private val ha: HomeAssistant, private val voice: String) : Mouth {
 
     private var player: MediaPlayer? = null
     override var tone = VoiceTone()
+
+    /** The chosen voice, or Home Assistant's first when none is chosen. */
+    private suspend fun engine(): String = voice.ifBlank { ha.voices().firstOrNull()?.entityId }
+        ?: throw IllegalStateException("Home Assistant has no text-to-speech set up (Settings → Voice assistants).")
 
     /**
      * Speaks a reply piece by piece: while one piece plays, the next is already being turned into audio, so
@@ -582,10 +584,11 @@ class ServerMouth(private val context: Context, private val api: Api) : Mouth {
     override suspend fun say(text: String) = coroutineScope {
         val parts = pieces(text)
         if (parts.isEmpty()) return@coroutineScope
-        var next = async { api.speech(parts[0]) }
+        val engine = engine()
+        var next = async { ha.speech(engine, parts[0]) }
         for (i in parts.indices) {
             val audio = next.await()
-            if (i + 1 < parts.size) next = async { api.speech(parts[i + 1]) }
+            if (i + 1 < parts.size) next = async { ha.speech(engine, parts[i + 1]) }
             play(audio)
         }
     }

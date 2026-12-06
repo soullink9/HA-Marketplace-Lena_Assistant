@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
@@ -128,16 +127,12 @@ class PhoneSetupActivity : ComponentActivity() {
         override fun known(): PairingServer.Known {
             val s = Prefs.load(c)
             val addresses = mapOf(
-                PhoneFields.OWUI to s.server,
-                PhoneFields.OWUI_SIGN_IN to s.signIn,
                 PhoneFields.HA to s.haServer,
                 PhoneFields.GITEA to Updates.giteaAddress(c),
                 PhoneFields.WAKE_SENSOR to s.motionEntity,
                 PhoneFields.BRIEFING_SENSOR to Room.briefingSensor(c),
             )
             val saved = buildSet {
-                if (Secrets.has(c, OpenWebUiSignIn.USER)) add(PhoneFields.OWUI_EMAIL)
-                if (Secrets.has(c, OpenWebUiSignIn.PASSWORD)) add(PhoneFields.OWUI_PASSWORD)
                 if (Secrets.has(c, Secrets.HA_TOKEN)) add(PhoneFields.HA_TOKEN)
             }
             return PairingServer.Known(addresses, saved, sensors, Tv.thisDevice(c))
@@ -181,13 +176,11 @@ class PhoneSetupActivity : ComponentActivity() {
     private fun describe(changes: Map<String, String>): List<String> {
         val s = Prefs.load(this)
         val now = mapOf(
-            PhoneFields.OWUI to s.server, PhoneFields.OWUI_SIGN_IN to s.signIn, PhoneFields.HA to s.haServer,
+            PhoneFields.HA to s.haServer,
             PhoneFields.GITEA to Updates.giteaAddress(this), PhoneFields.WAKE_SENSOR to s.motionEntity,
             PhoneFields.BRIEFING_SENSOR to Room.briefingSensor(this),
         )
         val names = mapOf(
-            PhoneFields.OWUI to "Open WebUI's address", PhoneFields.OWUI_SIGN_IN to "Open WebUI's sign-in address",
-            PhoneFields.OWUI_EMAIL to "Open WebUI email", PhoneFields.OWUI_PASSWORD to "Open WebUI password",
             PhoneFields.HA to "Home Assistant's address", PhoneFields.HA_TOKEN to "Home Assistant token",
             PhoneFields.GITEA to "Your Gitea", PhoneFields.WAKE_SENSOR to "Sensor that wakes the screensaver",
             PhoneFields.BRIEFING_SENSOR to "Sensor for her briefing",
@@ -205,19 +198,12 @@ class PhoneSetupActivity : ComponentActivity() {
 
     /**
      * Checks and saves what the phone sent, after OK here; returns what to tell the phone. Every address is
-     * checked first, and the Home Assistant token against Home Assistant, so a mistake saves nothing. The
-     * Open WebUI sign-in is tried once saved, and the phone is told how it went.
+     * checked first, and the Home Assistant token against Home Assistant, so a mistake saves nothing.
      */
     private fun save(changes: Map<String, String>): PairingServer.Outcome {
         val c = this
         try {
             var s = Prefs.load(c)
-            changes[PhoneFields.OWUI]?.let {
-                s = s.copy(server = if (it.isBlank()) "" else Prefs.normalize(it) ?: throw IOException("Open WebUI's address has to be an https:// address."))
-            }
-            changes[PhoneFields.OWUI_SIGN_IN]?.let {
-                s = s.copy(signIn = Prefs.normalizeSignIn(it) ?: throw IOException("Sign-in addresses have to be https:// addresses."))
-            }
             changes[PhoneFields.HA]?.let {
                 s = s.copy(haServer = if (it.isBlank()) "" else Prefs.normalize(it) ?: throw IOException("Home Assistant's address has to be an https:// address."))
             }
@@ -238,24 +224,13 @@ class PhoneSetupActivity : ComponentActivity() {
             changes[PhoneFields.BRIEFING_SENSOR]?.let {
                 if (it.isNotBlank() && !entity.matches(it)) throw IOException("$it isn't a sensor's entity ID, like binary_sensor.kitchen_motion.")
             }
-            val email = changes[PhoneFields.OWUI_EMAIL]?.takeIf { it.isNotBlank() }
-            val password = changes[PhoneFields.OWUI_PASSWORD]?.takeIf { it.isNotBlank() }
-            // Her email and password are for signing in by herself: sent from the phone, that's turned on.
-            if ((email != null || password != null) && s.autoSignIn == AutoSignIn.OFF) s = s.copy(autoSignIn = AutoSignIn.PASSWORD)
-
             Prefs.save(c, s)
             if (haToken != null) Secrets.put(c, Secrets.HA_TOKEN, haToken)
-            if (email != null) Secrets.put(c, OpenWebUiSignIn.USER, email)
-            if (password != null) Secrets.put(c, OpenWebUiSignIn.PASSWORD, password)
             if (gitea != null) Updates.setGiteaAddress(c, gitea)
             changes[PhoneFields.BRIEFING_SENSOR]?.let { Room.chooseBriefingSensor(c, it) }
-            Refresh.request() // the chats and dashboards pick up new addresses when they're next shown
+            Refresh.request() // the dashboards pick up new addresses when they're next shown
             Logs.i(TAG, "Saved from a phone: ${changes.keys.filter { it !in PhoneFields.SECRETS || changes[it]!!.isNotBlank() }.joinToString()}")
-
-            val signedIn = if (email != null || password != null) {
-                " " + runBlocking { OpenWebUiSignIn.test(c) }
-            } else ""
-            return PairingServer.Outcome("saved", "Saved on ${Tv.thisDevice(c)}.$signedIn")
+            return PairingServer.Outcome("saved", "Saved on ${Tv.thisDevice(c)}.")
         } catch (e: IOException) {
             Logs.w(TAG, "Not saved from the phone: ${e.message}")
             return PairingServer.Outcome("failed", "Nothing was saved: ${e.message}")

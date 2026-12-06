@@ -18,7 +18,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -29,7 +28,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,14 +59,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
@@ -108,13 +103,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -130,7 +123,6 @@ import androidx.glance.appwidget.updateAll
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,8 +131,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Ask Lena: talk (or type) to Lena over whatever app you're in, like Google Assistant or Home
  * Assistant's Assist. [Sheet] holds the conversation; one of six looks (Settings → How she looks)
- * draws it. Answers are real Open WebUI chats, written on your server with your
- * model's tools; follow-ups continue the same chat, and "Continue in Lena" opens it.
+ * draws it. Answers come from her agent through Home Assistant's Assist, with its tools; follow-ups
+ * continue the same Assist conversation.
  */
 class AskActivity : ComponentActivity() {
 
@@ -274,27 +266,14 @@ class AskActivity : ComponentActivity() {
     private enum class Phase { IDLE, LISTENING, THINKING, SPEAKING }
 
     /** One question and its answer as shown on the sheet. The answer fills in as it's written. */
-    private class Turn(val question: String, val image: ImageBitmap? = null) {
+    private class Turn(val question: String) {
         var answer by mutableStateOf("")
         var done by mutableStateOf(false)
     }
 
-    /**
-     * Your Open WebUI, if it's set up. With Assist answering (Settings → Who answers) it isn't needed: the
-     * sheet then hears you and speaks on the phone itself.
-     */
-    private var openWebUi: Api? = null
-
-    /** Open WebUI, for what only it does (asking it, its chat, its speech engines). */
-    private val api: Api get() = openWebUi ?: throw IllegalStateException("Set up Open WebUI in Settings → Connections.")
-
-    /** Whether Assist answers (Settings → Who answers), so the sheet never needs Open WebUI. */
-    private var viaAssist = false
-
     private var ear: Ear? = null
-    private var fallbackEar: Ear? = null // your server, when the phone couldn't listen this time
+    private var fallbackEar: Ear? = null // Home Assistant's, when the phone couldn't listen this time
     private var mouth: Mouth? = null
-    private var running: Api.Started? = null
     private var working = false
     private val restart = mutableIntStateOf(0) // bumped when the gesture is used again while the sheet is open
     private var startTalking = false
@@ -305,25 +284,16 @@ class AskActivity : ComponentActivity() {
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
 
     /**
-     * Without a server, Settings first. Otherwise works out whether it's on the lock screen (and whether
-     * that's allowed), where it was called from, and whether to start listening, typing or sending a
-     * prompt.
+     * Without Home Assistant, Settings first. Otherwise works out whether it's on the lock screen (and
+     * whether that's allowed), where it was called from, and whether to start listening, typing or sending
+     * a prompt.
      */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        viaAssist = Prefs.answers(this) == Answerer.ASSIST
-        val server = Prefs.server(this)
-        if (server == null && !viaAssist) {
+        if (HomeAssistant.from(this) == null) {
             startActivity(Intent(this, SettingsActivity::class.java))
             finish()
             return
-        }
-        // With Assist answering, Open WebUI isn't used even when it's set up (Settings → Who answers).
-        openWebUi = if (viaAssist) null else server?.let { Api(it, applicationContext) }
-
-        // The assistant gesture can open a new chat instead of the sheet.
-        if (intent.action == Intent.ACTION_ASSIST && Prefs.assistAction(this) == AssistAction.CHAT) {
-            return forward(MainActivity.ACTION_NEW_CHAT)
         }
         startTalking = wantsTalk(intent)
         from = fromOf(intent)
@@ -398,71 +368,42 @@ class AskActivity : ComponentActivity() {
         })
     }
 
-    /** Hands over to the full app (a new chat), after unlocking if needed, and closes the sheet. */
-    private fun forward(action: String) {
-        if (locked.value) return unlockThen { forward(action) }
-        startActivity(Intent(this, MainActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finish()
-    }
-
-    /** Opens a chat in the full app, after unlocking if needed, and closes the sheet. */
-    private fun openChat(chatId: String) {
-        if (locked.value) return unlockThen { openChat(chatId) }
-        startActivity(
-            Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_CHAT)
-                .putExtra(MainActivity.EXTRA_CHAT_ID, chatId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        working = false // you'll see it finish there
-        finish()
-    }
-
     /**
-     * Whoever Hearing you names: the phone's recognizer, your server's speech-to-text, or Home Assistant's.
-     * When that one isn't there (no Open WebUI in Assist mode, a phone recognizer that never gets ready),
-     * the next one that is.
+     * Whoever Hearing you names: Home Assistant's speech-to-text (her pipeline's) or the phone's
+     * recognizer. When the phone's recognizer isn't there, Home Assistant's.
      */
     private fun newEar(): Ear {
-        val server = openWebUi
         val ha = HomeAssistant.from(this)
         return when (Prefs.hearing(this)) {
-            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(ha, Room.sttEngine(this)) else otherEar() ?: PhoneEar(this)
-            Hearing.SERVER -> if (server != null) ServerEar(server) else if (PhoneEar.available(this)) PhoneEar(this) else otherEar() ?: PhoneEar(this)
+            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(ha, Room.sttEngine(this)) else PhoneEar(this)
             Hearing.PHONE -> if (PhoneEar.available(this)) PhoneEar(this) else otherEar() ?: PhoneEar(this)
         }
     }
 
-    /** Another way of hearing when the phone can't: your server's speech-to-text, else Home Assistant's. */
-    private fun otherEar(): Ear? =
-        openWebUi?.let { ServerEar(it) } ?: HomeAssistant.from(this)?.let { HaEar(it, Room.sttEngine(this)) }
+    /** Another way of hearing when the phone can't: Home Assistant's speech-to-text. */
+    private fun otherEar(): Ear? = HomeAssistant.from(this)?.let { HaEar(it, Room.sttEngine(this)) }
 
     /**
-     * The voice chosen in Settings, or none when replies aren't read aloud. "Your server's voice" is Open
-     * WebUI's, so without it (Assist answering) the phone's voice reads instead. With a Home Assistant
-     * speaker chosen (Speak through), she speaks there.
+     * The voice chosen in Settings, or none when replies aren't read aloud: Home Assistant's text-to-speech
+     * (played on this device) or the phone's. With a Home Assistant speaker chosen (Speak through), she
+     * speaks there.
      */
     private fun newMouth(): Mouth? {
-        val server = openWebUi
-        // Speaking through a Home Assistant speaker: everything she says goes there.
         val ha = HomeAssistant.from(this)
+        // Speaking through a Home Assistant speaker: everything she says goes there.
         if (Prefs.speaking(this) != Speaking.OFF && ha != null && Room.speaksThroughSpeaker(this)) {
             return HaSpeakerMouth(ha, Room.voiceSpeaker(this), Room.voiceEngine(this))
         }
         return when (Prefs.speaking(this)) {
-            Speaking.SERVER -> if (server != null) ServerMouth(this, server) else PhoneMouth(this)
+            Speaking.HOME_ASSISTANT -> if (ha != null) HaMouth(this, ha, Room.voiceEngine(this)) else PhoneMouth(this)
             Speaking.PHONE -> PhoneMouth(this)
             Speaking.OFF -> null
         }
     }
 
-    /** Leaving mid-answer: Lena keeps watching and notifies you when it's done. */
+    /** Leaving: the sheet closes. */
     override fun onStop() {
         super.onStop()
-        val started = running
-        if (working && started != null && Prefs.notifyReplies(this) &&
-            notificationsAllowed()
-        ) {
-            ReplyWorker.enqueue(applicationContext, started.chatId)
-        }
         if (!isChangingConfigurations) finish()
     }
 
@@ -508,20 +449,14 @@ class AskActivity : ComponentActivity() {
         var heard by remember { mutableStateOf("") }
         var level by remember { mutableStateOf(0f) }
         var note by remember { mutableStateOf<String?>(null) }
-        var model by remember { mutableStateOf<Model?>(null) }
         var feelings by remember { mutableStateOf<Feelings?>(null) }
         val house = remember { HomeAssistant.from(this) }
-        var chatId by remember { mutableStateOf<String?>(null) }
-        var lastReplyId by remember { mutableStateOf<String?>(null) }
         var job by remember { mutableStateOf<Job?>(null) }
         val prompts = remember { Prefs.quickPrompts(this) }
         // Locked: a fresh, private conversation; the ongoing one (and its history) stays hidden.
         val startedLocked = remember { locked.value }
-        // Unlocked, talking to Lena always continues the one "Assistant Lena" chat.
+        // Unlocked, talking to Lena continues the ongoing Assist conversation.
         val ongoing = !startedLocked
-        var photo by remember { mutableStateOf<Photo?>(null) }
-        val ready = remember { CompletableDeferred<Unit>() } // the ongoing chat has been looked up
-        // Assist's ongoing conversation, continued the way the Assistant Lena chat is with Open WebUI.
         val focus = remember { FocusRequester() }
         val scroll = rememberScrollState()
 
@@ -597,7 +532,7 @@ class AskActivity : ComponentActivity() {
 
         /**
          * Reads the answer aloud, then listens again or (on a wall screen) closes after a moment. If your
-         * server's voice fails, the phone's voice takes over for the rest of the sheet. With the wake word on,
+         * Home Assistant's voice fails, the phone's voice takes over for the rest of the sheet. With the wake word on,
          * "stop" ([StopWord]) stops her mid-sentence.
          */
         fun speakThenMaybeListen(answer: String, listenAfter: Boolean? = null) {
@@ -632,10 +567,10 @@ class AskActivity : ComponentActivity() {
                     stopWord?.stop()
                     throw c
                 } catch (e: Exception) {
-                    // Your server's voice or the Home Assistant speaker failed (no text-to-speech engine set,
-                    // the speaker off): use the phone's.
-                    val fallback = voice is ServerMouth || voice is HaSpeakerMouth
-                    Logs.w("Voice", "Couldn't speak with ${if (fallback) "${if (voice is ServerMouth) "your server's voice" else "the Home Assistant speaker"}; trying the phone's" else "the phone's voice"}", e)
+                    // Home Assistant's voice or speaker failed (no text-to-speech engine set, the speaker
+                    // off): use the phone's.
+                    val fallback = voice is HaMouth || voice is HaSpeakerMouth
+                    Logs.w("Voice", "Couldn't speak with ${if (fallback) "${if (voice is HaMouth) "Home Assistant's voice" else "the Home Assistant speaker"}; trying the phone's" else "the phone's voice"}", e)
                     if (fallback) runCatching {
                         val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.tone = tone }
                         withSpeechFocus(this@AskActivity) { phone.say(plain) }
@@ -650,44 +585,18 @@ class AskActivity : ComponentActivity() {
         }
 
         /**
-         * Asks Home Assistant's Assist and returns its answer; it goes into Lena's own chat too (see
-         * [AssistChat]). It continues the ongoing Assist conversation, except from the lock screen.
+         * Asks Home Assistant's Assist (her agent) and returns its answer. It continues the ongoing Assist
+         * conversation, except from the lock screen.
          */
         suspend fun askAssist(question: String): String = AssistChat.ask(this@AskActivity, question, conversation = ongoing)
 
         /**
-         * Sends a question (with any photo) into the Assistant Lena chat and follows the answer into
-         * [turn] as it's written.
-         */
-        suspend fun askOpenWebUi(turn: Turn, image: Photo?, spoken: Boolean) {
-            val m = model ?: api.defaultModel(this@AskActivity).also { model = it }
-                ?: throw IllegalStateException("No models on your server.")
-            val started = api.ask(
-                turn.question, m, chatId, lastReplyId,
-                newTitle = if (ongoing) ASSISTANT_CHAT else if (startedLocked) "Lena (lock screen)" else null,
-                pinNew = ongoing,
-                contextTokens = Prefs.contextTokens(this@AskActivity),
-                spoken = spoken,
-                image = image?.dataUrl,
-                locked = locked.value,
-            )
-            running = started
-            working = true
-            chatId = started.chatId
-            if (ongoing) Prefs.setAssistChat(this@AskActivity, started.chatId)
-            api.follow(started.chatId, started.messageId).collect { r -> turn.answer = r.content }
-            lastReplyId = started.messageId
-        }
-
-        /**
-         * Sends a question to whoever answers (Settings → Connections → Who answers), then speaks the
-         * answer if you spoke. Timers and alarms are hers ([Commands]) and never leave the device. Errors
+         * Sends a question to her through Assist, then speaks the answer if you spoke. Timers and alarms are hers ([Commands]) and never leave the device. Errors
          * become a short note on the sheet rather than a crash.
          */
         fun send(q: String, spoken: Boolean) {
-            val image = photo
-            if (q.isBlank() && image == null) return
-            if (viaAssist && locked.value) {
+            if (q.isBlank()) return
+            if (locked.value) {
                 // Assist can switch things in your home (locks, doors, alarms), so it isn't asked from the
                 // lock screen: unlock first, then it's sent.
                 note = "Unlock your phone to ask Assist."
@@ -698,8 +607,7 @@ class AskActivity : ComponentActivity() {
                 }
                 return
             }
-            val turn = Turn(q.trim().ifBlank { "What's in this photo?" }, image?.preview)
-            photo = null
+            val turn = Turn(q.trim())
             turns += turn
             text = ""
             note = null
@@ -707,22 +615,16 @@ class AskActivity : ComponentActivity() {
             job?.cancel()
             job = scope.launch {
                 try {
-                    ready.await()
                     // Her own timers and alarms ("set a 10 minute timer") are answered here, at once and
-                    // without a connection; everything else goes to whoever answers.
-                    val own = if (image == null) Commands.handle(this@AskActivity, turn.question, timersHere = Room.info(this@AskActivity).value?.satellite == null) else null
+                    // without a connection; everything else goes to Assist.
+                    val own = Commands.handle(this@AskActivity, turn.question, timersHere = Room.info(this@AskActivity).value?.satellite == null)
                     if (own != null) {
                         turn.answer = own
-                        if (viaAssist) AssistLog.add(this@AskActivity, turn.question, own)
                     } else {
                         // Joins the check started when the sheet opened (or makes one if that was a while ago).
                         Connections.ensure(this@AskActivity)
-                        if (viaAssist) {
-                            working = true
-                            turn.answer = askAssist(turn.question)
-                        } else {
-                            askOpenWebUi(turn, image, spoken)
-                        }
+                        working = true
+                        turn.answer = askAssist(turn.question)
                     }
                     turn.done = true
                     working = false
@@ -736,9 +638,6 @@ class AskActivity : ComponentActivity() {
                     if (spoken) speakThenMaybeListen(turn.answer) else phase = Phase.IDLE
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: AuthException) {
-                    note = "Open Lena and sign in first."
-                    phase = Phase.IDLE
                 } catch (e: HaAuthException) {
                     note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant.")
                     phase = Phase.IDLE
@@ -749,7 +648,7 @@ class AskActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     Logs.e("Ask", "Couldn't get an answer", e)
                     if (phase == Phase.THINKING) {
-                        note = if (viaAssist) "Couldn't reach Home Assistant." else "Couldn't reach your server."
+                        note = "Couldn't reach Home Assistant."
                         phase = Phase.IDLE
                         closeAfter(8_000)
                     }
@@ -766,36 +665,22 @@ class AskActivity : ComponentActivity() {
             }
         }
 
-        val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) scope.launch { photo = Photos.load(this@AskActivity, uri) ?: run { note = "Couldn't open that photo."; null } }
-        }
-        val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-            if (taken) scope.launch {
-                photo = Photos.load(this@AskActivity, Photos.cameraUri(this@AskActivity)) ?: run { note = "Couldn't read the photo."; null }
-            }
-        }
-
-        // Your server's speech-to-text, or else Home Assistant's, for when the phone's recognizer can't
-        // listen this time.
+        // Home Assistant's speech-to-text, for when the phone's recognizer can't listen this time.
         suspend fun hearViaServer(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
             val other = otherEar() ?: return ""
             return try {
                 other.also { fallbackEar = it }.listen(onPartial, onLevel)
             } catch (c: CancellationException) {
                 throw c
-            } catch (_: AuthException) {
-                note = "Open Lena and sign in first."
-                ""
             } catch (e: Exception) {
-                Logs.w("Voice", "Hearing through ${if (other is HaEar) "Home Assistant" else "your server"} failed", e)
-                note = if (other is HaEar) "Couldn't hear you: Home Assistant's speech-to-text didn't answer. Check Settings → Voice assistants there."
-                else "Couldn't hear you: your server's speech-to-text didn't answer. Check Open WebUI → Admin → Audio."
+                Logs.w("Voice", "Hearing through Home Assistant failed", e)
+                note = "Couldn't hear you: Home Assistant's speech-to-text didn't answer. Check Settings → Voice assistants there."
                 ""
             }
         }
 
         /**
-         * Listens once and returns what you said. Falls back to your server's speech-to-text when the
+         * Listens once and returns what you said. Falls back to Home Assistant's speech-to-text when the
          * phone's recognizer is still downloading or can't listen, and turns every failure into a note.
          */
         suspend fun hear(): String {
@@ -812,7 +697,7 @@ class AskActivity : ComponentActivity() {
             } catch (c: CancellationException) {
                 throw c
             } catch (_: EarUnavailable) {
-                // The phone's speech model is still downloading: use your server or Home Assistant meanwhile.
+                // The phone's speech model is still downloading: use Home Assistant's meanwhile.
                 e.release()
                 val other = otherEar()
                 if (other == null) {
@@ -821,7 +706,7 @@ class AskActivity : ComponentActivity() {
                     ""
                 } else {
                     ear = other
-                    note = "The phone's speech model is downloading; using ${if (other is HaEar) "Home Assistant" else "your server"} for now."
+                    note = "The phone's speech model is downloading; using Home Assistant for now."
                     hearViaServer(onPartial, onLevel)
                 }
             } catch (err: EarError) {
@@ -836,17 +721,17 @@ class AskActivity : ComponentActivity() {
                         PhoneEar.markUnreliable(this@AskActivity)
                         otherEar()?.let { e.release(); ear = it }
                     }
-                    // The phone couldn't listen this time; your server can.
+                    // The phone couldn't listen this time; Home Assistant can.
                     hearViaServer(onPartial, onLevel).also {
                         if (it.isBlank() && note == null) note = "Couldn't hear you (${err.describe()})."
                     }
                 }
-            } catch (_: AuthException) {
-                note = "Open Lena and sign in first."
+            } catch (e: HaAuthException) {
+                note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant.")
                 ""
             } catch (e: Exception) {
                 Logs.w("Voice", "Listening failed", e)
-                note = "Couldn't hear you: your server's speech-to-text didn't answer. Check Open WebUI → Admin → Audio."
+                note = "Couldn't hear you: Home Assistant's speech-to-text didn't answer. Check Settings → Voice assistants there."
                 ""
             }
         }
@@ -907,47 +792,9 @@ class AskActivity : ComponentActivity() {
         // The remote's talk button, kept up to date with this composition's tapOrb.
         SideEffect { onRemoteTalk = { tapOrb() } }
 
-        // Check the connections while you talk, signing in again if needed, so asking doesn't wait for it.
+        // Check Home Assistant while you talk, so asking doesn't wait for it.
         LaunchedEffect(Unit) { Connections.ensure(this@AskActivity) }
 
-        LaunchedEffect(Unit) {
-            // Assist keeps no history the app can show, and needs no model.
-            if (viaAssist) {
-                ready.complete(Unit)
-                return@LaunchedEffect
-            }
-            // Pick up the "Assistant Lena" chat, and show where you left off. It's found by name too, so
-            // it's the same chat after reinstalling, on another phone, or once it was made elsewhere.
-            try {
-                var saved = if (ongoing) Prefs.assistChat(this@AskActivity) else null
-                var found = saved?.let { id -> runCatching { api.chatOrNull(id) } }
-                if (ongoing && (saved == null || found?.getOrNull() == null && found?.isSuccess == true)) {
-                    saved = runCatching { api.chatTitled(ASSISTANT_CHAT)?.id }.getOrNull()
-                    Prefs.setAssistChat(this@AskActivity, saved)
-                    found = saved?.let { id -> runCatching { api.chatOrNull(id) } }
-                }
-                when {
-                    saved == null -> Unit // the first time: it's made when you first say something
-                    found == null || found.isFailure -> chatId = saved // can't check right now; try it when you send
-                    found.getOrNull() == null -> Prefs.setAssistChat(this@AskActivity, null) // deleted: start a new one
-                    else -> {
-                        chatId = saved
-                        val chat = found.getOrNull()!!
-                        // Found by its saved id but renamed (by hand, or by Open WebUI): give it its name back,
-                        // so it can still be found by name from another phone.
-                        val id: String = saved
-                        if (chat.optString("title") != ASSISTANT_CHAT) runCatching { api.renameChat(id, ASSISTANT_CHAT) }
-                        val earlier = api.recentTurns(chat, 50).map { (q, a) ->
-                            Turn(q).also { it.answer = a; it.done = true }
-                        }
-                        turns.addAll(0, earlier)
-                    }
-                }
-            } finally {
-                ready.complete(Unit)
-            }
-            model = runCatching { api.defaultModel(this@AskActivity) }.getOrNull()
-        }
         LaunchedEffect(Unit) {
             if (house != null) feelings = runCatching { house.feelings() }.getOrNull()
         }
@@ -987,11 +834,6 @@ class AskActivity : ComponentActivity() {
             note = note,
             // Locked: her mood, but not the reasons (they can mention people and the house).
             feelings = if (f != null && locked.value) f.copy(moodWhy = "", momentWhy = "") else f,
-            model = model,
-            chatId = chatId,
-            photo = photo,
-            // Assist only takes words; and on the lock screen, photos stay private.
-            photos = !locked.value && !viaAssist,
             prompts = prompts,
             lockedHint = startedLocked && turns.isEmpty(),
             locked = locked.value,
@@ -1011,39 +853,19 @@ class AskActivity : ComponentActivity() {
                 }
             },
             newConversation = {
-                // Start over: the old conversation stays in your history under a dated name, unpinned,
-                // and the next thing you say starts a new "Assistant Lena".
-                chatId?.takeIf { ongoing }?.let { old ->
-                    val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date())
-                    scope.launch {
-                        runCatching { api.renameChat(old, "$ASSISTANT_CHAT (until $day)") }
-                        runCatching { if (api.pinned().any { it.id == old }) api.togglePin(old) }
-                    }
-                }
+                // Start over: the next thing you say starts a new Assist conversation.
                 job?.cancel()
                 mouth?.stop()
                 ear?.finish()
                 turns.clear()
-                chatId = null
-                lastReplyId = null
                 note = null
                 heard = ""
-                if (ongoing) {
-                    Prefs.setAssistChat(this@AskActivity, null)
-                    if (viaAssist) scope.launch { AssistChat.newConversation(this@AskActivity) }
-                }
+                if (ongoing) AssistChat.newConversation(this@AskActivity)
                 phase = Phase.IDLE
                 if (!typing) listen(false)
             },
-            takePhoto = {
-                runCatching { takePhoto.launch(Photos.cameraUri(this@AskActivity)) }
-                    .onFailure { note = "No camera app to take a photo with." }
-            },
-            choosePhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            removePhoto = { photo = null },
             open = {
-                val id = chatId
-                if (id != null) openChat(id) else unlockThen {
+                unlockThen {
                     startActivity(Intent(this@AskActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     finish()
                 }
@@ -1076,10 +898,6 @@ class AskActivity : ComponentActivity() {
         val level: Float,
         val note: String?,
         val feelings: Feelings?,
-        val model: Model?,
-        val chatId: String?,
-        val photo: Photo?,
-        val photos: Boolean,
         val prompts: List<String>,
         val lockedHint: Boolean,
         val locked: Boolean,
@@ -1091,15 +909,12 @@ class AskActivity : ComponentActivity() {
         val tapOrb: () -> Unit,
         val toggleTyping: () -> Unit,
         val newConversation: () -> Unit,
-        val takePhoto: () -> Unit,
-        val choosePhoto: () -> Unit,
-        val removePhoto: () -> Unit,
         val open: () -> Unit,
         val copy: () -> Unit,
         val close: () -> Unit,
     ) {
         val last: Turn? get() = turns.lastOrNull()
-        val canSend: Boolean get() = (text.isNotBlank() || photo != null) && phase == Phase.IDLE
+        val canSend: Boolean get() = text.isNotBlank() && phase == Phase.IDLE
         val answered: Boolean get() = last?.done == true && phase == Phase.IDLE
 
         /** One line saying what's happening, for the looks that don't show the whole answer. */
@@ -1117,7 +932,7 @@ class AskActivity : ComponentActivity() {
     /** The answer so far, or a spinner while she thinks. */
     @Composable
     private fun Answer(t: Turn, style: TextStyle, ink: Color, codeBg: Color, align: TextAlign = TextAlign.Start) {
-        val shown = Markdown.clean(t.answer)
+        val shown = t.answer.trim()
         if (!t.done && shown.isBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
@@ -1147,22 +962,7 @@ class AskActivity : ComponentActivity() {
         a.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = error, textAlign = align) }
     }
 
-    /** The photo you're about to send, with a way to take it off. */
-    @Composable
-    private fun PhotoChip(a: AskUi, ink: Color) {
-        val p = a.photo ?: return
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Image(p.preview, null, contentScale = ContentScale.Crop, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
-            Text(
-                if (a.typing) "Photo attached. Ask about it, or just send." else "Photo attached. Tap the mic and ask about it.",
-                style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f),
-                modifier = Modifier.weight(1f, fill = false).padding(horizontal = 10.dp),
-            )
-            IconButton(onClick = a.removePhoto) { Icon(Icons.Outlined.Close, "Remove the photo", tint = ink) }
-        }
-    }
-
-    /** Everything that doesn't fit on a small look: talk or type, start over, photos, copy, call, open. */
+    /** Everything that doesn't fit on a small look: talk or type, start over, copy, open. */
     @Composable
     private fun MoreMenu(a: AskUi, tint: Color, everything: Boolean = true) {
         var open by remember { mutableStateOf(false) }
@@ -1175,31 +975,19 @@ class AskActivity : ComponentActivity() {
                         leadingIcon = { Icon(if (a.typing) Icons.Rounded.Mic else Icons.Outlined.Keyboard, null) },
                         onClick = { open = false; a.toggleTyping() },
                     )
-                    if (a.turns.isNotEmpty() || a.chatId != null) DropdownMenuItem(
+                    if (a.turns.isNotEmpty()) DropdownMenuItem(
                         text = { Text("New conversation") },
                         leadingIcon = { Icon(Icons.Outlined.AddComment, null) },
                         onClick = { open = false; a.newConversation() },
                     )
-                    if (a.photos) {
-                        DropdownMenuItem(
-                            text = { Text("Take a photo") },
-                            leadingIcon = { Icon(Icons.Outlined.PhotoCamera, null) },
-                            onClick = { open = false; a.takePhoto() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Choose a photo") },
-                            leadingIcon = { Icon(Icons.Outlined.Image, null) },
-                            onClick = { open = false; a.choosePhoto() },
-                        )
-                    }
-                    if (a.answered) DropdownMenuItem(
+                    if (a.answered) DropdownMenuItem(                    if (a.answered) DropdownMenuItem(
                         text = { Text("Copy her answer") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { open = false; a.copy() },
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text(if (a.chatId != null) "Open this chat in Lena" else "Open Lena") },
+                    text = { Text("Open Lena") },
                     leadingIcon = { Icon(Icons.Outlined.OpenInFull, null) },
                     onClick = { open = false; a.open() },
                 )
@@ -1313,7 +1101,6 @@ class AskActivity : ComponentActivity() {
         val codeBg = MaterialTheme.colorScheme.surfaceVariant
         val length = a.last?.answer?.length ?: 0
         LaunchedEffect(a.turns.size, length) { a.scroll.animateScrollTo(a.scroll.maxValue) }
-        var photoMenu by remember { mutableStateOf(false) }
 
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).closesOnTap(a)) {
             Surface(
@@ -1336,19 +1123,9 @@ class AskActivity : ComponentActivity() {
                             Text("Lena", style = MaterialTheme.typography.titleMedium)
                             val f = a.feelings
                             if (f != null) FeelingsLine(f)
-                            else a.model?.let {
-                                Text(it.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
                         }
-                        if (a.turns.isNotEmpty() || a.chatId != null) IconButton(onClick = a.newConversation) {
+                        if (a.turns.isNotEmpty()) IconButton(onClick = a.newConversation) {
                             Icon(Icons.Outlined.AddComment, "New conversation")
-                        }
-                        if (a.photos) Box {
-                            IconButton(onClick = { photoMenu = true }) { Icon(Icons.Outlined.AddAPhoto, "Show Lena a photo") }
-                            DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
-                                DropdownMenuItem(text = { Text("Take a photo") }, onClick = { photoMenu = false; a.takePhoto() })
-                                DropdownMenuItem(text = { Text("Choose a photo") }, onClick = { photoMenu = false; a.choosePhoto() })
-                            }
                         }
                         IconButton(onClick = a.toggleTyping) {
                             Icon(if (a.typing) Icons.Rounded.Mic else Icons.Outlined.Keyboard, if (a.typing) "Talk" else "Type")
@@ -1371,10 +1148,6 @@ class AskActivity : ComponentActivity() {
                         Column(Modifier.weight(1f, fill = false).verticalScroll(a.scroll).padding(end = 8.dp)) {
                             a.turns.forEachIndexed { i, t ->
                                 Spacer(Modifier.height(if (i == 0) 8.dp else 16.dp))
-                                t.image?.let {
-                                    Image(it, "Your photo", contentScale = ContentScale.Crop,
-                                        modifier = Modifier.padding(bottom = 6.dp).size(width = 160.dp, height = 120.dp).clip(RoundedCornerShape(12.dp)))
-                                }
                                 Text(t.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(8.dp))
                                 Answer(t, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurface, codeBg)
@@ -1390,7 +1163,6 @@ class AskActivity : ComponentActivity() {
                     // Continue / copy once there's an answer
                     if (a.answered) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
-                            if (a.chatId != null && !tv) TextButton(onClick = a.open) { Text("Continue in Lena") }
                             TextButton(onClick = a.copy) {
                                 Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -1399,7 +1171,6 @@ class AskActivity : ComponentActivity() {
                         }
                     }
 
-                    if (a.photo != null) Box(Modifier.padding(top = 8.dp)) { PhotoChip(a, MaterialTheme.colorScheme.onSurface) }
 
                     if (a.typing) TypeBar(a, Modifier.padding(top = 12.dp, end = 8.dp))
                     else VoiceBar(a.phase, a.heard, a.level, onTap = a.tapOrb)
@@ -1508,7 +1279,7 @@ class AskActivity : ComponentActivity() {
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 20.dp),
             ) {
-                val showCard = a.turns.isNotEmpty() || a.phase == Phase.LISTENING || a.note != null || a.lockedHint || a.photo != null
+                val showCard = a.turns.isNotEmpty() || a.phase == Phase.LISTENING || a.note != null || a.lockedHint
                 if (showCard) Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
@@ -1526,7 +1297,6 @@ class AskActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        PhotoChip(a, MaterialTheme.colorScheme.onSurface)
                         Notes(a, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.error)
                     }
                 }
@@ -1571,7 +1341,6 @@ class AskActivity : ComponentActivity() {
     /** The Bar look: a compact bar at the bottom, her answer in a card above it. */
     @Composable
     private fun BarLook(a: AskUi) {
-        var photoMenu by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).closesOnTap(a)) {
             Surface(
                 shape = RoundedCornerShape(32.dp),
@@ -1596,14 +1365,11 @@ class AskActivity : ComponentActivity() {
                             }
                             if (a.answered) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AssistChip(onClick = a.copy, label = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) })
-                                if (a.chatId != null) AssistChip(onClick = a.open, label = { Text("Open in Lena") },
-                                    leadingIcon = { Icon(Icons.Outlined.OpenInFull, null, Modifier.size(18.dp)) })
                                 AssistChip(onClick = a.newConversation, label = { Text("New") },
                                     leadingIcon = { Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp)) })
                             }
                         }
                     }
-                    PhotoChip(a, MaterialTheme.colorScheme.onSurface)
                     Notes(a, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.error)
 
                     // The bar: listening shows your words and a wave; otherwise a box to type in.
@@ -1622,18 +1388,7 @@ class AskActivity : ComponentActivity() {
                         }
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TypeBar(
-                                a, Modifier.weight(1f),
-                                leading = if (!a.photos) null else ({
-                                    Box {
-                                        IconButton(onClick = { photoMenu = true }) { Icon(Icons.Outlined.AddAPhoto, "Show Lena a photo") }
-                                        DropdownMenu(expanded = photoMenu, onDismissRequest = { photoMenu = false }) {
-                                            DropdownMenuItem(text = { Text("Take a photo") }, onClick = { photoMenu = false; a.takePhoto() })
-                                            DropdownMenuItem(text = { Text("Choose a photo") }, onClick = { photoMenu = false; a.choosePhoto() })
-                                        }
-                                    }
-                                }),
-                            )
+                            TypeBar(a, Modifier.weight(1f))
                             Spacer(Modifier.width(6.dp))
                             TalkButton(
                                 a, 52.dp,
@@ -1715,7 +1470,6 @@ class AskActivity : ComponentActivity() {
                                 color = dim, textAlign = TextAlign.Center)
                         }
                         Spacer(Modifier.height(12.dp))
-                        PhotoChip(a, white)
                         Notes(a, white, Color(0xFFFFB4AB), TextAlign.Center)
                     }
                 }
@@ -1741,7 +1495,7 @@ class AskActivity : ComponentActivity() {
     private fun IslandLook(a: AskUi) {
         val ink = Color.White
         val last = a.last
-        val expanded = last != null || a.note != null || a.lockedHint || a.photo != null
+        val expanded = last != null || a.note != null || a.lockedHint
         Box(Modifier.fillMaxSize().closesOnTap(a)) {
             Surface(
                 shape = RoundedCornerShape(if (expanded) 32.dp else 28.dp),
@@ -1773,12 +1527,10 @@ class AskActivity : ComponentActivity() {
                             Spacer(Modifier.height(6.dp))
                             Answer(last, MaterialTheme.typography.bodyLarge, ink, Color.White.copy(alpha = 0.14f))
                         }
-                        PhotoChip(a, ink)
                         Notes(a, ink, Color(0xFFFFB4AB))
                         if (a.answered) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = a.tapOrb) { Text("Reply", color = glowColors[0]) }
                             TextButton(onClick = a.copy) { Text("Copy", color = glowColors[0]) }
-                            if (a.chatId != null) TextButton(onClick = a.open) { Text("Open", color = glowColors[0]) }
                         }
                     }
                 }
@@ -1820,7 +1572,6 @@ class AskActivity : ComponentActivity() {
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                PhotoChip(a, ink)
                 Notes(a, ink, Color(0xFFFFB4AB), TextAlign.Center)
                 if (a.typing) TypeBar(a, Modifier.keepsTaps(), leading = { MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant) })
                 else Row(

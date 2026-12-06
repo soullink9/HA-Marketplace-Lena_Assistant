@@ -18,7 +18,7 @@ import kotlin.math.sqrt
  * recognizer opened it again: a second or two with no microphone, so what you said straight after her
  * name was lost, and sometimes the recognizer found the microphone still busy. Now the wake word keeps
  * recording and passes the sound on through a pipe ([offer]); the sheet takes it ([take]) and gives it to
- * the recognizer (Android's EXTRA_AUDIO_SOURCE) or to your server's speech-to-text. Closing the relay
+ * the recognizer (Android's EXTRA_AUDIO_SOURCE) or to Home Assistant's speech-to-text. Closing the relay
  * ends the hand-off, and the wake word lets go of the microphone.
  *
  * The audio is 16 kHz, 16-bit, mono PCM, little-endian, the same the wake word listens to.
@@ -114,7 +114,7 @@ object MicRelay {
  * Lena's own microphone, piped to the phone's recognizer for one question ([PhoneEar]), the same way the
  * wake word hands its microphone on ([MicRelay]). The recognizer then never opens the microphone itself:
  * on a Galaxy Z Fold6 it stopped getting any sound that way (the level never moved, and it heard nothing),
- * while Lena's own recording, the one Open WebUI's mic button uses, still worked. The words still come
+ * while Lena's own recording still worked. The words still come
  * from the phone's own speech-to-text, and the sound never leaves the phone.
  *
  * [onLevel] gets the loudness of each 20 ms (0 to 1), for the orb: the recognizer may not report a level

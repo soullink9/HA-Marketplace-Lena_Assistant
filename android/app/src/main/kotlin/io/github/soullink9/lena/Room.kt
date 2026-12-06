@@ -31,9 +31,8 @@ data class RoomInfo(
  * Where this display is, like a Home Assistant Voice satellite: the app registers itself with the Lena
  * integration as a display (a device you put in a room in Home Assistant), and from then on:
  *
- * - Assist is told which device it's hearing from, so "turn on the lights" means this room's.
- * - Open WebUI is told the room, and where music goes when no room is named ([note]); for another room
- *   or the whole home she finds that room's speakers with her Home Assistant tools.
+ * - Assist is told which device it's hearing from, so "turn on the lights" means this room's, and music
+ *   asked for without a room plays in it.
  * - Announcements (lena.announce) for this display are spoken here ([DisplaySync]).
  *
  * The registration is checked again every [REFRESH_MS], so moving the display to another room in Home
@@ -94,14 +93,6 @@ object Room {
         }
     }
 
-    /** The speaker you chose for music here (Settings → Connections → Home Assistant), or "" for automatic. */
-    fun chosenSpeaker(c: Context): String = p(c).getString("music", "") ?: ""
-
-    /** Chooses where music goes when no room is named; "" leaves it to the room. */
-    fun chooseSpeaker(c: Context, entityId: String) {
-        p(c).edit().putString("music", entityId).apply()
-    }
-
     /** Home Assistant's speech-to-text engine for Hearing you → Home Assistant, or "" for its first one. */
     fun sttEngine(c: Context): String = p(c).getString("stt_engine", "") ?: ""
 
@@ -112,7 +103,7 @@ object Room {
     /** The Home Assistant speaker she speaks through (Speak through), or "" for this device. */
     fun voiceSpeaker(c: Context): String = p(c).getString("voice_speaker", "") ?: ""
 
-    /** Home Assistant's text-to-speech voice (a tts entity) used on that speaker. */
+    /** Home Assistant's text-to-speech voice (a tts entity) used on that speaker, or on this device with Her voice set to Home Assistant's. */
     fun voiceEngine(c: Context): String = p(c).getString("voice_engine", "") ?: ""
 
     /** Chooses the speaker and voice; empty speaker means she speaks on this device again. */
@@ -132,34 +123,6 @@ object Room {
 
     fun chooseBriefingSensor(c: Context, entityId: String) {
         p(c).edit().putString("briefing_sensor", entityId.trim()).apply()
-    }
-
-    /** Where music goes when no room is named: the chosen speaker, or the room's (Music Assistant's first). */
-    fun musicSpeaker(c: Context): Speaker? {
-        val room = info(c).value
-        val chosen = chosenSpeaker(c)
-        if (chosen.isNotBlank()) return room?.speakers?.firstOrNull { it.entityId == chosen } ?: Speaker(chosen, chosen, false)
-        return room?.speakers?.firstOrNull()
-    }
-
-    /**
-     * For Open WebUI, with each request: which room she's in, and where music goes. Null when the display
-     * isn't in a room and no speaker is chosen.
-     */
-    fun note(c: Context): String? {
-        val room = info(c).value
-        val speaker = musicSpeaker(c)
-        val parts = mutableListOf<String>()
-        if (room?.area != null) {
-            parts += "You're speaking through Lena's display in the ${room.area} (a Home Assistant area). When they don't " +
-                "name a room, \"here\", \"this room\" and things like \"the lights\" mean the ${room.area}."
-        }
-        if (speaker != null) {
-            parts += "Music, radio or podcasts asked for without naming a room play on ${speaker.name} (${speaker.entityId})" +
-                (if (speaker.musicAssistant) ", a Music Assistant player." else ".") +
-                " If they name another room, or the whole home, use your Home Assistant tools to find the speakers there and play it on those."
-        }
-        return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 
     private fun save(c: Context, info: RoomInfo?) {

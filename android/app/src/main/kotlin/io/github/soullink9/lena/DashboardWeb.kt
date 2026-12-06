@@ -8,9 +8,8 @@ import android.webkit.WebView
 /**
  * The dashboards' web view, kept for as long as the app runs.
  *
- * Chat and Home are two screens in one Android task: one app in Recents, and switching between them uses
- * the switch's own transition, closing one screen as the other opens. A new dashboard screen would start
- * Home Assistant from scratch, which is slow, so the web view outlives its screen: when the screen closes
+ * A new dashboard screen would start Home Assistant from scratch, which is slow, so the web view outlives
+ * its screen: when the screen closes
  * it's set aside, page and all ([putAside]), and the next dashboard screen takes it back ([take]).
  *
  * It's made on a [MutableContextWrapper], so it always belongs to the screen showing it (and to the app

@@ -122,15 +122,9 @@ def seconds(*options: tuple[str, int]) -> dict[str, str]:
 # Every setting with a default, in the order Settings shows them. The labels are the app's own, so the
 # file reads like the screen. Keep in step with Prefs.kt (which uses Defaults.*) and the Settings pages.
 SETTINGS = [
-    Setting("Connections › Who answers › Lena answers through", "ANSWERS", "Answerer", {
-        "Open WebUI": "Answerer.OPEN_WEBUI", "Home Assistant Assist": "Answerer.ASSIST"}, reset=False),
-    Setting("Connections › Model › Her context size", "CONTEXT_TOKENS", "Int", number_range=(2048, 1_048_576),
-            reset=False),
     Setting("Wall display › Screensaver › Screensaver after", "DIM_SECONDS", "Int", seconds(
         ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300), ("10 minutes", 600),
         ("15 minutes", 900), ("30 minutes", 1800), ("1 hour", 3600), ("Never", 0))),
-    Setting("Wall display › Screensaver › Back from your chats after", "RETURN_SECONDS", "Int", seconds(
-        ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300), ("10 minutes", 600), ("Never", 0))),
     Setting("Wall display › Screensaver › Each photo for", "SLIDE_SECONDS", "Int", seconds(
         ("5 seconds", 5), ("10 seconds", 10), ("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60), ("5 minutes", 300))),
     Setting("Wall display › Screensaver › Transition", "SLIDE_TRANSITION", "SlideTransition", {
@@ -168,9 +162,9 @@ SETTINGS = [
         "Orb": "AskStyle.ORB", "Sheet": "AskStyle.SHEET", "Glow": "AskStyle.GLOW", "Bar": "AskStyle.BAR",
         "Island": "AskStyle.ISLAND", "Subtitles": "AskStyle.SUBTITLES"}),
     Setting("Talking to Lena › How she looks and sounds › Hearing you", "HEARING", "Hearing", {
-        "On this phone": "Hearing.PHONE", "Your server": "Hearing.SERVER", "Home Assistant": "Hearing.HOME_ASSISTANT"}),
+        "Home Assistant": "Hearing.HOME_ASSISTANT", "On this phone": "Hearing.PHONE"}),
     Setting("Talking to Lena › How she looks and sounds › Her voice", "SPEAKING", "Speaking", {
-        "Your server's voice": "Speaking.SERVER", "The phone's voice": "Speaking.PHONE",
+        "Home Assistant's voice": "Speaking.HOME_ASSISTANT", "The phone's voice": "Speaking.PHONE",
         "Don't read replies aloud": "Speaking.OFF"}),
     Setting("Talking to Lena › How she looks and sounds › Her voice follows her mood", "MOOD_VOICE", "Boolean", ON_OFF),
     Setting("Talking to Lena › How she looks and sounds › Adjust her volume", "AUTO_VOLUME", "Boolean", ON_OFF),
@@ -187,18 +181,8 @@ SETTINGS = [
     Setting("Talking to Lena › How she looks and sounds › Keep listening", "FOLLOW_UP", "FollowUp", {
         "After every reply": "FollowUp.ALWAYS", "When she asks a question": "FollowUp.QUESTIONS", "Off": "FollowUp.OFF"}),
     Setting("Talking to Lena › Interacting with Lena › The assistant gesture opens", "ASSIST", "AssistAction", {
-        "Talk to Lena": "AssistAction.ASK", "Type to Lena": "AssistAction.TYPE", "New chat": "AssistAction.CHAT"}),
+        "Talk to Lena": "AssistAction.ASK", "Type to Lena": "AssistAction.TYPE"}),
     Setting("Talking to Lena › Interacting with Lena › On the lock screen", "LOCK_SCREEN", "Boolean", ON_OFF),
-    Setting("Chat screen configuration › Chat screen › Lena's look", "LENA_LOOK", "Boolean", ON_OFF),
-    Setting("Chat screen configuration › Chat screen › Open WebUI's own menus", "OPEN_WEBUI_MENUS", "Boolean", ON_OFF),
-    Setting("Chat screen configuration › Chat screen › Chat | Home switch", "HOME_SWITCH", "Boolean", ON_OFF),
-    Setting("Chat screen configuration › Chat screen › Pinned chats", "PINNED_SHOWN", "Int", {
-        "3": "3", "5": "5", "8": "8", "12": "12"}),
-    Setting("Chat screen configuration › Chat screen › Folders", "DRAWER_FOLDERS", "Boolean", ON_OFF),
-    Setting("Chat screen configuration › Chat screen › All chats list style", "CHAT_LIST", "ChatListStyle", {
-        "Slim groups": "ChatListStyle.SLIM", "Rounded groups": "ChatListStyle.GROUPS", "Flat list": "ChatListStyle.FLAT",
-        "Title and time": "ChatListStyle.TIMED", "Timeline": "ChatListStyle.TIMELINE", "Folding days": "ChatListStyle.FOLDING"}),
-    Setting("Device customization › Notifications › Reply notifications", "NOTIFY_REPLIES", "Boolean", ON_OFF),
     Setting("Device customization › Notifications › Alerts on this device", "ALERTS", "Boolean", ON_OFF),
     Setting("Device customization › Widgets and tile › Her mood on the widget", "WIDGET_MOOD", "Boolean", ON_OFF),
 ]

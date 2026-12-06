@@ -4,8 +4,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Whether Lena is in the middle of something: a conversation in the sheet (listening, thinking or
- * speaking), or her own chat waiting for Assist. The timers that act on "no one's touched it for a while"
- * (the wall display's screensaver, and going back from your chats to the dashboards) wait while she is,
+ * speaking). The timers that act on "no one's touched it for a while" (the wall display's screensaver)
+ * wait while she is,
  * and start counting again only once she's done, so a long think never ends in the screensaver.
  *
  * Each screen marks itself ([set]) rather than sharing one flag: a sheet closing just as a new one opens

@@ -35,14 +35,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,7 +47,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -69,10 +65,7 @@ import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Hearing
@@ -89,7 +82,6 @@ import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.automirrored.outlined.ViewSidebar
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -99,9 +91,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Scaffold
@@ -128,9 +118,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.AdminPanelSettings
-import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Replay
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -140,11 +128,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
@@ -176,11 +161,9 @@ class SettingsActivity : ComponentActivity() {
      */
     private enum class Page(val title: String, val section: Area?) {
         MAIN("Settings", null),
-        OPEN_WEBUI("Open WebUI", Area.CONNECTIONS), HOME_ASSISTANT("Home Assistant", Area.CONNECTIONS),
-        WHO_ANSWERS("Who answers", Area.CONNECTIONS), MODEL("Model", Area.CONNECTIONS),
+        HOME_ASSISTANT("Home Assistant", Area.CONNECTIONS), AGENT("Her agent", Area.CONNECTIONS),
         WALL_IDLE("Screensaver", Area.WALL), WALL_DASHBOARDS("Dashboards", Area.WALL), CAMERAS("Cameras", Area.WALL),
         WAKE("Wake word", Area.TALKING), LOOK_SOUND("How she looks and sounds", Area.TALKING), GESTURE("Interacting with Lena", Area.TALKING),
-        CHAT_SCREEN("Chat screen", Area.CHAT_SCREEN),
         NOTIFICATIONS("Notifications", Area.DEVICE), PHONE("Widgets and tile", Area.DEVICE),
         QUICK("Quick prompts", Area.DEVICE), SCHEDULED("Scheduled prompts", Area.DEVICE), SCHEDULE("Scheduled prompt", Area.DEVICE),
         ALARMS("Alarms and timers", Area.DEVICE),
@@ -204,7 +187,7 @@ class SettingsActivity : ComponentActivity() {
     /** The sections of the main list, in order; each row in them opens a page (or Android's settings). */
     private enum class Area(val title: String) {
         CONNECTIONS("Connections"), WALL("Wall display"), TALKING("Talking to Lena"),
-        CHAT_SCREEN("Chat screen configuration"), DEVICE("Device customization"), ABOUT("About"),
+        DEVICE("Device customization"), ABOUT("About"),
     }
 
     private lateinit var original: Settings
@@ -215,7 +198,7 @@ class SettingsActivity : ComponentActivity() {
         WallDisplay.touched()
     }
 
-    /** Keeps the settings as they were on arrival, to tell on leaving whether the server changed. */
+    /** Keeps the settings as they were on arrival. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WallDisplay.watch(this)
@@ -235,12 +218,8 @@ class SettingsActivity : ComponentActivity() {
         lifecycleScope.launch { runCatching { LenaWidget().updateAll(app) } }
     }
 
-    /** Leaving settings: if you changed which server Lena uses, start her again on it. */
+    /** Leaving settings. */
     private fun leave() {
-        val now = Prefs.load(this)
-        if (now.server.isNotBlank() && (now.server != original.server || now.signIn != original.signIn)) {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        }
         finish()
     }
 
@@ -260,15 +239,7 @@ class SettingsActivity : ComponentActivity() {
         }
         var editing by remember { mutableStateOf<String?>(null) }
         var query by remember { mutableStateOf("") } // Search settings; kept while you look at a result
-        var models by remember { mutableStateOf<List<Model>>(emptyList()) }
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
-        LaunchedEffect(Unit) {
-            Api.from(this@SettingsActivity)?.let { api ->
-                models = runCatching { api.models() }.getOrDefault(emptyList())
-                if (models.isNotEmpty()) Prefs.rememberLena(this@SettingsActivity, models)
-            }
-        }
 
         /** Saves a change straight away. Addresses only once they're valid; the page shows why not. */
         fun set(n: Settings) {
@@ -277,12 +248,10 @@ class SettingsActivity : ComponentActivity() {
             Prefs.save(
                 this@SettingsActivity,
                 n.copy(
-                    server = Prefs.normalize(n.server) ?: saved.server,
-                    signIn = Prefs.normalizeSignIn(n.signIn) ?: saved.signIn,
                     haServer = if (n.haServer.isBlank()) "" else Prefs.normalize(n.haServer) ?: saved.haServer,
                 ),
             )
-            val wantsNotifications = n.notifyReplies || n.schedules.any { it.enabled }
+            val wantsNotifications = n.schedules.any { it.enabled }
             if (wantsNotifications && !this@SettingsActivity.notificationsAllowed()) {
                 notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
@@ -323,14 +292,11 @@ class SettingsActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         when (shown) {
-                            Page.MAIN -> Main(s, models, ::set, query, { query = it }) { page = it }
-                            Page.OPEN_WEBUI -> OpenWebUiPage(s, ::set)
+                            Page.MAIN -> Main(s, ::set, query, { query = it }) { page = it }
                             Page.HOME_ASSISTANT -> HomeAssistantPage(s, ::set) { page = it }
-                            Page.WHO_ANSWERS -> WhoAnswersPage(s, ::set) { page = it }
-                            Page.MODEL -> ModelPage(s, models, ::set)
+                            Page.AGENT -> AgentPage(s, ::set) { page = it }
                             Page.GESTURE -> GesturePage(s, ::set)
                             Page.LOOK_SOUND -> LookSoundPage(s, ::set)
-                            Page.CHAT_SCREEN -> ChatScreenPage(s, ::set)
                             Page.QUICK -> QuickPage(s, ::set)
                             Page.SCHEDULED -> ScheduledPage(s, ::set) { id -> editing = id; page = Page.SCHEDULE }
                             Page.SCHEDULE -> SchedulePage(s, editing, ::set) { page = Page.SCHEDULED }
@@ -353,19 +319,18 @@ class SettingsActivity : ComponentActivity() {
     // ---- The list ---------------------------------------------------------------------------
 
     /**
-     * The main list: a search box, then sections (Connections, Wall display, Talking to Lena, Chat screen
-     * configuration, Device customization, About). Every row says how it's set and opens its own page, or
+     * The main list: a search box, then sections (Connections, Wall display, Talking to Lena, Device
+     * customization, About). Every row says how it's set and opens its own page, or
      * Android's own setting for the three things only Android can change.
      */
     @Composable
-    private fun Main(s: Settings, models: List<Model>, set: (Settings) -> Unit, query: String, onQuery: (String) -> Unit, open: (Page) -> Unit) {
+    private fun Main(s: Settings, set: (Settings) -> Unit, query: String, onQuery: (String) -> Unit, open: (Page) -> Unit) {
         val house = hasHouse()
         SearchField(query, "Search settings") { onQuery(it) }
         if (query.isNotBlank()) {
             SearchResults(query, open)
             return
         }
-        val modelName = models.firstOrNull { it.id == s.model }?.name ?: s.model.ifBlank { "Lena, automatically" }
         // Every address and sign-in at once, typed on a phone (the only practical way on a TV) and
         // confirmed here ([PhoneSetupActivity]); Settings shows what it saved when it comes back.
         val setup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -375,23 +340,19 @@ class SettingsActivity : ComponentActivity() {
             Item(Icons.Outlined.QrCode2, "Set up from your phone", "Addresses and sign-ins, typed on your phone and saved here") {
                 setup.launch(Intent(this@SettingsActivity, PhoneSetupActivity::class.java))
             }
-            // With Assist answering, Open WebUI isn't used at all, so its rows step aside.
-            val assist = s.answers == Answerer.ASSIST
             // How each server answered its last check ([Connections.state]); opening Settings checks
             // again if the last check is more than a minute old.
             val status by Connections.state.collectAsState()
             LaunchedEffect(Unit) { Connections.ensure(this@SettingsActivity) }
-            if (!assist) Item(Icons.Outlined.Language, "Open WebUI", withStatus(host(s.server) ?: "Not set", status[Server.OPEN_WEBUI])) {
-                open(Page.OPEN_WEBUI)
-            }
             Item(Icons.Outlined.Home, "Home Assistant", withStatus(if (house) host(s.haServer) ?: "Connected" else "Not connected", status[Server.HOME_ASSISTANT])) {
                 open(Page.HOME_ASSISTANT)
             }
-            Item(Icons.Outlined.Assistant, "Who answers", s.answers.label) { open(Page.WHO_ANSWERS) }
-            if (!assist) Item(Icons.Outlined.SmartToy, "Model", "$modelName · %,d tokens".format(s.contextTokens)) { open(Page.MODEL) }
+            Item(Icons.Outlined.Assistant, "Her agent", if (s.assistAgent.isEmpty()) "The one the Lena integration set up" else s.assistAgent) {
+                open(Page.AGENT)
+            }
             RefreshItem()
         }
-        // On a TV, Lena is the wall display and nothing else: no chat, no widgets, no assistant gesture ([Tv]).
+        // On a TV, Lena is the wall display and nothing else: no widgets, no assistant gesture ([Tv]).
         val tv = remember { Tv.isTv(this@SettingsActivity) }
         Section(Area.WALL.title) {
             val home = remember { DashboardActivity.isHomeScreen(this@SettingsActivity) }
@@ -429,12 +390,6 @@ class SettingsActivity : ComponentActivity() {
             Item(Icons.Outlined.RecordVoiceOver, "How she looks and sounds", "${s.askStyle.label} · ${voiceLabel(s)}") { open(Page.LOOK_SOUND) }
             Item(Icons.Outlined.TouchApp, "Interacting with Lena", gestureLabel(s.assist) + if (s.lockScreen) " · on the lock screen" else "") {
                 open(Page.GESTURE)
-            }
-        }
-        if (!tv) Section(Area.CHAT_SCREEN.title) {
-            Item(Icons.AutoMirrored.Outlined.ViewSidebar, "Chat screen",
-                if (s.answers == Answerer.ASSIST) (if (s.homeSwitch) "Chat | Home switch on" else "Chat | Home switch off") else chatScreenLabel(s)) {
-                open(Page.CHAT_SCREEN)
             }
         }
         Section(Area.DEVICE.title) {
@@ -635,10 +590,10 @@ class SettingsActivity : ComponentActivity() {
             title = { Text("Return to defaults?") },
             text = {
                 Text(
-                    "Timings, the wake word's options, how she looks and sounds, the chat screen, notifications and the " +
-                        "screensaver's options go back to how a new install starts.\n\nKept: your Open WebUI and Home Assistant " +
-                        "connections, the model and context size, your dashboards, the screensaver's album, whether she listens " +
-                        "for her name, your quick and scheduled prompts, and your order of pinned chats and folders."
+                    "Timings, the wake word's options, how she looks and sounds, notifications and the screensaver's " +
+                        "options go back to how a new install starts.\n\nKept: your Home Assistant connection and her agent, " +
+                        "your dashboards, the screensaver's album, whether she listens for her name, and your quick and " +
+                        "scheduled prompts."
                 )
             },
             confirmButton = {
@@ -661,15 +616,14 @@ class SettingsActivity : ComponentActivity() {
     }
 
     /**
-     * Refresh all connections: checks the servers in use again ([Connections.ensure], which also updates
-     * their rows) and says how each answered, and has your chats and the dashboards reload their pages when
-     * you go back to them. (It replaces the reload buttons that were in the menu and on the wall display.)
+     * Refresh all connections: checks Home Assistant again ([Connections.ensure], which also updates its
+     * row) and says how it answered, and has the dashboards reload their pages when you go back to them. (It replaces the reload buttons that were in the menu and on the wall display.)
      */
     @Composable
     private fun RefreshItem() {
         val scope = rememberCoroutineScope()
         var result by remember { mutableStateOf<String?>(null) }
-        Item(Icons.Outlined.Refresh, "Refresh all connections", result ?: "Checks the servers and reloads your chats and dashboards") {
+        Item(Icons.Outlined.Refresh, "Refresh all connections", result ?: "Checks Home Assistant and reloads your dashboards") {
             Refresh.request()
             result = "Checking…"
             scope.launch {
@@ -680,18 +634,12 @@ class SettingsActivity : ComponentActivity() {
                 }
                 Connections.ensure(c, fresherThanMs = 0)
                 val status = Connections.state.value
-                val chat = when {
-                    Prefs.server(c) == null -> "No Open WebUI"
-                    Prefs.answers(c) == Answerer.ASSIST -> null // not used while Assist answers
-                    status[Server.OPEN_WEBUI]?.ok == true -> Api.from(c)?.version()?.let { "Open WebUI $it" } ?: "Open WebUI connected"
-                    else -> "Open WebUI unreachable"
-                }
                 val house = when {
                     HomeAssistant.from(c) == null -> "No Home Assistant"
                     status[Server.HOME_ASSISTANT]?.ok == true -> "Home Assistant connected"
                     else -> "Home Assistant unreachable"
                 }
-                result = listOfNotNull(chat, house, "pages reload when you go back").joinToString(" · ")
+                result = listOf(house, "pages reload when you go back").joinToString(" · ")
             }
         }
     }
@@ -766,28 +714,20 @@ class SettingsActivity : ComponentActivity() {
      */
     private val findable by lazy {
         listOf(
-            Findable("Open WebUI address", "server url https chat connect", Page.OPEN_WEBUI),
-            Findable("Sign-in address", "authentik proxy sso single sign-on login", Page.OPEN_WEBUI),
-            Findable("Sign in by herself", "auto sign-in automatic login password email ldap signed out session restart", Page.OPEN_WEBUI),
             Findable("Home Assistant address and token", "ha url connect long-lived access token test connection integration", Page.HOME_ASSISTANT),
             Findable("This display's room", "area room satellite voice preview where location", Page.HOME_ASSISTANT),
-            Findable("Music plays on", "music speaker music assistant media player whole home audio radio", Page.HOME_ASSISTANT),
             Findable("Set up from your phone", "qr code phone scan type password token address sign in remote keyboard", null, Area.CONNECTIONS) {
                 startActivity(Intent(this, PhoneSetupActivity::class.java))
             },
             Findable("Cameras", "camera cameras security unifi protect doorbell motion spotlight rotate cctv video live", Page.CAMERAS),
-            Findable("Who answers", "open webui home assistant assist conversation agent voice assistant answers through", Page.WHO_ANSWERS),
-            Findable("Assist's conversation agent", "home assistant assist agent ollama openai google conversation", Page.WHO_ANSWERS),
-            Findable("Model", "llm ollama default model lena gemma new chats", Page.MODEL),
+            Findable("Her agent", "home assistant assist conversation agent ollama voice assistant answers through model", Page.AGENT),
             Findable("Refresh all connections", "reload refresh reconnect check server page dashboard", null, Area.CONNECTIONS) {
                 Refresh.request()
-                Toast.makeText(this, "Your chats and dashboards reload when you go back to them", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Your dashboards reload when you go back to them", Toast.LENGTH_SHORT).show()
             },
-            Findable("Assistant Lena chat", "conversation history new conversation one chat", Page.MODEL),
-            Findable("Her context size", "tokens num_ctx memory length context window conversation", Page.MODEL),
             Findable("Make it this device's home screen", "home app launcher dashboard mode full screen kiosk tablet", null, Area.WALL, ::openHomeSettings),
             Findable("Make it this device's screensaver", "android screen saver dream charging daydream", null, Area.WALL, ::openDreamSettings),
-            Findable("Screensaver", "idle dim timeout sleep when no one's around back from your chats", Page.WALL_IDLE),
+            Findable("Screensaver", "idle dim timeout sleep when no one's around", Page.WALL_IDLE),
             Findable("Photo frame", "photos album immich slideshow pictures shuffle transition fit crop faces", Page.WALL_IDLE),
             Findable("Her clock", "clock night dim time weather", Page.WALL_IDLE),
             Findable("Motion sensor", "presence wake up binary_sensor motion", Page.WALL_IDLE),
@@ -802,15 +742,8 @@ class SettingsActivity : ComponentActivity() {
             Findable("Her voice", "text-to-speech tts read aloud piper speak mute sounds", Page.LOOK_SOUND),
             Findable("Her voice follows her mood", "mood voice pitch speed", Page.LOOK_SOUND),
             Findable("Keep listening", "follow-up continue conversation listen again mic", Page.LOOK_SOUND),
-            Findable("The assistant gesture opens", "assistant gesture talk type new chat interacting", Page.GESTURE),
+            Findable("The assistant gesture opens", "assistant gesture talk type interacting", Page.GESTURE),
             Findable("On the lock screen", "locked privacy unlock lockscreen", Page.GESTURE),
-            Findable("Lena's look for Open WebUI", "theme colours colors claude warm serif font appearance style dark light", Page.CHAT_SCREEN),
-            Findable("Open WebUI's own menus", "header sidebar model selector chat controls sign out", Page.CHAT_SCREEN),
-            Findable("Chat | Home switch", "dashboard switcher home assistant toggle top bar", Page.CHAT_SCREEN),
-            Findable("Pinned chats in the menu", "drawer pinned how many limit sidebar order reorder", Page.CHAT_SCREEN),
-            Findable("Folders in the menu", "drawer folders groups sidebar order reorder", Page.CHAT_SCREEN),
-            Findable("All chats list style", "chat list slim groups flat timeline folding days drawer history appearance", Page.CHAT_SCREEN),
-            Findable("Reply notifications", "lena finished notify answer done", Page.NOTIFICATIONS),
             Findable("Alerts on ${Tv.thisDevice(this@SettingsActivity)}", "worried leak alarm house warning notify", Page.NOTIFICATIONS),
             Findable("Widget", "home screen launcher mood on widget", Page.PHONE),
             Findable("Quick Settings tile", "notification shade pull-down tile talk", Page.PHONE),
@@ -824,9 +757,7 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun SearchResults(query: String, open: (Page) -> Unit) {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-        // Open WebUI's own pages don't come up while Assist answers (they aren't in the list either).
-        val openWebUiOnly = if (Prefs.answers(this) == Answerer.ASSIST) setOf(Page.OPEN_WEBUI, Page.MODEL) else emptySet()
-        val found = findable.filter { f -> f.page !in openWebUiOnly }.filter { f ->
+        val found = findable.filter { f ->
             val text = listOf(f.title, f.words, f.page?.title.orEmpty(), f.section?.title.orEmpty()).joinToString(" ").lowercase()
             words.all { it in text }
         }
@@ -1057,106 +988,6 @@ class SettingsActivity : ComponentActivity() {
     }
 
     /**
-     * Your Open WebUI's address, optional sign-in addresses (for a sign-in proxy), and signing in by
-     * herself.
-     */
-    @Composable
-    private fun OpenWebUiPage(s: Settings, set: (Settings) -> Unit) {
-        Group {
-            FieldItem {
-                OutlinedTextField(
-                    value = s.server, onValueChange = { set(s.copy(server = it)) },
-                    label = { Text("Address") }, placeholder = { Text("https://ai.example.com") },
-                    isError = s.server.isNotBlank() && Prefs.normalize(s.server) == null,
-                    supportingText = { Text(if (s.server.isNotBlank() && Prefs.normalize(s.server) == null) "Use your https:// address" else "Where your Open WebUI is. HTTPS only.") },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            FieldItem {
-                val bad = Prefs.normalizeSignIn(s.signIn) == null
-                OutlinedTextField(
-                    value = s.signIn, onValueChange = { set(s.copy(signIn = it)) },
-                    label = { Text("Sign-in address (optional)") }, placeholder = { Text("https://auth.example.com") },
-                    isError = bad,
-                    supportingText = { Text(if (bad) "Use https:// addresses" else "Only if you sign in through another site, such as Authentik. Separate several with spaces.") },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        Footnote("Changing these signs you in again when you leave settings.")
-
-        AutoSignInSection(s, set)
-    }
-
-    /** Signing in again by itself when Open WebUI ends the session, with details kept encrypted on the phone. */
-    @Composable
-    private fun AutoSignInSection(s: Settings, set: (Settings) -> Unit) {
-        val scope = rememberCoroutineScope()
-        var user by remember { mutableStateOf("") }
-        var password by remember { mutableStateOf("") }
-        var userSaved by remember { mutableStateOf(Secrets.has(this, OpenWebUiSignIn.USER)) }
-        var passwordSaved by remember { mutableStateOf(Secrets.has(this, OpenWebUiSignIn.PASSWORD)) }
-        var check by remember { mutableStateOf<String?>(null) }
-        Section("Sign in by herself") {
-            PickItem(Icons.Outlined.Key, "When Open WebUI signs her out", AutoSignIn.entries.map { it to it.label }, s.autoSignIn) {
-                set(s.copy(autoSignIn = it))
-                check = null
-            }
-            if (s.autoSignIn != AutoSignIn.OFF) {
-                FieldItem {
-                    OutlinedTextField(
-                        value = user,
-                        onValueChange = {
-                            user = it
-                            check = null
-                            if (it.isNotBlank()) { Secrets.put(this@SettingsActivity, OpenWebUiSignIn.USER, it.trim()); userSaved = true }
-                        },
-                        label = { Text((if (s.autoSignIn == AutoSignIn.LDAP) "User name" else "Email") + if (userSaved && user.isBlank()) " (saved)" else "") },
-                        placeholder = { Text(if (userSaved) "Type a new one to replace it" else "") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = if (s.autoSignIn == AutoSignIn.LDAP) KeyboardType.Text else KeyboardType.Email),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                FieldItem {
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            check = null
-                            if (it.isNotEmpty()) { Secrets.put(this@SettingsActivity, OpenWebUiSignIn.PASSWORD, it); passwordSaved = true }
-                        },
-                        label = { Text(if (passwordSaved && password.isEmpty()) "Password (saved)" else "Password") },
-                        placeholder = { Text(if (passwordSaved) "Type a new one to replace it" else "") },
-                        supportingText = { Text("Stored encrypted on ${Tv.thisDevice(this@SettingsActivity)} and sent only to your Open WebUI.") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        trailingIcon = {
-                            if (userSaved || passwordSaved) IconButton(onClick = {
-                                Secrets.put(this@SettingsActivity, OpenWebUiSignIn.USER, null)
-                                Secrets.put(this@SettingsActivity, OpenWebUiSignIn.PASSWORD, null)
-                                userSaved = false; passwordSaved = false; user = ""; password = ""; check = null
-                            }) { Icon(Icons.Outlined.Delete, "Forget the saved sign-in") }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Item(null, "Test connection", check ?: "Signs in once with these details") {
-                    scope.launch {
-                        check = "Signing in…"
-                        check = OpenWebUiSignIn.test(this@SettingsActivity)
-                    }
-                }
-            }
-        }
-        Footnote("When Open WebUI restarts it can sign out every device, which leaves a wall tablet stuck on its sign-in page. " +
-            "With this on, Lena signs in again by herself, in the app and for scheduled prompts and the wall display. " +
-            "It can't do single sign-on (Authentik, Google). Better still: set WEBUI_SECRET_KEY on your Open WebUI server, " +
-            "so a restart doesn't sign anyone out in the first place.")
-    }
-
-    /**
      * Home Assistant's address and token (kept encrypted), and a connection test that also checks for the
      * Lena integration. This phone's alerts are under Notifications.
      */
@@ -1227,7 +1058,7 @@ class SettingsActivity : ComponentActivity() {
             Item(Icons.Outlined.Dashboard, "Wall display dashboards", "Your dashboards on a tablet") { open(Page.WALL_DASHBOARDS) }
         }
         DisplayRoom(scope)
-        Footnote("Home Assistant also gives the wall display its dashboards and photos, and the Chat | Home switch somewhere to go.")
+        Footnote("Home Assistant also gives the wall display its dashboards and photos.")
     }
 
     /**
@@ -1237,7 +1068,6 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun DisplayRoom(scope: kotlinx.coroutines.CoroutineScope) {
         val room by Room.info(this).collectAsState()
-        var chosen by remember { mutableStateOf(Room.chosenSpeaker(this)) }
         var all by remember { mutableStateOf<List<Speaker>>(emptyList()) }
         var voices by remember { mutableStateOf<List<Speaker>>(emptyList()) }
         var voiceSpeaker by remember { mutableStateOf(Room.voiceSpeaker(this)) }
@@ -1254,13 +1084,6 @@ class SettingsActivity : ComponentActivity() {
                 info.area?.let { "${info.name} is in the $it" }
                     ?: "Not in a room yet. In Home Assistant, open “${info.name}” under the Lena integration and choose its area.") {
                 scope.launch { Room.refresh(this@SettingsActivity, force = true) }
-            }
-            val automatic = info.speakers.firstOrNull()?.let { "With the room: ${it.name}" } ?: "With the room (no speaker there yet)"
-            val options = listOf("" to automatic) + (info.speakers + all).distinctBy { it.entityId }.map { it.entityId to it.name }
-            PickItem(Icons.Outlined.Speaker, "Music plays on", options, chosen,
-                detail = { id -> if (id.isEmpty()) "The room's Music Assistant player first" else null }) {
-                chosen = it
-                Room.chooseSpeaker(this@SettingsActivity, it)
             }
             // Speak through: everything she says on a Home Assistant speaker instead of this device.
             val through = listOf("" to "This device") + (info.speakers + all).distinctBy { it.entityId }.map { it.entityId to it.name }
@@ -1280,21 +1103,13 @@ class SettingsActivity : ComponentActivity() {
         }
         if (voiceSpeaker.isNotEmpty() && voices.isEmpty()) Footnote("Speak through needs a text-to-speech voice in Home Assistant (such as Piper): none was found.")
         Footnote("Like Home Assistant Voice: Assist hears which room you're in, so “turn on the lights” means this room's; " +
-            "Lena is told the room too, and plays music here unless you name another room (or the whole home). " +
+            "music plays here unless you name another room. " +
             "Announcements (the lena.announce action) are said here.")
     }
 
-    /** What Lena tells you about: replies you left, and worries at home. */
+    /** What Lena tells you about: scheduled prompts' answers, and worries at home. */
     @Composable
     private fun NotificationsPage(s: Settings, set: (Settings) -> Unit) {
-        // Reply notifications follow Open WebUI's answers, which aren't used while Assist answers.
-        if (s.answers != Answerer.ASSIST) {
-            Group {
-                SwitchItem(Icons.Outlined.Notifications, "Reply notifications", "When she finishes a reply you left before it was done", s.notifyReplies) {
-                    set(s.copy(notifyReplies = it))
-                }
-            }
-        }
         Footnote("Scheduled prompts always notify you with their answer.")
         Group {
             SwitchItem(Icons.Outlined.NotificationImportant, "Alerts on ${Tv.thisDevice(this@SettingsActivity)}",
@@ -1314,63 +1129,12 @@ class SettingsActivity : ComponentActivity() {
     }
 
     /**
-     * Which model talks to you (Lena, found by name on your server, unless you pick another), and the one
-     * Assistant Lena conversation with her context size, half of which holds that conversation.
+     * Her agent: which of Home Assistant's conversation agents she answers through. By default the one the
+     * Lena integration's setup made (it carries her character); the agents are listed from Home Assistant
+     * when the page opens.
      */
     @Composable
-    private fun ModelPage(s: Settings, models: List<Model>, set: (Settings) -> Unit) {
-        Group {
-            if (models.isNotEmpty()) {
-                PickItem(Icons.Outlined.SmartToy, "Model", listOf("" to "Lena, automatically") + models.map { it.id to it.name }, s.model,
-                    detail = { id -> if (id.isEmpty()) "The model built from the Modelfile, or Open WebUI's default" else id.takeIf { m -> models.any { it.id == m && it.name != m } } },
-                ) { set(s.copy(model = it)) }
-            } else {
-                FieldItem {
-                    OutlinedTextField(
-                        value = s.model, onValueChange = { set(s.copy(model = it)) },
-                        label = { Text("Model ID") }, supportingText = { Text("Sign in to pick from your models, or type one, e.g. lena. Empty: Lena, automatically.") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-        Footnote("Used for new chats, and for the sheet and scheduled prompts while Open WebUI answers (Connections → Who answers).")
-
-        Section("Conversation") {
-            Item(Icons.Outlined.Forum, "“$ASSISTANT_CHAT”", "Talking to Lena always continues this one chat, so she's the same Lena with the same history on every screen") { }
-            FieldItem {
-                var text by remember { mutableStateOf(s.contextTokens.toString()) }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { v ->
-                        text = v.filter { it.isDigit() }.take(7)
-                        text.toIntOrNull()?.let { set(s.copy(contextTokens = it)) }
-                    },
-                    label = { Text("Her context size (tokens)") },
-                    supportingText = { Text("Half holds the conversation (less if Open WebUI's Context Compaction would start sooner); the rest is for her prompt, tools and reply. Match num_ctx in the Modelfile.") },
-                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        Footnote("It's found by its name, so it's the same chat after reinstalling or on another phone. Start over with New conversation: " +
-            "the old one is kept in your history, named with the date, and a new “$ASSISTANT_CHAT” begins.")
-    }
-
-    /**
-     * Who answers: Open WebUI or Home Assistant's Assist, and with Assist, which of Home Assistant's
-     * conversation agents. The agents are listed from Home Assistant when the page opens.
-     */
-    @Composable
-    private fun WhoAnswersPage(s: Settings, set: (Settings) -> Unit, open: (Page) -> Unit) {
-        Group {
-            PickItem(Icons.Outlined.Forum, "Lena answers through", Answerer.entries.map { it to it.label }, s.answers,
-                detail = { it.detail }) { set(s.copy(answers = it)) }
-        }
-        Footnote(
-            "With Assist, everything that asks her goes to Home Assistant: talking to her (the assistant gesture, the wake word, " +
-                "the tile, the widget and quick prompts), typing in the chat and scheduled prompts."
-        )
-        if (s.answers != Answerer.ASSIST) return
+    private fun AgentPage(s: Settings, set: (Settings) -> Unit, open: (Page) -> Unit) {
         if (!hasHouse()) {
             Group { Item(Icons.Outlined.Home, "Home Assistant", "Not connected yet: its address and a token") { open(Page.HOME_ASSISTANT) } }
             return
@@ -1382,26 +1146,27 @@ class SettingsActivity : ComponentActivity() {
                 .onFailure { Logs.w("Settings", "Couldn't list Assist's conversation agents", it) }
                 .getOrNull() ?: emptyList()
         }
-        Section("Assist") {
+        Group {
             val found = agents
             when {
                 found == null -> Item(Icons.Outlined.SmartToy, "Conversation agent", "Looking in Home Assistant…") { }
                 found.isEmpty() && s.assistAgent.isEmpty() ->
-                    Item(Icons.Outlined.SmartToy, "Conversation agent", "Home Assistant's choice (couldn't list the others)") { }
+                    Item(Icons.Outlined.SmartToy, "Conversation agent", "The one the Lena integration set up (couldn't list the others)") { }
                 else -> PickItem(
                     Icons.Outlined.SmartToy, "Conversation agent",
-                    listOf("" to "Home Assistant's choice") + found.map { it.id to it.name } +
+                    listOf("" to "Lena, from her integration") + found.map { it.id to it.name } +
                         // A saved agent that's gone (or couldn't be listed) still shows as picked.
                         listOfNotNull(s.assistAgent.takeIf { id -> id.isNotEmpty() && found.none { it.id == id } }?.let { it to it }),
                     s.assistAgent,
-                    detail = { id -> if (id.isEmpty()) "The assistant set in Home Assistant → Settings → Voice assistants" else id },
+                    detail = { id -> if (id.isEmpty()) "The agent the Lena integration's setup made, with her character" else id },
                 ) { set(s.copy(assistAgent = it)) }
             }
         }
         Footnote(
-            "Open WebUI isn't needed: the chat screen becomes Lena's own, kept on this device, where everything you ask (typed, spoken, " +
-                "quick and scheduled prompts) is kept with her full answer, and the phone hears you and speaks. Assist takes words only, so " +
-                "photos are off. It can switch things in your home, so from the lock screen it waits until you unlock."
+            "Everything that asks her goes to Home Assistant's Assist: talking to her (the assistant gesture, the wake word, " +
+                "the tile, the widget and quick prompts) and scheduled prompts. Her character comes from the Lena integration, " +
+                "so pick another agent only to try one out. Assist can switch things in your home, so from the lock screen it " +
+                "waits until you unlock."
         )
     }
 
@@ -1440,17 +1205,14 @@ class SettingsActivity : ComponentActivity() {
         }
         Footnote("Every look listens, answers and speaks the same way. The sheet is the only one that shows earlier turns; the others show what's happening now.")
         val phoneEar = PhoneEar.available(this) // read each time, so choosing On this phone again shows at once
-        // "Your server" is Open WebUI's speech, which isn't used while Assist answers: the phone hears and speaks.
-        val assist = s.answers == Answerer.ASSIST
         // On a TV, "this phone" is the TV's voice search: the one way to hear through the remote's microphone.
         val tv = Tv.isTv(this)
         Section("How she sounds") {
             val hasHa = s.haServer.isNotBlank()
             PickItem(Icons.Outlined.Hearing, "Hearing you",
                 listOfNotNull(
-                    Hearing.PHONE to if (tv) "The TV's voice search" else "On ${Tv.thisDevice(this@SettingsActivity)}",
-                    if (assist) null else Hearing.SERVER to "Your server",
                     if (hasHa) Hearing.HOME_ASSISTANT to "Home Assistant" else null,
+                    Hearing.PHONE to if (tv) "The TV's voice search" else "On ${Tv.thisDevice(this@SettingsActivity)}",
                 ), s.hearing,
                 detail = {
                     when (it) {
@@ -1459,7 +1221,6 @@ class SettingsActivity : ComponentActivity() {
                             tv -> "The TV's own speech recognition, which hears through the remote's microphone. Hold OK, or press the remote's search button if it has one."
                             else -> "Your words appear as you speak. The audio never leaves the phone."
                         }
-                        Hearing.SERVER -> "Open WebUI's speech-to-text, the same as its voice input" + if (tv) ". Needs a microphone plugged into the TV box; the remote's can't be used." else ""
                         Hearing.HOME_ASSISTANT -> "Home Assistant's speech-to-text, the one its voice assistants use (Whisper, Speech-to-Phrase, Cloud)" + if (tv) ". Needs a microphone plugged into the TV box; the remote's can't be used." else ""
                     }
                 }) {
@@ -1482,19 +1243,30 @@ class SettingsActivity : ComponentActivity() {
             }
             PickItem(Icons.Outlined.RecordVoiceOver, "Her voice",
                 listOfNotNull(
-                    if (assist) null else Speaking.SERVER to "Your server's voice",
+                    if (hasHa) Speaking.HOME_ASSISTANT to "Home Assistant's voice" else null,
                     Speaking.PHONE to "The phone's voice",
                     Speaking.OFF to "Don't read replies aloud",
                 ),
-                // Your server's voice reads as the phone's while Assist answers.
-                if (assist && s.speaking == Speaking.SERVER) Speaking.PHONE else s.speaking,
+                s.speaking,
                 detail = {
                     when (it) {
-                        Speaking.SERVER -> "Open WebUI's text-to-speech, the same as reading a reply aloud there"
+                        Speaking.HOME_ASSISTANT -> "Home Assistant's text-to-speech (such as Piper), played on ${Tv.thisDevice(this@SettingsActivity)}"
                         Speaking.PHONE -> "Android's text-to-speech"
                         Speaking.OFF -> "Show them only"
                     }
                 }) { set(s.copy(speaking = it)) }
+            if (hasHa && s.speaking == Speaking.HOME_ASSISTANT && Room.voiceSpeaker(this@SettingsActivity).isEmpty()) {
+                var voices by remember { mutableStateOf<List<Speaker>>(emptyList()) }
+                var voice by remember { mutableStateOf(Room.voiceEngine(this@SettingsActivity)) }
+                LaunchedEffect(Unit) {
+                    voices = runCatching { HomeAssistant.from(this@SettingsActivity)?.voices() }.getOrNull().orEmpty()
+                }
+                PickItem(Icons.Outlined.GraphicEq, "Text-to-speech in Home Assistant",
+                    listOf("" to "Its first one") + voices.map { it.entityId to it.name }, voice, detail = { null }) {
+                    voice = it
+                    Room.chooseVoiceSpeaker(this@SettingsActivity, "", it)
+                }
+            }
             SwitchItem(null, "Adjust her volume", "Quieter before 8 AM and after 10 PM, louder when the room is noisy (heard by the wake word)", s.autoVolume) {
                 set(s.copy(autoVolume = it))
             }
@@ -1564,7 +1336,7 @@ class SettingsActivity : ComponentActivity() {
     /** Your scheduled prompts by name; tap one to change it. */
     @Composable
     private fun ScheduledPage(s: Settings, set: (Settings) -> Unit, open: (String) -> Unit) {
-        Footnote("Lena asks these on her own and notifies you with the answer. Give several the same chat to keep them in one history, like a morning and an evening briefing.")
+        Footnote("Lena asks these on her own, through Assist, and notifies you with the answer.")
         if (s.schedules.isNotEmpty()) Group {
             s.schedules.forEach { sch ->
                 Item(Icons.Outlined.Schedule, sch.title, scheduleSummary(sch),
@@ -1585,7 +1357,7 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    /** One scheduled prompt: its name, what she's asked, when, and which chat it goes into. */
+    /** One scheduled prompt: its name, what she's asked, and when. */
     @Composable
     private fun SchedulePage(s: Settings, id: String?, set: (Settings) -> Unit, done: () -> Unit) {
         val sch = s.schedules.firstOrNull { it.id == id } ?: run { Footnote("That scheduled prompt was removed."); return }
@@ -1599,11 +1371,6 @@ class SettingsActivity : ComponentActivity() {
             FieldItem {
                 OutlinedTextField(value = sch.prompt, onValueChange = { put(sch.copy(prompt = it)) }, label = { Text("What she's asked") },
                     minLines = 2, modifier = Modifier.fillMaxWidth())
-            }
-            SwitchItem(null, "Show the prompt in the chat",
-                if (sch.showPrompt) "The chat shows what she was asked, then her answer"
-                else "The chat shows just \u201C${sch.title}\u201D and her answer; the prompt goes to her quietly", sch.showPrompt) {
-                put(sch.copy(showPrompt = it))
             }
             SwitchItem(null, "On", if (sch.enabled) Schedules.next(sch)?.let { "Next: " + nextLabel(it) } ?: "Won't run again" else "Paused", sch.enabled) {
                 put(sch.copy(enabled = it))
@@ -1648,26 +1415,6 @@ class SettingsActivity : ComponentActivity() {
             }
         }
 
-        // The chat a prompt goes into is an Open WebUI chat; with Assist answering, answers land in Lena's own.
-        if (s.answers != Answerer.ASSIST) {
-            Section("Where it goes") {
-                FieldItem {
-                    OutlinedTextField(
-                        value = sch.chat, onValueChange = { put(sch.copy(chat = it)) },
-                        label = { Text("Chat") }, placeholder = { Text("Empty: a new chat each time") }, singleLine = true,
-                        supportingText = { Text("Every run goes into the chat with this name ($ASSISTANT_CHAT unless you change it), made the first time. Give several prompts the same one to share a history.") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                val others = (listOf(ASSISTANT_CHAT) + s.schedules.map { it.chat.trim() }).filter { it.isNotEmpty() && it != sch.chat.trim() }.distinct()
-                if (others.isNotEmpty()) FieldItem {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        others.take(4).forEach { name -> AssistChip(onClick = { put(sch.copy(chat = name)) }, label = { Text(name) }) }
-                    }
-                }
-            }
-        }
-
         Group {
             Item(Icons.Outlined.PlayArrow, "Run it now", "Asks her straight away and notifies you with the answer") {
                 PromptWorker.enqueue(this@SettingsActivity, sch.id)
@@ -1683,7 +1430,7 @@ class SettingsActivity : ComponentActivity() {
     /** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st… */
     private fun ordinal(n: Int) = "$n" + if (n in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 
-    /** "7:00 AM · Weekdays · into Daily briefings" */
+    /** "7:00 AM on weekdays" */
     private fun scheduleSummary(sch: Schedule): String {
         val time = timeLabel(sch.hour, sch.minute)
         val days = java.time.DayOfWeek.entries.filter { it.value in sch.days }
@@ -1698,8 +1445,7 @@ class SettingsActivity : ComponentActivity() {
             Repeat.ONCE -> "Once, " + (if (sch.date > 0) java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
                 .format(java.time.LocalDate.ofEpochDay(sch.date)) else "date not set") + " at $time"
         }
-        val intoChat = sch.chat.isNotBlank() && Prefs.answers(this) != Answerer.ASSIST
-        return whenText + if (intoChat) " · into “${sch.chat.trim()}”" else ""
+        return whenText
     }
 
     /** When a scheduled prompt runs next, in the phone's 12- or 24-hour style. */
@@ -1715,7 +1461,7 @@ class SettingsActivity : ComponentActivity() {
             }
         }
         Group {
-            Item(Icons.AutoMirrored.Outlined.AddToHomeScreen, "Add the widget", "Talk, type, new chat and your quick prompts") { addWidget() }
+            Item(Icons.AutoMirrored.Outlined.AddToHomeScreen, "Add the widget", "Talk, type and your quick prompts") { addWidget() }
             Item(Icons.Outlined.TouchApp, "Add the Quick Settings tile", "Talk to Lena from the notification shade") { addTile() }
         }
     }
@@ -1767,7 +1513,7 @@ class SettingsActivity : ComponentActivity() {
             }
             Item(Icons.Outlined.Add, "Add a dashboard", null) { set(s.copy(dashboards = s.dashboards + Dashboard("", ""))) }
         }
-        Footnote("Home Assistant's own header is replaced by Lena's bar: Home Assistant's menu (back is the back gesture), the time and the weather, the dashboard's views as tabs, how she feels (tap to talk), and buttons to reload, for your other apps and for settings; the Chat | Home switch beside the menu opens your chats. With more than one dashboard here, a dashboards button switches between them. When she's worried about something at home the bar turns into a banner saying what's wrong. Editing a dashboard brings Home Assistant's header back while you edit.")
+        Footnote("Home Assistant's own header is replaced by Lena's bar: Home Assistant's menu (back is the back gesture), the time and the weather, the dashboard's views as tabs, how she feels (tap to talk), and buttons to reload, for your other apps and for settings. With more than one dashboard here, a dashboards button switches between them. When she's worried about something at home the bar turns into a banner saying what's wrong. Editing a dashboard brings Home Assistant's header back while you edit.")
     }
 
     /**
@@ -1858,18 +1604,13 @@ class SettingsActivity : ComponentActivity() {
         var picking by remember { mutableStateOf(false) }
         val house = hasHouse()
 
-        Footnote("When Lena is this device's home screen, the screen never goes dark, and after a while without a touch on any of Lena's screens (the dashboards, your chats, Settings) this screensaver comes on. A touch on it shows the dashboard. Anywhere else Lena is a normal app that sleeps as usual. Android's own screensaver shows the same.")
+        Footnote("When Lena is this device's home screen, the screen never goes dark, and after a while without a touch on any of Lena's screens (the dashboards, Her memory, Settings) this screensaver comes on. A touch on it shows the dashboard. Anywhere else Lena is a normal app that sleeps as usual. Android's own screensaver shows the same.")
         Group {
             PickItem(Icons.Outlined.Timer, "Screensaver after",
                 screenSaverDelays.map { it to if (it == 0) "Never" else "${duration(it)} without a touch" }, s.dimSeconds) {
                 set(s.copy(dimSeconds = it))
             }
-            PickItem(Icons.Outlined.Forum, "Back from your chats after",
-                listOf(30, 60, 120, 300, 600, 0).map { it to if (it == 0) "Never" else "${duration(it)} without a touch" }, s.returnSeconds) {
-                set(s.copy(returnSeconds = it))
-            }
         }
-        Footnote("Opened your chats on a device where Lena is the home screen and walked away? After this long it goes back to the dashboards; the screensaver keeps its own time, so whichever is shorter comes first. Neither while you're typing, talking to her, or while she's still answering.")
 
         SectionTitle("Show")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -1963,7 +1704,7 @@ class SettingsActivity : ComponentActivity() {
             }
             PickItem(Icons.Outlined.Tv, "Listens", listOf(false to "Only on the wall display", true to "Whenever Lena is open"), s.wakeEverywhere,
                 detail = {
-                    if (it) "Also while your chats are open. Stops when you leave Lena, and while a page uses the microphone."
+                    if (it) "Also on her other screens. Stops when you leave Lena, and while a page uses the microphone."
                     else "While the dashboards or the screensaver are showing"
                 }) { set(s.copy(wakeEverywhere = it)) }
             WakeTest(s.wakePhrase)
@@ -2014,52 +1755,6 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * The main screen: how Open WebUI's pages look, what the top bar shows, and the menu and All chats
-     * (how many pinned chats, folders, the list style).
-     */
-    @Composable
-    private fun ChatScreenPage(s: Settings, set: (Settings) -> Unit) {
-        // With Assist answering the chat screen is Lena's own: only the Chat | Home switch applies.
-        if (s.answers == Answerer.ASSIST) {
-            Group {
-                SwitchItem(Icons.Outlined.Home, "Chat | Home switch",
-                    if (hasHouse()) "At the top of the chat, to switch to your dashboards" else "Shows once Home Assistant is connected", s.homeSwitch) {
-                    set(s.copy(homeSwitch = it))
-                }
-            }
-            Footnote("The other chat screen settings are for Open WebUI's chats, which aren't used while Assist answers (Connections → Who answers).")
-            return
-        }
-        Section("The page") {
-            SwitchItem(Icons.Outlined.Palette, "Lena's look", "Warm colors, a clay accent and replies in a serif. Off: Open WebUI's own look.", s.lenaLook) {
-                set(s.copy(lenaLook = it))
-            }
-            SwitchItem(Icons.AutoMirrored.Outlined.ViewSidebar, "Open WebUI's own menus", "Its header and sidebar, under Lena's, for its model selector, chat controls and settings", s.openWebUiMenus) {
-                set(s.copy(openWebUiMenus = it))
-            }
-        }
-        Section("Top bar") {
-            SwitchItem(Icons.Outlined.Home, "Chat | Home switch",
-                if (hasHouse()) "Beside her logo, to switch to your dashboards" else "Shows once Home Assistant is connected", s.homeSwitch) {
-                set(s.copy(homeSwitch = it))
-            }
-        }
-        Section("The menu") {
-            PickItem(Icons.Outlined.PushPin, "Pinned chats", listOf(3, 5, 8, 12).map { it to "Up to $it" }, s.pinnedShown) {
-                set(s.copy(pinnedShown = it))
-            }
-            SwitchItem(Icons.Outlined.Folder, "Folders", "Your Open WebUI folders, between pinned and recent chats", s.drawerFolders) {
-                set(s.copy(drawerFolders = it))
-            }
-        }
-        Footnote("The menu shows your pinned chats, your folders and your latest chats, as many as fit, and never scrolls. View all chats at its bottom has everything. Long-press a chat to pin it, move it to a folder, rename or delete it.")
-        Group {
-            PickItem(Icons.AutoMirrored.Outlined.List, "All chats list style", ChatListStyle.entries.map { it to it.label }, s.chatList,
-                detail = { it.detail }) { set(s.copy(chatList = it)) }
-        }
-    }
-
     // ---- Words for the list -----------------------------------------------------------------
 
     /** Just the host of an address, for the main list's summaries. */
@@ -2072,28 +1767,16 @@ class SettingsActivity : ComponentActivity() {
     private fun gestureLabel(a: AssistAction) = when (a) {
         AssistAction.ASK -> "Talk to Lena"
         AssistAction.TYPE -> "Type to Lena"
-        AssistAction.CHAT -> "New chat"
     }
 
     /** What each assistant-gesture choice does. */
     private fun gestureDetail(a: AssistAction) = when (a) {
         AssistAction.ASK -> "Listens straight away, over whatever you're doing"
         AssistAction.TYPE -> "The same sheet, with the keyboard"
-        AssistAction.CHAT -> "Opens Lena on a new chat"
     }
-
-    /** The Chat screen row's summary: the look, and what the menu shows. */
-    private fun chatScreenLabel(s: Settings): String =
-        listOf(
-            if (s.lenaLook) "Lena's look" else "Open WebUI's look",
-            if (s.drawerFolders) "pinned, folders, recent" else "pinned, recent",
-            s.chatList.label.lowercase(),
-        ).joinToString(" · ")
 
     /** The Notifications row's summary: which of the two are on. */
     private fun notificationsLabel(s: Settings): String = when {
-        s.notifyReplies && s.alerts -> "Replies and house alerts"
-        s.notifyReplies -> "Replies you left"
         s.alerts -> "House alerts"
         else -> "Off"
     }
@@ -2112,11 +1795,10 @@ class SettingsActivity : ComponentActivity() {
     private fun voiceLabel(s: Settings): String {
         val ear = when (s.hearing) {
             Hearing.PHONE -> "Phone listens"
-            Hearing.SERVER -> "Server listens"
             Hearing.HOME_ASSISTANT -> "Home Assistant listens"
         }
         val mouth = when (s.speaking) {
-            Speaking.SERVER -> "server voice"
+            Speaking.HOME_ASSISTANT -> "Home Assistant's voice"
             Speaking.PHONE -> "phone voice"
             Speaking.OFF -> "replies not read aloud"
         }

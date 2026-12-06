@@ -100,8 +100,8 @@ fun main() {
     var phoneArrived = false
     val server = PairingServer(object : PairingServer.Handler {
         override fun known() = PairingServer.Known(
-            addresses = mapOf("ha" to "https://ha.example.com/", "owui" to "https://ai.example.com/"),
-            saved = setOf("owui_password"), sensors = listOf("binary_sensor.hallway_motion"), device = "this TV",
+            addresses = mapOf("ha" to "https://ha.example.com/", "gitea" to "https://gitea.example.com/me"),
+            saved = setOf("ha_token"), sensors = listOf("binary_sensor.hallway_motion"), device = "this TV",
         )
         override fun signInPage(address: String, clientId: String, redirectUri: String, state: String) =
             "https://ha.example.com/auth/authorize?client_id=$clientId&redirect_uri=$redirectUri&state=$state"
@@ -124,7 +124,7 @@ fun main() {
     check(fetch(page.replace(server.code, "AAAAAA")).first == 404, "an address without the right code gets nothing")
     val (_, _, formOrNull, cookie) = fetchWithCookie(page)
     val form = formOrNull ?: ""
-    check(title(form) == "Set up Lena" && form.contains("value=\"https://ha.example.com/\"") && form.contains("value=\"https://ai.example.com/\"") &&
+    check(title(form) == "Set up Lena" && form.contains("value=\"https://ha.example.com/\"") && form.contains("value=\"https://gitea.example.com/me\"") &&
         form.contains("Saved: leave empty to keep it") && !form.contains("hunter2") && phoneArrived,
         "the page fills in addresses, says which secrets are saved without sending them, and the device knows a phone arrived")
     check(cookie != null && title(fetch(page).third) == "Already in use", "the first phone holds the page; another is told it's in use")
@@ -145,7 +145,7 @@ fun main() {
         "Home Assistant's code is passed on with the address and client id, and the page stays open for the rest")
 
     // The phone's side of a save: the form encrypted with the key from the QR code.
-    val fields = "ha=https%3A%2F%2Fha.example.com%2F&owui_password=hunter2&gitea=https%3A%2F%2Fgitea.example.com%2Fyou&nonsense=1"
+    val fields = "ha=https%3A%2F%2Fha.example.com%2F&ha_token=hunter2&gitea=https%3A%2F%2Fgitea.example.com%2Fyou&nonsense=1"
     val nonce = ByteArray(12) { it.toByte() }
     val sealed = PairingServer.encrypt(server.key, nonce, server.code.toByteArray(), fields.toByteArray())
     val b64 = java.util.Base64.getEncoder()
@@ -155,7 +155,7 @@ fun main() {
     check(fetch("$base/save", forged, cookie).third.contains("\"failed\"") && proposed == null, "a save not encrypted with the page's key is refused")
     check(fetch("$base/save", body).third.let { title(it) == "Already in use" } && proposed == null, "a save from another phone is refused")
     val saved = fetch("$base/save", body, cookie).third
-    check(saved.contains("\"waiting\"") && proposed == mapOf("ha" to "https://ha.example.com/", "owui_password" to "hunter2", "gitea" to "https://gitea.example.com/you"),
+    check(saved.contains("\"waiting\"") && proposed == mapOf("ha" to "https://ha.example.com/", "ha_token" to "hunter2", "gitea" to "https://gitea.example.com/you"),
         "an encrypted save reaches the device, only the page's fields, waiting for OK there")
     check(fetch("$base/status", cookie = cookie).third.contains("\"saved\"") && server.done, "the phone sees it saved, and the page is done")
     check(fetch("$base/save", body, cookie).third.let { title(it) == "Saved" }, "once saved, the page does nothing more")

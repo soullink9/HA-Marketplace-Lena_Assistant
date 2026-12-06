@@ -12,17 +12,8 @@ import androidx.compose.ui.unit.sp
 /** Just enough Markdown for short answers in the Ask sheet and notifications. */
 object Markdown {
 
-    /** Open WebUI stores tool calls and reasoning as <details> blocks inside the answer. */
-    private val details = Regex("<details[\\s\\S]*?(</details>|$)")
-
-    /**
-     * Her answer without those blocks: what she actually said, for showing, speaking and sending back as
-     * history.
-     */
-    fun clean(text: String): String = details.replace(text, "").trim()
-
-    /** Plain text for notifications. */
-    fun plain(text: String): String = clean(text)
+    /** Plain text for notifications and for speaking. */
+    fun plain(text: String): String = text.trim()
         .replace(Regex("```[a-zA-Z0-9]*\\n?"), "")
         .replace(Regex("[*_`#>]+"), "")
         .replace(Regex("\\n{3,}"), "\n\n")
@@ -36,7 +27,7 @@ object Markdown {
      */
     fun render(text: String, codeBackground: androidx.compose.ui.graphics.Color): AnnotatedString = buildAnnotatedString {
         var inCode = false
-        val lines = clean(text).lines()
+        val lines = text.trim().lines()
         lines.forEachIndexed { index, raw ->
             if (raw.trimStart().startsWith("```")) {
                 inCode = !inCode

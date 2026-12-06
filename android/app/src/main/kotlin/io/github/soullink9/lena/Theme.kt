@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -25,19 +24,6 @@ fun LenaTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme() || tv
     val scheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     MaterialTheme(colorScheme = scheme, content = content)
-}
-
-/**
- * Open WebUI's page background, so the top bar runs straight into the chat: with Lena's look
- * (assets/css/open_webui.css, --lena-page; also "bg" in res/values and res/values-night colors.xml), or
- * Open WebUI's own.
- */
-@Composable
-fun pageBackground(lenaLook: Boolean): Color = when {
-    lenaLook && isSystemInDarkTheme() -> Color(0xFF262624)
-    lenaLook -> Color(0xFFFAF9F5)
-    isSystemInDarkTheme() -> Color(0xFF171717)
-    else -> Color.White
 }
 
 /** Lena's logo as a round avatar, as on the app icon. */

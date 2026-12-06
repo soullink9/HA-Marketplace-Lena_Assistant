@@ -8,7 +8,7 @@ import android.view.KeyEvent
 
 /**
  * Lena on Android TV (a Google TV or Android TV box, or a TV with either built in, on Android 15 or newer): she's the wall display
- * only, on the big screen, driven by the remote. There's no keyboard to type with, so there's no chat;
+ * only, on the big screen, driven by the remote. There's no keyboard to type with, so
  * you talk to her with the remote instead (see [Remote]). See docs/app/Android-TV.md.
  */
 object Tv {

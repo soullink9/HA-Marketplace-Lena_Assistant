@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,7 +93,7 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(Date()) }
     var house by remember { mutableStateOf<HouseNow?>(null) }
-    var said by remember { mutableStateOf<String?>(null) }
+    val said = AssistChat.lastSaid.collectAsState().value?.lineSequence()?.firstOrNull { it.isNotBlank() }
     var shift by remember { mutableIntStateOf(0) }
 
     // The clock, once a minute, on the minute. The content drifts a little each minute so a
@@ -112,21 +113,6 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
             delay(120_000)
         }
     }
-    // The last thing she said in your ongoing conversation, every five minutes.
-    LaunchedEffect(locked) {
-        if (locked) return@LaunchedEffect
-        val api = Api.from(context) ?: return@LaunchedEffect
-        while (true) {
-            said = Prefs.assistChat(context)?.let { id ->
-                runCatching { api.latest(id).second }
-                    // The chat was deleted: forget it, so talking to her finds or starts "Assistant Lena" again.
-                    .onFailure { if (it.message == "HTTP 404") Prefs.setAssistChat(context, null) }
-                    .getOrNull()
-            }?.lineSequence()?.firstOrNull { it.isNotBlank() }
-            delay(300_000)
-        }
-    }
-
     val hour = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
     val night = hour >= 22 || hour < 6 || house?.feelings?.energy == "Drained"
     // At night: dim, warm and quiet, so it doesn't light up a bedroom.

@@ -4,7 +4,7 @@ import android.content.Context
 import java.util.Calendar
 
 /**
- * What Lena handles herself, on this device, before anything goes to Open WebUI or Assist: her timers and
+ * What Lena handles herself, on this device, before anything goes to Assist: her timers and
  * alarms ([Timers]), and "stop" or "snooze" while one rings ([Ringing]). These answer at once and work
  * without a connection.
  *

@@ -28,13 +28,12 @@ import javax.net.ssl.SSLSocketFactory
  * where your phone fills in every address and sign-in Lena uses, instead of typing them with a TV remote or
  * a wall tablet's keyboard ([PhoneSetupActivity] shows its address and a QR code).
  *
- * What the page covers ([PhoneFields]): Open WebUI's address, sign-in address, email and password; Home
- * Assistant's address and token (or **Sign in with Home Assistant**: your phone goes to your Home
+ * What the page covers ([PhoneFields]): Home Assistant's address and token (or **Sign in with Home Assistant**: your phone goes to your Home
  * Assistant's own sign-in page, which sends it back here with a one-time code, and this device makes its own
  * long-lived token, [HaSignIn]); your Gitea for updates; and the two motion sensors.
  *
  * How it stays safe:
- * - **Write-only.** The page is never sent a saved password, email or token, only whether each is set.
+ * - **Write-only.** The page is never sent a saved token, only whether it is set.
  *   Addresses are filled in, so you can correct them.
  * - **Encrypted in the page.** The QR code carries a one-time key after a `#`, which browsers never send
  *   over the network. The page encrypts what you type with it (ChaCha20-Poly1305, [PHONE_CIPHER_JS]) and
@@ -342,11 +341,6 @@ class PairingServer(private val handler: Handler) : Closeable {
             <p class="note">You sign in on your Home Assistant's own page, and Lena makes her own token.</p>
             <form id="setup">
               <label>Or a long-lived token (your profile → Security)<input name="ha_token" type="password" placeholder="${secret(PhoneFields.HA_TOKEN)}" autocomplete="off"></label>
-              <h2>Open WebUI</h2>
-              <label>Address<input name="owui" type="url" value="${value(PhoneFields.OWUI)}" placeholder="https://ai.example.com"></label>
-              <label>Sign-in address (optional, e.g. Authentik)<input name="owui_sign_in" type="text" value="${value(PhoneFields.OWUI_SIGN_IN)}" placeholder="https://auth.example.com"></label>
-              <label>Email<input name="owui_email" type="email" placeholder="${secret(PhoneFields.OWUI_EMAIL)}" autocomplete="username"></label>
-              <label>Password<input name="owui_password" type="password" placeholder="${secret(PhoneFields.OWUI_PASSWORD)}" autocomplete="current-password"></label>
               <h2>Updates</h2>
               <label>Your Gitea (optional)<input name="gitea" type="url" value="${value(PhoneFields.GITEA)}" placeholder="https://gitea.example.com/you"></label>
               <h2>Motion sensors</h2>
@@ -423,20 +417,16 @@ internal fun securityHeaders(html: String): String {
 
 /** The fields the phone page can fill in; the names it sends. */
 object PhoneFields {
-    const val OWUI = "owui"
-    const val OWUI_SIGN_IN = "owui_sign_in"
-    const val OWUI_EMAIL = "owui_email"
-    const val OWUI_PASSWORD = "owui_password"
     const val HA = "ha"
     const val HA_TOKEN = "ha_token"
     const val GITEA = "gitea"
     const val WAKE_SENSOR = "wake_sensor"
     const val BRIEFING_SENSOR = "briefing_sensor"
 
-    val ALL = listOf(OWUI, OWUI_SIGN_IN, OWUI_EMAIL, OWUI_PASSWORD, HA, HA_TOKEN, GITEA, WAKE_SENSOR, BRIEFING_SENSOR)
+    val ALL = listOf(HA, HA_TOKEN, GITEA, WAKE_SENSOR, BRIEFING_SENSOR)
 
     /** Never sent to the page, only whether they're set; left empty on the page, they stay as they are. */
-    val SECRETS = setOf(OWUI_EMAIL, OWUI_PASSWORD, HA_TOKEN)
+    val SECRETS = setOf(HA_TOKEN)
 }
 
 /**
@@ -460,7 +450,7 @@ private const val PHONE_PAGE_JS = """
     return;
   }
   var key = LenaCipher.fromBase64(keyText.replace(/-/g, '+').replace(/_/g, '/'));
-  var secrets = ['ha_token', 'owui_email', 'owui_password'];
+  var secrets = ['ha_token'];
   function poll() {
     fetch('/CODE/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
       status.textContent = s.message;

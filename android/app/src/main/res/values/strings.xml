@@ -5,6 +5,6 @@
     <string name="shortcut_ask">Type to Lena</string>
     <string name="shortcut_settings">Settings</string>
     <string name="tile_label">Talk to Lena</string>
-    <string name="widget_description">Talk, call, type or start a chat with Lena, plus your quick prompts</string>
+    <string name="widget_description">Talk or type to Lena, plus your quick prompts</string>
     <string name="share_label">Ask Lena</string>
 </resources>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android's launch screen in Lena's colours. -->
-    <!-- Dark versions. The web page reads light or dark from these, so Open WebUI's "System" theme follows your phone. -->
+    <!-- Dark versions. The dashboards read light or dark from these. -->
     <style name="Lena" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowSplashScreenBackground">@color/icon_bg</item>

@@ -60,7 +60,7 @@ class LenaTile : TileService() {
 }
 
 /**
- * Home screen widget: Talk, Type and New chat, plus your first three quick prompts, and
+ * Home screen widget: Talk and Type, plus your first three quick prompts, and
  * (if you turn it on) how Lena feels. Only her mood shows here, never the reasons, since anyone
  * can see your home screen.
  */
@@ -108,8 +108,6 @@ class LenaWidget : GlanceAppWidget() {
                 Action(R.drawable.ic_glyph_talk, "Talk to Lena", AskActivity.intent(c, talk = true))
                 Spacer(GlanceModifier.width(8.dp))
                 Action(R.drawable.ic_glyph_ask, "Type to Lena", AskActivity.intent(c))
-                Spacer(GlanceModifier.width(8.dp))
-                Action(R.drawable.ic_glyph_new, "New chat", Intent(c, MainActivity::class.java).setAction(MainActivity.ACTION_NEW_CHAT))
             }
             prompts.forEach { p ->
                 Spacer(GlanceModifier.height(8.dp))

@@ -9,40 +9,25 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * What the assistant gesture opens: talk (the Ask sheet, listening), type (the Ask sheet, keyboard) or a new
- * chat. (A saved choice from before calls were removed reads as the default, talk.)
+ * What the assistant gesture opens: talk (the Ask sheet, listening) or type (the Ask sheet, keyboard). (A
+ * saved choice that no longer exists, such as a new chat, reads as the default, talk.)
  */
-enum class AssistAction { ASK, TYPE, CHAT }
+enum class AssistAction { ASK, TYPE }
 
 /**
- * Who answers when you talk to Lena: Open WebUI (her chats, with history you can open) or Home Assistant's
- * Assist (its conversation agent), for people who don't use Open WebUI at all. With Assist, everything
- * that asks her goes there (the sheet, quick prompts, scheduled prompts), the chat screen is Lena's own
- * (AssistChatActivity, kept on this device), and settings that are only about Open WebUI step aside.
+ * Who turns your voice into text in the Ask sheet: Home Assistant (the speech-to-text its voice assistants
+ * use) or the phone's own recognizer. (A saved "your server" from the Open WebUI days reads as the default.)
  */
-enum class Answerer(val label: String, val detail: String) {
-    OPEN_WEBUI("Open WebUI", "Your Lena model, with every conversation kept in your chats"),
-    ASSIST("Home Assistant Assist", "Home Assistant's conversation agent, with Lena's own chat on this device. No Open WebUI needed."),
-}
+enum class Hearing { PHONE, HOME_ASSISTANT }
 
-/** Who turns your voice into text in the Ask sheet. */
-enum class Hearing { PHONE, SERVER, HOME_ASSISTANT }
-
-/** Who reads Lena's spoken replies aloud. */
-enum class Speaking { SERVER, PHONE, OFF }
+/**
+ * Who reads Lena's spoken replies aloud: Home Assistant's text-to-speech (played here), the phone's own
+ * voice, or nobody. (A saved "your server's voice" reads as the default.)
+ */
+enum class Speaking { HOME_ASSISTANT, PHONE, OFF }
 
 /** When the mic opens again after Lena answers a spoken question. */
 enum class FollowUp { ALWAYS, QUESTIONS, OFF }
-
-/** How All chats lists your chats (the drawer has one compact look, to fit as much as it can). */
-enum class ChatListStyle(val label: String, val detail: String) {
-    SLIM("Slim groups", "Rounded groups, but tighter"),
-    GROUPS("Rounded groups", "Each day in its own rounded group"),
-    FLAT("Flat list", "Plain rows, only the open chat highlighted. Fits the most."),
-    TIMED("Title and time", "Plain rows with when you last used each chat"),
-    TIMELINE("Timeline", "Your days on a line down the side"),
-    FOLDING("Folding days", "Tap a day to open or close it"),
-}
 
 /** What talking to Lena looks like over other apps. */
 enum class AskStyle(val label: String, val detail: String) {
@@ -111,9 +96,8 @@ enum class Repeat(val label: String) {
 }
 
 /**
- * A prompt Lena sends on her own at [hour]:[minute], as often as [repeat] says. With a [chat]
- * name, every run goes into the chat of that name (made the first time), so a morning and an
- * evening briefing can share one history; without one, each run is a new chat.
+ * A prompt Lena sends on her own at [hour]:[minute], as often as [repeat] says, through Assist; her
+ * answer comes as a notification.
  */
 data class Schedule(
     val id: String = UUID.randomUUID().toString(),
@@ -122,8 +106,6 @@ data class Schedule(
     val minute: Int = 0,
     val prompt: String = "",
     val enabled: Boolean = true,
-    /** The chat every run goes into: Assistant Lena unless you name another; blank for a chat of its own each time. */
-    val chat: String = ASSISTANT_CHAT,
     val repeat: Repeat = Repeat.DAILY,
     /** For [Repeat.DAYS]: ISO days of the week, 1 = Monday ... 7 = Sunday. */
     val days: Set<Int> = setOf(1, 2, 3, 4, 5),
@@ -133,8 +115,6 @@ data class Schedule(
     val dayOfMonth: Int = 1,
     /** For [Repeat.ONCE]: the date, as days since 1970-01-01. */
     val date: Long = 0,
-    /** The chat shows the prompt itself; otherwise just its [title], with the prompt sent to her quietly. */
-    val showPrompt: Boolean = false,
 ) {
     /** What it's called in Settings: its name, or the start of its prompt. */
     val title: String get() = name.trim().ifBlank { prompt.lineSequence().firstOrNull()?.take(40)?.ifBlank { null } ?: "Scheduled prompt" }
@@ -142,10 +122,9 @@ data class Schedule(
     /** How it's kept in the app's settings. Every field has a default when read, so adding one never loses old schedules. */
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("hour", hour).put("minute", minute)
-        .put("prompt", prompt).put("enabled", enabled).put("chat", chat.trim())
+        .put("prompt", prompt).put("enabled", enabled)
         .put("repeat", repeat.name).put("days", JSONArray(days.sorted()))
         .put("every_hours", everyHours).put("day_of_month", dayOfMonth).put("date", date)
-        .put("show_prompt", showPrompt)
 
     companion object {
         /** Reads one back, putting anything out of range back in range. */
@@ -158,37 +137,24 @@ data class Schedule(
                 minute = o.getInt("minute"),
                 prompt = o.getString("prompt"),
                 enabled = o.optBoolean("enabled", true),
-                chat = o.optString("chat"),
                 repeat = runCatching { Repeat.valueOf(o.optString("repeat", "DAILY")) }.getOrDefault(Repeat.DAILY),
                 days = if (days == null) setOf(1, 2, 3, 4, 5) else List(days.length()) { days.optInt(it) }.filter { it in 1..7 }.toSet(),
                 everyHours = o.optInt("every_hours", 3).coerceIn(1, 12),
                 dayOfMonth = o.optInt("day_of_month", 1).coerceIn(1, 31),
                 date = o.optLong("date", 0),
-                showPrompt = o.optBoolean("show_prompt", false),
             )
         }
     }
 }
 
-/** Signing in to Open WebUI by itself when its session ends (for example when the server restarts). */
-enum class AutoSignIn(val label: String) { OFF("Off"), PASSWORD("Email and password"), LDAP("LDAP") }
-
-/** The chat that talking to Lena always uses. */
-const val ASSISTANT_CHAT = "Assistant Lena"
-
 /** Everything on the settings screen. */
 data class Settings(
-    val server: String = "",
-    val model: String = "",
-    val signIn: String = "",
     val assist: AssistAction = Defaults.ASSIST,
-    val notifyReplies: Boolean = Defaults.NOTIFY_REPLIES,
     val quickPrompts: List<String> = emptyList(),
     val schedules: List<Schedule> = emptyList(),
     val hearing: Hearing = Defaults.HEARING,
     val speaking: Speaking = Defaults.SPEAKING,
     val followUp: FollowUp = Defaults.FOLLOW_UP,
-    val contextTokens: Int = Defaults.CONTEXT_TOKENS,
     val haServer: String = "",
     val moodVoice: Boolean = Defaults.MOOD_VOICE,
     /** Quieter early in the morning and late at night, louder when the room is noisy ([Loudness]). */
@@ -201,8 +167,6 @@ data class Settings(
     val loudestVolume: Int? = null,
     val widgetMood: Boolean = Defaults.WIDGET_MOOD,
     val lockScreen: Boolean = Defaults.LOCK_SCREEN,
-    val openWebUiMenus: Boolean = Defaults.OPEN_WEBUI_MENUS,
-    val chatList: ChatListStyle = Defaults.CHAT_LIST,
     val askStyle: AskStyle = Defaults.ASK_STYLE,
     val alerts: Boolean = Defaults.ALERTS,
     val wakeWord: Boolean = Defaults.WAKE_WORD,
@@ -211,21 +175,9 @@ data class Settings(
     val dashboards: List<Dashboard> = listOf(Dashboard("Home", "lovelace")),
     /** Seconds without a touch before the wall display's screen saver; 0 never. */
     val dimSeconds: Int = Defaults.DIM_SECONDS,
-    /** Seconds without a touch in your chats, opened from the wall display, before it goes back; 0 never. */
-    val returnSeconds: Int = Defaults.RETURN_SECONDS,
-    val pinnedShown: Int = Defaults.PINNED_SHOWN,
-    /** Lena's warm look for Open WebUI's pages (assets/css/open_webui.css); off shows Open WebUI's own. */
-    val lenaLook: Boolean = Defaults.LENA_LOOK,
-    /** The Chat | Home switch at the top of the main screen (it shows only with Home Assistant set up). */
-    val homeSwitch: Boolean = Defaults.HOME_SWITCH,
-    /** Your Open WebUI folders in the menu (All chats always has them). */
-    val drawerFolders: Boolean = Defaults.DRAWER_FOLDERS,
-    /** The wake word listens whenever Lena is open (her chats too), not only on the wall display. */
+    /** The wake word listens whenever Lena is open, not only on the wall display. */
     val wakeEverywhere: Boolean = Defaults.WAKE_EVERYWHERE,
-    val autoSignIn: AutoSignIn = AutoSignIn.OFF,
-    /** Who answers: Open WebUI or Home Assistant's Assist. */
-    val answers: Answerer = Defaults.ANSWERS,
-    /** Assist's conversation agent (a conversation.* entity), or blank for the one Home Assistant's Assist uses. */
+    /** Her conversation agent (a conversation.* entity), or blank for the one the Lena integration's setup made. */
     val assistAgent: String = "",
     val motionEntity: String = "",
     val slides: Slides = Slides(),
@@ -247,25 +199,6 @@ object Prefs {
      */
     private inline fun <reified E : Enum<E>> enumPref(c: Context, key: String, default: E): E =
         p(c).getString(key, null)?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
-
-    /** Your Open WebUI's address, normalized (https, ending in /), or null before it's set. */
-    fun server(c: Context): String? = p(c).getString("server", null)
-    /** The model you picked, or null for "Lena, automatically". */
-    fun model(c: Context): String? = p(c).getString("model", "")?.ifBlank { null }
-
-    /** Your chosen model, or the Lena model found on your server when you haven't chosen one. */
-    fun effectiveModel(c: Context): String? = model(c) ?: p(c).getString("found_lena", null)
-
-    /** Remembers which of your server's models is Lena, for when no model is chosen. */
-    fun rememberLena(c: Context, models: List<Model>) {
-        val lena = lenaIn(models)?.id
-        if (lena != p(c).getString("found_lena", null)) p(c).edit().putString("found_lena", lena).apply()
-    }
-
-    /** The model built from the Modelfile: "lena" (Ollama shows it as "lena:latest"), or one named Lena. */
-    fun lenaIn(models: List<Model>): Model? =
-        models.firstOrNull { it.id == "lena" || it.id.startsWith("lena:") }
-            ?: models.firstOrNull { it.name.equals("lena", ignoreCase = true) }
 
     /** Her voice gets a little slower, faster, lower or brighter with her mood (needs Home Assistant). */
     fun moodVoice(c: Context): Boolean = p(c).getBoolean("mood_voice", Defaults.MOOD_VOICE)
@@ -293,20 +226,15 @@ object Prefs {
 
     /** Your Home Assistant, for Lena's feelings and shared memory. Null when not set. */
     fun haServer(c: Context): String? = p(c).getString("ha_server", "")?.ifBlank { null }
-    /** Extra sign-in addresses (a sign-in proxy) that may load inside the app, space-separated. */
-    fun signIn(c: Context): String = p(c).getString("sign_in", "") ?: ""
-    /** Notify when an answer you walked away from is finished. */
-    fun notifyReplies(c: Context): Boolean = p(c).getBoolean("notify_replies", Defaults.NOTIFY_REPLIES)
-
     /** What the assistant gesture opens. */
     fun assistAction(c: Context): AssistAction =
         enumPref(c, "assist_action", Defaults.ASSIST)
 
-    /** Who turns your voice into text: the phone or your server. */
+    /** Who turns your voice into text: Home Assistant or the phone. */
     fun hearing(c: Context): Hearing =
         enumPref(c, "hearing", Defaults.HEARING)
 
-    /** Who reads her replies aloud: your server, the phone, or nobody. */
+    /** Who reads her replies aloud: Home Assistant's voice, the phone's, or nobody. */
     fun speaking(c: Context): Speaking =
         enumPref(c, "speaking", Defaults.SPEAKING)
 
@@ -314,24 +242,12 @@ object Prefs {
     fun followUp(c: Context): FollowUp =
         enumPref(c, "follow_up", Defaults.FOLLOW_UP)
 
-    /** The model's context size in tokens; half of it holds the ongoing conversation (see [Compaction.historyTokens]). */
-    fun contextTokens(c: Context): Int = p(c).getInt("context_tokens", Defaults.CONTEXT_TOKENS)
-
-    /** The chat that conversation lives in, once it exists. */
-    fun assistChat(c: Context): String? = p(c).getString("assist_chat", null)
-    /** Remembers (or forgets, with null) the Assistant Lena chat's id. */
-    fun setAssistChat(c: Context, id: String?) = p(c).edit().putString("assist_chat", id).apply()
-
-    /** Who answers when you talk to Lena. */
-    fun answers(c: Context): Answerer = enumPref(c, "answers", Defaults.ANSWERS)
-
-    /** Assist's conversation agent, or null for the one Home Assistant's Assist settings pick. */
+    /** Her conversation agent as chosen in Settings, or null for the one the Lena integration's setup made. */
     fun assistAgent(c: Context): String? = p(c).getString("assist_agent", "")?.ifBlank { null }
 
     /**
-     * The ongoing Assist conversation (Home Assistant's conversation id), so talking to Lena continues it
-     * the way the Assistant Lena chat does with Open WebUI. Home Assistant forgets a conversation after a
-     * while of quiet; a forgotten id simply starts a new one.
+     * The ongoing Assist conversation (Home Assistant's conversation id), so talking to Lena continues it.
+     * Home Assistant forgets a conversation after a while of quiet; a forgotten id simply starts a new one.
      */
     fun assistConversation(c: Context): String? = p(c).getString("assist_conversation", null)
     fun setAssistConversation(c: Context, id: String?) = p(c).edit().putString("assist_conversation", id).apply()
@@ -345,38 +261,20 @@ object Prefs {
     /** Your scheduled prompts. A damaged list reads as empty rather than crashing the app. */
     fun schedules(c: Context): List<Schedule> {
         val a = runCatching { JSONArray(p(c).getString("schedules", "[]")) }.getOrDefault(JSONArray())
-        val list = List(a.length()) { Schedule.fromJson(a.getJSONObject(it)) }
-        // Once, when scheduled prompts started going into Assistant Lena by default: the ones made before,
-        // with no chat named, go there too. Clearing it afterwards still means a chat of its own each time.
-        if (!p(c).getBoolean("schedules_assistant_chat", false)) {
-            val moved = list.map { if (it.chat.isBlank()) it.copy(chat = ASSISTANT_CHAT) else it }
-            p(c).edit()
-                .putString("schedules", JSONArray(moved.map { it.toJson() }).toString())
-                .putBoolean("schedules_assistant_chat", true)
-                .apply()
-            return moved
-        }
-        return list
+        return List(a.length()) { Schedule.fromJson(a.getJSONObject(it)) }
     }
 
     /**
      * Settings → Return to defaults: every preference back to how a new install starts, keeping what
-     * connects Lena and what's yours. Kept: the Open WebUI and Home Assistant connections (addresses,
-     * sign-in, tokens, signing in by herself), who answers and Assist's agent, the model and her context
-     * size, the dashboards and motion sensor, the screensaver's album (and whether the photo frame is on),
+     * connects Lena and what's yours. Kept: the Home Assistant connection (address and token), her agent,
+     * the dashboards and motion sensor, the screensaver's album (and whether the photo frame is on),
      * whether she listens for her name (turning the microphone on or off is yours to decide, never a
-     * reset's), your quick and scheduled prompts, and your order of pinned chats and folders. Whether this
-     * is the home screen is Android's setting, so it isn't touched either.
+     * reset's), and your quick and scheduled prompts. Whether this is the home screen is Android's setting,
+     * so it isn't touched either.
      */
     fun defaultsKeeping(current: Settings): Settings = Settings(
-        server = current.server,
-        signIn = current.signIn,
         haServer = current.haServer,
-        autoSignIn = current.autoSignIn,
-        answers = current.answers,
         assistAgent = current.assistAgent,
-        model = current.model,
-        contextTokens = current.contextTokens,
         dashboards = current.dashboards,
         motionEntity = current.motionEntity,
         quickPrompts = current.quickPrompts,
@@ -389,17 +287,12 @@ object Prefs {
 
     /** Every setting at once, for the Settings screen. */
     fun load(c: Context) = Settings(
-        server = server(c) ?: "",
-        model = model(c) ?: "",
-        signIn = signIn(c),
         assist = assistAction(c),
-        notifyReplies = notifyReplies(c),
         quickPrompts = quickPrompts(c),
         schedules = schedules(c),
         hearing = hearing(c),
         speaking = speaking(c),
         followUp = followUp(c),
-        contextTokens = contextTokens(c),
         haServer = haServer(c) ?: "",
         moodVoice = moodVoice(c),
         autoVolume = autoVolume(c),
@@ -407,8 +300,6 @@ object Prefs {
         loudestVolume = chosenVolume(c, "loudest_volume"),
         widgetMood = widgetMood(c),
         lockScreen = lockScreen(c),
-        openWebUiMenus = showOpenWebUiMenus(c),
-        chatList = chatList(c),
         askStyle = askStyle(c),
         alerts = alerts(c),
         wakeWord = wakeWord(c),
@@ -416,14 +307,7 @@ object Prefs {
         wakeSensitivity = wakeSensitivity(c),
         dashboards = dashboards(c),
         dimSeconds = dimSeconds(c),
-        returnSeconds = returnSeconds(c),
-        pinnedShown = pinnedShown(c),
-        lenaLook = lenaLook(c),
-        homeSwitch = homeSwitch(c),
-        drawerFolders = drawerFolders(c),
         wakeEverywhere = wakeEverywhere(c),
-        autoSignIn = autoSignIn(c),
-        answers = answers(c),
         assistAgent = assistAgent(c) ?: "",
         motionEntity = motionEntity(c),
         slides = slides(c),
@@ -437,17 +321,12 @@ object Prefs {
     fun save(c: Context, s: Settings) {
         val schedules = JSONArray(s.schedules.map { it.toJson() })
         p(c).edit()
-            .putString("server", s.server)
-            .putString("model", s.model.trim())
-            .putString("sign_in", s.signIn)
             .putString("assist_action", s.assist.name)
-            .putBoolean("notify_replies", s.notifyReplies)
             .putString("quick_prompts", JSONArray(s.quickPrompts.filter { it.isNotBlank() }).toString())
             .putString("schedules", schedules.toString())
             .putString("hearing", s.hearing.name)
             .putString("speaking", s.speaking.name)
             .putString("follow_up", s.followUp.name)
-            .putInt("context_tokens", s.contextTokens.coerceIn(2048, 1_048_576))
             .putString("ha_server", s.haServer)
             .putBoolean("mood_voice", s.moodVoice)
             .putBoolean("auto_volume", s.autoVolume)
@@ -455,21 +334,12 @@ object Prefs {
             .putInt("loudest_volume", s.loudestVolume ?: -1)
             .putBoolean("widget_mood", s.widgetMood)
             .putBoolean("lock_screen", s.lockScreen)
-            .putBoolean("show_owui_menus", s.openWebUiMenus)
-            .putString("chat_list", s.chatList.name)
             .putString("ask_style", s.askStyle.name)
             .putBoolean("alerts", s.alerts)
             .putBoolean("wake_word", s.wakeWord)
             .putString("wake_phrase", s.wakePhrase.name)
             .putString("wake_sensitivity", s.wakeSensitivity.name)
-            .putInt("return_seconds", s.returnSeconds)
-            .putInt("pinned_shown", s.pinnedShown)
-            .putBoolean("lena_look", s.lenaLook)
-            .putBoolean("home_switch", s.homeSwitch)
-            .putBoolean("drawer_folders", s.drawerFolders)
             .putBoolean("wake_everywhere", s.wakeEverywhere)
-            .putString("auto_sign_in", s.autoSignIn.name)
-            .putString("answers", s.answers.name)
             .putString("assist_agent", s.assistAgent)
             .putString("dashboards", JSONArray().apply {
                 s.dashboards.filter { it.path.isNotBlank() }.forEach { put(JSONObject().put("name", it.name).put("path", it.path)) }
@@ -493,9 +363,6 @@ object Prefs {
             .putBoolean("cameras_sound", s.cameras.sound)
             .apply()
     }
-
-    /** Show Open WebUI's own header and sidebar under Lena's. */
-    fun showOpenWebUiMenus(c: Context): Boolean = p(c).getBoolean("show_owui_menus", Defaults.OPEN_WEBUI_MENUS)
 
     /** This phone checks Home Assistant every 15 minutes and tells you when she's worried. */
     fun alerts(c: Context): Boolean = p(c).getBoolean("alerts", Defaults.ALERTS)
@@ -542,36 +409,11 @@ object Prefs {
     /** Seconds without a touch before the wall display's screen saver; 0 never. */
     fun dimSeconds(c: Context): Int = p(c).getInt("dim_seconds", Defaults.DIM_SECONDS)
 
-    /** Seconds without a touch in your chats, opened from the wall display, before it goes back to it; 0 never. */
-    fun returnSeconds(c: Context): Int = p(c).getInt("return_seconds", Defaults.RETURN_SECONDS)
-
-    /** How many pinned chats the menu shows before "View all". */
-    fun pinnedShown(c: Context): Int = p(c).getInt("pinned_shown", Defaults.PINNED_SHOWN)
-
-    /** Lena's look for Open WebUI's pages, rather than Open WebUI's own. On by default. */
-    fun lenaLook(c: Context): Boolean = p(c).getBoolean("lena_look", Defaults.LENA_LOOK)
-
-    /** The Chat | Home switch on the main screen (when Home Assistant is set up). On by default. */
-    fun homeSwitch(c: Context): Boolean = p(c).getBoolean("home_switch", Defaults.HOME_SWITCH)
-
-    /** Folders in the menu. On by default. */
-    fun drawerFolders(c: Context): Boolean = p(c).getBoolean("drawer_folders", Defaults.DRAWER_FOLDERS)
-
     /**
-     * Where the wake word listens: false only on the wall display and its screen saver (the default),
-     * true whenever Lena is open, her chats too.
+     * Where the wake word listens: false only on the wall display and its screen saver, true whenever
+     * Lena is open.
      */
     fun wakeEverywhere(c: Context): Boolean = p(c).getBoolean("wake_everywhere", Defaults.WAKE_EVERYWHERE)
-
-    /**
-     * Your order for pinned chats and for folders in the menu, as chat or folder ids, first to last.
-     * Open WebUI keeps no order of its own for either, so it's kept here, on this phone.
-     */
-    fun pinnedOrder(c: Context): List<String> = idList(c, "pinned_order")
-
-    fun setPinnedOrder(c: Context, ids: List<String>) = setIdList(c, "pinned_order", ids)
-
-    fun folderOrder(c: Context): List<String> = idList(c, "folder_order")
 
     /**
      * Apps left out of Lena's apps list (package names). Only the list: Android isn't changed. Not a
@@ -580,8 +422,6 @@ object Prefs {
     fun hiddenApps(c: Context): Set<String> = idList(c, "hidden_apps").toSet()
 
     fun setHiddenApps(c: Context, packages: Set<String>) = setIdList(c, "hidden_apps", packages.sorted())
-
-    fun setFolderOrder(c: Context, ids: List<String>) = setIdList(c, "folder_order", ids)
 
     /** A list of ids saved as a JSON array; empty when there's none. */
     private fun idList(c: Context, key: String): List<String> = runCatching {
@@ -593,10 +433,6 @@ object Prefs {
         p(c).edit().putString(key, JSONArray(ids).toString()).apply()
     }
 
-    /** Whether, and how, to sign in to Open WebUI by herself. */
-    fun autoSignIn(c: Context): AutoSignIn =
-        enumPref(c, "auto_sign_in", AutoSignIn.OFF)
-
     /** How sure the wake word must be. */
     fun wakeSensitivity(c: Context): WakeSensitivity =
         enumPref(c, "wake_sensitivity", Defaults.WAKE_SENSITIVITY)
@@ -607,10 +443,6 @@ object Prefs {
     /** Which wake word: Hey Lena unless you chose another. */
     fun wakePhrase(c: Context): WakePhrase =
         enumPref(c, "wake_phrase", Defaults.WAKE_PHRASE)
-
-    /** How the drawer lists your chats. */
-    fun chatList(c: Context): ChatListStyle =
-        enumPref(c, "chat_list", Defaults.CHAT_LIST)
 
     /** How talking to Lena looks. */
     fun askStyle(c: Context): AskStyle =

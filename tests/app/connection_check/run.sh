@@ -25,6 +25,6 @@ elif command -v gradle >/dev/null; then
     -classpath "$stdlib" "${sources[@]}" -d "$work/classes" 2>&1 | grep -v "^warning" || true
   java -cp "$work/classes:$stdlib" ConnectionCheckKt
 else
-  echo "Neither kotlinc nor Gradle is installed here; skipping the pairing check (CI runs it)." >&2
+  echo "Neither kotlinc nor Gradle is installed here; skipping the connection check (CI runs it)." >&2
   exit 0
 fi

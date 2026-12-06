@@ -23,7 +23,6 @@ import java.io.IOException
 
 /** The servers Lena talks to, for their status in Settings and on the wall display's bar ([Connections.state]). */
 enum class Server(val label: String) {
-    OPEN_WEBUI("Open WebUI"),
     HOME_ASSISTANT("Home Assistant"),
 }
 
@@ -36,17 +35,16 @@ data class ServerStatus(val problem: String?, val checkedAt: Long) {
 }
 
 /**
- * Keeping Lena's connections to Open WebUI and Home Assistant ready, so asking her doesn't start with
+ * Keeping Lena's connection to Home Assistant ready, so asking her doesn't start with
  * "couldn't connect".
  *
- * Three things go wrong on a device that's on all day:
+ * Two things go wrong on a device that's on all day:
  * - the network is briefly down (Wi-Fi reconnecting as the screen wakes, a DNS hiccup);
  * - a connection kept open for reuse was closed by the server or a proxy while idle, so the next request
- *   sent on it fails at once;
- * - the Open WebUI session ended (Open WebUI restarted, say).
+ *   sent on it fails at once.
  *
  * So every request tries a dropped connection again once the network is back ([retrying]); opening the
- * sheet checks the servers in use while you talk, signing in again by herself if needed ([ensure]); and the
+ * sheet checks Home Assistant while you talk ([ensure]); and the
  * wall display does the same every few minutes, and as soon as the network comes back ([keepAlive]).
  * Android tells Lena when the network changes ([watchNetwork]), so nothing waits on a timer for it. What
  * each check found is kept per server ([state]), for Settings and the wall display's bar.
@@ -163,12 +161,10 @@ object Connections {
     }
 
     /**
-     * Makes sure the servers in use are reachable before an action: waits for the network, checks the Open
-     * WebUI session (signing in again by herself when it ended and that's set up), and checks Home
-     * Assistant's token. Open WebUI isn't checked while Home Assistant's Assist answers, since nothing then
-     * uses it. Each check also leaves a fresh connection for the request that follows, and its result goes
-     * in [state]. Skipped if everything worked less than [fresherThanMs] ago. Problems are logged; the
-     * action itself still says what went wrong if it fails.
+     * Makes sure Home Assistant is reachable before an action: waits for the network and checks the token.
+     * The check also leaves a fresh connection for the request that follows, and its result goes in
+     * [state]. Skipped if everything worked less than [fresherThanMs] ago. Problems are logged; the action
+     * itself still says what went wrong if it fails.
      */
     suspend fun ensure(c: Context, fresherThanMs: Long = 60_000): Unit = checking.withLock {
         if (SystemClock.elapsedRealtime() - lastGood < fresherThanMs) return@withLock
@@ -176,17 +172,11 @@ object Connections {
             Logs.w(TAG, "No network")
             return@withLock
         }
-        val api = if (Prefs.answers(c) == Answerer.ASSIST) null else Api.from(c)
         val house = HomeAssistant.from(c)
-        val openWebUi = api?.let {
-            if (it.ensureSession()) null else "Isn't answering, or the session ended and Lena couldn't sign in again by herself."
-        }
         val homeAssistant = house?.problem()
-        report(Server.OPEN_WEBUI, if (api == null) null else ServerStatus(openWebUi, System.currentTimeMillis()))
         report(Server.HOME_ASSISTANT, if (house == null) null else ServerStatus(homeAssistant, System.currentTimeMillis()))
-        if (openWebUi != null) Logs.w(TAG, "Open WebUI isn't answering, or the session ended and she can't sign in by herself")
         if (homeAssistant != null) Logs.w(TAG, "Home Assistant: $homeAssistant")
-        if (openWebUi == null && homeAssistant == null) lastGood = SystemClock.elapsedRealtime()
+        if (homeAssistant == null) lastGood = SystemClock.elapsedRealtime()
         // Which room this display is in, now and then (see Room).
         if (house != null && homeAssistant == null) Room.refresh(c)
     }

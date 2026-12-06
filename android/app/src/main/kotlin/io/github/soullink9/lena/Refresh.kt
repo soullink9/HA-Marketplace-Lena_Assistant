@@ -1,9 +1,8 @@
 package io.github.soullink9.lena
 
 /**
- * Settings → Connections → Refresh all connections, in place of separate reload buttons: it checks Open
- * WebUI and Home Assistant again, and every open screen (your chats, the dashboards) reloads its page the
- * next time it's shown.
+ * Settings → Connections → Refresh all connections, in place of separate reload buttons: it checks Home
+ * Assistant again, and the dashboards reload their page the next time they're shown.
  */
 object Refresh {
     /** Goes up by one on each refresh; a screen compares it with the one it last loaded at. */

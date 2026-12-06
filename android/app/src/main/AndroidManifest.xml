@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Reach your server, and the mic for calls. MODIFY_AUDIO_SETTINGS is a no-prompt permission
+    <!-- Reach Home Assistant, and the mic. MODIFY_AUDIO_SETTINGS is a no-prompt permission
          WebView needs for mic capture. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Whether there's a network yet (Wi-Fi reconnecting as the screen wakes), before asking her. No prompt. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- Finished-reply and scheduled-prompt notifications; asked for when you turn them on. -->
+    <!-- Scheduled-prompt and update notifications; asked for when you turn them on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Sets scheduled prompts again after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -64,12 +64,11 @@
         <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
 
+        <!-- The app icon: opens Home (or Settings before Home Assistant is set up) and closes; shows nothing itself. -->
         <activity
             android:name=".MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
             android:exported="true"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -80,7 +79,7 @@
         <!-- Dashboard mode: your Home Assistant dashboards in a Lena frame. It can be a tablet's
              home screen (Android settings > Apps > Default apps > Home app > Lena), and a TV's
              (tools/devices/android-tv-home.sh).
-             In the same task as the chat screen (one app in Recents). Its web view outlives the screen
+             Its web view outlives the screen
              (DashboardWeb.kt), so coming back to Home doesn't load Home Assistant again. -->
         <activity
             android:name=".DashboardActivity"
@@ -95,20 +94,12 @@
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- On Android TV, Lena's tile in the TV's apps opens the wall display: there's no chat on a TV. -->
+            <!-- On Android TV, Lena's tile in the TV's apps opens the wall display. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Lena's own chat, when Home Assistant's Assist answers instead of Open WebUI. -->
-        <activity
-            android:name=".AssistChatActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize" />
 
         <!-- Settings > Logs. -->
         <activity android:name=".LogsActivity" android:exported="false" android:label="Logs" />
@@ -136,7 +127,7 @@
             <meta-data android:name="android.service.dream" android:resource="@xml/lena_dream" />
         </service>
 
-        <!-- The Ask sheet. Handles the assistant gesture (it can also hand off to a new chat)
+        <!-- The Ask sheet. Handles the assistant gesture
              and "Share to Lena". Shared text only fills the box; nothing is sent until you tap send. -->
         <activity
             android:name=".AskActivity"
@@ -157,11 +148,6 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
-
-        <!-- All chats: pinned, folders and history, opened from the drawer. -->
-        <activity
-            android:name=".ChatsActivity"
-            android:exported="false" />
 
         <activity
             android:name=".MemoryActivity"
@@ -221,15 +207,6 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/lena_widget_info" />
         </receiver>
-
-        <!-- Lets the camera app save one photo for the Ask sheet into Lena's private cache. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.photos"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
-        </provider>
 
         <receiver android:name=".ScheduleReceiver" android:exported="false" />
         <!-- Android's installer reports an update's progress here. -->

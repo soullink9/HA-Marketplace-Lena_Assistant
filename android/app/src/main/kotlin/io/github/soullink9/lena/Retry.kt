@@ -9,17 +9,8 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
-// The ways a request to Open WebUI or Home Assistant can fail, and which of them are worth trying again.
+// The ways a request to Home Assistant can fail, and which of them are worth trying again.
 // Plain Kotlin, so tests/app/connection_check can check the rules away from Android.
-
-/** Signed out, or the session expired: open Lena and sign in again. */
-class AuthException : IOException("Signed out")
-
-/** Signed in, but your account isn't allowed to do this (or the feature is turned off). */
-class ForbiddenException : IOException("Not allowed")
-
-/** Someone changed it somewhere else (in the browser, say) since it was opened here: read it again first. */
-class ConflictException : IOException("Changed elsewhere")
 
 /** Home Assistant turned the token down (HTTP 401): it was revoked, or it's wrong. */
 open class HaAuthException(message: String = "Home Assistant token rejected") : IOException(message)
@@ -50,7 +41,7 @@ fun HaAuthException.explained(refused: String): String = if (this is HaForbidden
  */
 class HaHttpException(val code: Int, val detail: String?) : IOException("HTTP $code")
 
-/** When to try a failed request again, how long to wait first, and how to follow an answer being written. */
+/** When to try a failed request again, and how long to wait first. */
 object Retry {
     /** The waits before each new try of a failed request: two more tries in all. */
     val WAITS_MS = listOf(700L, 2_000L)
@@ -63,13 +54,13 @@ object Retry {
 
     /**
      * Whether a failed request is worth trying again. A request that may already have reached the server
-     * is only repeated if it's a GET, so nothing is ever sent twice. Answers that won't change (signed out,
-     * not allowed, a refused token, most HTTP errors) aren't tried again.
+     * is only repeated if it's a GET, so nothing is ever sent twice. Answers that won't change (a refused
+     * token, most HTTP errors) aren't tried again.
      */
     fun retryable(e: IOException, method: String): Boolean {
         val get = method == "GET"
         return when {
-            e is AuthException || e is ForbiddenException || e is ConflictException || e is HaAuthException -> false
+            e is HaAuthException -> false
             e.message?.startsWith("HTTP ") == true -> get && httpCode(e) in RESTARTING
             // Never reached the server: no route, no name, no connection.
             e is ConnectException || e is UnknownHostException || e is NoRouteToHostException -> true
@@ -80,41 +71,6 @@ object Retry {
             get -> e is SocketTimeoutException || e is SocketException || e is SSLException
             else -> false
         }
-    }
-
-    /**
-     * Whether a failed request might still have reached the server and be under way there: the answer
-     * timed out or the connection broke after it was sent. Not when the server answered (signed out, not
-     * allowed, an HTTP error), which means it didn't take the request on. Lena then looks before saying it
-     * failed, rather than sending it again ([Api.ask]).
-     */
-    fun mayBeUnderWay(e: IOException): Boolean = when {
-        e is AuthException || e is ForbiddenException || e is ConflictException || e is HaAuthException -> false
-        e.message?.startsWith("HTTP ") == true -> false
-        e is ConnectException || e is UnknownHostException || e is NoRouteToHostException -> false
-        e is SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true -> false
-        else -> true
-    }
-
-    /**
-     * Whether following an answer should give up at once on [e] rather than look again: the answer can't
-     * be read (signed out, not allowed), or the chat is gone (deleted while she answered), and looking again
-     * won't change that. A request timeout (408) or too many requests (429) are worth another look.
-     */
-    fun stopsFollowing(e: IOException): Boolean {
-        if (e is AuthException || e is ForbiddenException) return true
-        val code = httpCode(e) ?: return false
-        return code in 400..499 && code != 408 && code != 429
-    }
-
-    /**
-     * How long to wait between looks at an answer being written, by the size of the chat it's in (in
-     * characters): each look downloads the whole chat, so a long chat is looked at less often.
-     */
-    fun followWaitMs(chatChars: Int): Long = when {
-        chatChars < 200_000 -> 800L
-        chatChars < 1_000_000 -> 1_500L
-        else -> 2_500L
     }
 
     /** The status code in an "HTTP 503" failure, or null. */
