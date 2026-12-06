@@ -108,6 +108,14 @@ def _dt(value: str | None) -> datetime | None:
     return dt_util.parse_datetime(value) if value else None
 
 
+def has_ai_task(hass: HomeAssistant) -> bool:
+    """Whether Home Assistant has an AI Task entity to write with. Its ai_task action is there even with
+    none (it comes with Home Assistant), and then only fails, so the action alone doesn't count. Home
+    Assistant's llama.cpp integration has no AI Task, so on llama.cpp alone the agent for alerts writes.
+    """
+    return bool(hass.states.async_entity_ids("ai_task"))
+
+
 class LenaCore:
     """Everything the integration's entities, tools and view share."""
 
@@ -444,14 +452,14 @@ class LenaCore:
         return result
 
     async def _tidy_answer(self, instructions: str) -> Any:
-        """Asks her model to tidy: Home Assistant's AI Task with a structured answer (a list of lines it
+        """Asks her model to tidy: Home Assistant's AI Task, when it has one, with a structured answer (a list of lines it
         checks); then, if that fails or comes back empty, the AI Task for plain text; then her conversation
         agent for alerts (Configure), if one is chosen. Returns the first answer with anything in it, or
         None. Raises TidyError when there's no model to ask at all.
         """
         hass = self.hass
         attempts: list[tuple[str, Any]] = []
-        if hass.services.has_service("ai_task", "generate_data"):
+        if has_ai_task(hass):
             request: dict[str, Any] = {"task_name": "Tidy Lena's memory", "instructions": instructions}
             if task := self.opt(CONF_TIDY_TASK):
                 request["entity_id"] = task
@@ -464,7 +472,10 @@ class LenaCore:
                 ("conversation agent", ("conversation", "process", {"text": instructions, "agent_id": agent}))
             )
         if not attempts:
-            raise tidy.TidyError("Home Assistant has no AI Task set up (Settings > System > General > AI suggestions)")
+            raise tidy.TidyError(
+                "There's nothing to tidy with: Home Assistant has no AI Task, and no agent for alerts is chosen "
+                "(Lena > Configure)"
+            )
         problems = []
         for name, (domain, service, data) in attempts:
             try:
@@ -983,7 +994,7 @@ class LenaCore:
                     if response.get("response_type") == "error":
                         return None
                     text = response.get("speech", {}).get("plain", {}).get("speech", "")
-                elif task_name and hass.services.has_service("ai_task", "generate_data"):
+                elif task_name and has_ai_task(hass):
                     request = {"task_name": task_name, "instructions": prompt}
                     if task := self.opt(CONF_TIDY_TASK):
                         request["entity_id"] = task

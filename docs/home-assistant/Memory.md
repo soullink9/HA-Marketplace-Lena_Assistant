@@ -31,7 +31,7 @@ If she says she saved something and it isn't on the list, she didn't call the to
 
 ## She tidies it herself
 
-Every 7 days by default, at bedtime, Lena tidies her own memory with Home Assistant's **AI Task** (your own model, through **Settings → System → General → AI suggestions**, or the AI Task chosen under Configure → **Tidy it with**):
+Every 7 days by default, at bedtime, Lena tidies her own memory with Home Assistant's **AI Task** (your own model, through **Settings → System → General → AI suggestions**, or the AI Task chosen under Configure → **Tidy it with**). Home Assistant's llama.cpp integration has no AI Task, so on llama.cpp she tidies it with the agent chosen under Configure → **Write alerts in her words with** instead: a second llama.cpp agent with nothing ticked under Control Home Assistant. The tidy:
 
 - **Combines** lines about the same thing ("Alex likes coffee." and "Alex takes it black." become "Alex likes coffee, black.").
 - **Clarifies** a vague line into one clear sentence, using only what it says.

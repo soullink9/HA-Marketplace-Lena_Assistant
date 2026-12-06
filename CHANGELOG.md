@@ -2,6 +2,18 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.6.2
+
+On llama.cpp, her memory tidy works with her agent for alerts, and Configure says where to choose it. 2026.12.6 told you to pick a second llama.cpp agent for her memory tidy, but **Tidy it with** only takes an AI Task, and Home Assistant's llama.cpp integration has none. **Update the integration**; the app doesn't change.
+
+- **Choose the agent under Configure → Write alerts in her words with**: a second llama.cpp agent with nothing ticked under Control Home Assistant. It writes her alerts, briefings and greetings, and now also tidies her memory when Home Assistant has no AI Task entity. **Tidy it with** stays for AI Task entities, and its help text says so.
+- **The memory tidy goes straight to that agent when there's no AI Task entity.** Before, it first called Home Assistant's AI Task action, which exists even with no AI Task behind it and only failed. Her briefings and greetings check the same way.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.5)
+
 ## 2026.12.6
 
 Lena now runs on **llama.cpp** instead of Ollama. Her setup makes her agent on Home Assistant's own **llama.cpp** integration, which talks to llama.cpp's **llama-server** over its OpenAI-compatible API. Nothing about who she is changes: her character, feelings, memory and tools are the same, and so is the way her agent ticks Device control and Lena. **Update the integration**; the app doesn't change.

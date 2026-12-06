@@ -63,10 +63,10 @@
           "mood_change_chance": "Once a mood has lasted long enough.",
           "moment_minutes": "How long a reaction, like being pleased or exasperated, lasts.",
           "alert_phones": "Phones with the Home Assistant companion app. Tapping the alert opens the Lena app, listening.",
-          "alert_agent": "Your Lena conversation agent, with Control Home Assistant turned off (her alerts and briefings hold outside text, like calendar invitations, so an agent that can control the house isn't used). Empty: alerts send the plain reason, and Home Assistant's AI Task writes her briefings and greetings.",
+          "alert_agent": "A conversation agent with nothing ticked under Control Home Assistant, such as a second llama.cpp agent (her alerts and briefings hold outside text, like calendar invitations, so an agent that can control the house isn't used). Without an AI Task in Home Assistant, it also tidies her memory. Empty: alerts send the plain reason, and an AI Task, if you have one, writes her briefings and greetings.",
           "alert_all_clear": "A second alert when the sensor clears, replacing the first.",
           "memory_tidy_days": "She combines lines about the same thing, makes vague ones clear and ticks off outdated ones, at bedtime, then tells you what changed (Lena: Undo memory tidy puts it back). 0 never.",
-          "memory_tidy_task": "An AI Task entity (Home Assistant's llama.cpp integration has none of its own). Empty: Home Assistant's default (Settings > System > General > AI suggestions).",
+          "memory_tidy_task": "Only if Home Assistant has an AI Task entity (its llama.cpp integration has none). Without one, the agent chosen above for alerts tidies her memory. Empty: Home Assistant's default AI Task (Settings > System > General > AI suggestions).",
           "local_weather": "Your own weather sensors (an Ecowitt in the backyard: temperature, humidity, wind, rain). She uses them for what it's like outside right now, before any forecast service, in conversations and her morning briefing."
         },
         "sections": {

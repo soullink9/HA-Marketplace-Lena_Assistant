@@ -697,7 +697,8 @@ async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
     from homeassistant.exceptions import ServiceValidationError
 
     freezer.move_to("2026-11-05 12:00:00")
-    entry = await setup(hass, options=dict(OPTIONS, memory_tidy_task="ai_task.ollama"))
+    entry = await setup(hass, options=dict(OPTIONS, memory_tidy_task="ai_task.local"))
+    hass.states.async_set("ai_task.local", "unknown")  # an AI Task entity to tidy with
     core = entry.runtime_data
     for fact in (
         "Alex likes coffee.",
@@ -720,7 +721,7 @@ async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
         supports_response=SupportsResponse.ONLY,
     )
     reply = await hass.services.async_call(DOMAIN, "tidy_memory", {}, blocking=True, return_response=True)
-    assert asked[0].data["entity_id"] == "ai_task.ollama"
+    assert asked[0].data["entity_id"] == "ai_task.local"
     assert asked[0].data["structure"]["memories"]["selector"] == {"text": {"multiple": True}}
     assert "1. Alex likes coffee. (saved today)" in asked[0].data["instructions"]
     assert "Yuki" not in asked[0].data["instructions"]  # ticked off: not hers to tidy
@@ -764,6 +765,31 @@ async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert len(again) == 1 and core.memories()[0] == "Alex likes coffee, black."
+
+
+async def test_memory_tidy_without_ai_task(hass: HomeAssistant) -> None:
+    """With no AI Task entity (Home Assistant's llama.cpp integration has none), she tidies with her agent
+    for alerts, without first calling the ai_task action, which is there with nothing behind it.
+    """
+    entry = await setup(hass, options=dict(OPTIONS, alert_agent="conversation.writer"))
+    hass.states.async_set("conversation.writer", "unknown", {"supported_features": 0})  # no house control
+    core = entry.runtime_data
+    for fact in ("Alex likes coffee.", "Alex takes it black.", "Yuki is a husky.", "Sam works nights."):
+        core.remember(fact)
+    tasks = async_mock_service(hass, "ai_task", "generate_data", supports_response=SupportsResponse.ONLY)
+    lines = "[1, 2] Alex likes coffee, black.\n[3] Yuki is a husky.\n[4] Sam works nights."
+    speech = {"plain": {"speech": lines}}
+    asked = async_mock_service(
+        hass,
+        "conversation",
+        "process",
+        response={"response": {"response_type": "action_done", "speech": speech}},
+        supports_response=SupportsResponse.ONLY,
+    )
+    reply = await hass.services.async_call(DOMAIN, "tidy_memory", {}, blocking=True, return_response=True)
+    assert not tasks
+    assert asked[0].data["agent_id"] == "conversation.writer"
+    assert reply["changed"] and core.memories()[0] == "Alex likes coffee, black."
 
 
 async def _display(hass, client, display_id: str, name: str, room: str | None = None) -> str:
