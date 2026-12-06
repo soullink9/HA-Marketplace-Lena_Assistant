@@ -17,9 +17,13 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/** Whether Lena may show notifications: Android asks you for that permission. */
+/**
+ * Whether Lena may show notifications. Android 13 added a permission for it; before that, apps could unless
+ * you'd turned them off for the app, which Android then simply doesn't show.
+ */
 fun Context.notificationsAllowed(): Boolean =
-    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    !Compat.asksForNotifications ||
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 /**
  * The backup for house alerts: every 15 minutes (Android's shortest background interval for an

@@ -47,7 +47,7 @@ The **Wall display** section of Settings turns a tablet on the wall (or a docked
 
 The app icon opens the dashboards. The wake word is under **Talking to Lena**.
 
-A tablet that's only a wall display can be stripped down to Lena and a few apps you choose: see [Preparing a tablet for the wall display](Wall-Display-Tablet.md). On Android TV (Android 15 or newer) the wall display is all she is, driven by the remote: see [Lena on Android TV](Android-TV.md).
+A tablet that's only a wall display can be stripped down to Lena and a few apps you choose: see [Preparing a tablet for the wall display](Wall-Display-Tablet.md). On Android TV (Android 11 or newer, the Nvidia Shield included) the wall display is all she is, driven by the remote: see [Lena on Android TV](Android-TV.md).
 
 ### Dashboards
 

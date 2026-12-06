@@ -19,10 +19,10 @@ android {
 
     defaultConfig {
         applicationId = "io.github.soullink9.lena"
-        // Android 15, on phones, tablets and Android TV alike (the owner's choice): no code for older Android.
-        // Anything newer than Android 15 is used only where it's there (a Build.VERSION check), and the lint
-        // block below fails the build on any call that isn't.
-        minSdk = 35
+        // Android 11, for Android TV boxes like the Nvidia Shield (its newest software is Android 11). Anything
+        // newer than Android 11 is used only where it's there (Compat.kt, or a Build.VERSION check), and the
+        // lint block below fails the build on any call that isn't.
+        minSdk = 30
         targetSdk = 36
         versionCode = 91
         versionName = "0.7.1"
@@ -61,8 +61,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // A call to anything newer than Android 15 (minSdk) without a Build.VERSION check would crash on an
-    // Android 15 device, and an Android 16 phone would never show it: make it fail every release build
+    // A call to anything newer than Android 11 (minSdk) without a Build.VERSION check would crash on an
+    // Android 11 device like the Shield, and an Android 16 phone would never show it: make it fail every release build
     // instead. (Release builds run lint's "vital" checks; this adds NewApi to them.)
     lint {
         fatal += "NewApi"

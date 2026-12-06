@@ -15,7 +15,7 @@ Lena is a Jarvis-style assistant that runs entirely on your own servers. She liv
 - **Part of the home.** She knows who she's talking with and which room she's in (soft and brief in a bedroom at night), when you last talked, and what's still on her mind from earlier. If you let her, she welcomes you home, asks how the interview went, mentions that the coffee machine hasn't gone on yet, and has a few opinions of her own. When several displays hear her name, only the closest answers. She checks the doors and lights when you say goodnight, wishes you a merry Christmas, notices the first frost, keeps the shopping list (and sends it to your phone at the shop), knows which batteries are running low, learns your nicknames for things, and can tell you where the photo on the wall was taken.
 - **Voice control for your home.** Short spoken replies, honest reporting of what actually happened, and real help beyond switching lights.
 - **One shared memory.** Tell her something in the kitchen and she knows it on your phone.
-- **Your phone's assistant.** The **Lena** Android app (Android 15 and later) is a voice front end for her Home Assistant voice assistant. The assistant gesture or "Hey Lena" opens her already listening, and she answers out loud with your Home Assistant voices.
+- **Your phone's assistant.** The **Lena** Android app (Android 11 and later) is a voice front end for her Home Assistant voice assistant. The assistant gesture or "Hey Lena" opens her already listening, and she answers out loud with your Home Assistant voices.
 - **A Home Assistant dashboard and photo frame for the wall.** On a tablet, the app becomes an always-on Home Assistant dashboard (it can be the tablet's home screen) that turns into a photo frame when no one's around, and you call her by name ("Hey Lena") from across the room. The photos come from any album in Home Assistant's media: add the **Immich** integration to Home Assistant and your Immich albums, people and favorites show up there, ready to pick.
 - **Your own voice stack.** Piper and Whisper speak and listen for Home Assistant, and the app uses the same voices through Home Assistant.
 - **Nothing leaves your network.** No cloud model, no analytics, no third-party apps holding your data.
@@ -26,7 +26,7 @@ Lena is a Jarvis-style assistant that runs entirely on your own servers. She liv
 |---|---|
 | [`ollama/`](ollama) | An example Ollama setup that keeps her model loaded |
 | [`custom_components/lena/`](custom_components/lena) | The **Lena** integration: her character (`character.md`), feelings, shared memory and tools, in one folder |
-| [`android/`](android) | The **Lena** app for Android 15 and later, phones, tablets and Android TV, built and signed by the release workflows |
+| [`android/`](android) | The **Lena** app for Android 11 and later, phones, tablets and Android TV (the Nvidia Shield included), built and signed by the release workflows |
 | [`voice/`](voice) | An example Piper container |
 | [`tools/`](tools) | `check.py`, offline checks to run before committing, and scripts for a wall display tablet or TV (`tools/devices/`) |
 | [`tests/`](tests) | The tests: the integration in a real Home Assistant, the app's checks and the release scripts' |

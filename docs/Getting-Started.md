@@ -37,7 +37,7 @@ Full details: [Home Assistant installation](home-assistant/Installation.md). Eve
 
 Full details: [App installation](app/Installation.md).
 
-1. Install `lena-<version>.apk` from the [latest release](../../../releases/latest) (Android 15 or newer; on a TV, see [Lena on Android TV](app/Android-TV.md)).
+1. Install `lena-<version>.apk` from the [latest release](../../../releases/latest) (Android 11 or newer; on a TV, see [Lena on Android TV](app/Android-TV.md)).
 2. Connect it to Home Assistant (Settings → Connections → Home Assistant): your Home Assistant's `https://` address and a long-lived access token (an admin's, or one of a user allowed under **Who may use Lena** in Lena's options). Or **Set up from your phone**: scan its QR code and **Sign in with Home Assistant** on your phone, and Lena makes her own token, the easy way on a TV or a wall tablet.
 3. Make her your assistant: Android Settings → Apps → Default apps → **Digital assistant app** → Lena.
 

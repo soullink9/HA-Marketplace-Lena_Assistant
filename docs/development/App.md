@@ -56,7 +56,8 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Logs.kt`, `LogsActivity.kt` | Lena's own log file and Settings → Software version → Logs. |
 | `Widgets.kt` | The Quick Settings tile (Talk to Lena) and the home screen widget. |
 | `Markdown.kt` | The small Markdown renderer for the Ask sheet and notifications. |
-| `Theme.kt` | Material You colors. |
+| `Theme.kt` | Material You colors (Material's own before Android 12). |
+| `Compat.kt` | What differs between Android 11 (TV boxes like the Shield) and newer Android: each newer feature checked once. |
 
 | File | What it does |
 |---|---|
@@ -72,7 +73,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 
 | Item | Version |
 |---|---|
-| Android | 15 (API 35) minimum SDK, 16 (API 36) target SDK, 17 (API 37.0) compile SDK, written `compileSdk { version = release(37) { minorApiLevel = 0 } }` because Google publishes Android 17 only as `platforms;android-37.0` (a bare `compileSdk = 37` looks for an `android-37` that doesn't exist). The compile SDK only decides which APIs the build can see, so it follows what the newest Jetpack libraries need; the target SDK changes how the app behaves and stays until the phone runs a newer Android. |
+| Android | 11 (API 30) minimum SDK (for the Nvidia Shield; newer calls behind `Compat.kt` or a version check), 16 (API 36) target SDK, 17 (API 37.0) compile SDK, written `compileSdk { version = release(37) { minorApiLevel = 0 } }` because Google publishes Android 17 only as `platforms;android-37.0` (a bare `compileSdk = 37` looks for an `android-37` that doesn't exist). The compile SDK only decides which APIs the build can see, so it follows what the newest Jetpack libraries need; the target SDK changes how the app behaves and stays until the phone runs a newer Android. |
 | Android Gradle Plugin | 9.5.1 (compiles Kotlin itself: no Kotlin Android plugin) |
 | Gradle | 9.9.2 |
 | Kotlin | 2.4.21 (Kotlin Gradle plugin and Compose compiler plugin, same version) |

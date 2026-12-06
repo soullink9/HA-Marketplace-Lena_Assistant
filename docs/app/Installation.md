@@ -57,7 +57,7 @@ Download the APK on your phone and open it. Android asks once to allow installs 
 
 To check the file, compare its SHA-256 with the `SHA256SUMS` file from the same build.
 
-Lena needs **Android 15** or newer, on a phone, a tablet or Android TV. On a TV she runs as the wall display: see [Lena on Android TV](Android-TV.md).
+Lena needs **Android 11** or newer, on a phone, a tablet or Android TV (the Nvidia Shield included). On a TV she runs as the wall display: see [Lena on Android TV](Android-TV.md).
 
 ## 5. First run
 

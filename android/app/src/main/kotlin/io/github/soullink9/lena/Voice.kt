@@ -74,8 +74,8 @@ class EarError(val code: Int) : IOException("Speech recognition error $code") {
 /**
  * Android's on-device speech recognizer: shows your words as you speak, and the audio never
  * leaves the phone. Lena records and hands the sound to it ([MicFeed]) rather than letting it open the
- * microphone itself. On Android TV it's the TV's own speech service instead ([onDevice]), which opens its
- * own: that's what hears through the remote's microphone.
+ * microphone itself. On Android TV, and before Android 12, it's the device's own speech service instead
+ * ([onDevice]), which opens its own: on a TV, that's what hears through the remote's microphone.
  *
  * One recognizer per sheet, destroyed when the sheet closes: a recognizer kept longer can outlive the
  * speech service it's connected to (Android restarts it while the tablet sits idle) and then never
@@ -101,11 +101,13 @@ class PhoneEar(private val context: Context) : Ear {
         }
 
         /**
-         * Whether to use the on-device recognizer, which never sends your voice anywhere. On a TV it's the
-         * TV's own speech recognition instead: that's the one that can hear through the remote's
-         * microphone, as the TV's voice search does.
+         * Whether to use the on-device recognizer (Android 12 and later), which never sends your voice
+         * anywhere. On a TV it's the TV's own speech recognition instead: that's the one that can hear
+         * through the remote's microphone, as the TV's voice search does. Before Android 12 there's only
+         * the device's speech service (Google's, on most).
          */
-        fun onDevice(c: Context): Boolean = !Tv.isTv(c)
+        @androidx.annotation.ChecksSdkIntAtLeast(api = android.os.Build.VERSION_CODES.S)
+        fun onDevice(c: Context): Boolean = Compat.onDeviceRecognizer && !Tv.isTv(c)
 
         /** Gives the phone's recognizer another chance (choosing On this phone again in Settings). */
         fun trustAgain(c: Context) {
@@ -163,7 +165,7 @@ class PhoneEar(private val context: Context) : Ear {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .apply {
-            if (relay != null) {
+            if (relay != null && Compat.recognizerTakesAudio) {
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, relay.pipe)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
@@ -188,9 +190,10 @@ class PhoneEar(private val context: Context) : Ear {
                 // The recognizer listens through Lena's microphone: the wake word's, still open after her
                 // name, or else one opened for this question ([MicFeed]); the phone's recognizer doesn't
                 // open its own (a Galaxy Z Fold6's got only silence that way). On a TV it does, since that's
-                // what hears through the remote. If the recognizer can't take the sound, it opens its own.
+                // what hears through the remote. If the recognizer can't take the sound, it opens its own, and
+                // before Android 13 it always does: only Android 13 and later can give it Lena's microphone.
                 val relay = when {
-                    relayFailed -> null.also { MicRelay.drop() }
+                    relayFailed || !Compat.recognizerTakesAudio -> null.also { MicRelay.drop() }
                     else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(onLevel) else null
                 }
                 return once(onPartial, onLevel, relay = relay)
@@ -334,8 +337,10 @@ class PhoneEar(private val context: Context) : Ear {
                             error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> done("")
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                                 error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
-                                // Start the on-device model's download, for next time.
-                                runCatching { r.triggerModelDownload(request()) }
+                                // Android 13 can start the on-device model's download, for next time.
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    runCatching { r.triggerModelDownload(request()) }
+                                }
                                 fail(EarUnavailable())
                             }
                             else -> fail(EarError(error))

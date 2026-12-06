@@ -183,7 +183,7 @@ def install_steps(repo, tag, version):
     return (
         "## Install\n\n"
         f"- **The app:** in Lena, Settings → tap **Software version** → **Updates**. For a first install, "
-        f"download [{apk_name(version)}]({apk_url}) on an Android 15 or newer phone and open it "
+        f"download [{apk_name(version)}]({apk_url}) on an Android 11 or newer phone and open it "
         "([Installation](docs/app/Installation.md)); `SHA256SUMS` below lets you check the file.\n"
         "- **Home Assistant integration:** update **Lena** under Settings → Updates (from the Marketplace) and restart "
         "Home Assistant, or copy `custom_components/lena` over the old folder "

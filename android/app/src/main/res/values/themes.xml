@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Android's launch screen in Lena's colours. -->
+    <!-- Android's launch screen colours are in values-v31 (Android 12 and later); keep both in step. -->
     <!-- The screens are drawn by Jetpack Compose; this sets the window and Android's launch screen. -->
     <style name="Lena" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:windowSplashScreenBackground">@color/icon_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_bg</item>
     </style>
 
     <!-- The Ask sheet floats over whatever app you're in. -->
@@ -15,6 +12,5 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>
