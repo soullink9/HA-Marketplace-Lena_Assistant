@@ -1,4 +1,4 @@
-// Example sentences and what each should do. "-" means it isn't hers (it goes on to Open WebUI or Assist);
+// Example sentences and what each should do. "-" means it isn't hers (it goes on to Assist);
 // "?" means she answers without setting anything (asks how long, says what's set).
 private val c = Context()
 private var failed = 0

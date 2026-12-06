@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Videocam
 import android.Manifest
 import android.app.StatusBarManager
@@ -391,6 +392,9 @@ class SettingsActivity : ComponentActivity() {
             Item(Icons.Outlined.TouchApp, "Interacting with Lena", gestureLabel(s.assist) + if (s.lockScreen) " · on the lock screen" else "") {
                 open(Page.GESTURE)
             }
+            Item(Icons.Outlined.Psychology, "What she remembers", if (house) "Fix, forget or add a memory" else "Needs Home Assistant") {
+                if (house) startActivity(Intent(this@SettingsActivity, MemoryActivity::class.java)) else open(Page.HOME_ASSISTANT)
+            }
         }
         Section(Area.DEVICE.title) {
             Item(Icons.Outlined.Notifications, "Notifications", notificationsLabel(s)) { open(Page.NOTIFICATIONS) }
@@ -721,6 +725,9 @@ class SettingsActivity : ComponentActivity() {
             },
             Findable("Cameras", "camera cameras security unifi protect doorbell motion spotlight rotate cctv video live", Page.CAMERAS),
             Findable("Her agent", "home assistant assist conversation agent ollama voice assistant answers through model", Page.AGENT),
+            Findable("What she remembers", "memory memories remember forget facts notes", null, Area.TALKING) {
+                startActivity(Intent(this, MemoryActivity::class.java))
+            },
             Findable("Refresh all connections", "reload refresh reconnect check server page dashboard", null, Area.CONNECTIONS) {
                 Refresh.request()
                 Toast.makeText(this, "Your dashboards reload when you go back to them", Toast.LENGTH_SHORT).show()

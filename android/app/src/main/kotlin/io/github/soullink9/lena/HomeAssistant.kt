@@ -290,7 +290,7 @@ class HomeAssistant(
     }
 
     /**
-     * Home Assistant's conversation agents, for Settings → Who answers. Each is a `conversation.*` entity
+     * Home Assistant's conversation agents, for Settings → Her agent. Each is a `conversation.*` entity
      * (Home Assistant's own Assist, and any AI agent added by an integration such as Ollama), so the plain
      * states list has them all; the REST API has no separate list.
      */
