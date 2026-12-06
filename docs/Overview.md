@@ -2,50 +2,42 @@
 
 [← Back to the README](../README.md)
 
-Lena is one character reached three ways: by voice through Home Assistant, by typing or calling in Open WebUI, and through the Lena app on your phone. All of it runs on your own hardware.
+Lena is one character, reached by voice through Home Assistant and through the Lena app on your phone, a wall tablet or a TV. All of it runs on your own hardware.
 
 ## How the pieces fit together
 
 ```
- Lena app (phone)
-        │ HTTPS
-        ▼
-   Open WebUI ──speech──► voice bridge ──Wyoming──► Whisper + Piper ◄──Wyoming── Home Assistant Assist
-     │    ▲                                                                         │      │
-     │    └──── Lena filter and tool: her feelings and shared memory ◄──────────────┼──────┤
-     │                                                                              │  Lena integration:
-     └────────────────────────► Ollama, model "lena" ◄──────────────────────────────┘  feelings,
-                               (Modelfile = her character)                             memory list
+ Lena app (phone, tablet, TV)                     voice satellites, Assist in Home Assistant
+        │ HTTPS: Assist with her agent,                     │
+        │ speech-to-text, text-to-speech                    │
+        ▼                                                   ▼
+   Home Assistant ── Assist pipeline "Lena" ──► Ollama agent "Lena" ──► Ollama (gemma4:12b)
+        │                   │                         │
+        │            Whisper + Piper           Lena API: her character, how she feels,
+        │            (Wyoming)                 who's home, her memory, Assist's tools + hers
+        │                                             │
+        └──────────── Lena integration: feelings, memory list, displays, briefings
 ```
 
-- **Ollama** runs the `lena` model. Her whole character is built into it, so every app gets the same Lena.
-- **Home Assistant** listens with Whisper, adds the time, who's home and how she feels to her prompt, sends it to `lena`, carries out device actions and speaks the reply with Piper. Its **Lena integration** keeps her **feelings** (mood, energy and moment) and her **memory** (a to-do list).
-- **Open WebUI** uses the same `lena` model with your tools and knowledge. The **Lena filter** brings her current feelings and memory over from Home Assistant, and the **Lena tool** lets her save memories and react, so she's the same Lena in a chat as in the kitchen.
-- **The Lena app** is a native Android shell around your Open WebUI, plus what a web page can't do: being your phone's assistant, a voice sheet, a widget, a Quick Settings tile, Share to Lena, notifications and scheduled prompts. It goes through Open WebUI, so the filter and tool work there too. Connect Home Assistant in its settings and it also shows how she feels and lets you edit her shared memory.
-- **The voice bridge** lets Open WebUI (and so the app) use the same Piper voice and Whisper as Home Assistant. Without it, Open WebUI uses its own speech engines.
+- **Ollama** runs the model (`gemma4:12b`). Nothing of hers is built into it: no Modelfile.
+- **Home Assistant** is where she lives. The **Lena integration** keeps her **character** (`custom_components/lena/character.md`), her **feelings** (mood, energy and moment) and her **memory** (a to-do list), and gives her her tools. Its setup makes her **conversation agent** on Home Assistant's own Ollama integration and an **Assist pipeline** called Lena. With every request, her Lena API sends her character first, then Assist's own instructions for your devices, then the time, who's home, how she feels and what she remembers, and a short reminder last; Home Assistant runs the tools she calls and speaks the reply with your text-to-speech.
+- **The Lena app** makes her your phone's assistant: a voice sheet, the wake word, a widget, a Quick Settings tile, Share to Lena, scheduled prompts, and on a tablet or TV an always-on Home Assistant dashboard. It asks her through Assist with her agent, and hears and speaks with Home Assistant's speech-to-text and text-to-speech (or the phone's own), so she's the same Lena with the same memory everywhere.
 
 ## Who decides what
 
-| Part | Decides | Applies to |
-|---|---|---|
-| `ollama/Modelfile` | Who she is: character, voice, values, honesty, how she runs the house and acts on feelings | Everything that uses the `lena` model |
-| The Lena integration in Home Assistant (`feelings.yaml` for how each feeling sounds) | How she feels right now, and why; the time, who's home and what she remembers | Home Assistant directly; Open WebUI and the app through the filter |
-| The Lena filter in Open WebUI | Her feelings and memory in chats | Open WebUI and the app |
+| Part | Decides |
+|---|---|
+| `custom_components/lena/character.md` | Who she is: character, voice, values, honesty, how she runs the house and acts on feelings |
+| The rest of the Lena integration (`feelings.yaml` for how each feeling sounds) | How she feels right now, and why; the time, who's home and what she remembers; her tools |
+| Home Assistant's Ollama agent (made by her setup) | Which model, and its context window |
+| Home Assistant's Assist | Which devices she can see and control (Settings → Voice assistants → Expose) |
 
 More: [Her personality](personality/Personality.md) and [Her feelings](personality/Moods.md).
 
 ## One memory
 
-Her memory is one Home Assistant to-do list, **Lena Memory** (`todo.lena_memory`), shared everywhere. In Home Assistant the integration adds it to every request; in Open WebUI and the app the filter adds it to every chat, and the tool saves and forgets. See [Memory](home-assistant/Memory.md).
-
-Open WebUI's own memory feature is separate; turn it off for a single shared memory. The app's **Memory and knowledge** screen shows her shared list (once Home Assistant is connected in the app), Open WebUI's memories and your knowledge.
+Her memory is one Home Assistant to-do list, **Lena Memory** (`todo.lena_memory`), shared everywhere: the integration adds it to every request, and her tools save, correct and forget. The app's **Her memory** screen shows and edits the same list. See [Memory](home-assistant/Memory.md).
 
 ## One context size
 
-The model's context window is set in three places, and they should match. All three are **32768** by default:
-
-1. `num_ctx` in `ollama/Modelfile`.
-2. **Context window size** in Home Assistant's Ollama agent options.
-3. **Her context size** (Settings → Model) in the app's settings, which gives the ongoing conversation half of it (less if Open WebUI's Context Compaction would start sooner; see [Context Compaction](open-webui/Setup.md#context-compaction)).
-
-See [Performance tuning](home-assistant/Performance-Tuning.md) if you need to change it.
+Her agent's **Context window size** is 32768, set by her setup. Her character, your devices and her context come to about 8,000 tokens before anyone says a word, so leave it there or raise it; the [example Ollama setup](../ollama/docker-compose.example.yml) warms her model up with the same size. See [Performance tuning](home-assistant/Performance-Tuning.md).

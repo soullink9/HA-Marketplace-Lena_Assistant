@@ -13,15 +13,13 @@ How the words in Lena's Settings are written, so every page sounds like the same
 | Use | Not | Why |
 |---|---|---|
 | screensaver (Lena's) | screen saver | One spelling for hers. Android's own menu is quoted as Android writes it ("Screen saver"). |
-| Open WebUI, Home Assistant, Gitea | OWUI, HA, Hass | Their own names |
-| sign in (verb), sign-in (noun) | log in, login | What Open WebUI and Home Assistant say |
+| Home Assistant, Gitea, Ollama | HA, Hass | Their own names |
+| sign in (verb), sign-in (noun) | log in, login | What Home Assistant says |
 | address | URL, host | What people type |
 | this TV, this tablet, this phone (`Tv.thisDevice`) | "this phone" on every device | Say the device it's on |
 | and | & | One style, and it reads aloud the same |
 | US spelling: color, optimize, customize | colour, optimise, customise | One spelling |
 | 8 AM, 10 PM | 8am, 20:00 | Android's default in the US |
-
-Two things keep their two names on purpose: **Her look** is how she looks while you talk to her, and **Lena's look** is her theme for Open WebUI's pages.
 
 ## Patterns
 
@@ -30,7 +28,7 @@ Two things keep their two names on purpose: **Her look** is how she looks while 
 | Title | What it is or does, sentence case, no period, about 4 words | Adjust her volume |
 | Detail | One line: the current value, or what it does; under about 90 characters | Quieter before 8 AM and after 10 PM |
 | Needs something | Ends the detail: "Needs Home Assistant." | Her voice follows her mood |
-| Off state | "Off: …" when off isn't obvious | Off: Open WebUI's own look |
+| Off state | "Off: …" when off isn't obvious | Off: always muted |
 | Example in a field | The placeholder, never the label | https://ha.example.com |
 | In progress | Ends with … | Looking in Home Assistant… |
 | Steps | Numbered titles only where order matters | 1. Let Lena install apps |

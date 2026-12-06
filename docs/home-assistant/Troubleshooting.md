@@ -8,11 +8,11 @@ Problems met while building this project, with their fixes.
 
 Example: "Sure thing! How can I help you today?" Her character isn't reaching the model.
 
-1. Run the test from [Getting started, part 1](../Getting-Started.md#1-her-model). If she fails it, the model was built from an older Modelfile with `SYSTEM` instead of `MESSAGE system`, or not rebuilt after editing. Run `ollama create lena -f Modelfile` again.
-2. In Home Assistant, check your agent's Instructions don't describe a different personality. They can be left empty.
-3. Check the app is using the `lena` model, not its base model (`gemma4:12b`).
-4. In Open WebUI, check the `lena` model's System Prompt is empty, or at least doesn't describe a different personality.
-5. Make sure the context window is large enough (see [Performance tuning](Performance-Tuning.md)). Her character is never trimmed, but a tiny window crowds out everything else.
+1. Check the voice assistant you're using is **Lena** (Settings → Voice assistants), and that its conversation agent is the **Lena** agent on your Ollama server.
+2. Open that agent's options: only **Lena** should be ticked under Control Home Assistant, and its Instructions should be the one line setup wrote ("You are Lena..."). Empty Instructions make Home Assistant send its own generic "You are a voice assistant" text. Configure → **Her voice assistant** in the Lena integration puts all of this back.
+3. Look at what was sent in the assistant's debug view (Settings → Voice assistants → Lena → ⋮ → Debug): her character should come right after the Instructions.
+4. If you edited `custom_components/lena/character.md`, restart Home Assistant after copying it in.
+5. Make sure the context window is large enough (see [Performance tuning](Performance-Tuning.md)). A window too small for her character, the house and the conversation cuts off the start of what's sent, which is where her character is.
 
 ## Lena isn't in the Add integration list
 
@@ -26,6 +26,13 @@ Check `config/custom_components/lena/brand/` came across with the rest of the fo
 
 Add the Lena integration first (Settings → Devices & services → Add integration → Lena). The choice appears once it's set up.
 
+## Setting up her voice assistant failed
+
+- **No Ollama server, or "That Ollama server isn't set up in Home Assistant any more":** add Home Assistant's **Ollama** integration first, then Lena → Configure → **Her voice assistant**.
+- **"The Lena agent didn't appear":** the Ollama integration isn't loaded. Check it under Settings → Devices & services, reload it, and tick the box again.
+- **She was set up but doesn't answer:** the model isn't on the Ollama server. Pull it (`ollama pull gemma4:12b`) and check her agent's model is spelled exactly as `ollama list` shows it.
+- **No pipeline was made:** Home Assistant had no speech-to-text or text-to-speech yet. Add Whisper and Piper (or others), then tick the box again; her agent is kept and the pipeline is added.
+
 ## Her feelings don't change
 
 - Open **Configure** on the Lena integration and check her day, people, weather and sensors.
@@ -38,9 +45,9 @@ Add the Lena integration first (Settings → Devices & services → Add integrat
 - The sensor has to stay on for two minutes before she worries, so a quick blip doesn't wake anyone.
 - Alerts that arrive with the plain reason instead of her words: check the agent under **Write alerts in her words with** answers in Developer tools → Actions → `conversation.process`.
 
-## Her feelings don't show in Open WebUI or the app
+## Her feelings don't show in the app
 
-See [Lena in Open WebUI](../open-webui/Setup.md#if-somethings-wrong). In short: the filter must be on and ticked on the `lena` model, its Home Assistant address must work from inside the Open WebUI container, and the integration must be set up. Open `https://<your Home Assistant>/api/lena/context` with the token to test.
+Check Settings → Connections → Home Assistant → **Test connection** in the app. Open `https://<your Home Assistant>/api/lena/context` with the app's token to test: a 403 means that user isn't an admin and isn't chosen under the integration's **Who may use Lena**.
 
 ## I edited feelings.yaml and nothing changed
 
@@ -52,12 +59,12 @@ Make its description in `feelings.yaml` calmer, or lower **Chance per hour a moo
 
 ## She records feelings all the time, or never
 
-- All the time: smaller models over-use tools. Lower the Modelfile's temperature.
-- Never: check **Lena** is ticked under Control Home Assistant (in Home Assistant), or the Lena tool is ticked on the model with Function Calling set to Native (in Open WebUI). She's told to use it only when something genuinely lands, so a plain request won't trigger it.
+- All the time: smaller models over-use tools. Use `gemma4:12b` or larger.
+- Never: check **Lena** is ticked under Control Home Assistant on her agent. She's told to use it only when something genuinely lands, so a plain request won't trigger it.
 
 ## She says she saved a memory but nothing is in the list
 
-The model didn't call the tool. Check **Lena** is ticked under Control Home Assistant (Home Assistant), or the Lena tool is ticked on the model (Open WebUI), then try again. Some small models claim success without calling the tool; a lower temperature can help.
+The model didn't call the tool. Check **Lena** is ticked under Control Home Assistant on her agent, then try again. Some small models claim success without calling the tool.
 
 ## Wrong light turns on, or she cannot find a device
 

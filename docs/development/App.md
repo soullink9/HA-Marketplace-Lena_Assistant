@@ -10,42 +10,35 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 
 | File | What it does |
 |---|---|
-| `MainActivity.kt` | The main screen: the web view and its locks (link lock, microphone, file picker), the native top bar (logo and Chat \| Home switch) and drawer (pinned chats, folders and recent chats, only what fits), Lena's look for Open WebUI's pages, hiding Open WebUI's header, signing in by herself on Open WebUI's sign-in page, intents from shortcuts and notifications, and going back to the wall display when left alone. |
-| `AskActivity.kt` | Talking to Lena: the six looks, listening, sending into the Assistant Lena chat (or to Home Assistant's Assist, when it answers), speaking, follow-ups, the lock-screen mode, closing by itself on a wall screen, Share to Lena. |
-| `Voice.kt` | Listening (the on-device recognizer, one per sheet, with a pause between sessions and a watchdog so it can't hang; or recording for your server) and speaking (your server's voice or the phone's), and her tone of voice. |
-| `Api.kt` | Open WebUI's API with the page's sign-in: models, chats, pins, search, memories, notes, knowledge, speech, and starting and following an answer (from the chat's latest compaction), and compacting a chat. |
-| `SignIn.kt` | Signing in to Open WebUI by herself with details kept encrypted. |
-| `SettingsActivity.kt` | The settings screen and all its pages, in sections (Connections, Wall display, Talking to Lena, Chat screen configuration, Device customization, About), with **Search settings**. Its `findable` list is what search finds: a new setting needs a line there too. |
+| `MainActivity.kt` | The app icon: opens Home (the wall display), or Settings until Home Assistant is set up, and closes. Lena has no chat screen. |
+| `AskActivity.kt` | Talking to Lena: the six looks, listening, asking her agent through `AssistChat`, speaking, follow-ups, New conversation, the lock-screen mode, closing by itself on a wall screen, Share to Lena. |
+| `Voice.kt` | Listening (Home Assistant's speech-to-text, `HaEar`, or the on-device recognizer, one per sheet, with a pause between sessions and a watchdog so it can't hang) and speaking (Home Assistant's voice, `HaMouth`, or the phone's), and her tone of voice. |
+| `SettingsActivity.kt` | The settings screen and all its pages, in sections (Connections, Wall display, Talking to Lena, Device customization, About), with **Search settings**. Its `findable` list is what search finds: a new setting needs a line there too. |
 | `Ui.kt` | The shared rows and groups the settings and lists are built from. |
 | `Prefs.kt` | Stored settings, scheduled prompts, and address checks. |
-| `HomeAssistant.kt` | The optional Home Assistant link: her feelings, weather, shared memory, media, Assist (its conversation agents and `/api/conversation/process`), and the encrypted secret store (`Secrets`). |
+| `HomeAssistant.kt` | Everything the app asks Home Assistant: Assist (`/api/conversation/process`, its agents, and her agent from the Lena integration), speech-to-text and text-to-speech, her feelings, weather, shared memory, media, and the encrypted secret store (`Secrets`). |
 | `Dashboard.kt` | The wall display: Home Assistant in a web view signed in through "external auth", Lena's single bar, the screen saver. |
-| `AssistChat.kt`, `AssistChatActivity.kt` | Assist mode (Settings → Who answers): asking Assist (`AssistChat`), the conversation kept on the device (`AssistLog`), and Lena's own chat screen, which the chat screen hands over to. |
-| `Apps.kt` | The apps list for the wall display (dashboards and chats' menu), and choosing which apps it shows. |
-| `DashboardWeb.kt` | Keeps the dashboards' web view when its screen closes and hands it to the next one, so switching Chat \| Home stays one app and Home Assistant isn't loaded again. Page messages go to the screen showing it. |
-| `assets/css/open_webui.css` | Lena's look for Open WebUI's pages (warm colors, a clay accent, a serif for replies), added to the top frame when **Lena's look** is on. It recolors through Tailwind's color variables, so it doesn't depend on Open WebUI's markup. (Open WebUI's call button is hidden by `NO_CALLS_CSS` in `MainActivity.kt`, whichever look is on.) |
+| `AssistChat.kt` | Asking her agent: the ongoing conversation's id, the room's device, and the last thing she said (for the display). |
+| `Apps.kt` | The apps list for the wall display, and choosing which apps it shows. |
+| `DashboardWeb.kt` | Keeps the dashboards' web view when its screen closes and hands it to the next one, so Home Assistant isn't loaded again. Page messages go to the screen showing it. |
 | `assets/js/home_assistant.js` | The wall display's script inside Home Assistant's page (top frame of the frontend only, not frames or proxied apps): sign-in bridge, hiding its header (and the Ingress Proxy integration's toolbar; on Settings and Profile, all but the tabs and buttons only that row has), Lena's Apps and Settings at the bottom of its menu, reporting its views. |
 | `Display.kt` | Her clock and the screen saver (`DisplayActivity` and `LenaDream`). |
 | `Slideshow.kt` | The photo frame: loading albums, face-aware framing, transitions, the album picker. |
 | `WakeWord.kt` | The wake word engines (microWakeWord and openWakeWord with LiteRT), the voice check, the listening loop, and the "stop" word (`StopWord`). |
 | `Timers.kt`, `Ringing.kt` | Lena's own timers and alarms: kept on the device and set on Android's alarm clock (`Timers`), ringing as a foreground service with a full-screen Stop and Snooze screen (`Ringing`, `RingService`, `RingActivity`), and the next one for the dashboards and screensaver (`NextCountdown`). |
-| `Room.kt`, `DisplaySync.kt` | This display in Home Assistant: registering with the Lena integration, its room, the room's speakers, where music plays, the speaker she speaks through and the Speaking first sensor (`Room`, also the room note sent to Open WebUI and the device sent to Assist), and keeping in step with the integration (`DisplaySync`): collecting what her tools asked of this display (timers, alarms, reminders, volume, announcements), reporting what's set, and asking for a briefing when someone comes in. |
+| `Room.kt`, `DisplaySync.kt` | This display in Home Assistant: registering with the Lena integration, its room, the room's speakers, its speech-to-text engine, the speaker she speaks through and the Speaking first sensor (`Room`, also the device sent to Assist), and keeping in step with the integration (`DisplaySync`): collecting what her tools asked of this display (timers, alarms, reminders, volume, announcements), reporting what's set, and asking for a briefing when someone comes in. |
 | `WakeClaim.kt`, `Presence.kt` | One display answers: when the wake word is heard, the display keeps recording and asks the integration whether it answers (`WakeClaim`), with how loud her name was above the room's own noise (`WakeLevel`); a display that gets no answer in time answers anyway. What this display is doing now, listening, thinking or speaking (`DisplayPhase`), sent to Home Assistant by `DisplaySync` as its Assist satellite's state, with the photo the slideshow is showing (`OnScreen`). `Presence.kt` is plain Kotlin, checked by `tests/app/presence_check`. |
-| `MicRelay.kt` | The wake word's microphone handed straight to the sheet (through a pipe to the recognizer's `EXTRA_AUDIO_SOURCE`, or to the server's speech-to-text), so it never closes between her name and your question. `MicFeed`: Lena's own microphone piped to the phone's recognizer for every question, so the recognizer never opens the microphone itself (a Galaxy Z Fold6's got only silence that way). |
+| `MicRelay.kt` | The wake word's microphone handed straight to the sheet (through a pipe to the recognizer's `EXTRA_AUDIO_SOURCE`, or to Home Assistant's speech-to-text), so it never closes between her name and your question. `MicFeed`: Lena's own microphone piped to the phone's recognizer for every question, so the recognizer never opens the microphone itself (a Galaxy Z Fold6's got only silence that way). |
 | `Loudness.kt` | Her speaking volume: set by her tool, and with Adjust her volume, quieter in quiet hours and louder in a noisy room (`RoomNoise`, measured by the wake word), always within her quietest and loudest (each kind of device has its own), and put back once the last overlapping reply is spoken (kept on disk in case she's closed mid-sentence). |
 | `Commands.kt` | What she understands on her own before asking anyone: setting, asking about and cancelling timers and alarms, and "stop" or "snooze" while one rings. `tests/app/commands_check/run.sh` checks it against example sentences on every build. |
 | `java/…/MicroFrontend.java` | A line-for-line port of TensorFlow Lite Micro's audio front end, checked bit for bit against the C on every build. |
-| `ChatsActivity.kt` | All chats: pinned chats, folders (new, rename, delete) and your whole history, with search. |
 | `Defaults.kt` | Every setting's default, written from `adjustments/defaults.env` by `tools/defaults.py`. Don't edit it by hand. |
 | `Refresh.kt` | Settings → Refresh all connections: open screens reload their page when next shown. |
-| `Connections.kt` | Keeping Open WebUI and Home Assistant ready: tries a dropped connection again once the network is back (`retrying`, used by `Api.kt` and `HomeAssistant.kt`), checks the servers in use before asking (`ensure`, signing in again by herself), and checks them every few minutes on the wall display, and at once when the network comes back (`keepAlive`, `watchNetwork`). What each check found is kept per server (`state`) for Settings → Connections and the wall display's bar. |
+| `Connections.kt` | Keeping Home Assistant ready: tries a dropped connection again once the network is back (`retrying`, used by `HomeAssistant.kt`), checks it before asking (`ensure`), and checks it every few minutes on the wall display, and at once when the network comes back (`keepAlive`, `watchNetwork`). What each check found (`state`) is shown in Settings → Connections and the wall display's bar. |
 | `Retry.kt` | Which failed requests are tried again and how long to wait (never a POST that may have reached the server), whether a question that got no reply may still be answered, and how often to look at an answer being written; the exceptions for refusals (a 403 says how to lift a Home Assistant ban). Plain Kotlin, checked by `tests/app/connection_check`. |
-| `Compaction.kt` | Keeping Open WebUI's Context Compaction out of the way of her answers: how much conversation a request carries (under the compaction threshold), and when a quiet chat is worth compacting. Plain Kotlin, checked by `tests/app/compaction_check`. |
 | `WallDisplay.kt` | The wall display on every screen: in dashboard mode each screen keeps the display on and, after **Screensaver after** without a touch (one clock for all screens), brings up the dashboard's screen saver. Every screen calls `WallDisplay.watch` in `onCreate` and `WallDisplay.touched` from `onUserInteraction`; a new screen needs both. |
-| `Chats.kt` | What the drawer and All chats share: chat and folder rows in each list style (one row look for both), grouping by day, and the long-press menu (pin, move to folder, rename, delete) with its dialogs. |
-| `MemoryActivity.kt` | Memory and knowledge: her shared memory, your Open WebUI memories, notes (with a note editor) and knowledge collections. |
-| `Photos.kt` | Photos for the sheet: the camera hand-off, shrinking and encoding. |
-| `Background.kt` | Notifications, the finished-reply, scheduled-prompt and quiet-chat compaction workers (scheduled prompts go to Assist when it answers), schedule alarms, boot handling and quick prompt shortcuts. |
+| `MemoryActivity.kt` | What she remembers (Settings → Talking to Lena): her shared memory list from the Lena integration, to fix, forget or add to. |
+| `Background.kt` | Notifications, the scheduled-prompt worker (asking her agent), schedule alarms, boot handling and quick prompt shortcuts. |
 | `Alerts.kt` | This phone's own 15-minute check for her worries. |
 | `Updates.kt` | Updating from GitHub releases (or your Gitea's): checking, downloading, verifying and installing. |
 | `UpdateSource.kt` | Where updates come from: GitHub, or the Gitea address typed on the Updates page. |
@@ -93,44 +86,27 @@ Newer Jetpack releases may need a newer compile SDK. Check before raising a vers
 - **Compose BOM 2026.11 (Compose 1.13, Material 3 1.5)** builds only against compile SDK 37.1, and Android Gradle Plugin 9.5 supports up to 37. Move when an Android Gradle Plugin release supports 37.1.
 - **LiteRT 2** replaces the `Interpreter` API that `WakeWord.kt` uses with its `CompiledModel` API, so moving to it means rewriting how the wake word runs its models and testing it on a phone and a TV.
 
-## How Lena talks to Open WebUI
+## How Lena talks to Home Assistant
 
-Lena never asks for an API key. It reads Open WebUI's `token` cookie from the web view's cookie store and sends it as a bearer token, along with the other cookies for that address, only to the configured server. The calls it makes:
-
-| Call | Used for |
-|---|---|
-| `GET /api/version` | Server status in the drawer |
-| `GET /api/models` | Settings → Model; finding Lena; tools and default features for the Ask sheet |
-| `GET /api/v1/chats/?page=`, `GET /api/v1/chats/search` | Recent chats in the drawer, history and search in All chats |
-| `GET /api/v1/folders/`, `POST /api/v1/folders/`, `POST /api/v1/folders/{id}/update`, `POST /api/v1/folders/{id}/update/expanded`, `DELETE /api/v1/folders/{id}?delete_contents=false` | Folders: listing, new, rename, open or closed (shared with Open WebUI's sidebar), delete keeping the chats |
-| `GET /api/v1/chats/folder/{id}/list?page=`, `POST /api/v1/chats/{id}/folder` | A folder's chats; moving a chat into or out of a folder |
-| `GET /api/v1/chats/{id}` | Chat titles and models, and following an answer as it's written |
-| `GET /api/tasks/chat/{id}` | Whether an answer is still running |
-| `POST /api/v1/chats/new`, `POST /api/chat/completions` | Starting a chat from the sheet or a scheduled prompt, using Open WebUI's server-side tool loop |
-| `POST /api/v1/chats/{id}` | Adding a follow-up to a sheet conversation; renaming a chat |
-| `GET /api/v1/chats/pinned`, `POST /api/v1/chats/{id}/pin` | Pinned chats in the drawer and All chats, and Pin/Unpin; pinning **Assistant Lena** when it's created |
-| `POST /api/v1/auths/signin`, `POST /api/v1/auths/ldap` | Signing in by herself, only if you turn it on |
-| `GET /api/v1/users/user/settings`, `GET /api/config` | Whether to use Open WebUI's memory feature (your setting, or the server default) |
-| `GET /api/v1/memories/`, `POST /api/v1/memories/add`, `POST /api/v1/memories/{id}/update`, `DELETE /api/v1/memories/{id}` | Memories |
-| `GET /api/v1/notes/?page=`, `GET /api/v1/notes/{id}`, `POST /api/v1/notes/create`, `POST /api/v1/notes/{id}/update`, `POST /api/v1/notes/{id}/pin`, `DELETE /api/v1/notes/{id}/delete` | Notes: the list, opening, writing, changing (with the page's revision, so a change made in the browser meanwhile is answered with HTTP 409 instead of being overwritten), pinning and deleting |
-| `GET /api/v1/knowledge/`, `GET /api/v1/knowledge/{id}/files`, `POST /api/v1/knowledge/{id}/file/remove` | Knowledge collections and their documents |
-| `GET /api/v1/auths/` | After an HTTP 401, telling an expired sign-in apart from a missing chat or a feature your account isn't allowed to use (Open WebUI answers all three with 401) |
-| `DELETE /api/v1/chats/{id}` | Deleting a chat |
-| `POST /api/v1/audio/transcriptions`, `POST /api/v1/audio/speech` | Your server's speech-to-text and voice for the sheet |
-
-And, only if you add it, your Home Assistant, with the token you give it:
+The app talks only to your Home Assistant, with the token from its settings (and GitHub or your Gitea for updates). The calls it makes:
 
 | Call | What for |
 |---|---|
 | `GET /api/` | **Test connection** in settings |
-| `GET /api/lena/context?memory=0` | How she feels and the weather, from the Lena integration (the sheet, the drawer, the wall display, house alerts) |
+| `GET /api/lena/context?memory=0` | How she feels, the weather and which agent is hers, from the Lena integration (the sheet, the wall display, house alerts) |
+| `POST /api/conversation/process` | Talking to her and scheduled prompts, to her agent with this display's device |
+| `GET /api/states` | Settings → Her agent (the `conversation.*` entities), the speech engines, cameras and sensors |
 | `GET /api/states/{entity}` | The wall display's motion sensor, while it's idle |
-| `GET /api/states` | Settings → Who answers: the conversation agents (its `conversation.*` entities), only when Assist answers |
-| `POST /api/conversation/process` | Talking to her and scheduled prompts, only when Assist answers (Settings → Who answers) |
+| `GET /api/config`, `GET /api/stt/{engine}`, `POST /api/stt/{engine}` | Hearing you through Home Assistant: the house's language, what the engine takes, then the recording |
+| `POST /api/tts_get_url`, then the file it names | Her voice through Home Assistant, played on the device |
+| `POST /api/services/tts/speak`, `media_player/volume_set`, `media_player/media_stop` | Speaking through a Home Assistant speaker, and its volume |
+| `POST /api/lena/display`, `/display/sync`, `/display/wake`, `/display/briefing` | This display: registering, its room, what her tools asked of it, One display answers, Speaking first |
+| `POST /api/services/lena/cancel_timer`, `tidy_memory`, `undo_memory_tidy` | Cancelling a Home Assistant timer from the display; tidying her memory from Settings |
+| `POST /api/services/todo/get_items?return_response`, `add_item`, `update_item`, `remove_item` | Her shared memory list, `todo.lena_memory` |
 | `GET /api/lena/media`, `?photos=1` | Picking the slideshow's album, and its photos |
 | The photos' own paths (`/immich/…`, `/media/…`) | The slideshow; only paths on your Home Assistant, never another address |
+| `/api/websocket`, `/api/camera_proxy/…`, `/api/camera_proxy_stream/…`, `/api/hls/…` | Camera mode, and making a token when you sign in from your phone |
 | Home Assistant's own pages | The wall display's dashboards, in a web view signed in with the token |
-| `POST /api/services/todo/get_items?return_response`, `add_item`, `update_item`, `remove_item` | Her shared memory list, `todo.lena_memory` |
 
 ## The wake word models
 
@@ -165,12 +141,12 @@ The same scripts build the app everywhere: `scripts/build_apk.sh` builds and sig
 
 - **On Gitea** (where the project lives), `.gitea/workflows/test.yml` builds on every push, in the official `gradle:9.9.2-jdk21` image from Docker Hub. It has Gradle and a JDK but no Android SDK, so `scripts/android_sdk.sh` fetches Google's command-line tools from dl.google.com, checks them against the SHA-256 Google publishes, and installs Android 17's platform (the compile SDK). Nothing comes from GitHub, so it builds when GitHub is down. `tests/app/commands_check/run.sh` uses the Kotlin compiler inside Gradle there, as the image has no `kotlinc`.
 - **On GitHub** (the public mirror), `build.yml` builds each change to the app on GitHub's Ubuntu runner, with the JDK and Android SDK already installed there and Gradle downloaded from gradle.org (checked against its published SHA-256), and keeps the APK and `SHA256SUMS` as the run's artifact.
-- **Releases** (`.gitea/workflows/release.yml` and `.github/workflows/release.yml`) load your signing key from the secrets, refuse to go on without it, and publish only after every test has passed. The release step is the only one allowed to write, apart from the voice bridge image job after it, which may only publish packages (`scripts/publish_voice_bridge_image.sh`; see CONTRIBUTING).
+- **Releases** (`.gitea/workflows/release.yml` and `.github/workflows/release.yml`) load your signing key from the secrets, refuse to go on without it, and publish only after every test has passed. The release step is the only one allowed to write.
 
 ## Making a release
 
 1. In `android/app/build.gradle.kts`, raise `versionCode` by one and set `versionName` (for example, `0.6.12`). `versionCode` must always go up, whatever the name says: Android compares it, not the name.
-2. Set the same version in `custom_components/lena/manifest.json`, the `version:` line of the two Open WebUI files and the voice bridge's User-Agent, and turn `## [Unreleased]` in `CHANGELOG.md` into `## [0.6.12] - <date>`. `tools/check.py` catches anything missed.
+2. Set the same version in `custom_components/lena/manifest.json`, and turn `## [Unreleased]` in `CHANGELOG.md` into `## [0.6.12] - <date>`. `tools/check.py` catches anything missed.
 3. Commit and push.
 4. On Gitea: **Actions → Release → Run workflow**, and enter the version without the v (`0.6.12`).
 

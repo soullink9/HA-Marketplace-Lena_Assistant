@@ -2,22 +2,16 @@
 
 [← Back to README](../../README.md)
 
-## The page won't load
+## She can't reach Home Assistant
 
-- **Check the address** in Lena's settings (long-press the icon → Settings). It must start with `https://` and match how you reach Open WebUI in a browser, including any port.
-- **Certificate errors** show as a blank page. Make sure the certificate is valid for that name, or that your certificate authority is installed on the phone. See [Open WebUI Setup](../open-webui/App-Settings.md#https).
-- **Away from home**, the phone needs a route to your server, such as your VPN or Tailscale.
+- **Settings → Connections → Home Assistant → Test connection** says what went wrong. The address must start with `https://` and match how you reach Home Assistant in a browser on this phone, including any port.
+- **Certificate errors:** make sure the certificate is valid for that name, or that your certificate authority is installed on the phone.
+- **Away from home**, the phone needs a route to your Home Assistant, such as your VPN or Tailscale.
+- If the token was revoked, make a new one (your Home Assistant profile → Security → Long-lived access tokens) and paste it in.
 
-## Talking to Lena doesn't hear me (with Your server)
+## She answers, but not as Lena
 
-- **Microphone permission:** Settings → Apps → Lena → Permissions → Microphone → Allow while using the app.
-- **Speech-to-text engine:** must be a server engine, not "Web API". See [Open WebUI Setup](../open-webui/App-Settings.md#speech-engines).
-- **Another app has the microphone**, such as a phone call or a voice recorder. Close it and try again.
-
-## She doesn't answer out loud (with Your server's voice)
-
-- **Text-to-speech engine:** must be a server engine, not "Web API".
-- **Media volume:** her replies play at media volume, not call volume.
+The app is talking to another agent. Settings → Connections → **Her agent** should say "The one the Lena integration set up". If it does, check the integration made her agent (Home Assistant → Settings → Devices & services → Lena → Configure → **Her voice assistant**), and see [Home Assistant troubleshooting](../home-assistant/Troubleshooting.md).
 
 ## The assistant gesture opens something else
 
@@ -28,37 +22,20 @@
 
 Restart the phone after installing, then look again. A few phone makers hide this setting or limit it to their own assistant; the Talk shortcut (long-press Lena's icon), the widget and the Quick Settings tile work everywhere.
 
-## Open WebUI's header shows up again
+## The Ask sheet says it couldn't reach Home Assistant
 
-An Open WebUI update probably changed its page, so Lena's hiding no longer matches. Everything still works; the page just shows its own header under Lena's. Check **Open WebUI's own menus** is off in Settings → Chat screen, then open an issue so Lena can catch up.
-
-## The drawer says "Sign in to see your chats"
-
-Lena's native features use your sign-in from the page. Sign in on the main screen (or sign in again if your session expired), then reopen the drawer.
-
-## The Ask sheet says "Couldn't reach your server"
-
-Check you can open your Open WebUI in Lena's main screen. Away from home, the phone needs a route to your server (VPN or Tailscale). Lena already tries a dropped connection again, waits for Wi-Fi to come back and signs in again by herself when that's set up (Settings → Open WebUI → **Sign in by herself**), so this means the server really couldn't be reached: Settings → Software version → Logs says what happened.
-
-## Folders don't show
-
-Folders need Open WebUI's folders feature, which an admin can turn off for everyone or for your account (Admin Panel → Users, the Folders permission). Without it, the drawer and All chats just leave folders out, and **Move to folder** says they're turned off.
+Away from home, the phone needs a route to Home Assistant (VPN or Tailscale). Lena already tries a dropped connection again and waits for Wi-Fi to come back, so this means Home Assistant really couldn't be reached: Settings → Software version → Logs says what happened.
 
 ## Lena says she added a calendar event, but it isn't there, or she can't add one
 
 - She can only add to calendars that are **exposed to Assist** (Settings → Voice assistants → Expose) and that **take new events** (a Local Calendar, Google Calendar, CalDAV and the like; holiday and other read-only calendars can't). Open the calendar in Home Assistant and check you can add an event there by hand.
-- In Open WebUI and the app, update **Lena (remember, forget, feel, calendar)** in Workspace → Tools to the one in this release, so she has the calendar tool.
 - She's told to say she added it only after it worked; if it failed, she gets Home Assistant's reason and should tell you.
 
-## Memory and knowledge says a feature is turned off
-
-Memories need **Admin Panel → Settings → General → Memories** (or your account's memory permission) in Open WebUI; notes need Notes turned on in Open WebUI's admin settings and, for users who aren't admins, the Notes feature permission (set in **Admin Panel → Users**, for groups or as a default); knowledge needs knowledge access for your account. An admin can turn these on.
-
-## Her feelings or the Hers tab don't show
+## Her feelings or her memory don't show
 
 - **Settings → Home Assistant → Test connection.** "Connected, but the Lena integration isn't set up" means the app reached Home Assistant but the [integration](../home-assistant/Installation.md) hasn't been added there yet.
 - If the test fails, check the address is the `https://` one you use from your phone, and that the token hasn't been revoked. Paste a new one to replace it.
-- The **Hers** tab reads `todo.lena_memory`. If you renamed that entity in Home Assistant, rename it back.
+- **What she remembers** reads `todo.lena_memory`. If you renamed that entity in Home Assistant, rename it back.
 
 ## The wall display shows Home Assistant's login page
 
@@ -68,7 +45,7 @@ The page didn't get Lena's token. Check **Settings → Home Assistant → Test c
 
 The dashboard didn't load: Home Assistant is restarting or down, the Wi-Fi dropped, or a proxy in front of it answered with an error. Lena shows why, asks Home Assistant again every 15 seconds and as soon as the network comes back, and shows the dashboard again by herself once it answers; **Try again** asks now. If it says Home Assistant won't talk to this device (HTTP 403), Home Assistant has most likely banned the device's address after failed sign-ins: its notifications name the address; remove that line from `ip_bans.yaml` in Home Assistant's config folder and restart Home Assistant.
 
-A cloud mark with a line through it in the wall display's bar means one of the servers didn't answer its last check. **Settings → Connections** says which, and why, under each server.
+A cloud mark with a line through it in the wall display's bar means Home Assistant didn't answer its last check. **Settings → Connections** says why.
 
 ## The wall display isn't full screen, or the screen saver never comes on
 
@@ -82,10 +59,6 @@ Open **Settings → Software version → Logs** and look for "Heard …": each s
 - Choose **Fewer false starts** under **How sure she must be**.
 - Keep the tablet away from a TV or speaker if you can. Music and jingles are turned away by the voice check ("wasn't a voice; ignored" in the logs), but a voice on TV is still a voice.
 
-## Open WebUI keeps signing me out when it restarts
-
-Open WebUI ends every session when its secret key changes, and if `WEBUI_SECRET_KEY` isn't set it may make a new one each time it starts. Set it to a long random value in your Open WebUI container's environment and restart once; after that, restarts keep everyone signed in. For anything that still slips through, turn on **Settings → Open WebUI → Sign in by herself**.
-
 ## Portrait photos lose their heads in the photo frame
 
 Choose **Fit → Smart** (Settings → Screensaver). Portrait and panorama photos then show whole on a blurred copy of themselves, and cropped photos are centred on the faces in them. **Fill the screen** crops every photo, around its faces.
@@ -97,9 +70,9 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 ## Talking to Lena doesn't hear me
 
 - Allow the microphone when asked, or in **Settings → Apps → Lena → Permissions**.
-- With **Hearing you: On this phone**, Android may need to download its speech model first; Lena uses your server or Home Assistant meanwhile. You can also switch to **Your server** or **Home Assistant** in Lena's settings.
-- **"Couldn't hear you (error 11)"**, after a few seconds with the microphone off: the phone's recognizer never got ready (some tablets', like the Galaxy Tab A9+, never answer). Lena now hears you another way straight away (your server's speech-to-text, or else Home Assistant's) and keeps doing so for a day. For a wall display, set **Hearing you** to **Home Assistant**: Home Assistant's own speech-to-text (Whisper, Speech-to-Phrase or Cloud, under Settings → Voice assistants there), the way a Home Assistant Voice satellite hears.
-- With **Your server**, Open WebUI's speech-to-text must be set up (see [Open WebUI Setup](../open-webui/App-Settings.md#speech-engines)). Lena also uses it whenever the phone's recognizer can't listen, so it's worth setting up either way.
+- **Hearing you: Home Assistant** (the default) needs a speech-to-text engine in Home Assistant (Whisper, Speech-to-Phrase or Cloud, under Settings → Voice assistants there). Check it works in Home Assistant's own Assist first.
+- With **Hearing you: On this phone**, Android may need to download its speech model first; Lena uses Home Assistant meanwhile.
+- **"Couldn't hear you (error 11)"**, after a few seconds with the microphone off: the phone's recognizer never got ready (some tablets', like the Galaxy Tab A9+, never answer). Lena then hears you through Home Assistant's speech-to-text straight away and keeps doing so for a day. For a wall display, keep **Hearing you** on **Home Assistant**, the way a Home Assistant Voice satellite hears.
 - The warning says what went wrong, for example that the microphone is in use by another app.
 - **"Couldn't hear you (error 10)"** (or "still busy with the last time") means Android's speech service hadn't finished with the previous turn. Lena now waits for the service and tries again by herself, so this should be rare; if it still shows, check that no other app is listening (a voice assistant's wake word, for example).
 - If the mic doesn't open again after Lena replies, check **Keep listening** in Lena's settings.
@@ -109,7 +82,7 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 
 - Check **Lena's voice** in Lena's settings isn't **Off**.
 - She only reads replies aloud when you spoke. Typed questions get text replies.
-- With **Your server's voice**, Open WebUI's text-to-speech must be set up; if it isn't, Lena uses the phone's voice.
+- With **Home Assistant's voice** (the default), Home Assistant needs a text-to-speech engine (Piper, say); if it fails, Lena uses the phone's voice.
 - Replies play at media volume. With **Adjust her volume** on, she's quieter before 8 AM and after 10 PM, but never below **Her quietest** (just under it); raise that if it's too quiet, or turn Adjust her volume off.
 - With **Speak through** set to a Home Assistant speaker, she speaks there instead of on the tablet. Check the speaker is on and the chosen voice works in Home Assistant (Developer tools → Actions → `tts.speak`).
 
@@ -118,30 +91,17 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 - It needs the Lena integration, the display put in a room, and a sensor under Settings → Wall display → Screensaver → **Speaking first**. It only works while Lena is on screen as the home screen.
 - The morning briefing comes once a day, from her morning time (the integration's Configure) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
 
-## Her timers or reminders from Open WebUI don't ring
+## No scheduled prompt notifications
 
-- Update the Lena tool in Open WebUI (paste the new `lena_tools.py`). The app tells it which display is asking; from Open WebUI's own web page there's no display, so name the room ("remind the kitchen…").
-
-## No "Lena finished" or scheduled prompt notifications
-
-- **Settings → Apps → Lena → Notifications** must be allowed, with both channels on.
-- **Reply notifications** in Settings → Notifications must be on (for finished replies).
+- **Settings → Apps → Lena → Notifications** must be allowed.
 - If they arrive late or not at all, set **Settings → Apps → Lena → Battery** to **Unrestricted**. Android delays background work for apps it's saving battery on.
 - Scheduled prompts run within a few minutes of their time, not to the second.
-
-## Sign-in opens my browser
-
-You sign in through another website, such as Authentik. Add its address under **Sign-in address** in Lena's settings (long-press the icon → Settings), for example `https://auth.example.com`, and sign in again. If a different address still opens in the browser, add that one too. See [Open WebUI Setup](../open-webui/App-Settings.md#sign-in).
-
-## Sign-in stops at a passkey or security key
-
-Android's web view can't use passkeys in Lena. Pick another method in your sign-in page, such as a one-time code or push approval.
 
 ## An update won't install
 
 "App not installed" or "conflicts with an existing package" means the new APK was signed with a different key from the one on your phone. This happens when going between a debug-signed test build and a properly signed one, or after changing keys.
 
-Uninstall Lena, install the new APK, and sign in again. Check that both secrets are set (see [Installation](Installation.md#2-add-the-secrets)) so future builds use the same key.
+Uninstall Lena, install the new APK, and connect Home Assistant again. Check that both secrets are set (see [Installation](Installation.md#2-add-the-secrets)) so future builds use the same key.
 
 "Its build number is lower than this Lena's" means the release's `versionCode` went down (after resetting the version, say). Android never installs a lower build number over a higher one: raise `versionCode` above the installed one and build again, or uninstall Lena first.
 

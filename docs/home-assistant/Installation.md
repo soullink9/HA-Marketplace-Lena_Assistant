@@ -2,14 +2,14 @@
 
 [← Back to Getting started](../Getting-Started.md)
 
-The **Lena** integration gives her a voice in your house, and her feelings and shared memory everywhere. You copy in one folder, add the integration, and tick one box in your Ollama agent. It creates everything it needs itself, so there are no helpers, blueprints, scripts or templates to set up, and nothing in YAML.
+The **Lena** integration is Lena: her character, her feelings, her shared memory and her tools, running on Home Assistant's own Ollama conversation agent and Assist. You install it, connect Ollama, and tick one box: it makes her conversation agent and her voice assistant (an Assist pipeline) itself, so there are no helpers, blueprints, scripts or templates to set up, no Modelfile to build, and nothing in YAML.
 
 Menu names change between Home Assistant versions; if a path doesn't match, look for the closest equivalent.
 
 ## What you need
 
 - Home Assistant 2026.12 or newer. Lena is built for the newest Home Assistant only: each release of hers may need the Home Assistant release that came out before it, so update Home Assistant first.
-- Lena built in Ollama ([Getting started, part 1](../Getting-Started.md#1-her-model)).
+- A machine running [Ollama](https://ollama.com/) with her model pulled: `ollama pull gemma4:12b` (a GPU that fits a 12B model and a 32k context; 16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller.
 - For voice: speech-to-text and text-to-speech connected to Home Assistant, for example Whisper and Piper through the Wyoming integration ([Piper](../voice/Piper.md)). Not needed if you only type to her.
 - Home Assistant's analytics off: Settings → System → Analytics, every box unticked. Lena sends no telemetry and her house shouldn't either ([Privacy and Security](../app/Privacy-and-Security.md#no-telemetry)).
 - To install by hand rather than from the Marketplace: a way to copy a folder into your Home Assistant config folder (the File editor or Studio Code Server add-on, a Samba share, or SSH).
@@ -34,22 +34,33 @@ config/custom_components/lena/feelings.yaml
 
 Then restart Home Assistant (Settings → System → Restart).
 
-## 2. Add Lena
+## 2. Connect Ollama
 
-Settings → Devices & services → **Add integration** → **Lena** → Submit. There's only ever one Lena.
+Settings → Devices & services → Add integration → **Ollama**, with your Ollama address (`http://<server>:11434`). Don't add a conversation agent to it yourself: Lena's setup makes hers in the next step.
 
-It creates a **Lena** device with:
+## 3. Add Lena
+
+Settings → Devices & services → **Add integration** → **Lena**. There's only ever one Lena.
+
+Leave **Set up Lena's voice assistant** ticked, pick your Ollama server and type the model (`gemma4:12b`), then Submit. Lena then makes, on that Ollama server:
+
+- **A conversation agent called Lena**, with her settings: only the **Lena** API ticked under Control Home Assistant (it carries Assist's own tools for your devices inside it, after her character), a one-line Instructions that hands over to her character, a 32768 context window, keep-alive -1 (her model stays loaded), thinking off, and no temperature or other sampling setting, so the model's own defaults apply.
+- **An Assist pipeline called Lena** that uses that agent, with your default pipeline's speech-to-text and text-to-speech, and **Prefer handling commands locally** off, so every answer is hers, in her voice.
+
+It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without an Ollama server in Home Assistant the box isn't shown: add Ollama first, then use Configure → **Her voice assistant**.
+
+It also creates a **Lena** device with:
 
 | Entity | What it is |
 |---|---|
 | `select.lena_mood` | Her mood. The reason, if there is one, is in its `reason` attribute. |
 | `select.lena_energy` | Her energy through the day. |
 | `select.lena_moment` | A reaction to something that just happened, or **Nothing**. Also has a `reason`. |
-| `todo.lena_memory` | Her memory, shared with Open WebUI and the app. |
+| `todo.lena_memory` | Her memory, shared by everywhere she talks: your house, the app and your phone. |
 
 You can change any of the three dropdowns by hand, use them in automations, or put them on a dashboard. Details: [the integration](Integration.md).
 
-## 3. Tell her about your house
+## 4. Tell her about your house
 
 Settings → Devices & services → Lena → **Configure**:
 
@@ -65,27 +76,13 @@ Settings → Devices & services → Lena → **Configure**:
 
 All optional; she still has a day of her own without them.
 
-## 4. Connect Ollama
-
-1. Settings → Devices & services → Add integration → **Ollama**, with your Ollama address (`http://<server>:11434`).
-2. Add a conversation agent with the model `lena`, and set:
-   - **Control Home Assistant:** tick **Assist** *and* **Lena**. Assist lets her control your devices; Lena gives her feelings, memory and her tools (remember, correct and forget, recording how something made her feel, calendar events, timers, alarms and reminders on her displays, the volume, the intercom, and the house's history).
-   - **Instructions:** leave empty. Her character is in the model, and the Lena choice adds the time, who's home, how she feels and what she remembers to every request.
-   - **Context window size:** 32768, the same as `num_ctx` in the Modelfile.
-   - **Keep alive:** -1, so the model stays loaded.
-   - **Think before responding** (if your version has it): off. Thinking adds seconds to every spoken reply.
-
 ## 5. Choose what she can see
 
-Settings → Voice assistants → **Expose**: expose only the devices you'd mention out loud. Under about a hundred entities is faster and more accurate, and give duplicates distinct names (four lights all called "Light Switch" cause wrong-device errors). Her own entities don't need exposing; the Lena choice gives her everything she needs about herself.
+Settings → Voice assistants → **Expose**: expose only the devices you'd mention out loud. Under about a hundred entities is faster and more accurate, and give duplicates distinct names (four lights all called "Light Switch" cause wrong-device errors). Her own entities don't need exposing; her Lena API gives her everything she needs about herself.
 
-## 6. Make a voice assistant
+## 6. Use her voice assistant
 
-Settings → Voice assistants → Add assistant:
-
-- **Conversation agent:** your Lena (Ollama) agent.
-- **Speech-to-text** and **Text-to-speech:** your Whisper and Piper.
-- **Prefer handling commands locally:** on. Simple commands like "turn on the kitchen light" are then handled instantly without the model, and Lena handles everything else.
+Settings → Voice assistants: the **Lena** assistant is there, using her agent. Make it the preferred one (its menu → **Set as preferred**) so the Assist button, the companion app and new voice satellites use her, and pick **Lena** on any voice satellite you already have. Check its speech-to-text and text-to-speech: for voice, your Whisper and Piper (or Home Assistant Cloud's).
 
 ## 7. Try it
 
@@ -95,8 +92,17 @@ Settings → Voice assistants → Add assistant:
 - Set **Lena Mood** to **Grumpy** and ask how her day is going. Then **Fond**, and ask again.
 - "Thank you, Lena, that was perfect." **Lena Moment** may change to **Pleased**.
 
-If something's wrong, see [Troubleshooting](Troubleshooting.md). Then finish the Open WebUI side so her feelings and memory reach your phone: [Lena in Open WebUI](../open-webui/Setup.md).
+If something's wrong, see [Troubleshooting](Troubleshooting.md). Then put her on your phone: [the Lena app](../app/Installation.md).
 
 ## Updating
 
-From the Marketplace, install the update under Settings → Updates, then restart. By hand, copy the new `custom_components/lena` folder over the old one and restart. Either way, your edits to `feelings.yaml` are overwritten, so keep a copy if you've changed it.
+From the Marketplace, install the update under Settings → Updates, then restart. By hand, copy the new `custom_components/lena` folder over the old one and restart. Either way, your edits to `feelings.yaml` and `character.md` are overwritten, so keep a copy if you've changed them. Her character comes with each update, so there's nothing to rebuild in Ollama.
+
+## Moving from Open WebUI and the Modelfile (before 0.7.0)
+
+Before 0.7.0 her character was built into an Ollama model (`ollama create lena`), and she also ran in Open WebUI with a filter, a tool and a voice bridge. From 0.7.0 she's only in Home Assistant, and the app talks to her through Assist. To move:
+
+1. Update the integration and the app.
+2. Pull her base model on the Ollama server (`ollama pull gemma4:12b`), then Settings → Devices & services → Lena → Configure → **Her voice assistant**: tick **Set up Lena's voice assistant**, pick the server and the model, Submit.
+3. Use the new **Lena** voice assistant (step 6). Your old agent with the `lena` model, and the old voice assistant, can go.
+4. Delete what's left over: the `lena` model (`ollama rm lena`), Lena's filter, tool and model settings in Open WebUI (and Open WebUI itself, if nothing else uses it), and the voice bridge container. Her memory and feelings are in Home Assistant, so nothing is lost.

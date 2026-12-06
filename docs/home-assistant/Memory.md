@@ -2,13 +2,12 @@
 
 [← Back to Home Assistant installation](Installation.md)
 
-Lena has one memory, shared everywhere she lives: the **Lena Memory** to-do list (`todo.lena_memory`) that the integration creates. What you tell her in the kitchen she knows on your phone, and the other way round.
+Lena has one memory, shared by every display and phone she talks through: the **Lena Memory** to-do list (`todo.lena_memory`) that the integration creates. What you tell her in the kitchen she knows on your phone, and the other way round.
 
 | Where | How she reads it | How she saves and forgets |
 |---|---|---|
-| Home Assistant voice | Always in her context, through the Lena choice in your agent | Her `remember_fact` and `forget_fact` tools |
-| Open WebUI and the Lena app | The Lena filter adds it to every chat | The Lena tool's remember and forget |
-| You | The To-do lists panel in Home Assistant, or **Memory and knowledge → Hers** in the app | Edit the list directly |
+| Her | Always in her context, through the Lena API on her agent | Her `remember_fact`, `update_fact` and `forget_fact` tools |
+| You | The To-do lists panel in Home Assistant, or **What she remembers** in the app (Settings → Talking to Lena) | Edit the list directly |
 
 ## How she saves
 
@@ -20,9 +19,9 @@ A memory can carry a little more, and she fills it in when it fits:
 - **When to come back to it**: "Alex has a job interview on Thursday" can carry Friday as its follow-up day (the item's due date). On that day she asks how it went, once, naturally if the moment fits; with Speaking first → **Asking how something went** ticked, a display may ask when only Alex is home. After two days it's dropped quietly. Change or clear the due date on the list to change it.
 - **Hers**: her own opinions and running jokes ("Lena thinks the hallway light is too blue"). She has one of them in mind each day (none comes back sooner than Configure → Personality → **Bring one up again after**, 4 days), which keeps her her own person without repeating herself. They're never mixed with facts about the household when she tidies.
 
-**Nicknames aren't memories.** "Remember that the big light is the kitchen ceiling light" saves "the big light" as an alias of that light in Home Assistant instead of a line on the list, so it works in every app and in Assist. See [Around the house](Integration.md#around-the-house).
+**Nicknames aren't memories.** "Remember that the big light is the kitchen ceiling light" saves "the big light" as an alias of that light in Home Assistant instead of a line on the list, so it works in Assist everywhere, Lena or not. See [Around the house](Integration.md#around-the-house).
 
-If she says she saved something and it isn't on the list, she didn't have the tool: in Open WebUI, Tool Search hides it (see [Turn Tool Search off](../open-webui/Setup.md#turn-tool-search-off)). Check the list after your first few tries.
+If she says she saved something and it isn't on the list, she didn't call the tool: check **Lena** is ticked under Control Home Assistant on her agent. Check the list after your first few tries.
 
 ## Forgetting and tidying
 
@@ -40,8 +39,8 @@ Every 7 days by default, at bedtime, Lena tidies her own memory with Home Assist
 
 She never touches lines you've ticked off, never retires more than half of what she remembers at once, and changes nothing if the model's answer doesn't add up. Afterwards a notification says exactly what changed; the action **Lena: Undo memory tidy** (`lena.undo_memory_tidy`) puts it all back. **Lena: Tidy memory** (`lena.tidy_memory`) runs it now, and so does **Optimize memory** in the Lena app (Settings → tap Software version → Development), which shows what changed with Undo. Set Configure → **She tidies her memory every** to 0 to turn it off.
 
-Who told her is noted too, from the Home Assistant user (Assist) or the Open WebUI user, so a follow-up goes to the right person.
+Who told her is noted too, from the Home Assistant user who asked, so a follow-up goes to the right person.
 
 ## Privacy
 
-Everything on the list is shared with everyone who talks to Lena, in every app, and is sent to your own Ollama server with their messages. Don't keep passwords, door codes or anything similar in it. She's told to refuse to save those, but don't rely on that.
+Everything on the list is shared with everyone who talks to Lena, on every display, and is sent to your own Ollama server with their messages. Don't keep passwords, door codes or anything similar in it. She's told to refuse to save those, but don't rely on that.

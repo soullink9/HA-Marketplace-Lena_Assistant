@@ -15,15 +15,17 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attribute `recent`: what she last said, where and when. |
 | Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Routines), each with its usual time, or "not regular yet". |
 | Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones). |
-| Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). Used by Open WebUI's Lena tool. |
-| Action | `lena.feel` | Sets her moment, with a reason. For your own automations, and used by Open WebUI. |
-| Action | `lena.add_event` | Adds an event to a calendar with Home Assistant's `calendar.create_event`: a calendar's name, a title, a start (`2026-11-14` for all day, `2026-11-14T15:30` at a time), and optionally an end, a location and a description. Returns what was added. Used by Open WebUI's Lena tool. |
+| Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
+| Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
+| Action | `lena.add_event` | Adds an event to a calendar with Home Assistant's `calendar.create_event`: a calendar's name, a title, a start (`2026-11-14` for all day, `2026-11-14T15:30` at a time), and optionally an end, a location and a description. Returns what was added. |
 | Action | `lena.announce` | Says a message on Lena's displays, like Home Assistant Voice's announcements: choose displays (all of them if none), the message, and **Listen for an answer** to have her listen afterwards. |
 | Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, every 7 days by default. |
 | Device | Each Lena display | Every Lena app with Home Assistant set up registers itself as a device under Lena, named after the tablet or phone. Put it in a room (its **Area**) and it's room-aware. Delete one you no longer use. |
 | Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. |
-| AI choice | **Lena** under *Control Home Assistant* | Adds her context and tools to a conversation agent. Tick it together with **Assist**. |
-| Address | `GET /api/lena/context` | Her context as text and JSON, for Open WebUI and the Lena app. Admins, and the users chosen under **Who may use Lena**. |
+| AI choice | **Lena** under *Control Home Assistant* | Her character, Assist's own tools and instructions, her context and her tools, in one. Tick it alone: it already carries Assist. |
+| Conversation agent | **Lena**, on your Ollama server | Made by setup's **Set up Lena's voice assistant** box, with her settings (see [Installation](Installation.md#3-add-lena)). |
+| Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Also made by that box. |
+| Address | `GET /api/lena/context` | Her context as text and JSON, and which agent is hers, for the Lena app. Admins, and the users chosen under **Who may use Lena**. |
 | Address | `GET /api/lena/media` | Home Assistant's media folders and photos, for the app's slideshow. |
 | Address | `POST /api/lena/display` | Where each Lena app registers as a display and learns its room, the room's speakers and its Assist satellite. |
 | Address | `POST /api/lena/display/wake` | Where a display that heard her name asks whether it should answer (One display answers). |
@@ -33,10 +35,10 @@ Her feelings and memory are saved, so they survive restarts.
 
 ## What she's told
 
-With **Assist** and **Lena** ticked, each request to the model carries, in this order:
+Her agent has only **Lena** ticked. Each request to the model carries, in this order:
 
-1. **Her character**, from the Modelfile's `MESSAGE system`. Always first, whatever Home Assistant sends.
-2. **Your agent's Instructions**, if you wrote any. Leave them empty unless there's something specific to your house you want her to know.
+1. **Her agent's Instructions**: one line setup writes ("You are Lena. Who you are, how you talk and what's going on in the house follow below."). If it's empty, Home Assistant puts its own generic "You are a voice assistant" text there instead, so keep it.
+2. **Her character**, from `character.md` in the integration, sent first by the Lena API.
 3. **Assist's part**: the devices and areas she can see, and how to control them.
 4. **Lena's part**:
    - that her replies are usually spoken;
@@ -45,8 +47,9 @@ With **Assist** and **Lena** ticked, each request to the model carries, in this 
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today (Configure → Routines);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
-   - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in the Modelfile, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-5. **Tools**: Assist's device tools, plus `remember_fact`, `forget_fact`, `record_feeling` and, when there's a calendar she can write to, `add_calendar_event`.
+   - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
+5. **The date and time line** Home Assistant adds itself.
+6. **Tools**: Assist's device tools, plus `remember_fact`, `forget_fact`, `record_feeling` and, when there's a calendar she can write to, `add_calendar_event`.
 
 ### Calendars
 
@@ -66,7 +69,7 @@ Under **Configure**, **Tell these phones when she's worried** lists your phones'
 
 ## Who may use Lena
 
-Lena's web addresses (`/api/lena/...`: her context and memory, the displays, the photo frame) answer Home Assistant **admins**, and the users chosen under **Configure → Who may use Lena**. Any other account gets "This Home Assistant user may not use Lena" (HTTP 403). If the Lena app, Open WebUI's Lena filter or the voice bridge signs in with an account that isn't an admin, choose it there. Leave children's and guests' accounts out: her memory holds what the household told her about each other.
+Lena's web addresses (`/api/lena/...`: her context and memory, the displays, the photo frame) answer Home Assistant **admins**, and the users chosen under **Configure → Who may use Lena**. Any other account gets "This Home Assistant user may not use Lena" (HTTP 403). If the Lena app signs in with an account that isn't an admin, choose it there. Leave children's and guests' accounts out: her memory holds what the household told her about each other.
 
 ## Editing her feelings
 
@@ -89,19 +92,19 @@ Like a Home Assistant Voice satellite, each Lena app knows where it is once you 
 
 Then:
 
-- **Room-aware commands:** with **Who answers** set to Assist, every question is sent with the display's device, so Home Assistant knows the room: "turn on the lights" means that room's lights. With Open WebUI, she's told the room with each question.
-- **Music:** the app learns the room's media players (Music Assistant's first). Music, radio or podcasts asked for without naming a room play there (or on the speaker chosen in the app, Settings → Connections → Home Assistant → **Music plays on**). Name another room, or the whole home, and she finds the speakers there: Assist's own Music Assistant commands do this by area, and with Open WebUI she uses her Home Assistant tools.
+- **Room-aware commands:** every question is sent with the display's device, so Home Assistant knows the room: "turn on the lights" means that room's lights.
+- **Music:** the app learns the room's media players (Music Assistant's first). Music, radio or podcasts asked for without naming a room play there. Name another room, or the whole home, and she finds the speakers there: Assist's own Music Assistant commands do this by area.
 - **Announcements:** each display is an Assist satellite, so Home Assistant's own `assist_satellite.announce` and `assist_satellite.start_conversation` (and its "broadcast" in Assist) work on it: the chime, then Lena says the message in her own voice, or plays the sound you sent; starting a conversation then listens, and the answer carries on that conversation. `lena.announce` does the same by room name (**room**), and needs no text-to-speech engine in Home Assistant. A wall display says it within a few seconds while Lena is on screen; during a conversation, once the conversation ends.
 - **Timers:** Home Assistant's own. Each display is a satellite with timers, so "set a 10 minute timer" in Assist uses Home Assistant's timer for that display, and "how long is left?" and "cancel the timer" are Home Assistant's too. The display keeps a copy that rings on time even if it loses its connection, shows the countdown, and cancelling it there cancels it in Home Assistant.
 - **Wake word:** the satellite's page in Home Assistant lists the app's wake words; choosing one there sets it on the display.
 
 ## Her tools on the displays
 
-Her tools in Assist (and the same ones in the Open WebUI tool) act on a display: the room named, else the one she was asked through, else the only one there is; with several and no room, she asks which.
+Her tools act on a display: the room named, else the one she was asked through, else the only one there is; with several and no room, she asks which.
 
 | Tool | Action | What it does |
 |---|---|---|
-| (Assist's own timer tools) | `lena.set_timer` | Home Assistant's own timer for the display (seconds, an optional name), through its timer intents. In Assist she uses Home Assistant's timer tools directly; the action is for Open WebUI and automations. |
+| (Assist's own timer tools) | `lena.set_timer` | Home Assistant's own timer for the display (seconds, an optional name), through its timer intents. She uses Home Assistant's timer tools directly; the action is for automations. |
 | `set_alarm` | `lena.set_alarm` | An alarm at the next time the clock shows `HH:MM`. |
 | `set_reminder` | `lena.set_reminder` | She says the message at a time (`19:00`, or a date and time up to a week away) or after `in_seconds`. |
 | `cancel_alarm_or_reminder`, `list_alarms_and_reminders` | `lena.cancel_timer`, `lena.list_timers` | Alarms and reminders from what each display reports it has (the one named, all of a kind, or everywhere). The actions also cover Home Assistant's timers on the display, through its timer intents. |
@@ -120,7 +123,7 @@ Under **Configure → Rooms and household**:
 - **By the door:** displays in these rooms may tell you to take an umbrella (Speaking first: Before you head out).
 - **Also in the household:** pets and anyone who isn't a Home Assistant person, one per line (`Yuki (dog)`). She knows they live here, and memories can be about them.
 
-She knows who she's talking with from the Home Assistant user who's asking (Assist), or the Open WebUI user's name, which should match their Home Assistant person's name. She doesn't recognize voices: a shared wall display talks to the household, not to one person.
+She knows who she's talking with from the Home Assistant user who's asking. She doesn't recognize voices: a shared wall display talks to the household, not to one person.
 
 ## Speaking first
 
@@ -195,11 +198,12 @@ Returns:
   "context": "## Right now\nIt's Tuesday, October 27, 2026, 6:40 PM: evening, and dark out (the sun rises at 7:12 AM).\nAt home: Alex.\n\n## How you feel right now\n...",
   "feelings": {"mood": "Grumpy", "mood_reason": "It just started raining.", "energy": "Steady", "moment": "Nothing", "moment_reason": ""},
   "memory": ["Alex likes the office at seventy degrees."],
-  "weather": {"condition": "rainy", "temperature": 52, "unit": "°F"}
+  "weather": {"condition": "rainy", "temperature": 52, "unit": "°F"},
+  "agent": "conversation.lena"
 }
 ```
 
-`voice` is how her voice follows her feelings (`{"speed", "pitch", "volume"}`, 1 for unchanged), for the voice bridge, and `quiet` whether the display's room wants quiet now. Add `?user=<name>` (an Open WebUI user's name) to say who she's talking with, `&talking=1` when it's for a message they just sent, and `?device=<a display's device id>` for the room she's in. Add `?memory=0` to leave her memory out of `context`, `?reasons=0` to leave out the reasons, or `?devices=1` to add **Your home**: the exact names (and aliases) of everything exposed to Assist, by room and kind, without states, for Open WebUI, whose house tools match names exactly. With the devices comes the same **Before you answer** reminder Home Assistant's own conversations get, at the very end. It lists up to 400 (calendars included, since their tool wants the exact name), skipping scripts and to-do lists, which have tools of their own. An admin's token works, or one of a user chosen under **Who may use Lena** in Lena's options.
+`agent` is the conversation entity of the agent her setup made (null if there's none), which the app talks to unless told otherwise. Add `?memory=0` to leave her memory out of `context`, or `?reasons=0` to leave out the reasons. An admin's token works, or one of a user chosen under **Who may use Lena** in Lena's options.
 
 ## /api/lena/display
 

@@ -61,14 +61,13 @@ Lena needs **Android 15** or newer, on a phone, a tablet or Android TV. On a TV 
 
 ## 5. First run
 
-Lena opens on its settings screen.
+Lena opens on its settings screen. She needs the [Lena integration](../home-assistant/Installation.md) set up in Home Assistant first, with **Set up Lena's voice assistant** ticked.
 
-1. Enter your **Open WebUI address**, starting with `https://`.
-2. If you sign in through Authentik or another single sign-on, enter its **sign-in address** (see [Open WebUI Setup](../open-webui/App-Settings.md#sign-in)).
-3. Tap **Save** and sign in to Open WebUI. You stay signed in from then on.
-4. Allow notifications when asked, if you want "Lena finished" and scheduled prompt notifications.
+1. Tap **Set up from your phone** and scan the code with another phone, then **Sign in with Home Assistant** on the page that opens (Lena makes herself a long-lived token). Or open **Home Assistant** here and enter its address, starting with `https://`, and a token you made (your Home Assistant profile → Security → Long-lived access tokens).
+2. **Test connection**, then go back. She finds her agent in Home Assistant by herself; Settings → Connections → **Her agent** says "The one the Lena integration set up".
+3. Allow notifications when asked, if you want scheduled prompt, timer and house alert notifications.
 
-Then open Settings again from the drawer to pick your model for new chats, what the assistant gesture opens, quick prompts and scheduled prompts. The model list fills in once you're signed in.
+Then pick what the assistant gesture opens, quick prompts and scheduled prompts in Settings. The app icon now opens your Home Assistant dashboards.
 
 ## 6. Make Lena your assistant
 
@@ -88,8 +87,8 @@ How you trigger the assistant depends on your phone and navigation style: usuall
 
 **Re-download and install** gets the latest release again even when it's the version you have, checked the same way: to repair an install, or after a version number was reset. Android compares the **build number** (`versionCode` in `android/app/build.gradle.kts`), not the version name, so if the version name starts again, `versionCode` must keep going up; Android refuses to install a lower build number over a higher one, and Lena says so instead of downloading for nothing.
 
-**By hand:** install the new APK over the old one. Your settings and sign-in stay. If Android says the app isn't installed or conflicts with an existing one, see [Troubleshooting](Troubleshooting.md#an-update-wont-install).
+**By hand:** install the new APK over the old one. Your settings and token stay. If Android says the app isn't installed or conflicts with an existing one, see [Troubleshooting](Troubleshooting.md#an-update-wont-install).
 
 ## Changing your settings later
 
-Open the drawer and tap **Settings**, or long-press Lena's icon and tap **Settings**.
+Long-press Lena's icon and tap **Settings**, or use **Lena settings** at the bottom of Home Assistant's menu on the wall display.
