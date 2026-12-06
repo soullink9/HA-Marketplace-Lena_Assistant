@@ -223,7 +223,7 @@ Photos are paths on this Home Assistant (fetch them with the same token). Immich
 
 ## Tests
 
-`tests/home-assistant/tests` runs the integration in a real Home Assistant on every change (`scripts/test_home_assistant.sh`, run by `.gitea/workflows/test.yml` and `.github/workflows/home-assistant.yml`), against the newest release its test harness supports and 2026.11, the release Lena targets (until the harness for it is out, they're skipped with a warning and the start-up check below covers her). To run them yourself:
+`tests/home-assistant/tests` runs the integration in a real Home Assistant on every change (`scripts/test_home_assistant.sh`, run by `.gitea/workflows/test.yml` and `.github/workflows/home-assistant.yml`), against the newest release its test harness supports and 2026.12, the release Lena targets (until the harness for it is out, they're skipped with a warning and the start-up check below covers her). To run them yourself:
 
 ```
 pip install pytest-homeassistant-custom-component

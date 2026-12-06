@@ -22,7 +22,7 @@ jobs:
         # The newest Home Assistant the test harness supports, and the release Lena targets (keep that one
         # last: tools/check.py compares it with hacs.json). Lena supports only that release and newer; until
         # the harness for it is out, the tests are skipped with a warning and the start-up job below checks her.
-        home-assistant: ["latest", "2026.11"]
+        home-assistant: ["latest", "2026.12"]
     name: test (Home Assistant ${{ matrix.home-assistant }})
     steps:
       - uses: actions/checkout@v7

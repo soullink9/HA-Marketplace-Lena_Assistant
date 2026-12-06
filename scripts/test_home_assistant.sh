@@ -3,7 +3,7 @@
 # and what Lena loads at the versions that release pins, then runs tests/home-assistant/tests.
 #
 #   scripts/test_home_assistant.sh latest     the newest release the harness supports
-#   scripts/test_home_assistant.sh 2026.11    the newest harness for that release (the one Lena targets, hacs.json)
+#   scripts/test_home_assistant.sh 2026.12    the newest harness for that release (the one Lena targets, hacs.json)
 #
 # Lena supports only the Home Assistant release in hacs.json and newer. The harness comes out days or weeks after
 # each release, so until there is one for that release the tests are skipped with a warning on the run, and

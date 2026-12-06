@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        home-assistant: ["latest", "2026.11"]
+        home-assistant: ["latest", "2026.12"]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

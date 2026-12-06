@@ -193,7 +193,7 @@ The project lives on Gitea, which push-mirrors to GitHub, the public copy people
 
 | File | What it does |
 |---|---|
-| `.gitea/workflows/test.yml` | Every push and pull request on Gitea: `tools/check.py`, the Open WebUI files on Python 3.11, the integration on Home Assistant 2026.11 and the latest, the newest Home Assistant starting, and the app's checks and build |
+| `.gitea/workflows/test.yml` | Every push and pull request on Gitea: `tools/check.py`, the Open WebUI files on Python 3.11, the integration on Home Assistant 2026.12 and the latest, the newest Home Assistant starting, and the app's checks and build |
 | `.gitea/workflows/release.yml` | Run workflow (a version) or a pushed `v*.*.*` tag on Gitea: the same tests, then the signed APK checked and published as the Gitea release |
 | `.github/workflows/release.yml` | The same release on GitHub, started by the tag Gitea's mirror pushes (or its own Run workflow) |
 | `.github/workflows/catch-up-releases.yml` | After each mirror push and every 6 hours: starts `release.yml` on each version's tag that has no GitHub release yet (GitHub starts nothing for a push of more than three tags) |

@@ -95,7 +95,7 @@ How the repository is organized and how to change it without breaking things. Th
 └── .github/                       GitHub, the public mirror
     ├── workflows/release.yml      the same release on GitHub, from the tag Gitea's mirror pushes
     ├── workflows/build.yml        a test build of the app for each change to it
-    ├── workflows/home-assistant.yml tests the integration on Home Assistant 2026.11 and the latest, plus hassfest and the Marketplace's checks
+    ├── workflows/home-assistant.yml tests the integration on Home Assistant 2026.12 and the latest, plus hassfest and the Marketplace's checks
     └── ISSUE_TEMPLATE/
 ```
 
@@ -140,7 +140,7 @@ The script checks that:
 - the Python files compile, the compose watchdog escapes its dollar signs, and no obvious private data (home IP addresses, tokens, passwords) has crept in;
 - the release scripts work: `tests/release/test_release.py` (see [tests/README.md](../../tests/README.md)).
 
-It can't run Home Assistant, Ollama, Open WebUI or the app. The integration's own tests do run Home Assistant: they start it with the integration on the Gitea runner for every push (and on GitHub for every change to `home-assistant/`), on 2026.11 (the release Lena targets) and the newest release. To run them yourself, in a virtualenv: `scripts/test_home_assistant.sh latest` (or `2026.11`).
+It can't run Home Assistant, Ollama, Open WebUI or the app. The integration's own tests do run Home Assistant: they start it with the integration on the Gitea runner for every push (and on GitHub for every change to `home-assistant/`), on 2026.12 (the release Lena targets) and the newest release. To run them yourself, in a virtualenv: `scripts/test_home_assistant.sh latest` (or `2026.12`).
 
 ## Testing a change for real
 

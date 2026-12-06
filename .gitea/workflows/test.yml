@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        home-assistant: ["latest", "2026.11"]
+        home-assistant: ["latest", "2026.12"]
     runs-on: ubuntu-latest
     container:
       image: python:3.14-trixie
