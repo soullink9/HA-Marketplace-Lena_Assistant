@@ -8,7 +8,7 @@ Menu names change between Home Assistant versions; if a path doesn't match, look
 
 ## What you need
 
-- Home Assistant 2026.12 or newer. Lena is built for the newest Home Assistant only: each release of hers may need the Home Assistant release that came out before it, so update Home Assistant first.
+- **Needs:** Home Assistant 2026.12 or newer. Lena is built for the newest Home Assistant only: each release of hers may need the Home Assistant release that came out before it, so update Home Assistant first.
 - A machine running [Ollama](https://ollama.com/) with her model pulled: `ollama pull gemma4:12b` (a GPU that fits a 12B model and a 32k context; 16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller.
 - For voice: speech-to-text and text-to-speech connected to Home Assistant, for example Whisper and Piper through the Wyoming integration ([Piper](../voice/Piper.md)). Not needed if you only type to her.
 - Home Assistant's analytics off: Settings → System → Analytics, every box unticked. Lena sends no telemetry and her house shouldn't either ([Privacy and Security](../app/Privacy-and-Security.md#no-telemetry)).
@@ -97,6 +97,10 @@ If something's wrong, see [Troubleshooting](Troubleshooting.md). Then put her on
 ## Updating
 
 From the Marketplace, install the update under Settings → Updates, then restart. By hand, copy the new `custom_components/lena` folder over the old one and restart. Either way, your edits to `feelings.yaml` and `character.md` are overwritten, so keep a copy if you've changed them. Her character comes with each update, so there's nothing to rebuild in Ollama.
+
+## Removing
+
+Settings → Devices & services → **Lena** → ⋮ → **Delete**. That removes her entities, her displays' devices and her place under Control Home Assistant. Her agent and her **Lena** voice assistant stay (they're Ollama's and Assist's): delete them under the Ollama integration and Settings → Voice assistants if you don't want them. Her saved feelings and memory stay in Home Assistant's `.storage` folder (`lena.memory`, `lena.feelings` and the other `lena.*` files), so adding her again later picks up where she left off; delete those files to forget everything. Then remove her from the Marketplace (or delete `custom_components/lena`) and restart.
 
 ## Moving from Open WebUI and the Modelfile (before 0.7.0)
 

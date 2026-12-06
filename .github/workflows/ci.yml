@@ -1,0 +1,94 @@
+name: CI
+
+# The integration on GitHub: ruff, its tests against a real Home Assistant, a start-up on the newest Home Assistant,
+# and Home Assistant's own checks (hassfest). The same scripts run on the Gitea runner (.gitea/workflows/test.yml);
+# hassfest is a GitHub action, so it runs here only. The Marketplace's checks are in validate.yml.
+#
+# It runs on pull requests too, so the code is fetched with plain git, not actions/checkout: on a pull request to a
+# public repository, actions/checkout sends GitHub a report that can't be turned off (no telemetry, CONTRIBUTING.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC: a new Home Assistant release can break her without a change here
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: ruff
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: ruff check and format
+        run: scripts/check_python.sh
+      - name: Build and check the integration's zip
+        run: python3 scripts/build_package.py
+
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The newest Home Assistant the test harness supports, and the release Lena targets (keep that one
+        # last: tools/check.py compares it with hacs.json). Lena supports only that release and newer; until
+        # the harness for it is out, the tests are skipped with a warning and the start-up job below checks her.
+        home-assistant: ["latest", "2026.12"]
+    name: test (Home Assistant ${{ matrix.home-assistant }})
+    steps:
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # The same script the Gitea runner uses: the harness for this release, what Lena loads, then the tests.
+      - name: Test
+        run: scripts/test_home_assistant.sh "${{ matrix.home-assistant }}"
+
+  startup:
+    # The newest Home Assistant on PyPI, even before its test harness is out: Lena must load, her context
+    # must answer over HTTP, a tool must answer, her names and errors must come from her translations,
+    # diagnostics must work, renaming an entity ID must happen in place, she must unload, and nothing it logs
+    # about her may be an error (tests/home-assistant/startup_check.py).
+    name: start-up (newest Home Assistant)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Start it with Lena
+        run: scripts/start_home_assistant.sh
+
+  hassfest:
+    # Home Assistant's own checks for an integration: manifest, translations, icons, services.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the code
+        run: |
+          git init -q . && git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master, 2026-11-23

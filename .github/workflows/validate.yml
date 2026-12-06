@@ -1,0 +1,35 @@
+name: Validate
+
+# What Home Assistant's Marketplace (HACS until 2026.11) checks before it can list Lena: hacs.json, the manifest and
+# its categories, brand images, and the repository's description and topics (set those on GitHub by hand; the
+# push mirror doesn't copy them). The action reads the repository itself, so there's no checkout. It only validates
+# public repositories.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *" # daily: the Marketplace's own rules change too
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  hacs:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main, 2026-06-08
+        with:
+          category: integration

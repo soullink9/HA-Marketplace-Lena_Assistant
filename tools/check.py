@@ -6,7 +6,7 @@
 
 It does NOT need Home Assistant, Ollama or the Android SDK (the Home Assistant
 integration's full tests run against a real Home Assistant on the Gitea runner and on GitHub; see
-.gitea/workflows/test.yml and .github/workflows/home-assistant.yml). It catches the mistakes that
+.gitea/workflows/test.yml and .github/workflows/ci.yml). It catches the mistakes that
 are easy to make when editing:
 
   - broken YAML or JSON;
@@ -730,7 +730,7 @@ for workflow in sorted((ROOT / ".gitea" / "workflows").glob("*.yml")):
 # The tests run on GitHub and on Gitea, before every release too, each with the same list of Home Assistant releases,
 # the last being the one Lena targets: the one in hacs.json, the only one she supports along with newer ones.
 for workflow in (
-    ".github/workflows/home-assistant.yml",
+    ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     ".gitea/workflows/test.yml",
     ".gitea/workflows/release.yml",
@@ -740,6 +740,100 @@ for workflow in (
         oldest is not None and hacs.get("homeassistant", "").startswith(oldest.group(1) + "."),
         f"hacs.json's minimum Home Assistant is the release {workflow} tests on last",
     )
+
+# The minimum Home Assistant is written in five places, which must agree with hacs.json.
+minimum = hacs.get("homeassistant", "")
+minimum_short = ".".join(minimum.split(".")[:2])
+for where, text in (
+    ("README.md", (ROOT / "README.md").read_text()),
+    ("docs/home-assistant/Installation.md", (ROOT / "docs/home-assistant/Installation.md").read_text()),
+    (
+        "CONTRIBUTING.md (### The Marketplace)",
+        (ROOT / "CONTRIBUTING.md").read_text().partition("### The Marketplace")[2],
+    ),
+):
+    needs = re.search(
+        r"Home Assistant\*{0,2} (\d{4}\.\d+)", text.partition("**Needs:**")[2] if "**Needs:**" in text else text
+    )
+    check(
+        needs is not None and needs.group(1) == minimum_short,
+        f"{where} names Home Assistant {minimum_short} as the minimum, as hacs.json does (got {needs.group(1) if needs else None})",
+    )
+for blueprint in sorted((ROOT / "blueprints").rglob("*.yaml")):
+    blueprint_text = blueprint.read_text()
+    found = re.search(r'min_version: "?([\d.]+)"?', blueprint_text)
+    check(
+        found is not None and found.group(1) == minimum,
+        f"{rel(blueprint)} needs Home Assistant {minimum} (min_version), as hacs.json does",
+    )
+
+# Translations: hassfest fails on a URL in any string; every Configure and setup field is explained.
+translations = json.loads((LENA / "translations" / "en.json").read_text())
+
+
+def _strings(node, path=""):
+    """Every string in the translations, with where it is."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            yield from _strings(value, f"{path}.{key}" if path else key)
+    elif isinstance(node, str):
+        yield path, node
+
+
+with_urls = [path for path, text in _strings(translations) if re.search(r"https?://|www\.", text)]
+check(not with_urls, "no translation string contains a URL" + (f" ({', '.join(with_urls)})" if with_urls else ""))
+unexplained = []
+for flow in ("config", "options"):
+    for step_id, step in translations[flow]["step"].items():
+        for holder, label in [
+            (step, step_id),
+            *((sec, f"{step_id}.{name}") for name, sec in step.get("sections", {}).items()),
+        ]:
+            missing = set(holder.get("data", {})) - set(holder.get("data_description", {}))
+            unexplained += [f"{flow}.{label}.{key}" for key in sorted(missing)]
+check(
+    not unexplained,
+    "every setup and Configure field has a data_description" + (f" ({', '.join(unexplained)})" if unexplained else ""),
+)
+icons = json.loads((LENA / "icons.json").read_text())
+for platform, names in translations["entity"].items():
+    for key in names:
+        check(
+            bool(icons.get("entity", {}).get(platform, {}).get(key, {}).get("default")),
+            f"{platform} {key} has its icon in icons.json",
+        )
+
+# ---- 13a. Workflows: pinned, no actions on Gitea, no telemetry ------------------------------------
+# GitHub actions by full commit SHA, Gitea's images by digest, no `uses:` on Gitea (it would download from GitHub),
+# and every workflow's env starting with the two no-telemetry switches (CONTRIBUTING.md).
+EXPECTED_WORKFLOWS = 7  # ci, validate, build, release, catch-up-releases on GitHub; test and release on Gitea
+check(
+    len(WORKFLOWS) == EXPECTED_WORKFLOWS,
+    f"there are {EXPECTED_WORKFLOWS} workflows (found {len(WORKFLOWS)}; update the count when adding one)",
+)
+for workflow in WORKFLOWS:
+    text = workflow.read_text()
+    loaded = yaml.safe_load(text)
+    env = loaded.get("env") or {}
+    check(
+        list(env)[:2] == ["GH_TELEMETRY", "DO_NOT_TRACK"]
+        and env["GH_TELEMETRY"] == "false"
+        and env["DO_NOT_TRACK"] == "1",
+        f"{rel(workflow)} turns telemetry off first in its env (GH_TELEMETRY, DO_NOT_TRACK)",
+    )
+    shell = (loaded.get("defaults") or {}).get("run", {}).get("shell")
+    check(shell == "bash", f"{rel(workflow)} runs its steps in bash")
+    uses = re.findall(r"^\s*-?\s*uses:\s*(\S+)", text, re.M)
+    if ".gitea" in workflow.parts:
+        check(not uses, f"{rel(workflow)} uses no actions")
+        images = re.findall(r"^\s*image:\s*(\S+)", text, re.M)
+        check(all(re.search(r"@sha256:[0-9a-f]{64}$", i) for i in images), f"{rel(workflow)} pins its images by digest")
+    else:
+        unpinned = [u for u in uses if not re.search(r"@[0-9a-f]{40}$", u)]
+        check(
+            not unpinned,
+            f"{rel(workflow)} pins every action by commit SHA" + (f" ({', '.join(unpinned)})" if unpinned else ""),
+        )
 
 # ---- 14. The wall display debloat script ------------------------------------------------------------
 # tools/devices/wall-display-debloat.sh must parse, and its lists (written by tools/devices/debloat_lists.py) must never

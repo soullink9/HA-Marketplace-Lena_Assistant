@@ -31,7 +31,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Address | `POST /api/lena/display/wake` | Where a display that heard her name asks whether it should answer (One display answers). |
 | Blueprint | `blueprints/automation/lena/thinking_light.yaml` | A light that pulses while a display is thinking, then goes back as it was. Import it from the repository's blueprints folder. |
 
-Her feelings and memory are saved, so they survive restarts.
+Her feelings and memory are saved, so they survive restarts. Her entities' names come from the integration's translations and their icons from its `icons.json`, so renaming one in Home Assistant works as for any other. **Download diagnostics** (Settings → Devices & services → Lena → ⋮) gives her settings and state for a bug report, with everything personal left out ([Troubleshooting](Troubleshooting.md#debug-logging-and-diagnostics)).
 
 ## What she's told
 
@@ -227,7 +227,7 @@ Photos are paths on this Home Assistant (fetch them with the same token). Immich
 
 ## Tests
 
-`tests/home-assistant/tests` runs the integration in a real Home Assistant on every change (`scripts/test_home_assistant.sh`, run by `.gitea/workflows/test.yml` and `.github/workflows/home-assistant.yml`), against the newest release its test harness supports and 2026.12, the release Lena targets (until the harness for it is out, they're skipped with a warning and the start-up check below covers her). To run them yourself:
+`tests/home-assistant/tests` runs the integration in a real Home Assistant on every change (`scripts/test_home_assistant.sh`, run by `.gitea/workflows/test.yml` and `.github/workflows/ci.yml`), against the newest release its test harness supports and 2026.12, the release Lena targets (until the harness for it is out, they're skipped with a warning and the start-up check below covers her). To run them yourself:
 
 ```
 pip install pytest-homeassistant-custom-component

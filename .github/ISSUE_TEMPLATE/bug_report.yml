@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work as described
+labels: [bug, lena]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. Remove anything private (names, addresses, tokens) from what you paste.
+        A security problem goes through the Security tab's **Report a vulnerability** instead (SECURITY.md).
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Home Assistant, the Lena integration, and the app with your Android version if it's the app.
+      placeholder: Home Assistant 2026.12.0, Lena integration and app versions, Android 16
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - The Lena integration in Home Assistant (her character, feelings, memory, tools, her agent)
+        - The Lena app (phone, tablet or TV)
+        - Setup or documentation
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: What you said or did, step by step. For a reply that's wrong, the rendered prompt from Settings → Voice assistants → your assistant → Debug helps.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: Ollama version, the model her agent uses, your GPU and its memory.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Home Assistant's log lines about Lena, or the app's Settings → Logs. Diagnostics (Settings → Devices & services → Lena → ⋮ → Download diagnostics) help too.
+      render: text

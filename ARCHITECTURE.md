@@ -172,11 +172,14 @@ The project lives on Gitea, which push-mirrors to GitHub, the public copy people
 | `.github/workflows/release.yml` | The same release on GitHub, started by the tag Gitea's mirror pushes (or its own Run workflow) |
 | `.github/workflows/catch-up-releases.yml` | After each mirror push and every 6 hours: starts `release.yml` on each version's tag that has no GitHub release yet (GitHub starts nothing for a push of more than three tags) |
 | `.github/workflows/build.yml` | A test build of the app on GitHub for each change to it, kept as the run's artifact |
-| `.github/workflows/home-assistant.yml` | The integration's tests on GitHub, plus Home Assistant's hassfest and the Marketplace's checks, which only exist as GitHub actions |
+| `.github/workflows/ci.yml` | On GitHub (push, pull request, weekly): ruff, the integration's zip, its tests, a start-up on the newest Home Assistant, and Home Assistant's hassfest, which only exists as a GitHub action |
+| `.github/workflows/validate.yml` | The Marketplace's own check (push, pull request, daily) |
 | `scripts/release_notes.py` | Checks the tag against every part's version and the changelog; writes the notes (install steps, then the changelog section, linking to GitHub) |
 | `scripts/check_apk.py` | Checks the APK as Lena's updater and Android will: signed with the release key, Lena's package and version, listed in `SHA256SUMS` |
 | `scripts/publish_gitea_release.py` | Creates or updates the Gitea release and replaces its files, through Gitea's API |
 | `scripts/missing_releases.py` | Which of Lena's versions GitHub has a tag but no release for, and whether a release is the newest (Latest) |
+| `scripts/build_package.py`, `scripts/check_package.py` | Build `lena.zip` (the integration for installing by hand, attached to each release), byte for byte the same each time, and check it as it's installed |
+| `scripts/check_python.sh` | ruff, pinned by hash in `requirements-ci.txt`: lint and format check |
 | `scripts/build_apk.sh` | Builds and names the APK and writes `SHA256SUMS` |
 | `scripts/android_sdk.sh` | The Android SDK from Google, for the Gitea runner's Gradle image |
 | `scripts/test_home_assistant.sh`, `scripts/start_home_assistant.sh` | The Home Assistant tests, from PyPI |

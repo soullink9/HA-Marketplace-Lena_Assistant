@@ -9,7 +9,7 @@
 # each release, so until there is one for that release the tests are skipped with a warning on the run, and
 # scripts/start_home_assistant.sh (which needs no harness) is what checks her on it.
 #
-# Used by the workflows on Gitea (.gitea/workflows/test.yml, release.yml) and GitHub (home-assistant.yml,
+# Used by the workflows on Gitea (.gitea/workflows/test.yml, release.yml) and GitHub (ci.yml,
 # release.yml), so every runner tests the same way. It pip installs, so run it in a container or a virtualenv.
 # Everything comes from PyPI, so it works when GitHub can't be reached.
 #

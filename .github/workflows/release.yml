@@ -28,6 +28,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   version:
     # Which version, and the code to release. A run from the button (or from catch-up-releases.yml) runs this
@@ -66,19 +75,25 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.version.outputs.ref }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
       - name: Offline checks and the release scripts
         run: |
           pip install -q pyyaml
           python3 tools/check.py
+      # Versions from before ruff (0.7.2 and older, which catch-up-releases.yml may still release) have no
+      # scripts/check_python.sh and weren't formatted by it.
+      - name: ruff
+        run: |
+          if [ -f scripts/check_python.sh ]; then scripts/check_python.sh; else echo "::notice::This version is older than its ruff check"; fi
 
   home-assistant:
-    # The same Home Assistant releases as home-assistant.yml and the Gitea runner.
+    # The same Home Assistant releases as ci.yml and the Gitea runner.
     needs: version
     strategy:
       fail-fast: false
@@ -86,10 +101,11 @@ jobs:
         home-assistant: ["latest", "2026.12"]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.version.outputs.ref }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Test on Home Assistant ${{ matrix.home-assistant }}
@@ -100,10 +116,11 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.version.outputs.ref }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Start the newest Home Assistant with Lena
@@ -117,13 +134,15 @@ jobs:
     env:
       GRADLE_VERSION: "9.9.2"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ needs.version.outputs.ref }}
 
       # This workflow's own scripts, from main: an older version's tag may not have them yet.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           path: .release-tools
 
       - name: Check the version and take the release notes from CHANGELOG.md
@@ -201,6 +220,12 @@ jobs:
           APK: ${{ steps.notes.outputs.apk }}
         run: python3 scripts/check_apk.py "android/app/build/outputs/apk/release/$APK" android/app/build/outputs/apk/release/SHA256SUMS
 
+      # The integration as one zip, for installing by hand (the Marketplace installs from the tag itself). Versions
+      # from before the zip (0.7.2 and older) have no build_package.py and are published without it.
+      - name: Build the integration's zip
+        run: |
+          if [ -f scripts/build_package.py ]; then python3 scripts/build_package.py; else echo "::notice::This version is older than its zip"; fi
+
       - name: Publish
         id: publish
         env:
@@ -213,20 +238,22 @@ jobs:
           APK: ${{ steps.notes.outputs.apk }}
         run: |
           out=android/app/build/outputs/apk/release
+          files=("$out/$APK" "$out/SHA256SUMS")
+          if [ -f dist/lena.zip ]; then files+=(dist/lena.zip); fi
           # Latest only if it's the newest version released, so releases caught up together (catch-up-releases.yml)
           # leave the newest on top whichever finishes last; the app updates from the Latest release.
           gh release list --limit 200 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"
           latest=$(python3 .release-tools/scripts/missing_releases.py --latest "$TAG" "$RUNNER_TEMP/releases.json")
           if gh release view "$TAG" > /dev/null 2>&1; then
             # A release made by hand on GitHub: add the files and notes to it.
-            gh release upload "$TAG" "$out/$APK" "$out/SHA256SUMS" --clobber
+            gh release upload "$TAG" "${files[@]}" --clobber
             gh release edit "$TAG" --title "$TITLE" --notes-file notes.md --prerelease=false --draft=false --latest="$latest"
           elif [ "$TAGGED" = true ]; then
             # On the tag that's there (from Gitea), never naming a commit: GitHub refuses the job's token a
             # release that names one other than main's newest (403 "Resource not accessible by integration").
-            gh release create "$TAG" "$out/$APK" "$out/SHA256SUMS" --title "$TITLE" --notes-file notes.md \
+            gh release create "$TAG" "${files[@]}" --title "$TITLE" --notes-file notes.md \
               --verify-tag --latest="$latest"
           else
-            gh release create "$TAG" "$out/$APK" "$out/SHA256SUMS" --title "$TITLE" --notes-file notes.md \
+            gh release create "$TAG" "${files[@]}" --title "$TITLE" --notes-file notes.md \
               --target "$GITHUB_SHA" --latest="$latest"
           fi

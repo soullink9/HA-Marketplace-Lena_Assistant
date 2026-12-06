@@ -9,7 +9,7 @@ or error Home Assistant logs about her (including its notes on things she uses t
     python startup_check.py CONFIG_DIR
 
 CONFIG_DIR gets a minimal configuration and a copy of custom_components/lena. Exits 1 if she didn't
-load or Home Assistant logged an error about her. Used by .github/workflows/home-assistant.yml.
+load or Home Assistant logged an error about her. Used by .github/workflows/ci.yml.
 """
 
 import asyncio

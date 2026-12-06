@@ -33,6 +33,7 @@ These apply to every change, by people and by AI assistants alike.
 **Workflow**
 - [Conventional Commits](https://www.conventionalcommits.org/) for every commit: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `build:`, `ci:`, `chore:`, `perf:`, optionally with a scope such as `feat(app):` or `fix(integration):`. Turn on the check once per clone with `git config core.hooksPath tools/git-hooks`.
 - No telemetry, ever: nothing in Lena may send usage data, analytics, crash reports or anything else home, and no library, image, build tool or example config that does is allowed. Where something Lena uses or documents has telemetry or an automatic outside check, turn it off and say how in the docs ([Privacy and Security](docs/app/Privacy-and-Security.md#no-telemetry)).
+- Pinned, everywhere: GitHub actions by full commit SHA with the tag (or branch and date) in a comment, the Gitea workflows' images by digest, and ruff by version and every wheel's hash in `requirements-ci.txt`. To update one, look up the new SHA, digest or hashes, read what changed (and whether it sends telemetry), and replace every occurrence. Gitea's workflows use no `uses:` at all, and every workflow starts its `env:` with `GH_TELEMETRY: "false"` and `DO_NOT_TRACK: "1"`; `tools/check.py` checks all three.
 - No new libraries or dependencies without the owner's approval. `tools/check.py` lists the approved ones and fails on anything else; an approved addition goes on that list and in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) in the same change.
 
 ## How the repository is laid out
@@ -61,8 +62,12 @@ tests/app/connection_check/run.sh          # when failed requests are tried agai
 tests/app/presence_check/run.sh            # wake word loudness and display state (needs kotlinc or Gradle)
 tests/app/pairing_check/run.sh             # Set up from your phone: QR codes, the page, its cipher (kotlinc or Gradle; Node for the cipher)
 tests/app/frontend_check/run.sh            # the wake word front end against the original C (needs g++ and a JDK)
+scripts/check_python.sh                # ruff check and format check of all the Python (in a virtualenv: it pip installs)
 scripts/test_home_assistant.sh latest  # the integration in a real Home Assistant (in a virtualenv: it pip installs)
+scripts/start_home_assistant.sh        # the newest Home Assistant started with Lena (in a virtualenv: it pip installs)
 ```
+
+`ruff format .` formats the code the way the check expects. The settings are in `pyproject.toml`; ruff itself is pinned in `requirements-ci.txt`.
 
 Every push runs all of these, plus the app build, on the Gitea runner (`.gitea/workflows/test.yml`); GitHub runs its own copy when the mirror pushes.
 
@@ -107,6 +112,16 @@ What Gitea needs, once: Actions enabled for the repository; the `KEYSTORE_B64` a
 - Nothing in Home Assistant is set up in YAML: the integration creates what it needs and is configured in the UI.
 - The integration is built for the latest Home Assistant release only (now 2026.12, the `homeassistant` in `hacs.json`), and is installed from Home Assistant's Marketplace. Write it against that release's API and add no code or tests for older releases; when the owner moves to a newer Home Assistant, raise the minimum in `hacs.json` and the last release in the workflows' test matrix together (`tools/check.py` keeps them equal), and remove whatever only the old release needed.
 
+### The Marketplace
+
+- Lena is a custom repository in Home Assistant's Marketplace (the README's badge adds it). `hacs.json` names her and her minimum Home Assistant, now **Home Assistant 2026.12**; the Marketplace hides a release from anyone on an older Home Assistant. It doesn't set `zip_release`, so the Marketplace installs `custom_components/lena/` straight from the release's tag; `lena.zip` on each release is for installing by hand.
+- The minimum is written in five places that must agree, and `tools/check.py` fails if they don't: `hacs.json`, the README's and the [Home Assistant installation](docs/home-assistant/Installation.md) page's **Needs** lines, the blueprint's `min_version`, and this section.
+- hassfest and the Marketplace's own check run on GitHub only (`.github/workflows/ci.yml` and `validate.yml`). The Marketplace's check needs the GitHub repository's description and topics.
+
+### Only the latest Home Assistant
+
+- See the last bullet of the section above: no code, shims or tests for older releases, and new Home Assistant behaviour is opted in to straight away.
+
 ### The app
 
 - The app targets Android 16 (`targetSdk` 36), compiles against Android 17 (`compileSdk` 37) and installs on Android 11 and later (`minSdk` 30), for Android TV boxes like the Nvidia Shield. Put anything newer than Android 11 behind a version check (`Compat.kt`, or a plain `Build.VERSION` check where it's used once); release builds fail on a call that isn't. Don't add code for Android 10 or older.
@@ -118,3 +133,7 @@ What Gitea needs, once: Actions enabled for the repository; the `KEYSTORE_B64` a
 - Lena is licensed under the [GPL-3.0](LICENSE). By contributing, you agree that your contribution is licensed under it too.
 - Add third-party code, models or assets only when their licence allows redistribution under these terms, and list them in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with their licence. Licences that must travel with the app go in `android/app/src/main/assets/wakeword/licenses/` (or a similar `licenses/` folder next to the asset).
 - Never commit secrets. Configuration that differs per person goes in the apps' settings or in environment variables; [.env.example](.env.example) lists the ones the project reads.
+
+## Code of Conduct and security
+
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.

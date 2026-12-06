@@ -19,6 +19,7 @@ What she's said and when is kept in .storage (lena.around), so a restart doesn't
 
 import asyncio
 from datetime import date, datetime, timedelta
+import json
 import logging
 import re
 from typing import Any
@@ -53,6 +54,9 @@ _LOGGER = logging.getLogger(__name__)
 SHOP_AGAIN = timedelta(hours=2)  # a second arrival at a shop this soon gets no second list
 PHOTO_CACHE = 64  # photos whose details are kept
 _IMMICH = re.compile(r"^/immich/([^/]+)/([^/]+)/")
+# Immich's asset IDs are UUIDs; anything else isn't put into a request to it.
+_ASSET_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+PHOTO_DETAILS_MAX = 1024 * 1024  # bytes of Immich's answer read at most; an asset's details are a few kilobytes
 
 
 class AroundTheHouse:
@@ -452,6 +456,8 @@ class AroundTheHouse:
         if not (m := _IMMICH.match(photo)):
             return None
         account, asset = m.group(1), m.group(2)
+        if not _ASSET_ID.match(asset):
+            return None
         entry = self.hass.config_entries.async_entry_for_domain_unique_id("immich", account)
         if entry is None:
             return None
@@ -460,24 +466,38 @@ class AroundTheHouse:
         try:
             session = async_get_clientsession(self.hass, bool(data.get("verify_ssl", True)))
             async with asyncio.timeout(10):
+                # No redirects: the request carries Immich's API key, which must never go to another address.
                 async with session.get(
-                    url, headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json"}
+                    url,
+                    headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json"},
+                    allow_redirects=False,
                 ) as reply:
                     reply.raise_for_status()
-                    asset_info = await reply.json()
+                    if reply.status != 200 or reply.content_type != "application/json":
+                        raise ValueError(f"Immich answered {reply.status} {reply.content_type}")
+                    body = await reply.content.read(PHOTO_DETAILS_MAX + 1)
+            if len(body) > PHOTO_DETAILS_MAX:
+                raise ValueError("Immich's answer is too big")
+            asset_info = json.loads(body)
+            if not isinstance(asset_info, dict):
+                raise ValueError("Immich's answer isn't an asset")
         except Exception:  # noqa: BLE001 - the photo just goes unexplained
             _LOGGER.debug("Couldn't read the photo's details from Immich", exc_info=True)
             return None
-        exif = asset_info.get("exifInfo") or {}
-        place = ", ".join(p for p in (exif.get("city"), exif.get("state") or exif.get("country")) if p)
-        people = [p.get("name") for p in asset_info.get("people") or [] if isinstance(p, dict) and p.get("name")]
+        # Hostile or odd data counts as missing: only text is used, and only from the shapes Immich sends.
+        exif = asset_info.get("exifInfo") if isinstance(asset_info.get("exifInfo"), dict) else {}
+        place = ", ".join(
+            p for p in (exif.get("city"), exif.get("state") or exif.get("country")) if isinstance(p, str) and p
+        )
+        listed = asset_info.get("people") if isinstance(asset_info.get("people"), list) else []
+        people = [p["name"] for p in listed if isinstance(p, dict) and isinstance(p.get("name"), str) and p["name"]]
         return {
             "taken": str(
                 asset_info.get("localDateTime") or exif.get("dateTimeOriginal") or asset_info.get("fileCreatedAt") or ""
             )[:10],
             "place": place,
             "people": people,
-            "description": (exif.get("description") or "").strip()[:200],
+            "description": exif["description"].strip()[:200] if isinstance(exif.get("description"), str) else "",
         }
 
     # ---- Nicknames ---------------------------------------------------------------------------

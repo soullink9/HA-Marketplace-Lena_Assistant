@@ -13,7 +13,15 @@ on:
     branches: ["**"]
   pull_request:
 
+# Gitea versions with workflow permissions give the job token only this; older ones ignore the key. On those, set
+# the repository's default Actions token to read-only and give the release a RELEASE_TOKEN that can only make releases.
+permissions:
+  contents: read
+
 env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
   # Gitea's address as the job containers can reach it, if that isn't its public address (ROOT_URL): for a runner
   # next to Gitea, e.g. http://gitea-server:3000. Set it once as an Actions variable on your user or organisation.
   GITEA_INTERNAL_URL: ${{ vars.GITEA_INTERNAL_URL }}
@@ -30,7 +38,7 @@ jobs:
     # which only ever runs on Home Assistant's own Python (the jobs below test it there).
     runs-on: ubuntu-latest
     container:
-      image: python:3.15-trixie
+      image: python:3.15-trixie@sha256:48d072e2b3aa1ba9d15c03664beec534ade88d82de229a5dc18e360e688a9750
     steps:
       - name: Get the code
         env:
@@ -52,6 +60,14 @@ jobs:
       - name: Offline checks and the release scripts
         run: python3 tools/check.py
 
+      # ruff, pinned by hash in requirements-ci.txt: lint and formatting of all the Python.
+      - name: ruff
+        run: scripts/check_python.sh
+
+      # The integration's zip, as each release attaches it (the release scripts' tests build it too).
+      - name: Build and check the integration's zip
+        run: python3 scripts/build_package.py
+
   home-assistant:
     # The integration in a real Home Assistant: the newest release its test harness supports, and the release Lena
     # targets (keep that one last: tools/check.py compares it with hacs.json). Lena supports only that release and
@@ -63,7 +79,7 @@ jobs:
         home-assistant: ["latest", "2026.12"]
     runs-on: ubuntu-latest
     container:
-      image: python:3.14-trixie
+      image: python:3.14-trixie@sha256:ad2c638e3933dac3a94f03543b45b9b3b8d5fb4580d94b8b2291ac95c2d0797b
     steps:
       - name: Get the code
         env:
@@ -83,7 +99,7 @@ jobs:
     # The newest Home Assistant on PyPI, even before its test harness is out.
     runs-on: ubuntu-latest
     container:
-      image: python:3.14-trixie
+      image: python:3.14-trixie@sha256:ad2c638e3933dac3a94f03543b45b9b3b8d5fb4580d94b8b2291ac95c2d0797b
     steps:
       - name: Get the code
         env:
@@ -104,7 +120,7 @@ jobs:
     # it from Google. A test build isn't signed or kept: it proves the app compiles.
     runs-on: ubuntu-latest
     container:
-      image: gradle:9.9.2-jdk21
+      image: gradle:9.9.2-jdk21@sha256:f8c4f7de6ec4f367cbf7fc46db08129ea6a6e9487995bb705c61fbc20f3bc545
     env:
       ANDROID_HOME: /opt/android-sdk
     steps:

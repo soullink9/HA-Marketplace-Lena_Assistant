@@ -541,5 +541,36 @@ check(
     "…an older release published after a newer one isn't Latest",
 )
 
+# --- build_package.py and check_package.py: the integration's zip for installing by hand ---------------------------
+
+import build_package  # noqa: E402 - the scripts folder, added at the top
+import check_package  # noqa: E402
+
+first = build_package.build().read_bytes()
+second = build_package.build().read_bytes()
+check(first == second, "lena.zip is the same, byte for byte, each time it's built")
+check(not check_package.problems(build_package.ZIP), "the zip holds exactly custom_components/lena, as lena/")
+with zipfile.ZipFile(build_package.ZIP) as archive:
+    check(
+        all(name.startswith("lena/") and "__pycache__" not in name for name in archive.namelist()),
+        "every file in the zip is under lena/, with no Python caches",
+    )
+broken = tmp / "broken.zip"
+with zipfile.ZipFile(build_package.ZIP) as archive, zipfile.ZipFile(broken, "w") as out:
+    for item in archive.infolist():
+        if item.filename != "lena/brand/icon.png":
+            out.writestr(item, archive.read(item))
+    out.writestr("extra/readme.txt", "not the integration")
+found = check_package.problems(broken)
+check(
+    any("missing from the zip: lena/brand/icon.png" in p for p in found)
+    and any("only the lena/ folder" in p for p in found)
+    and any("icon.png must be" in p for p in found),
+    "check_package.py refuses a zip missing the brand icon or holding anything else",
+)
+build_package.ZIP.unlink()
+if not any(build_package.ZIP.parent.iterdir()):
+    build_package.ZIP.parent.rmdir()
+
 print(f"\n{fails} failures")
 sys.exit(1 if fails else 0)

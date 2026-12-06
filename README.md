@@ -4,11 +4,17 @@ This project was primarily created for personal use and for my family. While I m
 
 Note: Built with the assistance of Claude.ai. I'm putting it here now so you don't have to hunt for it below.
 
-<p align="center"><img src="custom_components/lena/brand/dark_logo@2x.png" width="500" alt="Lena's logo"></p>
+<p align="center">
+  <img src="docs/images/logo.png" alt="soullink9 logo" width="200">
+</p>
 
-# Lena: a personal AI assistant on your own hardware
+# Lena Assistant (LENA)
 
-Lena is a Jarvis-style assistant that runs entirely on your own servers. She lives in Home Assistant as its voice assistant, and the Android app brings that same voice to your phone, tablet and TV. She's sharp, sassy and quietly caring. She runs your home, remembers what you tell her, and has feelings that change for real reasons.
+Lena is a Jarvis-style assistant that lives in Home Assistant as its voice assistant, running entirely on your own servers, and the Android app brings that same voice to your phone, tablet and TV. She's sharp, sassy and quietly caring. She runs your home, remembers what you tell her, and has feelings that change for real reasons. She's for people who run Home Assistant and Ollama at home and want an assistant with a personality.
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=soullink9&repository=HA-Marketplace-Lena_Assistant&category=integration)
+
+[![Open your Home Assistant instance and start setting up LENA.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=lena)
 
 - **One personality, kept in Home Assistant.** Her whole character is part of the Lena integration, which sends it with every request to Home Assistant's own Ollama agent. Updating the integration updates her; there's no custom model to build.
 - **Feelings with reasons.** Home Assistant gives her a mood, an energy level and short-lived reactions that change with her day, the weather, people coming and going, worries in the house and how she's treated. Only how she feels right now reaches her, and she knows why.
@@ -19,49 +25,53 @@ Lena is a Jarvis-style assistant that runs entirely on your own servers. She liv
 - **A Home Assistant dashboard and photo frame for the wall.** On a tablet, the app becomes an always-on Home Assistant dashboard (it can be the tablet's home screen) that turns into a photo frame when no one's around, and you call her by name ("Hey Lena") from across the room. The photos come from any album in Home Assistant's media: add the **Immich** integration to Home Assistant and your Immich albums, people and favorites show up there, ready to pick.
 - **Your own voice stack.** Piper and Whisper speak and listen for Home Assistant, and the app uses the same voices through Home Assistant.
 - **Nothing leaves your network.** No cloud model, no analytics, no third-party apps holding your data.
+- **Set up in the UI.** Setup and settings are done entirely in the UI, with no YAML, API keys or extra packages. One tick-box makes her conversation agent and her voice assistant.
 
-## What's in this repository
+Everything she is appears in Home Assistant as one device, **Lena**: her Mood, Energy and Moment, her Memory list, Do not disturb, and her Spoke first and Routines sensors, plus one device for each display running the app. She's a hobby project: she controls what you expose to Assist, so expose only what you'd let a guest with a phone switch.
 
-| Folder | What it is |
-|---|---|
-| [`ollama/`](ollama) | An example Ollama setup that keeps her model loaded |
-| [`custom_components/lena/`](custom_components/lena) | The **Lena** integration: her character (`character.md`), feelings, shared memory and tools, in one folder |
-| [`android/`](android) | The **Lena** app for Android 11 and later, phones, tablets and Android TV (the Nvidia Shield included), built and signed by the release workflows |
-| [`voice/`](voice) | An example Piper container |
-| [`tools/`](tools) | `check.py`, offline checks to run before committing, and scripts for a wall display tablet or TV (`tools/devices/`) |
-| [`tests/`](tests) | The tests: the integration in a real Home Assistant, the app's checks and the release scripts' |
-| [`docs/`](docs) | Everything in detail (see below) |
+## Install
 
-## Get started
+**Needs:** Home Assistant 2026.12 or newer, and a machine running [Ollama](https://ollama.com/) with a GPU that fits a 12B model (16 GB of VRAM is comfortable).
 
-**[Getting started](docs/Getting-Started.md)** walks through it in three parts, each with a quick test:
+1. **Download.** Install from the Marketplace (**Settings → Marketplace**, or the first badge above), or copy `custom_components/lena` into `/config/custom_components/` and restart.
+2. **Add the integration.** Pull her model in Ollama (`ollama pull gemma4:12b`), add Home Assistant's **Ollama** integration, then **Settings → Devices & services → Add integration → Lena** and leave **Set up Lena's voice assistant** ticked.
+3. **Configure.** Lena's **Configure** form sets who she misses, her day, her worries, who she alerts and what she says first; [The Lena integration](docs/home-assistant/Integration.md) and [Feelings](docs/personality/Moods.md) explain the settings. For the app, install the APK from the [latest release](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/releases/latest) and make her your phone's assistant ([App installation](docs/app/Installation.md)).
 
-1. **Her model:** pull `gemma4:12b` in Ollama.
-2. **Home Assistant:** install the Lena integration and tick one box; she sets up her own agent and voice assistant.
-3. **The app:** install the APK from the [latest release](../../releases/latest) and make her your phone's assistant.
-
-You can stop after any part. You'll need a machine running [Ollama](https://ollama.com/) with a GPU that fits a 12B model (16 GB of VRAM is comfortable).
+[Getting started](docs/Getting-Started.md) walks through all of it, with a quick test after each part.
 
 ## Documentation
 
-Start with the [Overview](docs/Overview.md): how the pieces connect and which part does what.
+The other pages here cover everything else:
 
-| Area | Pages |
+| Page | What's in it |
 |---|---|
-| **Setup** | [Getting started](docs/Getting-Started.md) · [Home Assistant installation](docs/home-assistant/Installation.md) · [App installation](docs/app/Installation.md) |
-| **Her personality** | [Personality](docs/personality/Personality.md) · [Feelings](docs/personality/Moods.md) · [Memory](docs/home-assistant/Memory.md) |
-| **Home Assistant** | [The Lena integration](docs/home-assistant/Integration.md) · [Performance tuning](docs/home-assistant/Performance-Tuning.md) · [Troubleshooting](docs/home-assistant/Troubleshooting.md) |
-| **Android app** | [How it works](docs/app/How-It-Works.md) · [Wall display tablet](docs/app/Wall-Display-Tablet.md) · [Android TV](docs/app/Android-TV.md) · [Cameras](docs/app/Cameras.md) · [Privacy and security](docs/app/Privacy-and-Security.md) · [Troubleshooting](docs/app/Troubleshooting.md) |
-| **Voice** | [Piper](docs/voice/Piper.md) |
-| **Development** | [Architecture](ARCHITECTURE.md) · [Repository guide](docs/development/Development.md) · [App development](docs/development/App.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) |
+| [Overview](docs/Overview.md) | How the pieces connect and which part does what |
+| [Getting started](docs/Getting-Started.md) | Her model, Home Assistant and the app, step by step |
+| [Home Assistant installation](docs/home-assistant/Installation.md) | Installing, updating, removing, and moving from Open WebUI |
+| [The Lena integration](docs/home-assistant/Integration.md) | Her entities, actions, tools and settings, and diagnostics |
+| [Memory](docs/home-assistant/Memory.md) | What she remembers, and tidying it |
+| [Performance tuning](docs/home-assistant/Performance-Tuning.md) | Making her answer faster |
+| [Home Assistant troubleshooting](docs/home-assistant/Troubleshooting.md) | Debug logging, common questions, known issues |
+| [Personality](docs/personality/Personality.md) | Who she is and how her character reaches her |
+| [Feelings](docs/personality/Moods.md) | Her moods, energy and moments, and what moves them |
+| [App installation](docs/app/Installation.md) | Installing the app and its updates |
+| [How the app works](docs/app/How-It-Works.md) | Talking to her, Home, the Ask sheet and Settings |
+| [Wall display tablet](docs/app/Wall-Display-Tablet.md) | An always-on dashboard and photo frame |
+| [Android TV](docs/app/Android-TV.md) | Lena on a TV, the Nvidia Shield included |
+| [Cameras](docs/app/Cameras.md) | Camera mode on a display |
+| [App privacy and security](docs/app/Privacy-and-Security.md) | Every connection the app makes, what it stores, and no telemetry |
+| [App troubleshooting](docs/app/Troubleshooting.md) | When the app doesn't hear, answer or connect |
+| [Piper](docs/voice/Piper.md) | An example text-to-speech container |
+| [Development](docs/development/Development.md) | The repository's layout, what must stay in step, and the checks |
+| [App development](docs/development/App.md) | Building and releasing the app |
 
-## Privacy
+## Privacy and Security
 
-Everything runs on your own hardware. The model is on your Ollama server, her character, feelings and memory are in your Home Assistant, and the app talks only to your Home Assistant (and to GitHub or Gitea to check for updates), with no analytics and no backups of your sign-in. Her memory is shared with everyone who talks to her and added to her prompts, so don't store passwords, door codes or similar secrets in it. See [App privacy and security](docs/app/Privacy-and-Security.md) and [Memory](docs/home-assistant/Memory.md).
+No accounts, API keys or tracking. The integration talks only to your own Home Assistant and, through it, your Ollama server (her conversations) and, if you use the photo frame, your Immich server; the app talks only to your Home Assistant, and to GitHub or your own Gitea to check for its updates. Her memory is stored in your Home Assistant and shared with everyone who talks to her, so don't tell her passwords or door codes; diagnostics leave it out. There is no telemetry anywhere in Lena, and the workflows turn off the GitHub CLI's telemetry (`GH_TELEMETRY`, `DO_NOT_TRACK`). See [App privacy and security](docs/app/Privacy-and-Security.md), [Memory](docs/home-assistant/Memory.md) and [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
-Issues and suggestions are welcome, with the caveat from the disclosure: updates aren't guaranteed. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports and pull requests are welcome: [open an issue](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/issues/new/choose). How the repository works and how to check a change is in [Development](docs/development/Development.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
@@ -77,7 +87,9 @@ This project builds on, and wouldn't exist without:
 - [curl](https://curl.se/), used by the Ollama watchdog example.
 - The idea of a Jarvis-style assistant comes from the J.A.R.V.I.S. of Marvel's *Iron Man*. Lena is an original character and this project isn't affiliated with Marvel.
 
-No code was copied from another project; everything else was written for this one, with help from Claude, Anthropic's AI model.
+Lena isn't affiliated with or endorsed by Home Assistant, the Open Home Foundation, Ollama, Google or Marvel. Her logo is original artwork made for this project.
+
+Everything else was written for this project, with help from Claude, Anthropic's AI model.
 
 ## License
 

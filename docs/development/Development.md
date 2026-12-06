@@ -40,9 +40,15 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── access.py                  who may use /api/lena/...: admins and the users chosen under Who may use Lena
 │   ├── select.py, todo.py         her dropdowns and her memory list
 │   ├── config_flow.py             adding and configuring her in the UI
+│   ├── diagnostics.py             Download diagnostics, with everything personal left out
+│   ├── translations/en.json, strings.json   every name, form text and error message (the two are the same file)
+│   ├── icons.json                 her entities' and actions' icons
 │   └── brand/                     her icon and logo in Home Assistant (made by make_images.py)
 ├── blueprints/automation/lena/     Home Assistant blueprints (a light that pulses while she's thinking)
 ├── hacs.json                      for Home Assistant's Marketplace: her name and the Home Assistant she needs
+├── pyproject.toml                 ruff's settings (nothing needed to run Lena)
+├── requirements-ci.txt            ruff for CI, pinned by version and hashes
+├── SECURITY.md, CODE_OF_CONDUCT.md   reporting a vulnerability privately; how everyone taking part behaves
 ├── android/                       the Lena app (Gradle project)
 │   └── app/src/main/kotlin/io/github/soullink9/lena/
 ├── voice/
@@ -64,6 +70,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── publish_gitea_release.py   publishes the release on Gitea through its API
 │   ├── missing_releases.py        which versions GitHub has a tag but no release for (catch-up-releases.yml)
 │   ├── build_apk.sh               builds and names the APK, writes SHA256SUMS
+│   ├── build_package.py, check_package.py   builds and checks lena.zip, the integration for installing by hand
+│   ├── check_python.sh            ruff (pinned in requirements-ci.txt): lint and format check
 │   ├── android_sdk.sh             the Android SDK from Google, for the Gitea runner
 │   └── test_home_assistant.sh, start_home_assistant.sh   the integration's tests, from PyPI
 ├── tests/                         every test (see tests/README.md)
@@ -91,13 +99,14 @@ How the repository is organized and how to change it without breaking things. Th
 └── .github/                       GitHub, the public mirror
     ├── workflows/release.yml      the same release on GitHub, from the tag Gitea's mirror pushes
     ├── workflows/build.yml        a test build of the app for each change to it
-    ├── workflows/home-assistant.yml tests the integration on Home Assistant 2026.12 and the latest, plus hassfest and the Marketplace's checks
+    ├── workflows/ci.yml           ruff, the zip, the integration on Home Assistant 2026.12 and the latest, a start-up check, and hassfest
+    ├── workflows/validate.yml     the Marketplace's own check
     └── ISSUE_TEMPLATE/
 ```
 
 `custom_components/lena` is laid out the way Home Assistant expects, so it can be copied into a Home Assistant configuration as it is. `character.md` and `feelings.yaml` hold nothing but text, so anyone can change how she sounds without reading code.
 
-On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, the app build only runs when something in `android/` or its checks change, and the integration tests only when something in `custom_components/` or `tests/home-assistant/` does; editing docs runs neither there.
+On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, the app build only runs when something in `android/` or its checks change; `ci.yml` and `validate.yml` run on every push and pull request, and weekly and daily, so a new Home Assistant or Marketplace rule shows up without a change here.
 
 ## Things that must stay in step
 

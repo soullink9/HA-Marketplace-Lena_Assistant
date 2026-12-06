@@ -4,6 +4,10 @@
 
 Problems met while building this project, with their fixes.
 
+## Debug logging and diagnostics
+
+To see what she's doing, turn on debug logging: Settings → Devices & services → **Lena** → ⋮ → **Enable debug logging**, make it happen, then turn it off again and Home Assistant downloads the log. For a bug report, also attach **Download diagnostics** from the same menu: her settings and state, with the people, phones, household and users in her settings, the reasons for her feelings and her memories' text left out.
+
 ## She sounds like a generic assistant
 
 Example: "Sure thing! How can I help you today?" Her character isn't reaching the model.

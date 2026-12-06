@@ -34,11 +34,22 @@ concurrency:
   group: catch-up-releases
   cancel-in-progress: false
 
+env:
+  # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
+  GH_TELEMETRY: "false"
+  DO_NOT_TRACK: "1"
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   catch-up:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # A mirror push that brings a tag along with main also starts release.yml for it: give that run time to
       # show up, so it isn't started a second time here.
