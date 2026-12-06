@@ -6,7 +6,7 @@ Used by both release workflows (.gitea/workflows/release.yml and .github/workflo
 The notes always point at the public copy on GitHub, also in a release made on Gitea.
 
 1. The tag must name the version every part of the project carries (project_versions below): the app, the
-   Home Assistant integration, both Open WebUI files and the voice bridge. A leading "v" is ignored. A
+   Home Assistant integration. A leading "v" is ignored. A
    mismatch fails the release, so an APK is never published under the wrong version.
 2. Lena's versions are plain numbers (0.6.12), with no "-beta" or other suffix, and stay below 1.0 until the
    owner says otherwise; anything else is refused.
@@ -43,9 +43,6 @@ def project_versions():
     return {
         "android/app/build.gradle.kts (versionName)": _search("android/app/build.gradle.kts", r'versionName = "([^"]+)"'),
         "custom_components/lena/manifest.json": manifest.get("version"),
-        "open-webui/lena_filter.py": _search("open-webui/lena_filter.py", r"^version: *(\S+)"),
-        "open-webui/lena_tools.py": _search("open-webui/lena_tools.py", r"^version: *(\S+)"),
-        "voice/bridge/bridge.py (User-Agent)": _search("voice/bridge/bridge.py", r"LenaVoiceBridge/([^\"'\s]+)"),
     }
 
 
@@ -64,32 +61,36 @@ def changelog_section(version, text=None):
     return text[start.end():end].strip()
 
 
-# Every release's changelog section ends with what to update, one line per part, so people with many
-# moving parts know at a glance what to do: "Modelfile: No update needed (oldest working v0.6.31)",
-# "Lena HA Integration: Need to update". A part that needs no update names the oldest version of it
-# that still works: the last release that said "Need to update" for it. The Modelfile and the Open
-# WebUI files are updated by hand, so that saves reading every release since to find out whether yours
-# is new enough. tools/check.py checks the newest section has every line, and that each version named
-# follows from the sections before it.
-UPDATE_PARTS = (
-    "Modelfile", "Lena HA Integration", "Lena Android App", "Open WebUI Tools", "Open WebUI Filters", "Voice Bridge",
-)
+# Every release's changelog section ends with what to update, one line per part, so people know at a
+# glance what to do: "Lena HA Integration: Need to update", "Lena Android App: No update needed (oldest
+# working v0.7.0)". A part that needs no update names the oldest version of it that still works: the last
+# release that said "Need to update" for it, which saves reading every release since to find out whether
+# yours is new enough. tools/check.py checks the newest section has every line, and that each version
+# named follows from the sections before it.
+UPDATE_PARTS = ("Lena HA Integration", "Lena Android App")
+# Parts Lena once had, which a release removed ("Modelfile: Removed: you can delete it", in 0.7.0, when
+# she moved to Home Assistant's Assist). Older sections still list them, and the chain is checked through
+# them up to their removal; after it, they're never mentioned again.
+REMOVED_PARTS = ("Modelfile", "Open WebUI Tools", "Open WebUI Filters", "Voice Bridge")
 NEED_UPDATE = "Need to update"
+REMOVED = "Removed: you can delete it"
 NO_UPDATE = re.compile(r"No update needed \(oldest working v(\d+\.\d+\.\d+)\)")
 
 
-def update_answers(section):
+def update_answers(section, parts=UPDATE_PARTS + REMOVED_PARTS):
     """What a changelog section says for each part: "need", a version ("0.6.31", for "No update needed
-    (oldest working v0.6.31)"), or None when the line is missing or says something else, such as a
-    bare "No update needed" without the version."""
+    (oldest working v0.6.31)"), "removed", or None when the line is missing or says something else, such
+    as a bare "No update needed" without the version."""
     answers = {}
-    for part in UPDATE_PARTS:
+    for part in parts:
         line = re.compile(rf"^\s*(?:[-*]\s*)?\**{re.escape(part)}\**:\s*\**(.+?)\**\s*$", re.M)
         found = line.search(section or "")
         said = found.group(1).strip() if found else ""
         no_update = NO_UPDATE.fullmatch(said)
         if said == NEED_UPDATE:
             answers[part] = "need"
+        elif said == REMOVED:
+            answers[part] = "removed"
         elif no_update:
             answers[part] = no_update.group(1)
         else:
@@ -98,8 +99,9 @@ def update_answers(section):
 
 
 def missing_update_lines(section):
-    """The parts a changelog section doesn't say plainly whether to update (empty when it says for all)."""
-    return [part for part, said in update_answers(section).items() if said is None]
+    """The parts a changelog section doesn't say plainly whether to update (empty when it says for all).
+    Lena's parts can't be removed, so "Removed" for one of them counts as not saying."""
+    return [part for part, said in update_answers(section, UPDATE_PARTS).items() if said in (None, "removed")]
 
 
 def _version_key(version):
@@ -113,19 +115,29 @@ def oldest_working_problems(text=None):
     version is the last release that said "Need to update" for it, and a release that says "No update
     needed" must name that one. The oldest section with a What to update list is where it starts, so
     its versions can only be checked to be older releases that exist. Sections without a list (from
-    before the rule) are skipped. `text` is the changelog to read, for the tests."""
+    before the rule) are skipped. Once a release says a part was removed, no later release may name it.
+    `text` is the changelog to read, for the tests."""
     if text is None:
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     headings = list(re.finditer(r"^## \[?v?(\d+\.\d+\.\d+)\]?(?=\s|$).*$", text, re.M))
     versions = [h.group(1) for h in headings]
     problems = []
     oldest = {}  # part -> its oldest working version so far
+    removed = {}  # part -> the release that removed it
     for version in sorted(versions, key=_version_key):
         section = changelog_section(version, text) or ""
         if "### What to update" not in section:
             continue
         for part, said in update_answers(section).items():
-            if said == "need":
+            if part in removed:
+                if said is not None:
+                    problems.append(f"{version}: names {part}, which v{removed[part]} removed")
+                continue
+            if said == "removed":
+                if part not in REMOVED_PARTS:
+                    problems.append(f"{version}: says {part} was removed, but it's one of Lena's parts")
+                removed[part] = version
+            elif said == "need":
                 oldest[part] = version
             elif said is None:
                 continue  # missing_update_lines reports it for the newest section
@@ -171,14 +183,11 @@ def install_steps(repo, tag, version):
     return (
         "## Install\n\n"
         f"- **The app:** in Lena, Settings → tap **Software version** → **Updates**. For a first install, "
-        f"download [{apk_name(version)}]({apk_url}) on an Android 16 phone and open it "
+        f"download [{apk_name(version)}]({apk_url}) on an Android 15 or newer phone and open it "
         "([Installation](docs/app/Installation.md)); `SHA256SUMS` below lets you check the file.\n"
         "- **Home Assistant integration:** update **Lena** under Settings → Updates (from the Marketplace) and restart "
         "Home Assistant, or copy `custom_components/lena` over the old folder "
-        "([Installation](docs/home-assistant/Installation.md)).\n"
-        "- **Open WebUI:** paste the new `open-webui/lena_filter.py` and `open-webui/lena_tools.py` over the "
-        "old ones, if the changes below mention them ([Lena in Open WebUI](docs/open-webui/Setup.md)).\n"
-        "- **Her model and the voice bridge:** rebuild them only if the changes below say so.\n\n"
+        "([Installation](docs/home-assistant/Installation.md)).\n\n"
     )
 
 

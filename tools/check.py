@@ -4,7 +4,7 @@
     pip install pyyaml
     python3 tools/check.py
 
-It does NOT need Home Assistant, Ollama, Open WebUI or the Android SDK (the Home Assistant
+It does NOT need Home Assistant, Ollama or the Android SDK (the Home Assistant
 integration's full tests run against a real Home Assistant on the Gitea runner and on GitHub; see
 .gitea/workflows/test.yml and .github/workflows/home-assistant.yml). It catches the mistakes that
 are easy to make when editing:
@@ -12,8 +12,8 @@ are easy to make when editing:
   - broken YAML or JSON;
   - feelings.yaml missing a feeling her mood engine uses, or a description that isn't text;
   - each of her feelings events choosing something that isn't defined;
-  - the Open WebUI tool offering moments the integration doesn't have;
-  - the Modelfile losing her character or its context size drifting from the app's;
+  - her character (custom_components/lena/character.md) going missing or picking up Modelfile syntax, and
+    the Ollama example's context window drifting from her agent's;
   - Python that doesn't compile, and private data slipping into the repository;
   - the integration's brand images missing or the wrong size;
   - the parts' versions disagreeing, or reaching 1.0 before that's approved;
@@ -28,7 +28,6 @@ import py_compile
 import random
 import re
 import sys
-import types
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
@@ -37,18 +36,13 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 LENA = ROOT / "custom_components" / "lena"
 FEELINGS = LENA / "feelings.yaml"
-OWUI_FILTER = ROOT / "open-webui" / "lena_filter.py"
-OWUI_TOOLS = ROOT / "open-webui" / "lena_tools.py"
 COMPOSE_FILES = [
     ROOT / "ollama" / "docker-compose.example.yml",
     ROOT / "voice" / "piper" / "docker-compose.example.yml",
-    ROOT / "voice" / "bridge" / "compose.yaml",
 ]
 # GitHub's workflows and Gitea's (.gitea/workflows, run on the owner's own runner; see CONTRIBUTING.md).
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml")) + sorted((ROOT / ".gitea" / "workflows").glob("*.yml"))
-MODELFILE = ROOT / "ollama" / "Modelfile"
-APP_PREFS = ROOT / "android" / "app" / "src" / "main" / "kotlin" / "io" / "github" / "soullink9" / "lena" / "Prefs.kt"
-BRIDGE = ROOT / "voice" / "bridge" / "bridge.py"
+CHARACTER = LENA / "character.md"
 
 failures = []
 
@@ -350,36 +344,27 @@ check(set(brain.SPEAK_OPTIONAL) >= {"celebration", "season", "upkeep"} and brain
       and "nickname" in brain.TOOL_KINDS and "nickname" not in brain.KINDS,
       "the new ways of speaking first are off until chosen, and a nickname isn't a memory")
 
-# ---- 4. The Open WebUI tool offers the integration's own moments -------------------------------
-const = (LENA / "const.py").read_text()
-house_moments = set(re.findall(r'"(\w+)"', re.search(r"HOUSE_MOMENTS = \{(.*?)\}", const).group(1)))
-tool_literal = re.search(r"moment: Literal\[(.*?)\]", OWUI_TOOLS.read_text(), re.S)
-tool_options = set(re.findall(r'"(\w+)"', tool_literal.group(1))) if tool_literal else set()
-wanted = set(catalog.moments) - house_moments
-check(tool_options == wanted, "the Open WebUI tool offers the moments she can set herself"
-      + (f" (tool: {sorted(tool_options)}, feelings.yaml: {sorted(wanted)})" if tool_options != wanted else ""))
-
-# ---- 5. Docker compose: $ must be escaped as $$ in shell commands ------------------------------
+# ---- 4. Docker compose: $ must be escaped as $$ in shell commands ------------------------------
 compose = yaml.safe_load(COMPOSE_FILES[0].read_text())
 command = "\n".join(str(c) for c in compose["services"]["ollama-watchdog"]["command"])
 check(not re.findall(r"(?<!\$)\$(?![$])", command), "watchdog command escapes every dollar sign as $$")
 
-# ---- 6. Modelfile ------------------------------------------------------------------------------
-modelfile = MODELFILE.read_text()
-check(len(re.findall(r"^FROM ", modelfile, re.M)) == 1, "Modelfile has exactly one active FROM line")
-check(re.search(r'^MESSAGE system """', modelfile, re.M) is not None and modelfile.count('"""') == 2,
-      "Modelfile carries her character in one MESSAGE system block")
-check(re.search(r"^SYSTEM ", modelfile, re.M) is None,
-      "Modelfile has no SYSTEM line (apps would replace it; her character belongs in MESSAGE system)")
-ctx = re.search(r"^PARAMETER num_ctx (\d+)", modelfile, re.M)
-# The app's default comes from adjustments/defaults.env by way of Defaults.kt.
-APP_DEFAULTS = APP_PREFS.parent / "Defaults.kt"
-app_ctx = re.search(r"CONTEXT_TOKENS: Int = ([\d_]+)", APP_DEFAULTS.read_text()) if APP_DEFAULTS.exists() else None
-if ctx and app_ctx:
-    check(int(ctx.group(1)) == int(app_ctx.group(1).replace("_", "")),
-          f"Modelfile num_ctx ({ctx.group(1)}) matches the app's default context size ({app_ctx.group(1)})")
-else:
-    check(False, "found num_ctx in the Modelfile and the context size default in Defaults.kt")
+# ---- 5. Her character ---------------------------------------------------------------------------
+# Her character is the Modelfile's old MESSAGE system block, moved word for word into the integration,
+# which sends it first in her prompt. Only its text: none of the Modelfile's own syntax.
+character = CHARACTER.read_text(encoding="utf-8") if CHARACTER.exists() else ""
+check(character.startswith("You are Lena") and len(character.split()) > 500,
+      "custom_components/lena/character.md holds her character")
+check(not re.search(r'^(FROM|PARAMETER|MESSAGE|SYSTEM|TEMPLATE) |"""', character, re.M),
+      "her character has none of the Modelfile's syntax in it (FROM, PARAMETER, MESSAGE, triple quotes)")
+# The Ollama example's watchdog loads her model with the context window her agent asks for, so Ollama
+# doesn't load it again on her first request.
+agent_ctx = re.search(r"^CONTEXT_WINDOW = (\d+)", (LENA / "assistant.py").read_text(), re.M)
+watchdog_ctx = next((e.split("=", 1)[1] for e in compose["services"]["ollama-watchdog"]["environment"]
+                     if e.startswith("CONTEXT=")), None)
+check(agent_ctx is not None and watchdog_ctx == agent_ctx.group(1),
+      f"the Ollama example's watchdog loads her model with her agent's context window ({watchdog_ctx}, "
+      f"assistant.py: {agent_ctx.group(1) if agent_ctx else None})")
 
 # The reminder the integration sends last, and the copy the personality test sends. Both are plain
 # Python, so they're loaded and compared.
@@ -395,30 +380,14 @@ def _loaded(name: str, path: Path):
 check(_loaded("lena_brain_reminder", ROOT / "custom_components" / "lena" / "brain.py").HOUSE_REMINDER
       == _loaded("lena_personality_check", ROOT / "tools" / "personality_check.py").HOUSE_REMINDER,
       "tools/personality_check.py sends the same reminder as the integration (HOUSE_REMINDER in brain.py)")
+_personality = sys.modules["lena_personality_check"]
+_assistant = (LENA / "assistant.py").read_text()
+check(f"INSTRUCTIONS = {json.dumps(_personality.INSTRUCTIONS)}" in _assistant
+      and f"CONTEXT_WINDOW = {_personality.CONTEXT_WINDOW}" in _assistant,
+      "tools/personality_check.py sends her agent's Instructions and context window (assistant.py)")
 
-# The Open WebUI filter puts right a tool name she gets wrong only in case or punctuation, and never
-# gives her a tool she wasn't offered. Open WebUI's pydantic is stood in for when it isn't installed.
-if importlib.util.find_spec("pydantic") is None:
-    _pydantic = types.ModuleType("pydantic")
-    _pydantic.BaseModel = object
-    _pydantic.Field = lambda default=None, **_: default
-    sys.modules["pydantic"] = _pydantic
-_filter = _loaded("lena_owui_filter", OWUI_FILTER)
-_offered = {"home-assistant_homeassistant__GetLiveContext", "home-assistant_homeassistant__HassTurnOn", "remember"}
-check(_filter.matching_tool_name("home_assistant_homeassistant__GetLiveContext", _offered)
-      == "home-assistant_homeassistant__GetLiveContext",
-      "the filter maps home_assistant_… to the offered home-assistant_… tool")
-check(_filter.matching_tool_name("remember", _offered) is None
-      and _filter.matching_tool_name("delete_everything", _offered) is None
-      and _filter.matching_tool_name("a_b", {"a-b", "a.b"}) is None,
-      "the filter leaves exact, unknown and ambiguous tool names alone")
-_event = {"choices": [{"delta": {"tool_calls": [{"index": 0, "function": {"name": "Home_Assistant_HomeAssistant__GetLiveContext"}}]}}]}
-_filter.fix_tool_names(_event, _offered)
-check(_event["choices"][0]["delta"]["tool_calls"][0]["function"]["name"] == "home-assistant_homeassistant__GetLiveContext",
-      "the filter corrects a tool call's name in a streamed piece of her answer")
-
-# ---- 7. Python files compile ---------------------------------------------------------------------
-for path in [BRIDGE, OWUI_FILTER, OWUI_TOOLS, *sorted(LENA.glob("*.py")), *sorted((ROOT / "tests" / "home-assistant" / "tests").glob("*.py"))]:
+# ---- 6. Python files compile ---------------------------------------------------------------------
+for path in [*sorted(LENA.glob("*.py")), *sorted((ROOT / "tools").glob("*.py")), *sorted((ROOT / "tests" / "home-assistant" / "tests").glob("*.py"))]:
     out = ROOT / ".check.pyc"
     try:
         py_compile.compile(str(path), cfile=str(out), doraise=True)
@@ -471,11 +440,10 @@ for name, k in (("logo.png", 1), ("logo@2x.png", 2), ("dark_logo.png", 1), ("dar
           f"brand/{name} is a landscape PNG with its short side {128 * k}-{256 * k} (got {size})")
 
 # ---- 10. One version everywhere ---------------------------------------------------------------
-# The whole project shares one version: the app's versionName, the integration's manifest, the
-# Open WebUI files' front matter and the newest CHANGELOG section. A mismatch means a release
-# would ship parts that say different things about what they are.
-# The places it's written are listed once, in scripts/release_notes.py, which checks them again before
-# a release; the voice bridge's User-Agent is one of them.
+# The whole project shares one version: the app's versionName, the integration's manifest and the
+# newest CHANGELOG section. A mismatch means a release would ship parts that say different things about
+# what they are. The places it's written are listed once, in scripts/release_notes.py, which checks them
+# again before a release.
 sys.path.insert(0, str(ROOT / "scripts"))
 import release_notes  # noqa: E402 - the scripts folder, added just above
 
@@ -493,8 +461,8 @@ missing_parts = release_notes.missing_update_lines(newest_section)
 check(not missing_parts, f"CHANGELOG.md's {app_version} section ends with what to update for every part"
       + (f" (missing: {', '.join(missing_parts)})" if missing_parts else ""))
 # A part that needs no update names the oldest version of it that still works, and that has to be the
-# last release that said "Need to update" for it, in every section, so nobody is told an old Modelfile
-# or Open WebUI file still works when a later release changed it.
+# last release that said "Need to update" for it, in every section, so nobody is told an old part still
+# works when a later release changed it.
 wrong_oldest = release_notes.oldest_working_problems()
 check(not wrong_oldest, "every 'oldest working' version in CHANGELOG.md is the last release that needed that part"
       + (f" ({'; '.join(wrong_oldest)})" if wrong_oldest else ""))
@@ -514,8 +482,8 @@ APPROVED_GRADLE = {
     "org.jetbrains.kotlinx:kotlinx-coroutines-android", "com.google.ai.edge.litert:litert",
 }
 APPROVED_GRADLE_PLUGINS = {"com.android.application", "org.jetbrains.kotlin.plugin.compose"}
-# What Home Assistant and Open WebUI already provide to the code that runs inside them.
-APPROVED_PYTHON = {"homeassistant", "aiohttp", "probatio", "yaml", "pydantic"}
+# What Home Assistant already provides to the code that runs inside it.
+APPROVED_PYTHON = {"homeassistant", "aiohttp", "probatio", "yaml"}
 
 used_gradle = set(re.findall(r'(?:implementation|platform)\("([\w.\-]+:[\w.\-]+)', gradle))
 for dep in sorted(used_gradle - APPROVED_GRADLE):
@@ -524,14 +492,10 @@ plugins = set(re.findall(r'id\("([\w.\-]+)"\)', gradle + (ROOT / "android/build.
 for plugin in sorted(plugins - APPROVED_GRADLE_PLUGINS):
     check(False, f"the Gradle build uses the plugin {plugin}, which isn't approved")
 
-shipped_python = (
-    list((ROOT / "custom_components/lena").glob("*.py"))
-    + list((ROOT / "open-webui").glob("*.py"))
-    + [ROOT / "voice/bridge/bridge.py"]
-)
+shipped_python = list((ROOT / "custom_components/lena").glob("*.py"))
 local_modules = {p.stem for p in shipped_python}
 # One line for all of them: each file's imports beyond the standard library and its own files, and only the
-# ones that aren't provided by Home Assistant or Open WebUI named when it fails.
+# ones that aren't provided by Home Assistant named when it fails.
 unapproved = set()
 for path in shipped_python:
     for module in re.findall(r"^(?:from|import) +([\w]+)", path.read_text(), re.M):
@@ -539,8 +503,7 @@ for path in shipped_python:
             continue
         if module not in APPROVED_PYTHON:
             unapproved.add(f"{rel(path)} imports {module}")
-check(not unapproved, "the integration, Open WebUI's files and the voice bridge import only the standard library and what "
-      "Home Assistant and Open WebUI provide" + (f" (not approved: {'; '.join(sorted(unapproved))})" if unapproved else ""))
+check(not unapproved, "the integration imports only the standard library and what Home Assistant provides" + (f" (not approved: {'; '.join(sorted(unapproved))})" if unapproved else ""))
 manifest = json.loads((ROOT / "custom_components/lena/manifest.json").read_text())
 check(manifest.get("requirements", []) == [], "the integration installs no Python packages (manifest requirements is empty)")
 

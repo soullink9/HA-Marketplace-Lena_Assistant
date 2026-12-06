@@ -26,9 +26,8 @@ defaults:
 
 jobs:
   checks:
-    # tools/check.py and the release scripts' tests, on Python 3.15: the voice bridge's Python
-    # (voice/bridge/Dockerfile), and new enough for the integration's code, which only ever runs on Home
-    # Assistant's own Python (the jobs below test it there).
+    # tools/check.py and the release scripts' tests, on Python 3.15: new enough for the integration's code,
+    # which only ever runs on Home Assistant's own Python (the jobs below test it there).
     runs-on: ubuntu-latest
     container:
       image: python:3.15-trixie
@@ -52,27 +51,6 @@ jobs:
       # Versions, defaults, private data, approved dependencies... and tests/release/test_release.py.
       - name: Offline checks and the release scripts
         run: python3 tools/check.py
-
-  open-webui:
-    # Open WebUI runs her filter and tool on its own Python 3.11, the oldest any of Lena's code meets, so they must
-    # compile there.
-    runs-on: ubuntu-latest
-    container:
-      image: python:3.11-trixie
-    steps:
-      - name: Get the code
-        env:
-          TOKEN: ${{ secrets.GITEA_TOKEN }}
-        run: |
-          git init -q .
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          repo="${GITEA_INTERNAL_URL:-$GITHUB_SERVER_URL}/$GITHUB_REPOSITORY.git"
-          git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 "$repo" "$GITHUB_SHA" ||
-            git -c http.extraHeader="Authorization: Basic $auth" fetch -q --depth 1 "$repo" "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
-
-      - name: The Open WebUI filter and tool compile on Python 3.11
-        run: python3 -m py_compile open-webui/lena_filter.py open-webui/lena_tools.py
 
   home-assistant:
     # The integration in a real Home Assistant: the newest release its test harness supports, and the release Lena

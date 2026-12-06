@@ -8,20 +8,21 @@
 # What it gives you
 #   ollama            the model server, set to keep models loaded forever
 #   ollama-watchdog   a tiny container that checks every INTERVAL seconds that
-#                     the Lena model is loaded, and loads it again if not
+#                     Lena's model is loaded, and loads it again if not
 #
 # Why a watchdog at all
 #   OLLAMA_KEEP_ALIVE=-1 keeps models in memory by default, but any client that
-#   sends its own keep_alive value (Open WebUI and Home Assistant can) replaces
-#   that. The watchdog is a safety net so the first voice command is not slow.
-#   Also set "keep alive" to -1 in those clients if you can.
+#   sends its own keep_alive value replaces that. The agent Lena's setup makes
+#   in Home Assistant sends -1 (keep it loaded); the watchdog is a safety net so
+#   the first voice command is not slow.
 #
 # Notes
 #   - A dollar sign in a command must be written $$ inside a compose file,
 #     otherwise Compose tries to substitute it itself.
 #   - The warm-up request has no prompt, so the model loads without generating
-#     any text.
-#   - Test the watchdog: run `docker exec ollama ollama stop lena`, then watch
+#     any text. It asks for the same context window as her agent: with another
+#     one, Ollama would load the model again on her first request.
+#   - Test the watchdog: run `docker exec ollama ollama stop gemma4:12b`, then watch
 #     `docker logs -f ollama-watchdog`.
 # =============================================================================
 services:
@@ -64,8 +65,9 @@ services:
       ollama:
         condition: service_healthy
     environment:
-      - MODEL=lena                        # the model name you used in `ollama create`
+      - MODEL=gemma4:12b                  # the model Lena's agent uses (Lena integration → Configure)
       - INTERVAL=60                       # seconds between checks
+      - CONTEXT=32768                     # her agent's context window, so it loads the way she uses it
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -75,7 +77,7 @@ services:
             echo "$$(date) $$MODEL not loaded, warming up"
             # A request with only a model name and keep_alive loads it and returns.
             curl -sf --max-time 180 http://ollama:11434/api/generate \
-              -d "{\"model\":\"$$MODEL\",\"keep_alive\":-1}" > /dev/null \
+              -d "{\"model\":\"$$MODEL\",\"keep_alive\":-1,\"options\":{\"num_ctx\":$$CONTEXT}}" > /dev/null \
               || echo "$$(date) warm-up failed"
           fi
           sleep "$$INTERVAL"

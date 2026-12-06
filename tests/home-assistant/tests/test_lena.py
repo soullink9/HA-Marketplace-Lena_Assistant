@@ -542,7 +542,7 @@ async def test_add_calendar_event_tool(hass: HomeAssistant) -> None:
 
 
 async def test_add_event_action(hass: HomeAssistant) -> None:
-    """lena.add_event, which Open WebUI's tool calls over REST: the same rules, a response saying what
+    """lena.add_event, which can be called over REST: the same rules, a response saying what
     was added, and a clear error for a calendar she can't use.
     """
     from homeassistant.exceptions import ServiceValidationError

@@ -52,8 +52,8 @@ def notes_script(tag, notes_file="notes.md"):
 
 
 versions = release_notes.project_versions()
-check(len(versions) == 5 and set(versions.values()) == {version},
-      f"the app, the integration, both Open WebUI files and the voice bridge all say {version}")
+check(len(versions) == 2 and set(versions.values()) == {version},
+      f"the app and the integration both say {version}")
 code, out, err = notes_script(tag)
 notes = (tmp / "notes.md").read_text() if code == 0 else ""
 check(code == 0 and f"title=v{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
@@ -76,29 +76,40 @@ changelog = "## [Unreleased]\n\n- next\n\n## [0.6.11] - 2026-11-07\n\nEleven.\n\
 check(release_notes.changelog_section("0.6.1", changelog) == "One." and release_notes.changelog_section("0.6.11", changelog) == "Eleven.",
       "the changelog is matched on the whole version: 0.6.1 doesn't take 0.6.11's section")
 check(release_notes.changelog_section("0.6.12", changelog) is None, "a version with no changelog section: none found")
-update_list = ("### What to update\n\n- Modelfile: No update needed (oldest working v0.6.1)\n- Lena HA Integration: Need to update\n"
-               "- Lena Android App: Need to update\n- Open WebUI Tools: No update needed (oldest working v0.6.1)\n"
-               "- Open WebUI Filters: No update needed (oldest working v0.6.1)\n"
-               "- Voice Bridge: No update needed (oldest working v0.6.1)\n")
+update_list = ("### What to update\n\n- Lena HA Integration: Need to update\n"
+               "- Lena Android App: No update needed (oldest working v0.6.1)\n")
 check(release_notes.missing_update_lines("Some change.\n\n" + update_list) == [],
       "a section that says what to update for every part is complete")
-check(release_notes.missing_update_lines(update_list.replace("- Voice Bridge: No update needed (oldest working v0.6.1)\n", "")) == ["Voice Bridge"]
-      and release_notes.missing_update_lines(update_list.replace("Modelfile: No update needed (oldest working v0.6.1)", "Modelfile: maybe")) == ["Modelfile"],
+check(release_notes.missing_update_lines(update_list.replace("- Lena HA Integration: Need to update\n", "")) == ["Lena HA Integration"]
+      and release_notes.missing_update_lines(update_list.replace("Lena HA Integration: Need to update", "Lena HA Integration: maybe")) == ["Lena HA Integration"],
       "a part left out, or not said plainly (Need to update / No update needed (oldest working vX.Y.Z)), is missing")
-check(release_notes.missing_update_lines(update_list.replace(" (oldest working v0.6.1)", "", 1)) == ["Modelfile"],
+check(release_notes.missing_update_lines(update_list.replace(" (oldest working v0.6.1)", "", 1)) == ["Lena Android App"],
       "a bare 'No update needed', without the oldest version that works, is missing too")
-need_all = update_list.replace("No update needed (oldest working v0.6.1)", "Need to update")
-history = ("## [0.6.12] - 2026-11-09\n\nTwelve.\n\n" + update_list.replace("v0.6.1)", "v0.6.10)")
-           + "\n## [0.6.11] - 2026-11-08\n\nEleven.\n\n" + update_list.replace("v0.6.1)", "v0.6.10)")
+check(release_notes.missing_update_lines(update_list.replace("Lena HA Integration: Need to update", "Lena HA Integration: Removed: you can delete it")) == ["Lena HA Integration"],
+      "one of Lena's own parts can't be removed")
+old_list = ("### What to update\n\n- Modelfile: No update needed (oldest working v0.6.10)\n- Lena HA Integration: Need to update\n"
+            "- Lena Android App: No update needed (oldest working v0.6.10)\n- Voice Bridge: No update needed (oldest working v0.6.10)\n")
+need_all = ("### What to update\n\n- Modelfile: Need to update\n- Lena HA Integration: Need to update\n"
+            "- Lena Android App: Need to update\n- Voice Bridge: Need to update\n")
+removal = ("### What to update\n\n- Lena HA Integration: Need to update\n- Lena Android App: Need to update\n"
+           "- Modelfile: Removed: you can delete it\n- Voice Bridge: Removed: you can delete it\n")
+history = ("## [0.7.1] - 2026-12-09\n\nNext.\n\n" + update_list.replace("v0.6.1)", "v0.7.0)")
+           + "\n## [0.7.0] - 2026-12-08\n\nAssist only.\n\n" + removal
+           + "\n## [0.6.12] - 2026-11-09\n\nTwelve.\n\n" + old_list
+           + "\n## [0.6.11] - 2026-11-08\n\nEleven.\n\n" + old_list
            + "\n## [0.6.10] - 2026-11-07\n\nTen.\n\n" + need_all + "\n## [0.6.9] - 2026-11-06\n\nNo list yet.\n")
 check(release_notes.oldest_working_problems(history) == [],
-      "oldest working versions that point at the last release that needed the part are right (0.6.10 after 0.6.9: numbers, not text)")
+      "oldest working versions that point at the last release that needed the part are right (0.6.10 after 0.6.9: numbers, "
+      "not text), and parts removed in 0.7.0 aren't asked for after it")
 stale = history.replace("Modelfile: No update needed (oldest working v0.6.10)", "Modelfile: No update needed (oldest working v0.6.9)", 1)
 check(release_notes.oldest_working_problems(stale) == ["0.6.12: Modelfile names v0.6.9, but the last release that needed it was v0.6.10"],
       "an oldest working version older than the last release that changed the part is caught")
 newer = history.replace("Voice Bridge: Need to update", "Voice Bridge: No update needed (oldest working v0.6.12)")
 check(release_notes.oldest_working_problems(newer) == ["0.6.10: Voice Bridge names v0.6.12, which isn't an earlier release"],
       "an oldest working version that's newer than its own release is caught")
+back = history.replace("## [0.7.1] - 2026-12-09\n\nNext.\n\n", "## [0.7.1] - 2026-12-09\n\nNext.\n\n- Voice Bridge: Need to update\n", 1)
+check(release_notes.oldest_working_problems(back) == ["0.7.1: names Voice Bridge, which v0.7.0 removed"],
+      "a part named again after the release that removed it is caught")
 check(release_notes.changelog_section("0.5.2", "## 0.5.2 (2026-11-01)\n\nOld style.\n") == "Old style.",
       "a heading without brackets is read too")
 check(release_notes.release_title("0.6.12") == "v0.6.12" and release_notes.apk_name("0.6.12") == "lena-v0.6.12.apk",
@@ -359,14 +370,6 @@ check(missing_releases.is_latest("v0.6.17", releases, LOG) and not missing_relea
       "Latest only for the newest of Lena's versions released, whichever finishes last (a v2.x release doesn't count)")
 check(not missing_releases.is_latest("v0.6.16", releases + [{"tagName": "v0.6.16", "isDraft": False}], LOG),
       "…an older release published after a newer one isn't Latest")
-with tempfile.TemporaryDirectory() as folder:
-    tags_file = Path(folder) / "tags"
-    tags_file.write_text("v0.6.46\nv0.6.47\nv2.18.1\n0.6.47-beta\n")
-    newest = {tag: subprocess.run([sys.executable, str(ROOT / "scripts" / "missing_releases.py"), "--newest-tag", tag,
-                                   str(tags_file)], capture_output=True, text=True).stdout.strip()
-              for tag in ("v0.6.47", "v0.6.46")}
-check(newest == {"v0.6.47": "true", "v0.6.46": "false"},
-      f"the voice bridge image is latest only for the newest of Lena's version tags (a v2.x tag doesn't count) ({newest})")
 
 print(f"\n{fails} failures")
 sys.exit(1 if fails else 0)

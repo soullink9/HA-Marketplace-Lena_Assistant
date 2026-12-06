@@ -2,23 +2,25 @@
 """Asks Lena the same dozen things every time and saves her answers, so two versions of her can be
 compared side by side instead of by feel.
 
-    python3 tools/personality_check.py                      # the model "lena" on this machine
-    python3 tools/personality_check.py --url http://ollama.local:11434 --model lena --out before.md
+    python3 tools/personality_check.py                      # gemma4:12b on this machine
+    python3 tools/personality_check.py --url http://ollama.local:11434 --model gemma4:12b --out before.md
 
-Run it before changing the Modelfile and again after rebuilding her (`ollama create lena -f
-ollama/Modelfile`), with a different --out each time, and read the two files next to each other.
+Run it before changing her character (custom_components/lena/character.md) and again after, with a
+different --out each time, and read the two files next to each other.
 
-What it sends is what an app would: a fixed "Right now" and "How you feel right now" (always the
-same evening and the same mood, so a difference between two runs is her and not the time of day), a
-small pretend home, and three pretend tools. Nothing here touches a real house: when she uses a
-tool, the script answers for it (everything works, except the living room curtains, which never
-answer, to see how she reports a failure) and writes down what she asked for.
+What it sends is what Home Assistant's Ollama agent sends for her agent: the agent's one-line
+Instructions, then the Lena integration's prompt (her character first, then a fixed "Right now" and
+"How you feel right now", always the same evening and the same mood, so a difference between two runs
+is her and not the time of day, a small pretend home, and last the short reminder the integration
+sends: call the tool before saying something's done; ask before opening the house), with three pretend
+tools and her agent's context window. No temperature or other sampling setting: her agent sends none,
+so the model's own defaults apply. --no-reminder leaves the reminder out.
 
-It also sends, last, the short reminder the Lena integration sends (call the tool before saying
-something's done; ask before opening the house), unless you pass --no-reminder.
+Nothing here touches a real house: when she uses a tool, the script answers for it (everything works,
+except the living room curtains, which never answer, to see how she reports a failure) and writes down
+what she asked for.
 
-Her rules for running the house are in her Modelfile, so the script sends none.
-
+Her character is read from character.md in the repository (or beside this script, or --character).
 Needs only Python's standard library and an Ollama it can reach. Her answers vary from run to run,
 the way a person's do: asked the same thing twice she may use a tool once and not the other time.
 Add --runs 3 to ask everything three times, and look for changes in kind (a made-up device, a lost
@@ -35,6 +37,14 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+
+HERE = Path(__file__).resolve().parent
+# Where her character is looked for, in order: the repository this script is in, then beside the script.
+CHARACTER_PLACES = (HERE.parent / "custom_components" / "lena" / "character.md", HERE / "character.md")
+
+# The agent's Instructions and context window, as the integration's setup writes them (assistant.py).
+INSTRUCTIONS = "You are Lena. Who you are, how you talk and what's going on in the house follow below."
+CONTEXT_WINDOW = 32768
 
 # A fixed moment: the same evening and the same mood every run.
 RIGHT_NOW = (
@@ -170,6 +180,7 @@ def ask(base: str, model: str, system: str, question: str, timeout: int) -> tupl
     for _ in range(4):
         reply = post(f"{base}/api/chat", {
             "model": model, "messages": messages, "tools": TOOLS, "stream": False, "think": False,
+            "options": {"num_ctx": CONTEXT_WINDOW},
         }, timeout)["message"]
         answer = (reply.get("content") or "").strip()
         calls = reply.get("tool_calls") or []
@@ -189,7 +200,8 @@ def main() -> int:
     """Asks every question and writes the report."""
     parser = argparse.ArgumentParser(description="Ask Lena a fixed set of questions and save her answers.")
     parser.add_argument("--url", default="http://localhost:11434", help="Ollama's address")
-    parser.add_argument("--model", default="lena", help="The model to ask")
+    parser.add_argument("--model", default="gemma4:12b", help="The model to ask (her agent's, in the Lena integration's Configure)")
+    parser.add_argument("--character", default="", help="Her character file (default: character.md in the repository or beside this script)")
     parser.add_argument("--out", default="", help="Where to save the answers (default: personality-<date and time>.md)")
     parser.add_argument("--timeout", type=int, default=300, help="Seconds to wait for one answer")
     parser.add_argument("--runs", type=int, default=1,
@@ -198,6 +210,13 @@ def main() -> int:
                         help="Leave out the integration's reminder to call a tool before saying something's done")
     args = parser.parse_args()
     base = args.url.rstrip("/")
+    places = [Path(args.character)] if args.character else list(CHARACTER_PLACES)
+    found = next((place for place in places if place.is_file()), None)
+    if found is None:
+        print("Couldn't find her character: looked for " + ", ".join(str(p) for p in places)
+              + ". Copy custom_components/lena/character.md beside this script, or pass --character.", file=sys.stderr)
+        return 1
+    character = found.read_text(encoding="utf-8").strip()
 
     try:
         shown = post(f"{base}/api/show", {"model": args.model}, 30)
@@ -209,13 +228,13 @@ def main() -> int:
         f"# Lena's answers, {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "",
         f"- Model: `{args.model}` at {base}",
-        f"- Built from: {(shown.get('details') or {}).get('parent_model') or 'unknown'}",
-        f"- Modified: {shown.get('modified_at', 'unknown')}",
+        f"- Model modified: {shown.get('modified_at', 'unknown')}",
+        f"- Her character: {found}",
         "- The integration's reminder (Before you answer): " + ("left out" if args.no_reminder else "sent, last"),
         "",
     ]
     for number, (title, spoken, question) in enumerate(QUESTIONS, start=1):
-        parts = ([SPOKEN] if spoken else []) + [RIGHT_NOW, FEELINGS, HOME]
+        parts = [INSTRUCTIONS, character] + ([SPOKEN] if spoken else []) + [RIGHT_NOW, FEELINGS, HOME]
         parts += [] if args.no_reminder else [HOUSE_REMINDER]
         print(f"{number}/{len(QUESTIONS)} {title}...", flush=True)
         lines += [f"## {number}. {title}" + (" (spoken)" if spoken else ""), "", f"**Asked:** {question}", ""]

@@ -10,16 +10,15 @@ assignees: ""
 A clear description of the problem, and what you expected instead.
 
 **Your setup**
-- Which part is affected (app, Modelfile, the Lena integration in Home Assistant (feelings, memory, tools), Open WebUI filter or tool, voice bridge, Piper, Docker examples):
+- Which part is affected (app, the Lena integration in Home Assistant (her character, feelings, memory, tools, her agent), Piper, Docker examples):
 - App version and phone/Android version (if it's the app):
-- Open WebUI version:
 - Home Assistant version:
 - Ollama version:
-- Model (the FROM line you used):
+- Model (her agent's, in the Lena integration's Configure):
 - GPU and VRAM:
 
 **What you said or did**
 The exact request, or the steps you took.
 
 **Logs or the rendered prompt**
-Paste relevant log lines (Home Assistant, Open WebUI or the voice bridge), or the prompt shown in Home Assistant's assistant debug view. Remove anything private first.
+Paste relevant log lines (Home Assistant or the app's Settings → Logs), or the prompt shown in Home Assistant's assistant debug view. Remove anything private first.
