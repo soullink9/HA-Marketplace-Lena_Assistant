@@ -11,7 +11,7 @@ Where every setting starts (on a new install, and after Return to defaults) is i
 Open an issue using the bug report template, and include:
 
 - Which part is affected: the app, the Home Assistant integration (her character, feelings, memory, tools, her agent) or Piper.
-- Versions: the app version (bottom of its settings), Android version and phone, Home Assistant and Ollama, the model her agent uses and your GPU.
+- Versions: the app version (bottom of its settings), Android version and phone, Home Assistant and llama.cpp, the model her agent uses and your GPU.
 - What you said or did, what you expected, and what happened.
 - For Home Assistant prompt problems, the rendered prompt: **Settings → Voice assistants → your assistant → Debug** shows what was sent.
 - Relevant log lines (Home Assistant, or the app's **Settings → Logs**), with anything private removed.
@@ -44,7 +44,7 @@ The full map is in [Development](docs/development/Development.md#layout); in sho
 |---|---|
 | `android/` | The app (Gradle project) |
 | `custom_components/lena/` | The Home Assistant integration |
-| `ollama/`, `voice/` | Example Docker Compose files for Ollama and Piper |
+| `llama-cpp/`, `voice/` | Example Docker Compose files for llama.cpp's llama-server and Piper |
 | `tools/` | Checks and helpers you run yourself (`check.py`, `defaults.py`), and in `tools/devices/` the scripts for a wall display tablet or TV |
 | `scripts/` | What the workflows run, on Gitea and GitHub alike: the release scripts and the build and test steps |
 | `tests/` | Every test: `home-assistant/` (the integration in a real Home Assistant), `app/` (the app's checks) and `release/` (the release scripts) ([tests/README.md](tests/README.md)) |
@@ -109,7 +109,7 @@ What Gitea needs, once: Actions enabled for the repository; the `KEYSTORE_B64` a
 ### Personality and Home Assistant
 
 - Her character lives only in `custom_components/lena/character.md`, moved word for word from the old Modelfile; her Lena API sends it first in her prompt. It's the owner's: don't change it unless asked, and compare any change with `tools/personality_check.py --runs 3` before and after.
-- She runs on Home Assistant's own Ollama agent and Assist pipeline, which her setup creates (`assistant.py`). Use what Home Assistant already does before building anything.
+- She runs on Home Assistant's own llama.cpp agent and Assist pipeline, which her setup creates (`assistant.py`). Use what Home Assistant already does before building anything.
 - If you add or rename a feeling, follow [Her feelings](docs/personality/Moods.md#adding-or-removing-one); `tools/check.py` tells you what's out of step.
 - Nothing in Home Assistant is set up in YAML: the integration creates what it needs and is configured in the UI.
 - The integration is built for the latest Home Assistant release only (now 2026.12, the `homeassistant` in `hacs.json`), and is installed from Home Assistant's Marketplace. Write it against that release's API and add no code or tests for older releases; when the owner moves to a newer Home Assistant, raise the minimum in `hacs.json` and the last release in the workflows' test matrix together (`tools/check.py` keeps them equal), and remove whatever only the old release needed.

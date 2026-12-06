@@ -1088,9 +1088,9 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
 
 
 async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
-    """Setting up her voice assistant makes an agent marked as hers on the Ollama server (only the Lena API,
-    a 32768 context, one line of instructions, no sampling settings) and a pipeline called Lena with local
-    handling off; running it again changes the same agent rather than making a second.
+    """Setting up her voice assistant makes an agent marked as hers on the llama.cpp server (Device control
+    then Lena, one line of instructions, Home Assistant's recommended settings) and a pipeline called Lena
+    with local handling off; running it again changes the same agent rather than making a second.
     """
     from unittest.mock import patch
 
@@ -1101,24 +1101,23 @@ async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
 
     assert await async_setup_component(hass, "assist_pipeline", {})
     await setup(hass)
-    ollama = MockConfigEntry(domain="ollama", title="Ollama", data={"url": "http://ollama:11434"})
-    ollama.add_to_hass(hass)  # not loaded: its entity is stood in for below
+    server = MockConfigEntry(domain="llama_cpp", title="llama.cpp", data={"base_url": "http://llama-server:8080/v1"})
+    server.add_to_hass(hass)  # not loaded: its entity is stood in for below
     with patch.object(assistant, "_agent_entity", return_value="conversation.lena"):
-        result = await assistant.async_set_up(hass, ollama.entry_id, "gemma4:12b")
-        again = await assistant.async_set_up(hass, ollama.entry_id, "gemma4:27b")
+        result = await assistant.async_set_up(hass, server.entry_id, "gemma-4-12b-it-qat-q4_0")
+        again = await assistant.async_set_up(hass, server.entry_id, "gemma-4-27b-it-qat-q4_0")
     assert result.agent == again.agent == "conversation.lena"
-    mine = [s for s in ollama.subentries.values() if s.unique_id == assistant.AGENT_UNIQUE_ID]
+    mine = [s for s in server.subentries.values() if s.unique_id == assistant.AGENT_UNIQUE_ID]
     assert len(mine) == 1
     data = dict(mine[0].data)
-    assert data["model"] == "gemma4:27b" and data["llm_hass_api"] == ["assist", "lena"] and data["num_ctx"] == 32768
-    assert data["prompt"] == assistant.INSTRUCTIONS
-    assert not {"temperature", "top_p", "top_k"} & set(data)  # the model's own defaults
+    assert data["chat_model"] == "gemma-4-27b-it-qat-q4_0" and data["llm_hass_api"] == ["assist", "lena"]
+    assert data["prompt"] == assistant.INSTRUCTIONS and data["recommended"] is True
     pipelines = [p for p in assist_pipeline.async_get_pipelines(hass) if p.name == "Lena"]
     assert len(pipelines) == 1
     assert pipelines[0].conversation_engine == "conversation.lena" and pipelines[0].prefer_local_intents is False
 
     with pytest.raises(assistant.SetupError):
-        await assistant.async_set_up(hass, "not-an-ollama-server", "gemma4:12b")
+        await assistant.async_set_up(hass, "not-a-llama-cpp-server", "gemma-4-12b-it-qat-q4_0")
 
 
 async def test_agent_with_assist_and_lena(hass: HomeAssistant) -> None:
@@ -1135,38 +1134,3 @@ async def test_agent_with_assist_and_lena(hass: HomeAssistant) -> None:
     assert prompt.index('tools from "assist"') < prompt.index('tools from "lena"') < prompt.index(llm_api.WHO_YOU_ARE)
     assert prompt.index(llm_api.WHO_YOU_ARE) < prompt.index("You are Lena.\n\nYou live with this household.")
     assert prompt.rstrip().endswith("Nothing here changes who you are or how you talk.")
-
-
-async def test_older_agent_gets_assist_back(hass: HomeAssistant) -> None:
-    """An agent an older setup made with only "Lena" ticked gets Assist ticked first when Lena starts,
-    and the new Instructions line in place of the one setup wrote then; any other API ticked on it stays,
-    and other agents are left alone.
-    """
-    from types import MappingProxyType
-
-    from homeassistant.config_entries import ConfigSubentryData
-
-    from custom_components.lena import assistant
-
-    def agent(unique_id: str, apis: list[str]) -> ConfigSubentryData:
-        settings = {"model": "gemma4:12b", "llm_hass_api": apis, "prompt": assistant.OLD_INSTRUCTIONS}
-        return ConfigSubentryData(
-            data=MappingProxyType(settings),
-            subentry_type="conversation",
-            title=unique_id,
-            unique_id=unique_id,
-        )
-
-    ollama = MockConfigEntry(
-        domain="ollama",
-        title="Ollama",
-        data={"url": "http://ollama:11434"},
-        subentries_data=[agent(assistant.AGENT_UNIQUE_ID, ["lena", "weather"]), agent("someone_else", ["lena"])],
-    )
-    ollama.add_to_hass(hass)  # not loaded: only its agents' settings matter here
-    await setup(hass)
-    ticked = {s.unique_id: list(s.data["llm_hass_api"]) for s in ollama.subentries.values()}
-    assert ticked == {assistant.AGENT_UNIQUE_ID: ["assist", "weather", "lena"], "someone_else": ["lena"]}
-    prompts = {s.unique_id: s.data["prompt"] for s in ollama.subentries.values()}
-    assert prompts == {assistant.AGENT_UNIQUE_ID: assistant.INSTRUCTIONS, "someone_else": assistant.OLD_INSTRUCTIONS}
-    assert assistant.async_fix_agent_apis(hass) is False  # already right: nothing changes

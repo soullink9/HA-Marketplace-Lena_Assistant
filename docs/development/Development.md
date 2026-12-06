@@ -16,15 +16,15 @@ How the repository is organized and how to change it without breaking things. Th
 ├── THIRD_PARTY_NOTICES.md         included models and code, and their licences
 ├── .env.example                   the environment variables the project reads
 ├── adjustments/defaults.env       every default setting: type a new one after its =
-├── ollama/
-│   └── docker-compose.example.yml an example Ollama + keep-alive watchdog
+├── llama-cpp/
+│   └── docker-compose.example.yml an example llama-server with her context window
 ├── custom_components/lena/        the Lena integration (where the Marketplace looks), copied into Home Assistant as it is
 │   ├── character.md               her character: who she is and how she talks (the owner's; see CLAUDE.md)
 │   ├── feelings.yaml              every feeling and how it sounds
 │   ├── brain.py                   what moves her feelings: plain Python, no Home Assistant
 │   ├── core.py                    runs the brain in Home Assistant, saves feelings and memory
 │   ├── llm_api.py                 the "Lena" API for her agent: her character, Assist, her context and her tools
-│   ├── assistant.py               setup's agent on the Ollama integration and the Assist pipeline that uses it
+│   ├── assistant.py               setup's agent on the llama.cpp integration and the Assist pipeline that uses it
 │   ├── events.py                  adding calendar events (her tool and lena.add_event)
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)
 │   ├── history.py                 the house's history from the recorder (house_history, lena.history)
@@ -120,7 +120,7 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | What `/api/lena/context` returns | `view.py`, `HomeAssistant.kt` in the app, and the [integration](../home-assistant/Integration.md) page |
 | How `forget_fact` and `update_fact` pick a memory (only when it's clear) | `find_memory` in `brain.py` |
 | How calendar events are added | `events.py` (shared by `add_calendar_event` and `lena.add_event`), `services.yaml` and `strings.json`, and [Calendars](../home-assistant/Integration.md#calendars) |
-| Her agent's context window (`CONTEXT_WINDOW` in `assistant.py`) | `CONTEXT` in the watchdog of `ollama/docker-compose.example.yml` (`tools/check.py` keeps them equal), the setup text in `strings.json` and `translations/en.json`, and [Personality](../personality/Personality.md) and [Performance tuning](../home-assistant/Performance-Tuning.md) |
+| Her agent's context window (`CONTEXT_WINDOW` in `assistant.py`) | `LLAMA_ARG_CTX_SIZE` in `llama-cpp/docker-compose.example.yml` (`tools/check.py` checks it's at least as big), the setup text in `strings.json` and `translations/en.json`, and [Personality](../personality/Personality.md) and [Performance tuning](../home-assistant/Performance-Tuning.md) |
 | The version | One version for the whole project: `versionName` in `android/app/build.gradle.kts` (and a higher `versionCode`), `version` in the integration's `manifest.json`, and a section in `CHANGELOG.md`. `tools/check.py` checks they match (the list is `project_versions` in `scripts/release_notes.py`), and the release workflows check the tag against them. |
 | A setting in the app | `Settings` and `Prefs` in `Prefs.kt` (its default comes from `Defaults.kt`, written from `adjustments/defaults.env` by `tools/defaults.py`; add an entry to its `SETTINGS` for a new one), its page in `SettingsActivity.kt`, a line in that file's `findable` list (so **Search settings** finds it), and the [app guide](../app/How-It-Works.md#settings) |
 | A Home Assistant call the app makes | `HomeAssistant.kt`, and the call list in [App development](App.md) |
@@ -139,12 +139,12 @@ The script checks that:
 - `feelings.yaml` has its three sections, every description is text, and every feeling `brain.py` uses is defined;
 - each of the brain's events (morning, bedtime, every hour, arrivals, an empty house, weather, worries, fading) chooses only defined feelings, over many random runs;
 - her description includes only her current feelings, and forgetting picks the right memory;
-- her character (`character.md`) is there whole, with nothing of the old Modelfile around it, and the watchdog's context size matches her agent's;
+- her character (`character.md`) is there whole, with nothing of the old Modelfile around it, and the llama.cpp example's context size is at least her agent's;
 - the reminder sent last is the same in the integration and in `tools/personality_check.py`;
-- the Python files compile, the compose watchdog escapes its dollar signs, and no obvious private data (home IP addresses, tokens, passwords) has crept in;
+- the Python files compile, and no obvious private data (home IP addresses, tokens, passwords) has crept in;
 - the release scripts work: `tests/release/test_release.py` (see [tests/README.md](../../tests/README.md)).
 
-It can't run Home Assistant, Ollama or the app. The integration's own tests do run Home Assistant: they start it with the integration on the Gitea runner for every push (and on GitHub for every change to `home-assistant/`), on 2026.12 (the release Lena targets) and the newest release. To run them yourself, in a virtualenv: `scripts/test_home_assistant.sh latest` (or `2026.12`).
+It can't run Home Assistant, llama.cpp or the app. The integration's own tests do run Home Assistant: they start it with the integration on the Gitea runner for every push (and on GitHub for every change to `home-assistant/`), on 2026.12 (the release Lena targets) and the newest release. To run them yourself, in a virtualenv: `scripts/test_home_assistant.sh latest` (or `2026.12`).
 
 ## Testing a change for real
 

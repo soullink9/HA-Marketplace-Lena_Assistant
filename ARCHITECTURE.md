@@ -4,7 +4,7 @@ How Lena is put together and how data moves through it, for developers new to th
 
 ## The idea in one paragraph
 
-Lena is one character with one memory and one set of feelings, living in Home Assistant. The **Lena integration** holds all of her: her **character** (`character.md`), her **state** (feelings and memory, kept where the house, the people and the time already are), and her tools. It hands them to Home Assistant's own Ollama conversation agent through an LLM API, so she's a Home Assistant voice assistant like any other and Home Assistant does the work of talking to the model, running tools and speech. The **app** is a voice front end for that assistant plus the things Home Assistant's own app doesn't do (being the phone's assistant, a wake word, a wall display), and it talks only to your Home Assistant.
+Lena is one character with one memory and one set of feelings, living in Home Assistant. The **Lena integration** holds all of her: her **character** (`character.md`), her **state** (feelings and memory, kept where the house, the people and the time already are), and her tools. It hands them to Home Assistant's own llama.cpp conversation agent through an LLM API, so she's a Home Assistant voice assistant like any other and Home Assistant does the work of talking to the model, running tools and speech. The **app** is a voice front end for that assistant plus the things Home Assistant's own app doesn't do (being the phone's assistant, a wake word, a wall display), and it talks only to your Home Assistant.
 
 ## Components
 
@@ -17,26 +17,26 @@ flowchart LR
     end
     subgraph HA["Home Assistant"]
         Integration["Lena integration<br/>character, feelings, memory, context"]
-        Agent["Ollama agent 'Lena'<br/>+ Assist pipeline 'Lena'"]
+        Agent["llama.cpp agent 'Lena'<br/>+ Assist pipeline 'Lena'"]
         Speech["Speech-to-text, text-to-speech<br/>(Whisper, Piper)"]
     end
-    Ollama["Ollama<br/>gemma4:12b"]
+    Llama["llama-server<br/>Gemma 4 12B"]
 
     Ask -- "/api/conversation/process" --> Agent
     Ask -- "/api/stt, /api/tts_get_url" --> Speech
     Work -- "/api/conversation/process" --> Agent
     Wall -- "dashboards (external auth)" --> HA
     Ask -. "feelings, weather, her agent" .-> Integration
-    Agent -- "Lena API: character + Assist tools + context" --- Integration
-    Agent -- "chat" --> Ollama
+    Agent -- "Device control + Lena API: character, context, her tools" --- Integration
+    Agent -- "chat (OpenAI-compatible /v1)" --> Llama
 ```
 
 | Component | Where | Owns |
 |---|---|---|
 | Lena integration | `custom_components/lena/` | Her character (`character.md`), her feelings, her memory list, her context text, her tools (including adding calendar events, which Home Assistant's own tools can't), alerts, the setup that makes her agent and pipeline (`assistant.py`), and HTTP views for the app. |
-| Home Assistant | (yours) | The Ollama agent that talks to the model, Assist's tools for your devices, the conversation history, speech-to-text and text-to-speech. Lena adds to these and replaces none of them. |
+| Home Assistant | (yours) | The llama.cpp agent that talks to the model, Assist's tools for your devices, the conversation history, speech-to-text and text-to-speech. Lena adds to these and replaces none of them. |
 | Android app | `android/` | The phone and tablet experience, and on Android TV the wall display only, driven by the remote (`Tv.kt`). Holds no server state of its own beyond settings. |
-| Examples | `ollama/`, `voice/` | An Ollama setup that keeps her model loaded, and a Piper container. Not part of Lena. |
+| Examples | `llama-cpp/`, `voice/` | A llama-server setup with her context window, and a Piper container. Not part of Lena. |
 
 ## The Home Assistant integration
 
@@ -62,7 +62,7 @@ flowchart TB
 - **Feelings are data, not code.** `feelings.yaml` lists each mood, energy and moment with a description of how it sounds; the descriptions go into her prompt. Renaming or adding one needs no code change unless a rule refers to it by name (`tools/check.py` catches that).
 - **Reasons are kept true.** A feeling carries a reason ("It's raining."), and the hourly check rewrites news into how things are, or drops reasons that stopped being true, while the mood itself lingers.
 - **Lena works beside Assist, not around it.** `llm_api.py` is an LLM API with only what's hers: its prompt is a line saying that what follows is who she is, her character, a note for spoken answers, her context, her memory rules and last the **Before you answer** lines (`brain.HOUSE_REMINDER`); its tools are only hers. Her agent ticks Home Assistant's own Assist API (Device control) first and Lena second, so Home Assistant sends Assist's devices and tools once, and her part, ending with the reminder, comes last. Lena copies nothing Assist does (Lean on Home Assistant). `assistant.async_fix_agent_apis` ticks Assist again on an agent an older setup made with only Lena.
-- **Setup makes her agent.** `assistant.py` adds a conversation agent to Home Assistant's Ollama integration (a subentry, found again by its unique id) with her settings, and an Assist pipeline that uses it, through Home Assistant's public calls. Running it again puts her settings back and touches nothing else.
+- **Setup makes her agent.** `assistant.py` adds a conversation agent to Home Assistant's llama.cpp integration (a subentry, found again by its unique id) with her settings, and an Assist pipeline that uses it, through Home Assistant's public calls. Running it again puts her settings back and touches nothing else.
 - **Everything is configured in the UI** (a config and options flow). Nothing needs YAML.
 - **Context is text.** `context()` renders the time (with part of day and light/dark), who's home, her feelings and her memory as prompt-ready Markdown. Her agent gets it through the Lena API; the app and anything else fetch it over HTTP. With `?devices=1` it adds the exact names of exposed devices, because Home Assistant's tools match names exactly.
 - **Two views, both read-only and token-protected:** `/api/lena/context` and `/api/lena/media` (Home Assistant's media browser, for the app's photo frame, with Immich photos at preview size).
@@ -129,13 +129,13 @@ sequenceDiagram
     participant A as AskActivity
     participant H as Home Assistant
     participant L as Lena integration
-    participant M as Ollama (gemma4:12b)
+    participant M as llama-server (Gemma 4 12B)
     W->>A: heard "Hey Lena"
     A->>H: audio to /api/stt/<engine>
     H-->>A: "Are the curtains open?"
     A->>H: POST /api/conversation/process (her agent, this display)
     H->>L: Lena API prompt and tools
-    L-->>H: character, Assist's instructions, time, home, feelings, memory
+    L-->>H: character, time, home, feelings, memory (after Assist's own part)
     H->>M: chat with tools
     M->>H: tool call GetLiveContext
     H-->>M: states

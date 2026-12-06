@@ -13,7 +13,7 @@ How the words in Lena's Settings are written, so every page sounds like the same
 | Use | Not | Why |
 |---|---|---|
 | screensaver (Lena's) | screen saver | One spelling for hers. Android's own menu is quoted as Android writes it ("Screen saver"). |
-| Home Assistant, Gitea, Ollama | HA, Hass | Their own names |
+| Home Assistant, Gitea, llama.cpp | HA, Hass | Their own names |
 | sign in (verb), sign-in (noun) | log in, login | What Home Assistant says |
 | address | URL, host | What people type |
 | this TV, this tablet, this phone (`Tv.thisDevice`) | "this phone" on every device | Say the device it's on |

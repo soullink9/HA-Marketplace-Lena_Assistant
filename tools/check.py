@@ -4,7 +4,7 @@
     pip install pyyaml
     python3 tools/check.py
 
-It does NOT need Home Assistant, Ollama or the Android SDK (the Home Assistant
+It does NOT need Home Assistant, llama.cpp or the Android SDK (the Home Assistant
 integration's full tests run against a real Home Assistant on the Gitea runner and on GitHub; see
 .gitea/workflows/test.yml and .github/workflows/ci.yml). It catches the mistakes that
 are easy to make when editing:
@@ -13,7 +13,7 @@ are easy to make when editing:
   - feelings.yaml missing a feeling her mood engine uses, or a description that isn't text;
   - each of her feelings events choosing something that isn't defined;
   - her character (custom_components/lena/character.md) going missing or picking up Modelfile syntax, and
-    the Ollama example's context window drifting from her agent's;
+    the llama.cpp example's context window drifting from her agent's;
   - Python that doesn't compile, and private data slipping into the repository;
   - the integration's brand images missing or the wrong size;
   - the parts' versions disagreeing, or not being a date version (2026.12.5);
@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LENA = ROOT / "custom_components" / "lena"
 FEELINGS = LENA / "feelings.yaml"
 COMPOSE_FILES = [
-    ROOT / "ollama" / "docker-compose.example.yml",
+    ROOT / "llama-cpp" / "docker-compose.example.yml",
     ROOT / "voice" / "piper" / "docker-compose.example.yml",
 ]
 # GitHub's workflows and Gitea's (.gitea/workflows, run on the owner's own runner; see CONTRIBUTING.md).
@@ -486,10 +486,8 @@ check(
     "the new ways of speaking first are off until chosen, and a nickname isn't a memory",
 )
 
-# ---- 4. Docker compose: $ must be escaped as $$ in shell commands ------------------------------
+# ---- 4. Docker compose: the llama.cpp example --------------------------------------------------
 compose = yaml.safe_load(COMPOSE_FILES[0].read_text())
-command = "\n".join(str(c) for c in compose["services"]["ollama-watchdog"]["command"])
-check(not re.findall(r"(?<!\$)\$(?![$])", command), "watchdog command escapes every dollar sign as $$")
 
 # ---- 5. Her character ---------------------------------------------------------------------------
 # Her character is the Modelfile's old MESSAGE system block, moved word for word into the integration,
@@ -503,17 +501,21 @@ check(
     not re.search(r'^(FROM|PARAMETER|MESSAGE|SYSTEM|TEMPLATE) |"""', character, re.M),
     "her character has none of the Modelfile's syntax in it (FROM, PARAMETER, MESSAGE, triple quotes)",
 )
-# The Ollama example's watchdog loads her model with the context window her agent asks for, so Ollama
-# doesn't load it again on her first request.
+# The llama.cpp example gives her model at least the context window she's built for. llama-server sets it, not her
+# agent, and left out it would fit one to the GPU's memory, possibly too small for her prompt.
 agent_ctx = re.search(r"^CONTEXT_WINDOW = (\d+)", (LENA / "assistant.py").read_text(), re.M)
-watchdog_ctx = next(
-    (e.split("=", 1)[1] for e in compose["services"]["ollama-watchdog"]["environment"] if e.startswith("CONTEXT=")),
+server_ctx = next(
+    (
+        e.split("=", 1)[1].split()[0]
+        for e in compose["services"]["llama-server"]["environment"]
+        if e.startswith("LLAMA_ARG_CTX_SIZE=")
+    ),
     None,
 )
 check(
-    agent_ctx is not None and watchdog_ctx == agent_ctx.group(1),
-    f"the Ollama example's watchdog loads her model with her agent's context window ({watchdog_ctx}, "
-    f"assistant.py: {agent_ctx.group(1) if agent_ctx else None})",
+    agent_ctx is not None and server_ctx is not None and int(server_ctx) >= int(agent_ctx.group(1)),
+    f"the llama.cpp example sets a context window of at least hers ({server_ctx}, assistant.py: "
+    f"{agent_ctx.group(1) if agent_ctx else None})",
 )
 
 

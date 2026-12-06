@@ -12,7 +12,7 @@ To see what she's doing, turn on debug logging: Settings → Devices & services 
 
 Example: "Sure thing! How can I help you today?" Her character isn't reaching the model.
 
-1. Check the voice assistant you're using is **Lena** (Settings → Voice assistants), and that its conversation agent is the **Lena** agent on your Ollama server.
+1. Check the voice assistant you're using is **Lena** (Settings → Voice assistants), and that its conversation agent is the **Lena** agent on your llama.cpp server.
 2. Open that agent's options: **Device control** and **Lena** should both be ticked under Control Home Assistant, and its Instructions should be the one line setup wrote ("You are Lena..."). Empty Instructions make Home Assistant send its own generic "You are a voice assistant" text. Configure → **Her voice assistant** in the Lena integration puts all of this back.
 3. Look at what was sent in the assistant's debug view (Settings → Voice assistants → Lena → ⋮ → Debug): her character should come after the device list, under the line 'Follow these instructions for tools from "lena"'. If tool names there start with `assist__` or `lena__`, two APIs bring the same tools: update Lena, then Configure → **Her voice assistant** puts her agent right.
 4. If you edited `custom_components/lena/character.md`, restart Home Assistant after copying it in.
@@ -32,9 +32,9 @@ Add the Lena integration first (Settings → Devices & services → Add integrat
 
 ## Setting up her voice assistant failed
 
-- **No Ollama server, or "That Ollama server isn't set up in Home Assistant any more":** add Home Assistant's **Ollama** integration first, then Lena → Configure → **Her voice assistant**.
-- **"The Lena agent didn't appear":** the Ollama integration isn't loaded. Check it under Settings → Devices & services, reload it, and tick the box again.
-- **She was set up but doesn't answer:** the model isn't on the Ollama server. Pull it (`ollama pull gemma4:12b`) and check her agent's model is spelled exactly as `ollama list` shows it.
+- **No llama.cpp server, or "That llama.cpp server isn't set up in Home Assistant any more":** add Home Assistant's **llama.cpp** integration first, then Lena → Configure → **Her voice assistant**.
+- **"The Lena agent didn't appear":** the llama.cpp integration isn't loaded (llama-server didn't answer when Home Assistant started). Check it under Settings → Devices & services, reload it, and tick the box again.
+- **She was set up but doesn't answer:** the model isn't on the llama.cpp server. Check her agent's model is spelled exactly as `curl http://<llama-server>:8080/v1/models` lists it.
 - **No pipeline was made:** Home Assistant had no speech-to-text or text-to-speech yet. Add Whisper and Piper (or others), then tick the box again; her agent is kept and the pipeline is added.
 
 ## Her feelings don't change
@@ -63,7 +63,7 @@ Make its description in `feelings.yaml` calmer, or lower **Chance per hour a moo
 
 ## She records feelings all the time, or never
 
-- All the time: smaller models over-use tools. Use `gemma4:12b` or larger.
+- All the time: smaller models over-use tools. Use Gemma 4 12B or larger.
 - Never: check **Device control** and **Lena** are both ticked under Control Home Assistant on her agent. She's told to use it only when something genuinely lands, so a plain request won't trigger it.
 
 ## She says she saved a memory but nothing is in the list

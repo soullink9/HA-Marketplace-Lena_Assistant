@@ -76,12 +76,16 @@ from .const import (
 
 
 def _assistant_fields(hass, server: str | None, model: str | None, set_up: bool) -> dict:
-    """The voice assistant's fields: the tick, which Ollama server and which model. Empty when Home
-    Assistant has no Ollama server yet (add the Ollama integration first, then run it from Configure).
+    """The voice assistant's fields: the tick, which llama.cpp server and which model. Empty when Home
+    Assistant has no llama.cpp server yet (add the llama.cpp integration first, then run it from Configure).
+    A saved server that isn't a llama.cpp server any more (an Ollama one, from before 2026.12.6) is
+    forgotten, and its model name with it, since llama-server names its models differently.
     """
-    servers = assistant.ollama_servers(hass)
+    servers = assistant.llama_cpp_servers(hass)
     if not servers:
         return {}
+    if server not in {entry_id for entry_id, _ in servers}:
+        server, model = None, None
     return {
         probatio.Required(CONF_ASSISTANT_SET_UP, default=set_up): BooleanSelector(),
         probatio.Required(CONF_ASSISTANT_SERVER, default=server or servers[0][0]): SelectSelector(
@@ -121,7 +125,7 @@ class LenaConfigFlow(ConfigFlow, domain=DOMAIN):
     MINOR_VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The only step: with an Ollama server in Home Assistant, whether to set up her voice assistant on
+        """The only step: with a llama.cpp server in Home Assistant, whether to set up her voice assistant on
         it (ticked to start with). Creates the entry with only the assistant's server and model as options,
         so every other setting starts at its default.
         """
@@ -362,7 +366,7 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                 {"collapsed": True},
             ),
         }
-        # Her voice assistant: the Ollama agent and pipeline (assistant.py), only made or put back when ticked.
+        # Her voice assistant: the llama.cpp agent and pipeline (assistant.py), only made or put back when ticked.
         if fields := _assistant_fields(self.hass, o.get(CONF_ASSISTANT_SERVER), o.get(CONF_ASSISTANT_MODEL), False):
             fields_schema["voice_assistant"] = section(probatio.Schema(fields), {"collapsed": not errors})
         return self.async_show_form(step_id="init", data_schema=probatio.Schema(fields_schema), errors=errors)

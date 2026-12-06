@@ -2,7 +2,7 @@
 
 [← Back to README](../../README.md)
 
-Lena is a voice front end for her voice assistant in Home Assistant, plus the things Home Assistant's own app doesn't do: being your phone's assistant, a wake word, and a wall display. Everything she says comes from Home Assistant: her character, feelings and memory are in the Lena integration, and she runs on Home Assistant's own Ollama agent and Assist. The app talks only to your Home Assistant, with the address and token from its settings.
+Lena is a voice front end for her voice assistant in Home Assistant, plus the things Home Assistant's own app doesn't do: being your phone's assistant, a wake word, and a wall display. Everything she says comes from Home Assistant: her character, feelings and memory are in the Lena integration, and she runs on Home Assistant's own llama.cpp agent and Assist. The app talks only to your Home Assistant, with the address and token from its settings.
 
 There's no chat screen. You talk to her in the **Ask sheet**: the assistant gesture, the wake word, the tile, the widget, a quick prompt or sharing to her opens it, listening or ready to type. The app icon opens **Home**, your Home Assistant dashboards with her bar (Settings, until Home Assistant is set up).
 

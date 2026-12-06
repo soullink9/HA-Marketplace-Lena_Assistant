@@ -1,17 +1,19 @@
-"""Setting up Lena's voice assistant for you: an Ollama conversation agent called "Lena" and an Assist
+"""Setting up Lena's voice assistant for you: a llama.cpp conversation agent called "Lena" and an Assist
 pipeline that uses it.
 
-Without this, an install needs a dozen settings typed by hand in two places, and two of the defaults
-quietly break her: Home Assistant's agent sends Ollama a context window of 8192, too small for her
-character and the house (Ollama cuts the prompt without saying so), and an empty Instructions field
-puts Home Assistant's generic "You are a voice assistant" text ahead of who she is.
+Lena runs on llama.cpp's llama-server, through Home Assistant's own llama.cpp integration (an
+OpenAI-compatible connection to the server). Without this, an install needs a handful of settings typed
+by hand in two places, and an empty Instructions field puts Home Assistant's generic "You are a voice
+assistant" text ahead of who she is.
 
 It only runs when you tick "Set up Lena's voice assistant" (when adding her, or later under Configure),
 and it only writes what it made itself: a conversation agent marked as Lena's (its unique id) on the
-Ollama server you pick, and a pipeline called "Lena". Running it again puts those settings back. It never
-installs Ollama, pulls a model or changes any other agent or pipeline. Her agent ticks Home Assistant's own
-Assist ("Device control") and Lena side by side; when Lena starts she puts Assist back on her own agent if
-an older setup left it with only Lena ticked (async_fix_agent_apis).
+llama.cpp server you pick, and a pipeline called "Lena". Running it again puts those settings back. It
+never installs llama.cpp, downloads a model or changes any other agent or pipeline. Her agent ticks Home
+Assistant's own Assist ("Device control") and Lena side by side.
+
+Her context window isn't an agent setting here: llama-server sets it for the model it serves
+(LLAMA_ARG_CTX_SIZE, see llama-cpp/docker-compose.example.yml).
 """
 
 import asyncio
@@ -29,8 +31,9 @@ from .const import DOMAIN, NAME
 
 _LOGGER = logging.getLogger(__name__)
 
-OLLAMA = "ollama"
-DEFAULT_MODEL = "gemma4:12b"
+LLAMA_CPP = "llama_cpp"
+# The name llama-server gives the model in router mode: its file name without ".gguf".
+DEFAULT_MODEL = "gemma-4-12b-it-qat-q4_0"
 
 # Marks the agent Lena made, so running setup again finds it and nothing else.
 AGENT_UNIQUE_ID = "lena_agent"
@@ -39,9 +42,6 @@ AGENT_UNIQUE_ID = "lena_agent"
 # gets one line, and the rest of her (character, context) comes from the Lena API, after the house's
 # devices from Assist.
 INSTRUCTIONS = "You are Lena. Who you are and how you talk follow below, after Home Assistant's device list."
-# The line setup wrote up to 2026.12.5, when her character came first; replaced by the one above on her own
-# agent when it's still word for word this (async_fix_agent_apis), so a line someone wrote is never touched.
-OLD_INSTRUCTIONS = "You are Lena. Who you are, how you talk and what's going on in the house follow below."
 
 # The APIs her agent ticks, in this order: Home Assistant's own Assist ("Device control": the devices and
 # the tools to control them), then Lena (her character, context and own tools). Home Assistant joins their
@@ -50,18 +50,16 @@ OLD_INSTRUCTIONS = "You are Lena. Who you are, how you talk and what's going on 
 AGENT_APIS = [llm.LLM_API_ASSIST, DOMAIN]
 
 # Her character plus the house's devices and her context come to about 8,000 tokens before anyone says a
-# word; 32768 leaves room for that, Assist's tool results and a conversation.
+# word; 32768 leaves room for that, Assist's tool results and a conversation. llama-server sets it
+# (LLAMA_ARG_CTX_SIZE in the compose example, which tools/check.py keeps equal to this).
 CONTEXT_WINDOW = 32768
 
-# The Ollama agent's settings, under the names its own options use (homeassistant.components.ollama).
-# No sampling settings: the model's own defaults apply.
+# The llama.cpp agent's settings, under the names its own options use (homeassistant.components.llama_cpp).
+# "Recommended" leaves sampling to Home Assistant's own recommended values for the agent.
 AGENT_SETTINGS: dict[str, Any] = {
     "prompt": INSTRUCTIONS,
     "llm_hass_api": AGENT_APIS,
-    "num_ctx": CONTEXT_WINDOW,
-    "max_history": 20,
-    "keep_alive": -1,
-    "think": False,
+    "recommended": True,
 }
 
 
@@ -79,17 +77,17 @@ class SetupResult:
     pipeline: str | None
 
 
-def ollama_servers(hass: HomeAssistant) -> list[tuple[str, str]]:
-    """The Ollama servers set up in Home Assistant, as (entry id, title)."""
-    return [(entry.entry_id, entry.title) for entry in hass.config_entries.async_entries(OLLAMA)]
+def llama_cpp_servers(hass: HomeAssistant) -> list[tuple[str, str]]:
+    """The llama.cpp servers set up in Home Assistant, as (entry id, title)."""
+    return [(entry.entry_id, entry.title) for entry in hass.config_entries.async_entries(LLAMA_CPP)]
 
 
 def lena_agent(hass: HomeAssistant) -> str | None:
-    """The conversation entity of the agent Lena made, on whichever Ollama server it is, or None. The Lena
+    """The conversation entity of the agent Lena made, on whichever llama.cpp server it is, or None. The Lena
     app asks for it (in /api/lena/context) so it talks to her without being told which agent she is.
     """
     registry = er.async_get(hass)
-    for entry in hass.config_entries.async_entries(OLLAMA):
+    for entry in hass.config_entries.async_entries(LLAMA_CPP):
         for subentry in entry.subentries.values():
             if subentry.unique_id == AGENT_UNIQUE_ID:
                 return _agent_entity(registry, entry.entry_id, subentry.subentry_id)
@@ -112,42 +110,16 @@ def agent_apis(ticked: list[str]) -> list[str]:
     return [AGENT_APIS[0], *others, AGENT_APIS[1]]
 
 
-def async_fix_agent_apis(hass: HomeAssistant) -> bool:
-    """Puts Assist back beside Lena on the agent she made, when it's missing or in the wrong order.
-
-    Up to 2026.12.5 her API carried Assist's tools and prompt inside it, so her setup ticked only "Lena".
-    Her API now brings only what's hers, and an agent left with only "Lena" ticked couldn't control the
-    house. This changes only the ticked APIs (and the Instructions line, when it's still the one setup
-    wrote then), only on her own agent (its unique id), and only when they're wrong. True when it changed
-    something.
-    """
-    changed = False
-    for entry in hass.config_entries.async_entries(OLLAMA):
-        for subentry in entry.subentries.values():
-            if subentry.unique_id != AGENT_UNIQUE_ID:
-                continue
-            ticked = list(subentry.data.get("llm_hass_api") or [])
-            wanted = agent_apis(ticked)
-            data = {**subentry.data, "llm_hass_api": wanted}
-            if data.get("prompt") == OLD_INSTRUCTIONS:
-                data["prompt"] = INSTRUCTIONS
-            if data != dict(subentry.data):
-                hass.config_entries.async_update_subentry(entry, subentry, data=data)
-                _LOGGER.info("Ticked Assist beside Lena on her agent %s", subentry.title)
-                changed = True
-    return changed
-
-
 async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupResult:
-    """Makes (or puts back) her agent on the Ollama server [server] with [model], then her pipeline.
-    Raises SetupError when the server isn't an Ollama server or the agent doesn't appear.
+    """Makes (or puts back) her agent on the llama.cpp server [server] with [model], then her pipeline.
+    Raises SetupError when the server isn't a llama.cpp server or the agent doesn't appear.
     """
     entry = hass.config_entries.async_get_entry(server)
-    if entry is None or entry.domain != OLLAMA:
-        raise SetupError("no_ollama")
+    if entry is None or entry.domain != LLAMA_CPP:
+        raise SetupError("no_llama_cpp")
     model = model.strip() or DEFAULT_MODEL
     existing = next((s for s in entry.subentries.values() if s.unique_id == AGENT_UNIQUE_ID), None)
-    data = {**AGENT_SETTINGS, "model": model}
+    data = {**AGENT_SETTINGS, "chat_model": model}
     if existing is not None:
         # Keep any other API someone ticked on her agent; Assist and Lena go back in their places.
         data["llm_hass_api"] = agent_apis(list(existing.data.get("llm_hass_api") or []))
@@ -164,7 +136,7 @@ async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupRes
         hass.config_entries.async_update_subentry(entry, existing, data=data, title=NAME)
         subentry_id = existing.subentry_id
 
-    # Ollama reloads itself when its agents change, and the agent's entity appears a moment later.
+    # llama.cpp reloads itself when its agents change, and the agent's entity appears a moment later.
     registry = er.async_get(hass)
     agent = None
     for _ in range(80):

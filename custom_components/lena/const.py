@@ -48,7 +48,7 @@ CONF_SHOPS = "shops"
 CONF_UPKEEP = "upkeep"
 CONF_CELEBRATE = "celebrate_with"
 
-# Her voice assistant (assistant.py): the Ollama server and model her agent uses, and the tick that makes
+# Her voice assistant (assistant.py): the llama.cpp server and model her agent uses, and the tick that makes
 # (or puts back) the agent and pipeline. The tick is never saved.
 CONF_ASSISTANT_SERVER = "assistant_server"
 CONF_ASSISTANT_MODEL = "assistant_model"

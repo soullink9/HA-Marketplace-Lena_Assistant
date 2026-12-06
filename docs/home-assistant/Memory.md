@@ -43,4 +43,4 @@ Who told her is noted too, from the Home Assistant user who asked, so a follow-u
 
 ## Privacy
 
-Everything on the list is shared with everyone who talks to Lena, on every display, and is sent to your own Ollama server with their messages. Don't keep passwords, door codes or anything similar in it. She's told to refuse to save those, but don't rely on that.
+Everything on the list is shared with everyone who talks to Lena, on every display, and is sent to your own llama.cpp server with their messages. Don't keep passwords, door codes or anything similar in it. She's told to refuse to save those, but don't rely on that.

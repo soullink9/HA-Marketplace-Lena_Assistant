@@ -29,7 +29,7 @@ debloat-*.log
 personality-*.md
 
 # Data folders created by the example compose files
-ollama-data/
+models/
 piper-data/
 
 

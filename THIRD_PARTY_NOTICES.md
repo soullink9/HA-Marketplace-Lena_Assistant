@@ -23,9 +23,9 @@ Google's Android Jetpack libraries (Compose, Material 3, WebKit, WorkManager, Gl
 
 ## Used alongside Lena (not included)
 
-Ollama (MIT), the Gemma model (Gemma Terms of Use) or whichever model you choose, Home Assistant (Apache 2.0), Piper (MIT), Whisper (MIT), and the LinuxServer.io container images. Their licences apply to your use of them.
+llama.cpp (MIT), the Gemma model (Gemma Terms of Use) or whichever model you choose, Home Assistant (Apache 2.0), Piper (MIT), Whisper (MIT), and the LinuxServer.io container images. Their licences apply to your use of them.
 
 ## Notes
 
 - **"Hey Jarvis" is for non-commercial use only** (CC BY-NC-SA 4.0). Anyone distributing Lena commercially must remove it.
-- J.A.R.V.I.S. is a character from Marvel's *Iron Man*; Lena is an original character, and this project isn't affiliated with Marvel, Google, Home Assistant or Ollama.
+- J.A.R.V.I.S. is a character from Marvel's *Iron Man*; Lena is an original character, and this project isn't affiliated with Marvel, Google, Home Assistant or llama.cpp.

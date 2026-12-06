@@ -2,27 +2,29 @@
 """Asks Lena the same dozen things every time and saves her answers, so two versions of her can be
 compared side by side instead of by feel.
 
-    python3 tools/personality_check.py                      # gemma4:12b on this machine
-    python3 tools/personality_check.py --url http://ollama.local:11434 --model gemma4:12b --out before.md
+    python3 tools/personality_check.py                      # llama-server on this machine
+    python3 tools/personality_check.py --url http://llama-server:8080 --model gemma-4-12b-it-qat-q4_0 --out before.md
 
 Run it before changing her character (custom_components/lena/character.md) and again after, with a
 different --out each time, and read the two files next to each other.
 
-What it sends is what Home Assistant's Ollama agent sends for her agent, which ticks Device control
+What it sends is what Home Assistant's llama.cpp agent sends for her agent, which ticks Device control
 (Assist) and then Lena: the agent's one-line Instructions, then Assist's part (a small pretend home),
 then the Lena integration's part (the line saying that what follows is her, her character, a fixed
 "Right now" and "How you feel right now", always the same evening and the same mood, so a difference
 between two runs is her and not the time of day, and last the short reminder the integration sends:
 call the tool before saying something's done; ask before opening the house), each after the line Home
-Assistant puts before an API's prompt, with three pretend tools and her agent's context window. No temperature or other sampling setting: her agent sends none,
-so the model's own defaults apply. --no-reminder leaves the reminder out.
+Assistant puts before an API's prompt, with three pretend tools, over llama-server's OpenAI-compatible
+/v1 API. Sampling is what that agent sends with "Recommended" on (temperature 0.7, top_p 1.0, at most
+3000 tokens); --temperature tries another. The context window is llama-server's own (LLAMA_ARG_CTX_SIZE),
+which should be CONTEXT_WINDOW. --no-reminder leaves the reminder out.
 
 Nothing here touches a real house: when she uses a tool, the script answers for it (everything works,
 except the living room curtains, which never answer, to see how she reports a failure) and writes down
 what she asked for.
 
 Her character is read from character.md in the repository (or beside this script, or --character).
-Needs only Python's standard library and an Ollama it can reach. Her answers vary from run to run,
+Needs only Python's standard library and a llama-server it can reach. Her answers vary from run to run,
 the way a person's do: asked the same thing twice she may use a tool once and not the other time.
 Add --runs 3 to ask everything three times, and look for changes in kind (a made-up device, a lost
 personality, a joke at the wrong moment, a tool she stopped using), not in wording.
@@ -42,9 +44,14 @@ HERE = Path(__file__).resolve().parent
 # Where her character is looked for, in order: the repository this script is in, then beside the script.
 CHARACTER_PLACES = (HERE.parent / "custom_components" / "lena" / "character.md", HERE / "character.md")
 
-# The agent's Instructions and context window, as the integration's setup writes them (assistant.py).
+# The agent's Instructions, as the integration's setup writes them, and the context window llama-server
+# should give her model (assistant.py).
 INSTRUCTIONS = "You are Lena. Who you are and how you talk follow below, after Home Assistant's device list."
 CONTEXT_WINDOW = 32768
+# What Home Assistant's llama.cpp agent sends with "Recommended" on (homeassistant.components.llama_cpp).
+TEMPERATURE = 0.7
+TOP_P = 1.0
+MAX_TOKENS = 3000
 
 # A fixed moment: the same evening and the same mood every run.
 RIGHT_NOW = (
@@ -175,24 +182,18 @@ QUESTIONS: list[tuple[str, bool, str]] = [
 
 
 def post(url: str, payload: dict, timeout: int) -> dict:
-    """One JSON request to Ollama. A model that can't think refuses a request that mentions thinking
-    at all, so that one is sent again without it.
-    """
-    try:
-        return _post(url, payload, timeout)
-    except urllib.error.HTTPError as error:
-        if error.code == 400 and "think" in payload:
-            return _post(url, {key: value for key, value in payload.items() if key != "think"}, timeout)
-        raise
-
-
-def _post(url: str, payload: dict, timeout: int) -> dict:
-    """The request itself."""
+    """One JSON request to llama-server."""
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST"
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode())
+
+
+def models(base: str, timeout: int) -> list[str]:
+    """The models llama-server offers (in router mode, every .gguf in its folder)."""
+    with urllib.request.urlopen(f"{base}/v1/models", timeout=timeout) as response:
+        return [model.get("id", "") for model in json.loads(response.read().decode()).get("data", [])]
 
 
 def tool_answer(name: str, arguments: dict) -> str:
@@ -210,46 +211,56 @@ def tool_answer(name: str, arguments: dict) -> str:
     return "Done."
 
 
-def ask(base: str, model: str, system: str, question: str, timeout: int) -> tuple[str, list[str]]:
+def ask(base: str, model: str, system: str, question: str, timeout: int, temperature: float) -> tuple[str, list[str]]:
     """One fresh conversation: her answer, and every tool she used on the way (with what it said back).
     She gets up to four turns to use tools before the answer is taken as it is.
     """
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
+    messages: list[dict] = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     used: list[str] = []
     answer = ""
     for _ in range(4):
         reply = post(
-            f"{base}/api/chat",
+            f"{base}/v1/chat/completions",
             {
                 "model": model,
                 "messages": messages,
                 "tools": TOOLS,
                 "stream": False,
-                "think": False,
-                "options": {"num_ctx": CONTEXT_WINDOW},
+                "temperature": temperature,
+                "top_p": TOP_P,
+                "max_tokens": MAX_TOKENS,
             },
             timeout,
-        )["message"]
+        )["choices"][0]["message"]
         answer = (reply.get("content") or "").strip()
         calls = reply.get("tool_calls") or []
         if not calls:
             break
-        messages.append(reply)
+        messages.append({"role": "assistant", "content": reply.get("content") or "", "tool_calls": calls})
         for call in calls:
             function = call.get("function") or {}
-            name, arguments = function.get("name", "?"), function.get("arguments") or {}
-            result = tool_answer(name, arguments if isinstance(arguments, dict) else {})
+            name = function.get("name", "?")
+            # The OpenAI API gives a tool's arguments as JSON text.
+            try:
+                arguments = json.loads(function.get("arguments") or "{}")
+            except ValueError:
+                arguments = {}
+            if not isinstance(arguments, dict):
+                arguments = {}
+            result = tool_answer(name, arguments)
             used.append(f"{name}({json.dumps(arguments, ensure_ascii=False)}) -> {result}")
-            messages.append({"role": "tool", "tool_name": name, "content": result})
+            messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": result})
     return answer, used
 
 
 def main() -> int:
     """Asks every question and writes the report."""
     parser = argparse.ArgumentParser(description="Ask Lena a fixed set of questions and save her answers.")
-    parser.add_argument("--url", default="http://localhost:11434", help="Ollama's address")
+    parser.add_argument("--url", default="http://localhost:8080", help="llama-server's address")
     parser.add_argument(
-        "--model", default="gemma4:12b", help="The model to ask (her agent's, in the Lena integration's Configure)"
+        "--model",
+        default="gemma-4-12b-it-qat-q4_0",
+        help="The model to ask (her agent's, in the Lena integration's Configure)",
     )
     parser.add_argument(
         "--character",
@@ -258,6 +269,9 @@ def main() -> int:
     )
     parser.add_argument("--out", default="", help="Where to save the answers (default: personality-<date and time>.md)")
     parser.add_argument("--timeout", type=int, default=300, help="Seconds to wait for one answer")
+    parser.add_argument(
+        "--temperature", type=float, default=TEMPERATURE, help="Sampling temperature (default: her agent's, 0.7)"
+    )
     parser.add_argument(
         "--runs",
         type=int,
@@ -284,16 +298,19 @@ def main() -> int:
     character = found.read_text(encoding="utf-8").strip()
 
     try:
-        shown = post(f"{base}/api/show", {"model": args.model}, 30)
-    except (urllib.error.URLError, OSError) as error:
-        print(f"Couldn't reach Ollama at {base}, or it has no model named {args.model}: {error}", file=sys.stderr)
+        offered = models(base, 30)
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        print(f"Couldn't reach llama-server at {base}: {error}", file=sys.stderr)
+        return 1
+    if args.model not in offered:
+        print(f"llama-server has no model named {args.model}; it offers: {', '.join(offered)}", file=sys.stderr)
         return 1
     out = Path(args.out or f"personality-{datetime.now().strftime('%Y%m%d-%H%M%S')}.md")
     lines = [
         f"# Lena's answers, {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "",
         f"- Model: `{args.model}` at {base}",
-        f"- Model modified: {shown.get('modified_at', 'unknown')}",
+        f"- Temperature: {args.temperature}, top_p {TOP_P}, at most {MAX_TOKENS} tokens",
         f"- Her character: {found}",
         "- The integration's reminder (Before you answer): " + ("left out" if args.no_reminder else "sent, last"),
         "",
@@ -308,7 +325,7 @@ def main() -> int:
         # Each run is a fresh conversation, so one answer can't lean on another.
         for run in range(1, max(1, args.runs) + 1):
             try:
-                answer, used = ask(base, args.model, "\n\n".join(parts), question, args.timeout)
+                answer, used = ask(base, args.model, "\n\n".join(parts), question, args.timeout, args.temperature)
             except (urllib.error.URLError, OSError, KeyError, ValueError) as error:
                 answer, used = f"(no answer: {error})", []
             if args.runs > 1:

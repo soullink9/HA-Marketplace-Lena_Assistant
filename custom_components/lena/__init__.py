@@ -21,7 +21,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, llm
 import probatio
 
-from . import actions, assistant, events, tidy
+from . import actions, events, tidy
 from .around import AroundTheHouse
 from .briefing import Briefings, LenaBriefingView
 from .const import DOMAIN
@@ -67,9 +67,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.routines.async_stop)
     entry.async_on_unload(core.around.async_stop)
     entry.async_on_unload(llm.async_register_api(hass, LenaAPI(hass=hass, id="lena", name="Lena")))
-    # Her API no longer carries Assist inside it: an agent an older setup made with only "Lena" ticked gets
-    # Assist ticked beside her again (assistant.py).
-    assistant.async_fix_agent_apis(hass)
 
     if not hass.data.get(f"{DOMAIN}_view"):
         hass.http.register_view(LenaContextView())

@@ -2,14 +2,14 @@
 
 [← Back to Getting started](../Getting-Started.md)
 
-The **Lena** integration is Lena: her character, her feelings, her shared memory and her tools, running on Home Assistant's own Ollama conversation agent and Assist. You install it, connect Ollama, and tick one box: it makes her conversation agent and her voice assistant (an Assist pipeline) itself, so there are no helpers, blueprints, scripts or templates to set up, no Modelfile to build, and nothing in YAML.
+The **Lena** integration is Lena: her character, her feelings, her shared memory and her tools, running on Home Assistant's own llama.cpp conversation agent and Assist. You install it, connect llama.cpp, and tick one box: it makes her conversation agent and her voice assistant (an Assist pipeline) itself, so there are no helpers, blueprints, scripts or templates to set up, no Modelfile to build, and nothing in YAML.
 
 Menu names change between Home Assistant versions; if a path doesn't match, look for the closest equivalent.
 
 ## What you need
 
 - **Needs:** Home Assistant 2026.12 or newer. Lena is built for the newest Home Assistant only: each release of hers may need the Home Assistant release that came out before it, so update Home Assistant first.
-- A machine running [Ollama](https://ollama.com/) with her model pulled: `ollama pull gemma4:12b` (a GPU that fits a 12B model and a 32k context; 16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller.
+- A machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s **llama-server** with her model, for example `gemma-4-12b-it-qat-q4_0.gguf`, and a context window of at least 32768 (`LLAMA_ARG_CTX_SIZE`; a GPU that fits a 12B model and that context, 16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller. [The example](../../llama-cpp/docker-compose.example.yml) runs it in router mode.
 - For voice: speech-to-text and text-to-speech connected to Home Assistant, for example Whisper and Piper through the Wyoming integration ([Piper](../voice/Piper.md)). Not needed if you only type to her.
 - Home Assistant's analytics off: Settings → System → Analytics, every box unticked. Lena sends no telemetry and her house shouldn't either ([Privacy and Security](../app/Privacy-and-Security.md#no-telemetry)).
 - To install by hand rather than from the Marketplace: a way to copy a folder into your Home Assistant config folder (the File editor or Studio Code Server add-on, a Samba share, or SSH).
@@ -34,20 +34,20 @@ config/custom_components/lena/feelings.yaml
 
 Then restart Home Assistant (Settings → System → Restart).
 
-## 2. Connect Ollama
+## 2. Connect llama.cpp
 
-Settings → Devices & services → Add integration → **Ollama**, with your Ollama address (`http://<server>:11434`). Don't add a conversation agent to it yourself: Lena's setup makes hers in the next step.
+Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<server>:8080/v1`) and its API key if you set one, then pick any model it offers. Home Assistant makes a conversation agent for that model; you can delete it once Lena's setup has made hers in the next step.
 
 ## 3. Add Lena
 
 Settings → Devices & services → **Add integration** → **Lena**. There's only ever one Lena.
 
-Leave **Set up Lena's voice assistant** ticked, pick your Ollama server and type the model (`gemma4:12b`), then Submit. Lena then makes, on that Ollama server:
+Leave **Set up Lena's voice assistant** ticked, pick your llama.cpp server and type the model's name as the server offers it (in router mode, the file name without `.gguf`: `gemma-4-12b-it-qat-q4_0`), then Submit. Lena then makes, on that llama.cpp server:
 
-- **A conversation agent called Lena**, with her settings: Home Assistant's **Device control** and **Lena** ticked under Control Home Assistant, in that order (Device control brings your devices and the tools to control them, Lena her character, context and own tools), a one-line Instructions that hands over to her character, a 32768 context window, keep-alive -1 (her model stays loaded), thinking off, and no temperature or other sampling setting, so the model's own defaults apply.
+- **A conversation agent called Lena**, with her settings: Home Assistant's **Device control** and **Lena** ticked under Control Home Assistant, in that order (Device control brings your devices and the tools to control them, Lena her character, context and own tools), a one-line Instructions that hands over to her character, and **Recommended settings** on (Home Assistant's own temperature, 0.7, and answer length for the agent). The context window is llama-server's, not the agent's.
 - **An Assist pipeline called Lena** that uses that agent, with your default pipeline's speech-to-text and text-to-speech, and **Prefer handling commands locally** off, so every answer is hers, in her voice.
 
-It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without an Ollama server in Home Assistant the box isn't shown: add Ollama first, then use Configure → **Her voice assistant**.
+It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without a llama.cpp server in Home Assistant the box isn't shown: add llama.cpp first, then use Configure → **Her voice assistant**.
 
 It also creates a **Lena** device with:
 
@@ -96,17 +96,25 @@ If something's wrong, see [Troubleshooting](Troubleshooting.md). Then put her on
 
 ## Updating
 
-From the Marketplace, install the update under Settings → Updates, then restart. By hand, copy the new `custom_components/lena` folder over the old one and restart. Either way, your edits to `feelings.yaml` and `character.md` are overwritten, so keep a copy if you've changed them. Her character comes with each update, so there's nothing to rebuild in Ollama.
+From the Marketplace, install the update under Settings → Updates, then restart. By hand, copy the new `custom_components/lena` folder over the old one and restart. Either way, your edits to `feelings.yaml` and `character.md` are overwritten, so keep a copy if you've changed them. Her character comes with each update, so there's nothing to rebuild on the model server.
 
 ## Removing
 
-Settings → Devices & services → **Lena** → ⋮ → **Delete**. That removes her entities, her displays' devices and her place under Control Home Assistant. Her agent and her **Lena** voice assistant stay (they're Ollama's and Assist's): delete them under the Ollama integration and Settings → Voice assistants if you don't want them. Her saved feelings and memory stay in Home Assistant's `.storage` folder (`lena.memory`, `lena.feelings` and the other `lena.*` files), so adding her again later picks up where she left off; delete those files to forget everything. Then remove her from the Marketplace (or delete `custom_components/lena`) and restart.
+Settings → Devices & services → **Lena** → ⋮ → **Delete**. That removes her entities, her displays' devices and her place under Control Home Assistant. Her agent and her **Lena** voice assistant stay (they're llama.cpp's and Assist's): delete them under the llama.cpp integration and Settings → Voice assistants if you don't want them. Her saved feelings and memory stay in Home Assistant's `.storage` folder (`lena.memory`, `lena.feelings` and the other `lena.*` files), so adding her again later picks up where she left off; delete those files to forget everything. Then remove her from the Marketplace (or delete `custom_components/lena`) and restart.
+
+## Moving from Ollama to llama.cpp (2026.12.6)
+
+Up to 2026.12.5 her setup made her agent on Home Assistant's Ollama integration. From 2026.12.6 it makes it on llama.cpp:
+
+1. Run llama-server with her model and a context of at least 32768, and add Home Assistant's **llama.cpp** integration (step 2).
+2. Lena → Configure → **Her voice assistant**: tick **Set up Lena's voice assistant**, pick the llama.cpp server and the model, Submit. Her **Lena** voice assistant switches to the new agent.
+3. Delete her old agent under the Ollama integration (and Ollama, if nothing else uses it).
 
 ## Moving from Open WebUI and the Modelfile (before 0.7.0)
 
 Before 0.7.0 her character was built into an Ollama model (`ollama create lena`), and she also ran in Open WebUI with a filter, a tool and a voice bridge. From 0.7.0 she's only in Home Assistant, and the app talks to her through Assist. To move:
 
 1. Update the integration and the app.
-2. Pull her base model on the Ollama server (`ollama pull gemma4:12b`), then Settings → Devices & services → Lena → Configure → **Her voice assistant**: tick **Set up Lena's voice assistant**, pick the server and the model, Submit.
+2. Set up llama.cpp with her base model (see [Moving from Ollama to llama.cpp](#moving-from-ollama-to-llamacpp-2026126) and step 2), then Settings → Devices & services → Lena → Configure → **Her voice assistant**: tick **Set up Lena's voice assistant**, pick the server and the model, Submit.
 3. Use the new **Lena** voice assistant (step 6). Your old agent with the `lena` model, and the old voice assistant, can go.
 4. Delete what's left over: the `lena` model (`ollama rm lena`), Lena's filter, tool and model settings in Open WebUI (and Open WebUI itself, if nothing else uses it), and the voice bridge container. Her memory and feelings are in Home Assistant, so nothing is lost.

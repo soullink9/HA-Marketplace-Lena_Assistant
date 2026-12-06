@@ -3,16 +3,16 @@
     "step": {
       "user": {
         "title": "Lena",
-        "description": "Adds Lena: her character, feelings, memory list and tools. With an Ollama server in Home Assistant, she can also set up her voice assistant for you. Afterwards, open Configure to tell her about your house.",
+        "description": "Adds Lena: her character, feelings, memory list and tools. With a llama.cpp server in Home Assistant, she can also set up her voice assistant for you. Afterwards, open Configure to tell her about your house.",
         "data": {
           "set_up_assistant": "Set up Lena's voice assistant",
-          "assistant_server": "Ollama server",
+          "assistant_server": "llama.cpp server",
           "assistant_model": "Model"
         },
         "data_description": {
-          "set_up_assistant": "Makes a conversation agent called Lena on this Ollama server, with her settings (only the Lena API, a 32768 context window), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
-          "assistant_server": "The Ollama server, from Home Assistant's Ollama integration.",
-          "assistant_model": "A model that's already on that server (ollama pull gemma4:12b), at least as big as gemma4:12b, with tool calling."
+          "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
+          "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
+          "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling."
         }
       }
     },
@@ -20,8 +20,8 @@
       "single_instance_allowed": "Lena is already set up."
     },
     "error": {
-      "no_ollama": "That Ollama server isn't set up in Home Assistant any more.",
-      "no_agent": "The Lena agent didn't appear on the Ollama server. Check that the Ollama integration is loaded, then try again."
+      "no_llama_cpp": "That llama.cpp server isn't set up in Home Assistant any more.",
+      "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again."
     }
   },
   "options": {
@@ -66,7 +66,7 @@
           "alert_agent": "Your Lena conversation agent, with Control Home Assistant turned off (her alerts and briefings hold outside text, like calendar invitations, so an agent that can control the house isn't used). Empty: alerts send the plain reason, and Home Assistant's AI Task writes her briefings and greetings.",
           "alert_all_clear": "A second alert when the sensor clears, replacing the first.",
           "memory_tidy_days": "She combines lines about the same thing, makes vague ones clear and ticks off outdated ones, at bedtime, then tells you what changed (Lena: Undo memory tidy puts it back). 0 never.",
-          "memory_tidy_task": "An AI Task entity, such as your Ollama's. Empty: Home Assistant's default (Settings > System > General > AI suggestions).",
+          "memory_tidy_task": "An AI Task entity (Home Assistant's llama.cpp integration has none of its own). Empty: Home Assistant's default (Settings > System > General > AI suggestions).",
           "local_weather": "Your own weather sensors (an Ecowitt in the backyard: temperature, humidity, wind, rain). She uses them for what it's like outside right now, before any forecast service, in conversations and her morning briefing."
         },
         "sections": {
@@ -166,24 +166,24 @@
           },
           "voice_assistant": {
             "name": "Her voice assistant",
-            "description": "The Ollama agent and Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
+            "description": "The llama.cpp agent and Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
             "data": {
               "set_up_assistant": "Set up Lena's voice assistant",
-              "assistant_server": "Ollama server",
+              "assistant_server": "llama.cpp server",
               "assistant_model": "Model"
             },
             "data_description": {
-              "set_up_assistant": "Makes a conversation agent called Lena on this Ollama server, with her settings (only the Lena API, a 32768 context window), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
-              "assistant_server": "The Ollama server, from Home Assistant's Ollama integration.",
-              "assistant_model": "A model that's already on that server (ollama pull gemma4:12b), at least as big as gemma4:12b, with tool calling."
+              "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
+              "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
+              "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling."
             }
           }
         }
       }
     },
     "error": {
-      "no_ollama": "That Ollama server isn't set up in Home Assistant any more.",
-      "no_agent": "The Lena agent didn't appear on the Ollama server. Check that the Ollama integration is loaded, then try again."
+      "no_llama_cpp": "That llama.cpp server isn't set up in Home Assistant any more.",
+      "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again."
     }
   },
   "entity": {

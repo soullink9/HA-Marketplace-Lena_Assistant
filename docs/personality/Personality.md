@@ -22,7 +22,7 @@ The full text is `custom_components/lena/character.md`. It's the `MESSAGE system
 
 ## How it reaches her
 
-Her voice assistant is Home Assistant's own Ollama conversation agent, with Home Assistant's **Device control** and the **Lena** API ticked, in that order. In every request the agent sends a one-line instruction ("You are Lena..."), then Device control's instructions and device list, then the Lena API's prompt: a line saying that what follows is who she is, her character, her mood, the house and her memory, and last three lines that make her call a tool before saying something's done. Nothing about her lives in Ollama any more: `gemma4:12b` is the plain model.
+Her voice assistant is Home Assistant's own llama.cpp conversation agent, with Home Assistant's **Device control** and the **Lena** API ticked, in that order. In every request the agent sends a one-line instruction ("You are Lena..."), then Device control's instructions and device list, then the Lena API's prompt: a line saying that what follows is who she is, her character, her mood, the house and her memory, and last three lines that make her call a tool before saying something's done. Nothing about her lives in the model server: Gemma 4 12B is the plain model.
 
 ## Editing her
 
@@ -39,7 +39,7 @@ python3 tools/personality_check.py --out before.md     # before you edit charact
 python3 tools/personality_check.py --out after.md      # after editing
 ```
 
-Add `--url http://<address>:11434` if Ollama runs on another machine. It reads her character from `custom_components/lena/character.md`; to run it on the Ollama machine, copy the script and `character.md` into one folder, or point at the file with `--character`. It sends her to `gemma4:12b` (`--model` for another) the way her agent does, with the same context window and no sampling settings. It needs only Python and touches no real house: it sends a fixed evening, a fixed mood, a small pretend home, the integration's **Before you answer** reminder (`--no-reminder` leaves it out) and pretend tools, answers for the tools itself (the pretend living room curtains never answer, to see how she reports a failure), and writes down each tool she used. Her answers vary from run to run, and so does whether she uses a tool, so add `--runs 3` to ask everything three times, and read the two files for changes in kind (a made-up device, a lost personality, a joke at the wrong moment, a tool she stopped using), not in wording.
+Add `--url http://<address>:8080` if llama-server runs on another machine. It reads her character from `custom_components/lena/character.md`; to run it on the llama.cpp machine, copy the script and `character.md` into one folder, or point at the file with `--character`. It sends her to `gemma-4-12b-it-qat-q4_0` (`--model` for another) over llama-server's OpenAI-compatible API the way her agent does, with the agent's recommended temperature, 0.7 (`--temperature` for another); the context window is llama-server's. It needs only Python and touches no real house: it sends a fixed evening, a fixed mood, a small pretend home, the integration's **Before you answer** reminder (`--no-reminder` leaves it out) and pretend tools, answers for the tools itself (the pretend living room curtains never answer, to see how she reports a failure), and writes down each tool she used. Her answers vary from run to run, and so does whether she uses a tool, so add `--runs 3` to ask everything three times, and read the two files for changes in kind (a made-up device, a lost personality, a joke at the wrong moment, a tool she stopped using), not in wording.
 
 Tips:
 
@@ -53,14 +53,13 @@ Tips:
 
 ## Her agent's settings
 
-Setup's **Set up Lena's voice assistant** box makes the agent with these. Home Assistant's Ollama agent sends no sampling settings (temperature, top_p, top_k), so the model's own defaults apply.
+Setup's **Set up Lena's voice assistant** box makes the agent with these, on Home Assistant's llama.cpp integration. That agent always sends a temperature: with **Recommended settings** on, Home Assistant's own (0.7, top_p 1.0).
 
 | Setting | Value | Why |
 |---|---|---|
-| Model | `gemma4:12b` | Fits a 16 GB GPU with a 32k context, supports tools, holds a character well. Her character is written for a model of this size or larger. |
-| Context window size | 32768 | Room for her character, Home Assistant's device list and tools, and a long conversation. |
-| Keep alive | -1 (forever) | She stays loaded, so the first answer of the day isn't slow. |
-| Think before responding | Off | Thinking makes voice answers much slower. |
+| Model | `gemma-4-12b-it-qat-q4_0` (Gemma 4 12B) | Fits a 16 GB GPU with a 32k context, supports tools, holds a character well. Her character is written for a model of this size or larger. |
+| Recommended settings | On | Home Assistant's own sampling and answer length for the agent. |
+| Context window | at least 32768, set on llama-server (`LLAMA_ARG_CTX_SIZE`) | Room for her character, Home Assistant's device list and tools, and a long conversation. |
 | Control Home Assistant | Device control, then Lena | Device control brings the devices and their tools; Lena brings only what's hers, so nothing is sent twice. In this order her part, with its Before you answer lines, comes last. |
 
 More on speed and memory use: [Performance tuning](../home-assistant/Performance-Tuning.md). How her feelings work: [Her feelings](Moods.md).

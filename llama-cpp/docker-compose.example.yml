@@ -1,0 +1,64 @@
+# =============================================================================
+# llama.cpp (llama-server) - example Docker Compose file
+# =============================================================================
+# An EXAMPLE to adapt, not a drop-in: change the network name, volume paths and
+# GPU settings to match your host. Written for an NVIDIA GPU with the NVIDIA
+# Container Toolkit installed.
+#
+# What it gives you
+#   llama-server   llama.cpp's model server in router mode: every .gguf file in
+#                  ./models is offered by its file name without ".gguf"
+#                  (gemma-4-12b-it-qat-q4_0.gguf -> gemma-4-12b-it-qat-q4_0),
+#                  loaded on its first request and kept loaded.
+#
+# Home Assistant talks to it with its own llama.cpp integration, at
+# http://llama-server:8080/v1 (or wherever you publish port 8080). Lena's setup
+# then makes her agent on it (Lena integration -> Configure).
+#
+# Notes
+#   - LLAMA_ARG_CTX_SIZE is her model's context window: at least 32768 (more is
+#     fine if your GPU has the memory, up to Gemma 4's 262144). Set it: left out,
+#     llama-server asks for the model's whole trained length (262144 for Gemma 4)
+#     and then quietly shrinks it until it fits your GPU memory, as low as 4096,
+#     which cuts her prompt without an error. In router mode it applies to every
+#     model the server loads.
+#   - Check what you got: curl http://llama-server:8080/props?model=MODEL and
+#     look for n_ctx.
+#   - Put the model file in ./models first, for example Gemma 4 12B QAT Q4_0
+#     from Hugging Face. Nothing is downloaded by the server itself.
+#   - llama.cpp sends no telemetry.
+# =============================================================================
+services:
+  llama-server:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    container_name: llama-server
+    restart: unless-stopped
+    networks:
+      - llm
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./models:/models                  # your .gguf files
+    environment:
+      - LLAMA_ARG_MODELS_DIR=/models      # router mode: every model in the folder
+      - LLAMA_ARG_HOST=0.0.0.0
+      - LLAMA_ARG_PORT=8080
+      - LLAMA_ARG_N_GPU_LAYERS=99         # the whole model on the GPU
+      - LLAMA_ARG_CTX_SIZE=32768          # at least 32768 for her (see Notes)
+      - LLAMA_ARG_FLASH_ATTN=on           # less VRAM per token of context
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+networks:
+  llm:

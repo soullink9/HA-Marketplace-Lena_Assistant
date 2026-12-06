@@ -41,7 +41,7 @@ body:
     id: setup
     attributes:
       label: Your setup
-      description: Ollama version, the model her agent uses, your GPU and its memory.
+      description: llama.cpp version (llama-server's build), the model her agent uses, your GPU and its memory.
   - type: textarea
     id: log
     attributes:

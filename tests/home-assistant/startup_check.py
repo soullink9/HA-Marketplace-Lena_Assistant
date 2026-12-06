@@ -78,7 +78,7 @@ async def check(config_dir: Path) -> int:
         return 1
 
     # Adding Lena, as Settings → Devices & services → Add integration does: one form, empty here because
-    # there's no Ollama server to set her voice assistant up on.
+    # there's no llama.cpp server to set her voice assistant up on.
     result = await hass.config_entries.flow.async_init("lena", context={"source": "user"})
     if result["type"] == "form":
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})

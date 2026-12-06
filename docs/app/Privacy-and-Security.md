@@ -113,7 +113,7 @@ Lena never sends usage data, analytics or crash reports, in any of her parts: th
 
 | Where | What to set |
 |---|---|
-| Ollama | No telemetry. `OLLAMA_NO_CLOUD=1` turns off its cloud models and web search, which Lena never uses ([the example compose file](../../ollama/docker-compose.example.yml) sets it). |
+| llama.cpp | No telemetry. llama-server serves only the model files in its folder; leave its downloading options (`-hf`, `LLAMA_ARG_HF_REPO`) unset once the model is there ([the example compose file](../../llama-cpp/docker-compose.example.yml)). |
 | Home Assistant | Its analytics are off unless you ticked them while setting it up. Check under Settings → System → Analytics and leave every box unticked. |
 | Piper | No telemetry. It downloads its voice once; `LOCAL_ONLY=true` stops it going online afterwards ([Piper](../voice/Piper.md)). |
 

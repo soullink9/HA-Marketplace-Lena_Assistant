@@ -2,6 +2,30 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.6
+
+Lena now runs on **llama.cpp** instead of Ollama. Her setup makes her agent on Home Assistant's own **llama.cpp** integration, which talks to llama.cpp's **llama-server** over its OpenAI-compatible API. Nothing about who she is changes: her character, feelings, memory and tools are the same, and so is the way her agent ticks Device control and Lena. **Update the integration**; the app doesn't change.
+
+To move: run llama-server with her model (for example `gemma-4-12b-it-qat-q4_0.gguf`) and a context window of at least 32768, add Home Assistant's llama.cpp integration, then Lena → Configure → **Her voice assistant** with the llama.cpp server and the model's name. Her **Lena** voice assistant switches to the new agent; delete the old one under the Ollama integration. Step by step: [Moving from Ollama to llama.cpp](docs/home-assistant/Installation.md#moving-from-ollama-to-llamacpp-2026126).
+
+- **Setup lists llama.cpp servers**, not Ollama ones, and makes the agent there: Device control then Lena ticked, her Instructions line, and **Recommended settings** on. The model is typed as llama-server names it (in router mode, the file name without `.gguf`). A server saved from the Ollama days is forgotten, with its model name.
+- **The context window is llama-server's now**, not her agent's: set `LLAMA_ARG_CTX_SIZE` to at least 32768 (more is fine). Left out, llama-server fits one to your GPU memory, possibly too small for her prompt.
+- **Sampling:** Home Assistant's llama.cpp agent always sends a temperature; with Recommended settings on it's 0.7 (top_p 1.0), where the Ollama agent sent none.
+- **Her alerts, briefings and memory tidy:** Home Assistant's llama.cpp integration has no AI Task, so choose a second llama.cpp agent with nothing ticked under Control Home Assistant as her agent for alerts (Configure); her memory tidy uses it too.
+- The app finds her agent on the llama.cpp server (`/api/lena/context`), as it did on Ollama.
+- She no longer puts Device control back on an agent from 2026.12.5 or earlier by herself: her setup makes a new agent on llama.cpp instead.
+
+### Repository
+
+- `ollama/` is now `llama-cpp/`: an example llama-server in router mode with her context window and the whole model on the GPU. The Ollama example and its keep-alive watchdog are gone; `tools/check.py` checks the example's context window is at least hers.
+- `tools/personality_check.py` asks llama-server over its OpenAI-compatible `/v1` API, with the agent's recommended sampling (`--temperature` for another).
+- The docs (Getting started, installation, performance tuning, personality, troubleshooting, privacy) describe llama.cpp.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.5)
+
 ## 2026.12.5.2
 
 Lena now works **beside** Home Assistant's own **Device control** instead of copying it. Her agent ticks both, Device control first and Lena second: Device control brings your devices and the tools to control them, and Lena brings only what's hers (her character, her context and her own tools). Before, her API carried a full copy of Assist's tools and device list, so with both ticked everything was sent twice and every tool got an `assist__` or `lena__` prefix. **Update the integration**; the app doesn't change.

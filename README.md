@@ -16,7 +16,7 @@ Lena is a Jarvis-style assistant that lives in Home Assistant as its voice assis
 
 [![Open your Home Assistant instance and start setting up LENA.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=lena)
 
-- **One personality, kept in Home Assistant.** Her whole character is part of the Lena integration, which sends it with every request to Home Assistant's own Ollama agent. Updating the integration updates her; there's no custom model to build.
+- **One personality, kept in Home Assistant.** Her whole character is part of the Lena integration, which sends it with every request to Home Assistant's own llama.cpp agent. Updating the integration updates her; there's no custom model to build.
 - **Feelings with reasons.** Home Assistant gives her a mood, an energy level and short-lived reactions that change with her day, the weather, people coming and going, worries in the house and how she's treated. Only how she feels right now reaches her, and she knows why.
 - **Part of the home.** She knows who she's talking with and which room she's in (soft and brief in a bedroom at night), when you last talked, and what's still on her mind from earlier. If you let her, she welcomes you home, asks how the interview went, mentions that the coffee machine hasn't gone on yet, and has a few opinions of her own. When several displays hear her name, only the closest answers. She checks the doors and lights when you say goodnight, wishes you a merry Christmas, notices the first frost, keeps the shopping list (and sends it to your phone at the shop), knows which batteries are running low, learns your nicknames for things, and can tell you where the photo on the wall was taken.
 - **Voice control for your home.** Short spoken replies, honest reporting of what actually happened, and real help beyond switching lights.
@@ -31,10 +31,10 @@ Everything she is appears in Home Assistant as one device, **Lena**: her Mood, E
 
 ## Install
 
-**Needs:** Home Assistant 2026.12 or newer, and a machine running [Ollama](https://ollama.com/) with a GPU that fits a 12B model (16 GB of VRAM is comfortable).
+**Needs:** Home Assistant 2026.12 or newer, and a machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s llama-server with a GPU that fits a 12B model and a 32k context (16 GB of VRAM is comfortable).
 
 1. **Download.** Install from the Marketplace (**Settings → Marketplace**, or the first badge above), or copy `custom_components/lena` into `/config/custom_components/` and restart.
-2. **Add the integration.** Pull her model in Ollama (`ollama pull gemma4:12b`), add Home Assistant's **Ollama** integration, then **Settings → Devices & services → Add integration → Lena** and leave **Set up Lena's voice assistant** ticked.
+2. **Add the integration.** Put her model in llama-server (Gemma 4 12B, for example `gemma-4-12b-it-qat-q4_0.gguf`, with a context of at least 32768), add Home Assistant's **llama.cpp** integration, then **Settings → Devices & services → Add integration → Lena** and leave **Set up Lena's voice assistant** ticked.
 3. **Configure.** Lena's **Configure** form sets who she misses, her day, her worries, who she alerts and what she says first; [The Lena integration](docs/home-assistant/Integration.md) and [Feelings](docs/personality/Moods.md) explain the settings. For the app, install the APK from the [latest release](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/releases/latest) and make her your phone's assistant ([App installation](docs/app/Installation.md)).
 
 [Getting started](docs/Getting-Started.md) walks through all of it, with a quick test after each part.
@@ -67,7 +67,7 @@ The other pages here cover everything else:
 
 ## Privacy and Security
 
-No accounts, API keys or tracking. The integration talks only to your own Home Assistant and, through it, your Ollama server (her conversations) and, if you use the photo frame, your Immich server; the app talks only to your Home Assistant, and to GitHub or your own Gitea to check for its updates. Her memory is stored in your Home Assistant and shared with everyone who talks to her, so don't tell her passwords or door codes; diagnostics leave it out. There is no telemetry anywhere in Lena, and the workflows turn off the GitHub CLI's telemetry (`GH_TELEMETRY`, `DO_NOT_TRACK`). See [App privacy and security](docs/app/Privacy-and-Security.md), [Memory](docs/home-assistant/Memory.md) and [SECURITY.md](SECURITY.md).
+No accounts, API keys or tracking. The integration talks only to your own Home Assistant and, through it, your llama.cpp server (her conversations) and, if you use the photo frame, your Immich server; the app talks only to your Home Assistant, and to GitHub or your own Gitea to check for its updates. Her memory is stored in your Home Assistant and shared with everyone who talks to her, so don't tell her passwords or door codes; diagnostics leave it out. There is no telemetry anywhere in Lena, and the workflows turn off the GitHub CLI's telemetry (`GH_TELEMETRY`, `DO_NOT_TRACK`). See [App privacy and security](docs/app/Privacy-and-Security.md), [Memory](docs/home-assistant/Memory.md) and [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
@@ -77,17 +77,16 @@ Bug reports and pull requests are welcome: [open an issue](https://github.com/so
 
 This project builds on, and wouldn't exist without:
 
-- [Home Assistant](https://www.home-assistant.io/) and its Assist, Ollama and Wyoming integrations.
-- [Ollama](https://ollama.com/) for running the model locally. Her default model is Google's Gemma 4.
+- [Home Assistant](https://www.home-assistant.io/) and its Assist, llama.cpp and Wyoming integrations.
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) for running the model locally. Her default model is Google's Gemma 4.
 - [Piper](https://docs.linuxserver.io/images/docker-piper/) text-to-speech and [Whisper](https://github.com/openai/whisper) speech-to-text, packaged as containers by [LinuxServer.io](https://www.linuxserver.io/), and the [Wyoming protocol](https://github.com/OHF-Voice/wyoming) Home Assistant speaks to them.
 - Google's open-source [Android Jetpack](https://developer.android.com/jetpack) libraries (Compose, Material 3, WebKit, WorkManager and Glance) and JetBrains' [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines), all Apache License 2.0.
 - [microWakeWord](https://github.com/kahrendt/microWakeWord) and Tater Totterson's ["Hey Lena"](https://github.com/TaterTotterson/Tater-Wake-Words) and ["Lena"](https://github.com/TaterTotterson/microWakeWords) wake word models (MIT); ESPHome's voice activity, "Stop" and standard wake word models (Okay Nabu, Hey Mycroft, Alexa, Hey Home Assistant) from the [Open Home Foundation's model collection](https://github.com/esphome/micro-wake-word-models) and microWakeWord's releases (Apache 2.0); TensorFlow Lite Micro's audio front end (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) (BSD), ported to the app.
 - [openWakeWord](https://github.com/dscripka/openWakeWord) for the alternative "Hey Jarvis" wake word (code Apache 2.0; the wake word model CC BY-NC-SA 4.0, for non-commercial use), run with Google's [LiteRT](https://ai.google.dev/edge/litert) (Apache 2.0).
 - Glyphs from Google's [Material Icons](https://github.com/google/material-design-icons) (Apache License 2.0).
-- [curl](https://curl.se/), used by the Ollama watchdog example.
 - The idea of a Jarvis-style assistant comes from the J.A.R.V.I.S. of Marvel's *Iron Man*. Lena is an original character and this project isn't affiliated with Marvel.
 
-Lena isn't affiliated with or endorsed by Home Assistant, the Open Home Foundation, Ollama, Google or Marvel. Her logo is original artwork made for this project.
+Lena isn't affiliated with or endorsed by Home Assistant, the Open Home Foundation, llama.cpp, Google or Marvel. Her logo is original artwork made for this project.
 
 Everything else was written for this project, with help from Claude, Anthropic's AI model.
 

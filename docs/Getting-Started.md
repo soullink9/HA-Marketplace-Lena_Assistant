@@ -6,28 +6,28 @@ This page takes you from nothing to Lena everywhere: as your Home Assistant voic
 
 | Part | You get | Time |
 |---|---|---|
-| [1. Her model](#1-her-model) | The model she runs on, in Ollama | 10 minutes |
+| [1. Her model](#1-her-model) | The model she runs on, in llama.cpp | 10 minutes |
 | [2. Home Assistant](#2-home-assistant) | Lena herself: her voice in your house, her feelings and her shared memory | 30 minutes |
 | [3. The Lena app](#3-the-lena-app) | Lena as your phone's assistant, and a wall display | 10 minutes |
 
-Lena lives in Home Assistant: her character, feelings, memory and tools are all in the **Lena** integration, and she runs on Home Assistant's own Ollama agent and Assist. The app talks to her through Home Assistant too, so there's nothing else to run.
+Lena lives in Home Assistant: her character, feelings, memory and tools are all in the **Lena** integration, and she runs on Home Assistant's own llama.cpp agent and Assist. The app talks to her through Home Assistant too, so there's nothing else to run.
 
 ## 1. Her model
 
-You need a machine running [Ollama](https://ollama.com/) with a GPU that fits `gemma4:12b` and a 32k context (16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller.
+You need a machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s **llama-server** with a GPU that fits Gemma 4 12B and a context of at least 32768 tokens (16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller.
 
-1. Pull the model: `ollama pull gemma4:12b`.
-2. Optional: the [example Ollama setup](../ollama/docker-compose.example.yml) keeps her model loaded, so the first request isn't slow, and turns off Ollama's cloud features. See [Performance tuning](home-assistant/Performance-Tuning.md).
+1. Download the model file, for example `gemma-4-12b-it-qat-q4_0.gguf`, into llama-server's models folder.
+2. Run llama-server with a context of at least 32768 (`LLAMA_ARG_CTX_SIZE`). The [example llama.cpp setup](../llama-cpp/docker-compose.example.yml) does, in router mode. See [Performance tuning](home-assistant/Performance-Tuning.md).
 
-**Test:** `ollama run gemma4:12b "Hello"` answers. Her character isn't in the model: Home Assistant sends it with every request (part 2).
+**Test:** `curl http://<llama-server>:8080/v1/models` lists the model, and `/props?model=<name>` shows `n_ctx` of 32768 or more. Her character isn't in the model: Home Assistant sends it with every request (part 2).
 
 ## 2. Home Assistant
 
 Full details: [Home Assistant installation](home-assistant/Installation.md). Everything is done in the Home Assistant UI:
 
 1. **Install the integration** from Home Assistant's Marketplace (or copy `custom_components/lena` into your config folder and restart).
-2. **Connect Ollama:** Settings → Devices & services → Add integration → **Ollama**, with your Ollama address.
-3. **Add Lena:** Add integration → **Lena**. Leave **Set up Lena's voice assistant** ticked, pick your Ollama server and the model `gemma4:12b`. She makes her own conversation agent and a voice assistant called Lena, with her settings.
+2. **Connect llama.cpp:** Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<llama-server>:8080/v1`).
+3. **Add Lena:** Add integration → **Lena**. Leave **Set up Lena's voice assistant** ticked, pick your llama.cpp server and type the model's name (`gemma-4-12b-it-qat-q4_0`). She makes her own conversation agent and a voice assistant called Lena, with her settings.
 4. **Configure** it (optional): the people she misses, your weather, special-days calendars and sensors that worry her.
 5. **Make Lena your preferred voice assistant** (Settings → Voice assistants), with your speech-to-text and text-to-speech, for example Whisper and Piper ([Piper](voice/Piper.md)).
 
