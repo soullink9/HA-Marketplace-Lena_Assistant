@@ -980,7 +980,7 @@ class AskActivity : ComponentActivity() {
                         leadingIcon = { Icon(Icons.Outlined.AddComment, null) },
                         onClick = { open = false; a.newConversation() },
                     )
-                    if (a.answered) DropdownMenuItem(                    if (a.answered) DropdownMenuItem(
+                    if (a.answered) DropdownMenuItem(
                         text = { Text("Copy her answer") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { open = false; a.copy() },
