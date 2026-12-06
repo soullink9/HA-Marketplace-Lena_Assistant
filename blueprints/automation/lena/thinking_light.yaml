@@ -11,7 +11,7 @@ blueprint:
     Pulses a light softly while Lena is thinking on a display (its Assist satellite is processing), and puts
     the light back as it was when she's done.
   domain: automation
-  source_url: https://github.com/soullink9/Lena-Personal_AI_Assistant/blob/main/blueprints/automation/lena/thinking_light.yaml
+  source_url: https://github.com/soullink9/HA-Marketplace-Lena_Assistant/blob/main/blueprints/automation/lena/thinking_light.yaml
   homeassistant:
     min_version: "2026.12.0"
   input:

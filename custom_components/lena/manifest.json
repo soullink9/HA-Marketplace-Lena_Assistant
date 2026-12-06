@@ -26,10 +26,10 @@
     "intent",
     "llm"
   ],
-  "documentation": "https://github.com/soullink9/Lena-Personal_AI_Assistant",
+  "documentation": "https://github.com/soullink9/HA-Marketplace-Lena_Assistant",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/soullink9/Lena-Personal_AI_Assistant/issues",
+  "issue_tracker": "https://github.com/soullink9/HA-Marketplace-Lena_Assistant/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.7.2"

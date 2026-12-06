@@ -29,7 +29,7 @@ on:
         required: true
 
 env:
-  PUBLIC_REPOSITORY: soullink9/Lena-Personal_AI_Assistant
+  PUBLIC_REPOSITORY: soullink9/HA-Marketplace-Lena_Assistant
   # Gitea's address as the job containers can reach it, if that isn't its public address (ROOT_URL): for a runner
   # next to Gitea, e.g. http://gitea-server:3000. Set it once as an Actions variable on your user or organisation.
   GITEA_INTERNAL_URL: ${{ vars.GITEA_INTERNAL_URL }}

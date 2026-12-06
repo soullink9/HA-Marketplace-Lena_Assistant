@@ -27,7 +27,7 @@ import missing_releases  # noqa: E402
 import publish_gitea_release as publish  # noqa: E402,F401 - imported so a syntax error fails here too
 import release_notes  # noqa: E402
 
-REPO = "soullink9/Lena-Personal_AI_Assistant"
+REPO = "soullink9/HA-Marketplace-Lena_Assistant"
 fails = 0
 
 

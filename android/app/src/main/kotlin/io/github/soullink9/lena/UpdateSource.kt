@@ -8,7 +8,7 @@ import java.net.URI
  *
  * The Gitea address is typed in Settings → Software version → Updates, as your Gitea and account
  * ("https://gitea.example.com/Soullink"), or the repository itself
- * ("https://gitea.example.com/Soullink/Lena-Personal_AI_Assistant"). Gitea may sit under a path of its
+ * ("https://gitea.example.com/Soullink/HA-Marketplace-Lena_Assistant"). Gitea may sit under a path of its
  * own ("https://example.com/gitea/Soullink"). The repository has to be readable without signing in, as
  * on GitHub: Lena keeps no token for it.
  *
@@ -22,7 +22,7 @@ sealed class UpdateSource {
     abstract val latestUrl: String
 
     object GitHub : UpdateSource() {
-        const val REPO = "soullink9/Lena-Personal_AI_Assistant"
+        const val REPO = "soullink9/HA-Marketplace-Lena_Assistant"
         override val name = "GitHub"
         override val latestUrl = "https://api.github.com/repos/$REPO/releases/latest"
     }
@@ -37,10 +37,14 @@ sealed class UpdateSource {
         /** The repository's name, the same on Gitea as on GitHub (Gitea mirrors it there). */
         val REPO_NAME = GitHub.REPO.substringAfter('/')
 
+        /** The repository's name until December 2026: an address typed with it means today's repository. */
+        private const val OLD_REPO_NAME = "Lena-Personal_AI_Assistant"
+
         /**
          * A typed Gitea address as the repository it means, or null if Lena can't use it: it must be
          * https (as every address Lena talks to) and name at least the account. The last part of the
-         * path is the account, unless it's the repository's own name, when the part before it is.
+         * path is the account, unless it's the repository's own name (or its old one, which Gitea redirects),
+         * when the part before it is.
          */
         fun gitea(typed: String): Gitea? {
             val text = typed.trim().removeSuffix("/").removeSuffix(".git")
@@ -48,9 +52,10 @@ sealed class UpdateSource {
             if (uri.scheme?.lowercase() != "https" || uri.host.isNullOrBlank() || uri.query != null || uri.fragment != null) return null
             val parts = (uri.path ?: "").split('/').filter { it.isNotBlank() }
             if (parts.isEmpty()) return null
-            val named = parts.size >= 2 && parts.last().equals(REPO_NAME, ignoreCase = true)
+            val named = parts.size >= 2 &&
+                (parts.last().equals(REPO_NAME, ignoreCase = true) || parts.last().equals(OLD_REPO_NAME, ignoreCase = true))
             val owner = if (named) parts[parts.size - 2] else parts.last()
-            val repo = if (named) parts.last() else REPO_NAME
+            val repo = if (named && !parts.last().equals(OLD_REPO_NAME, ignoreCase = true)) parts.last() else REPO_NAME
             val under = parts.dropLast(if (named) 2 else 1).joinToString("") { "/$it" } // Gitea under a path of its own
             val port = if (uri.port > 0) ":${uri.port}" else ""
             val server = "https://${uri.host}$port$under"

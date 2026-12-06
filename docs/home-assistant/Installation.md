@@ -19,7 +19,7 @@ Menu names change between Home Assistant versions; if a path doesn't match, look
 **From the Marketplace** (Settings → Marketplace, which replaced HACS in Home Assistant 2026.11): select **Add from link** and enter this repository (the first time, it asks you to connect a GitHub account, which only reads public repositories):
 
 ```
-https://github.com/soullink9/Lena-Personal_AI_Assistant
+https://github.com/soullink9/HA-Marketplace-Lena_Assistant
 ```
 
 Then open **Lena**, select **Install**, and Home Assistant goes straight on to adding her (step 2), with no restart. Updates show up under Settings → Updates whenever a new version is released; installing one needs a restart, which Home Assistant offers in Repairs. It offers released versions only, never work in progress. If you had installed her with HACS before 2026.11, she moved to the Marketplace by herself.
