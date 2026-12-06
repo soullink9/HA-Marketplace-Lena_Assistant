@@ -1,16 +1,56 @@
 # Changelog
 
-Everything in this repository (the Android app, the Home Assistant integration, the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions follow [Semantic Versioning](https://semver.org/); while it's below 1.0, anything may still change between releases.
+Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions follow [Semantic Versioning](https://semver.org/); while it's below 1.0, anything may still change between releases.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-06
 
-### Docs
+Lena lives in Home Assistant now, and only there. Her character moves, word for word, from the Modelfile into the Lena integration, which sends it to Home Assistant's own Ollama agent with every request, and one tick-box in setup makes her agent and her voice assistant. The app becomes a voice front end for that assistant. Open WebUI, the Modelfile and the voice bridge are gone. **Update the integration and the app, then follow [Moving from Open WebUI and the Modelfile](docs/home-assistant/Installation.md#moving-from-open-webui-and-the-modelfile-before-070).** Needs Home Assistant 2026.12 or newer.
+
+### Home Assistant integration
+
+- **Her character is in the integration.** `custom_components/lena/character.md` is the Modelfile's `MESSAGE system` block, unchanged. Updating the integration updates her; there's no model to build.
+- **One API for her agent.** The **Lena** choice under Control Home Assistant now carries her character first, then Home Assistant's own Assist instructions and tools, then her context, memory rules and the **Before you answer** reminder, last as before. Her agent ticks only Lena, so nothing is sent twice.
+- **Setup makes her voice assistant.** With an Ollama server in Home Assistant, **Set up Lena's voice assistant** (when adding her, or later under Configure → **Her voice assistant**) makes a conversation agent called Lena on that server, with her settings (only the Lena API, a one-line Instructions, a 32768 context window, keep-alive forever, thinking off, no sampling settings so the model's defaults apply), and an Assist pipeline called Lena that uses it, with **Prefer handling commands locally** off so every request reaches her. Ticking it again puts her settings back; it changes no other agent or pipeline. Making Lena your preferred voice assistant is still yours to do (Settings → Voice assistants).
+- **Her alerts and briefings start with her character**, since the agents that write them no longer have her built in.
+- `/api/lena/context` says which agent is hers (`agent`), for the app. Its Open WebUI parts (`devices`, `user`, `voice`) are gone.
+- **Home Assistant 2026.12 or newer**, and the tests run on 2026.12 and the latest.
+
+### App
+
+- **No chat screen.** The app icon opens Home, your dashboards (Settings until Home Assistant is set up). You talk to her in the Ask sheet, which asks her agent through Assist and keeps the ongoing conversation; **New conversation** starts another.
+- **Her voice is Home Assistant's.** Hearing you and her voice default to Home Assistant's speech-to-text and text-to-speech, with the phone's own as options. A saved "your server" setting reads as the new default.
+- **Her agent** (Settings → Connections) is found by itself: the one the integration's setup made, unless you pick another.
+- **What she remembers** is now in Settings → Talking to Lena.
+- Removed with Open WebUI: All chats and the drawer, Open WebUI's sign-in and **Sign in by herself**, **Who answers** and **Model**, photos in the sheet, reply notifications, Memory's Open WebUI tabs, **Music plays on** (Assist plays in the display's room) and the compaction check.
+
+### Removed
+
+- **Open WebUI**: the filter, the tool, and their docs.
+- **The Modelfile**: her character is `character.md`, and she runs on the plain `gemma4:12b`. The example Ollama watchdog warms her model up with her agent's context window, so Ollama doesn't reload it on her first request.
+- **The voice bridge**, its image and the `REGISTRY_TOKEN` secret the release workflows published it with. Home Assistant does speech for her and the app.
+
+### Tools and docs
+
+- `tools/personality_check.py` sends what her agent sends: its Instructions, her character from `character.md` (or `--character`) and her context, to the plain model with her agent's context window and no sampling settings.
+- `tools/check.py` checks her character is whole and free of Modelfile syntax, and that the watchdog's context matches her agent's.
+- Every guide rewritten for Home Assistant only: [Getting started](docs/Getting-Started.md) is three parts, [Installation](docs/home-assistant/Installation.md) walks through the tick-box and has the moving steps, and [Her personality](docs/personality/Personality.md) explains editing `character.md` and her agent's settings.
+- **What to update** lists only the integration and the app from now on. The four parts this release removes say so below, once.
+
+### No telemetry
 
 - **No telemetry, ever.** A rule of the project, now written in CLAUDE.md and CONTRIBUTING: nothing in Lena sends usage data, analytics, crash reports or anything else home, and no library, image or build tool that does is allowed. A check of every part (the app and its Gradle libraries, the integration, the Open WebUI filter and tool, the voice bridge and its image, the workflows) found none. [Privacy and Security](docs/app/Privacy-and-Security.md#no-telemetry) has a new **No telemetry** section.
-- **Turning it off in Open WebUI.** Set `ENABLE_VERSION_UPDATE_CHECK=false` (otherwise admins' pages ask GitHub for new versions) and `HF_HUB_DISABLE_TELEMETRY=1` (its model downloads), plus `SCARF_NO_ANALYTICS`, `DO_NOT_TRACK` and `ANONYMIZED_TELEMETRY` when it isn't installed from its Docker image, which sets those. In [Lena in Open WebUI](docs/open-webui/Setup.md#turn-off-its-telemetry-and-update-check), Getting started and `.env.example`.
 - **Home Assistant's analytics off.** The installation guide says to leave every box under Settings → System → Analytics unticked.
 - **Ollama without its cloud.** The example compose file sets `OLLAMA_NO_CLOUD=1`, which turns off Ollama's cloud models and web search; Lena never uses them. Ollama itself has no telemetry.
 - **When the app looks for updates.** Privacy and Security now says it looks once when you open the Updates page, as well as when you tap Check for updates; still never in the background.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Modelfile: Removed: you can delete it
+- Open WebUI Tools: Removed: you can delete it
+- Open WebUI Filters: Removed: you can delete it
+- Voice Bridge: Removed: you can delete it
 
 ## [0.6.55] - 2026-11-25
 
