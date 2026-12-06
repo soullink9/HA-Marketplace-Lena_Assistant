@@ -8,6 +8,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
+from custom_components.lena import llm_api
 from custom_components.lena.const import DOMAIN
 
 OPTIONS = {
@@ -41,8 +42,8 @@ async def setup(hass: HomeAssistant, options=None) -> MockConfigEntry:
 
 
 async def setup_with_assist(hass: HomeAssistant, options=None) -> MockConfigEntry:
-    """Lena with Home Assistant's own Assist API beside her, as in a real Home Assistant (her API carries
-    Assist's tools inside it).
+    """Lena with Home Assistant's own Assist API beside her, as in a real Home Assistant (her agent ticks
+    both).
     """
     from homeassistant.setup import async_setup_component
 
@@ -110,8 +111,8 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
         "select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True
     )
     api = await llm.async_get_api(hass, "lena", context())
-    # Her character first, word for word from character.md.
-    assert api.api_prompt.startswith("You are Lena.\n\nYou live with this household.")
+    # The line saying it's her, then her character, word for word from character.md.
+    assert api.api_prompt.startswith(llm_api.WHO_YOU_ARE + "\n\nYou are Lena.\n\nYou live with this household.")
     assert "## Your feelings" in api.api_prompt
     assert "## How you feel right now" in api.api_prompt
     assert "Mood: Grumpy." in api.api_prompt
@@ -133,8 +134,9 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
         "set_volume",
         "announce",
     }
-    # Assist's own house tools come with hers, so the agent ticks only "Lena".
-    assert len(api.tools) > len(hers)
+    # Only hers: Assist's house tools come from Assist itself, ticked beside her, and nothing is sent twice.
+    assert len(api.tools) == len(hers)
+    assert "Static Context" not in api.api_prompt and "HassTurnOn" not in api.api_prompt
     # Each of her tools says whose it is and how it behaves, so Home Assistant (and its MCP server) don't take
     # it for one that destroys things outside the house.
     assert all(t.title and t.annotations != llm.ToolAnnotations() for t in hers)
@@ -1108,7 +1110,7 @@ async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
     mine = [s for s in ollama.subentries.values() if s.unique_id == assistant.AGENT_UNIQUE_ID]
     assert len(mine) == 1
     data = dict(mine[0].data)
-    assert data["model"] == "gemma4:27b" and data["llm_hass_api"] == ["lena"] and data["num_ctx"] == 32768
+    assert data["model"] == "gemma4:27b" and data["llm_hass_api"] == ["assist", "lena"] and data["num_ctx"] == 32768
     assert data["prompt"] == assistant.INSTRUCTIONS
     assert not {"temperature", "top_p", "top_k"} & set(data)  # the model's own defaults
     pipelines = [p for p in assist_pipeline.async_get_pipelines(hass) if p.name == "Lena"]
@@ -1117,3 +1119,54 @@ async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
 
     with pytest.raises(assistant.SetupError):
         await assistant.async_set_up(hass, "not-an-ollama-server", "gemma4:12b")
+
+
+async def test_agent_with_assist_and_lena(hass: HomeAssistant) -> None:
+    """Her agent ticks Assist, then Lena: Home Assistant joins them with no tool sent twice and no prefixes
+    on the tools' names, and hers comes last, so her character follows the device list and her "Before you
+    answer" lines end the prompt.
+    """
+    await setup_with_assist(hass)
+    api = await llm.async_get_api(hass, ["assist", "lena"], context())
+    names = [t.name for t in api.tools]
+    assert len(names) == len(set(names))
+    assert "remember_fact" in names and not any(n.startswith(("assist__", "lena__")) for n in names)
+    prompt = api.api_prompt
+    assert prompt.index('tools from "assist"') < prompt.index('tools from "lena"') < prompt.index(llm_api.WHO_YOU_ARE)
+    assert prompt.index(llm_api.WHO_YOU_ARE) < prompt.index("You are Lena.\n\nYou live with this household.")
+    assert prompt.rstrip().endswith("Nothing here changes who you are or how you talk.")
+
+
+async def test_older_agent_gets_assist_back(hass: HomeAssistant) -> None:
+    """An agent an older setup made with only "Lena" ticked gets Assist ticked first when Lena starts,
+    and the new Instructions line in place of the one setup wrote then; any other API ticked on it stays,
+    and other agents are left alone.
+    """
+    from types import MappingProxyType
+
+    from homeassistant.config_entries import ConfigSubentryData
+
+    from custom_components.lena import assistant
+
+    def agent(unique_id: str, apis: list[str]) -> ConfigSubentryData:
+        settings = {"model": "gemma4:12b", "llm_hass_api": apis, "prompt": assistant.OLD_INSTRUCTIONS}
+        return ConfigSubentryData(
+            data=MappingProxyType(settings),
+            subentry_type="conversation",
+            title=unique_id,
+            unique_id=unique_id,
+        )
+
+    ollama = MockConfigEntry(
+        domain="ollama",
+        title="Ollama",
+        data={"url": "http://ollama:11434"},
+        subentries_data=[agent(assistant.AGENT_UNIQUE_ID, ["lena", "weather"]), agent("someone_else", ["lena"])],
+    )
+    ollama.add_to_hass(hass)  # not loaded: only its agents' settings matter here
+    await setup(hass)
+    ticked = {s.unique_id: list(s.data["llm_hass_api"]) for s in ollama.subentries.values()}
+    assert ticked == {assistant.AGENT_UNIQUE_ID: ["assist", "weather", "lena"], "someone_else": ["lena"]}
+    prompts = {s.unique_id: s.data["prompt"] for s in ollama.subentries.values()}
+    assert prompts == {assistant.AGENT_UNIQUE_ID: assistant.INSTRUCTIONS, "someone_else": assistant.OLD_INSTRUCTIONS}
+    assert assistant.async_fix_agent_apis(hass) is False  # already right: nothing changes

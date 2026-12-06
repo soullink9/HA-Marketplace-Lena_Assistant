@@ -9,7 +9,9 @@ puts Home Assistant's generic "You are a voice assistant" text ahead of who she 
 It only runs when you tick "Set up Lena's voice assistant" (when adding her, or later under Configure),
 and it only writes what it made itself: a conversation agent marked as Lena's (its unique id) on the
 Ollama server you pick, and a pipeline called "Lena". Running it again puts those settings back. It never
-installs Ollama, pulls a model or changes any other agent or pipeline.
+installs Ollama, pulls a model or changes any other agent or pipeline. Her agent ticks Home Assistant's own
+Assist ("Device control") and Lena side by side; when Lena starts she puts Assist back on her own agent if
+an older setup left it with only Lena ticked (async_fix_agent_apis).
 """
 
 import asyncio
@@ -21,9 +23,9 @@ from typing import Any
 from homeassistant.components import assist_pipeline
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, llm
 
-from .const import NAME
+from .const import DOMAIN, NAME
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,19 +36,28 @@ DEFAULT_MODEL = "gemma4:12b"
 AGENT_UNIQUE_ID = "lena_agent"
 
 # The agent's Instructions field. Home Assistant puts its own generic text there when it's empty, so it
-# gets one line, and the rest of her (character, house, context) comes from the Lena API.
-INSTRUCTIONS = "You are Lena. Who you are, how you talk and what's going on in the house follow below."
+# gets one line, and the rest of her (character, context) comes from the Lena API, after the house's
+# devices from Assist.
+INSTRUCTIONS = "You are Lena. Who you are and how you talk follow below, after Home Assistant's device list."
+# The line setup wrote up to 2026.12.5, when her character came first; replaced by the one above on her own
+# agent when it's still word for word this (async_fix_agent_apis), so a line someone wrote is never touched.
+OLD_INSTRUCTIONS = "You are Lena. Who you are, how you talk and what's going on in the house follow below."
+
+# The APIs her agent ticks, in this order: Home Assistant's own Assist ("Device control": the devices and
+# the tools to control them), then Lena (her character, context and own tools). Home Assistant joins their
+# prompts in this order, so hers comes last and her "Before you answer" lines are the last thing the model
+# reads (llm_api.py).
+AGENT_APIS = [llm.LLM_API_ASSIST, DOMAIN]
 
 # Her character plus the house's devices and her context come to about 8,000 tokens before anyone says a
 # word; 32768 leaves room for that, Assist's tool results and a conversation.
 CONTEXT_WINDOW = 32768
 
 # The Ollama agent's settings, under the names its own options use (homeassistant.components.ollama).
-# Only Lena's API is ticked: it carries Assist inside it (llm_api.py). No sampling settings: the model's
-# own defaults apply.
+# No sampling settings: the model's own defaults apply.
 AGENT_SETTINGS: dict[str, Any] = {
     "prompt": INSTRUCTIONS,
-    "llm_hass_api": ["lena"],
+    "llm_hass_api": AGENT_APIS,
     "num_ctx": CONTEXT_WINDOW,
     "max_history": 20,
     "keep_alive": -1,
@@ -93,6 +104,40 @@ def _agent_entity(registry: er.EntityRegistry, entry_id: str, subentry_id: str) 
     return None
 
 
+def agent_apis(ticked: list[str]) -> list[str]:
+    """The APIs her agent should tick, given what it ticks now: Assist first and Lena last, keeping any
+    other API someone ticked in between.
+    """
+    others = [api for api in ticked if api not in AGENT_APIS]
+    return [AGENT_APIS[0], *others, AGENT_APIS[1]]
+
+
+def async_fix_agent_apis(hass: HomeAssistant) -> bool:
+    """Puts Assist back beside Lena on the agent she made, when it's missing or in the wrong order.
+
+    Up to 2026.12.5 her API carried Assist's tools and prompt inside it, so her setup ticked only "Lena".
+    Her API now brings only what's hers, and an agent left with only "Lena" ticked couldn't control the
+    house. This changes only the ticked APIs (and the Instructions line, when it's still the one setup
+    wrote then), only on her own agent (its unique id), and only when they're wrong. True when it changed
+    something.
+    """
+    changed = False
+    for entry in hass.config_entries.async_entries(OLLAMA):
+        for subentry in entry.subentries.values():
+            if subentry.unique_id != AGENT_UNIQUE_ID:
+                continue
+            ticked = list(subentry.data.get("llm_hass_api") or [])
+            wanted = agent_apis(ticked)
+            data = {**subentry.data, "llm_hass_api": wanted}
+            if data.get("prompt") == OLD_INSTRUCTIONS:
+                data["prompt"] = INSTRUCTIONS
+            if data != dict(subentry.data):
+                hass.config_entries.async_update_subentry(entry, subentry, data=data)
+                _LOGGER.info("Ticked Assist beside Lena on her agent %s", subentry.title)
+                changed = True
+    return changed
+
+
 async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupResult:
     """Makes (or puts back) her agent on the Ollama server [server] with [model], then her pipeline.
     Raises SetupError when the server isn't an Ollama server or the agent doesn't appear.
@@ -101,8 +146,11 @@ async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupRes
     if entry is None or entry.domain != OLLAMA:
         raise SetupError("no_ollama")
     model = model.strip() or DEFAULT_MODEL
-    data = {**AGENT_SETTINGS, "model": model}
     existing = next((s for s in entry.subentries.values() if s.unique_id == AGENT_UNIQUE_ID), None)
+    data = {**AGENT_SETTINGS, "model": model}
+    if existing is not None:
+        # Keep any other API someone ticked on her agent; Assist and Lena go back in their places.
+        data["llm_hass_api"] = agent_apis(list(existing.data.get("llm_hass_api") or []))
     if existing is None:
         subentry = ConfigSubentry(
             data=MappingProxyType(data),

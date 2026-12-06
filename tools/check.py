@@ -534,6 +534,10 @@ check(
     "tools/personality_check.py sends the same reminder as the integration (HOUSE_REMINDER in brain.py)",
 )
 _personality = sys.modules["lena_personality_check"]
+check(
+    f"WHO_YOU_ARE = (\n    {json.dumps(_personality.WHO_YOU_ARE)}\n)" in (LENA / "llm_api.py").read_text(),
+    "tools/personality_check.py sends the same first line of her part as the integration (WHO_YOU_ARE in llm_api.py)",
+)
 _assistant = (LENA / "assistant.py").read_text()
 check(
     f"INSTRUCTIONS = {json.dumps(_personality.INSTRUCTIONS)}" in _assistant

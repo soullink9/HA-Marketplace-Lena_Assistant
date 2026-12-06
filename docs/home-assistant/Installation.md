@@ -44,7 +44,7 @@ Settings → Devices & services → **Add integration** → **Lena**. There's on
 
 Leave **Set up Lena's voice assistant** ticked, pick your Ollama server and type the model (`gemma4:12b`), then Submit. Lena then makes, on that Ollama server:
 
-- **A conversation agent called Lena**, with her settings: only the **Lena** API ticked under Control Home Assistant (it carries Assist's own tools for your devices inside it, after her character), a one-line Instructions that hands over to her character, a 32768 context window, keep-alive -1 (her model stays loaded), thinking off, and no temperature or other sampling setting, so the model's own defaults apply.
+- **A conversation agent called Lena**, with her settings: Home Assistant's **Device control** and **Lena** ticked under Control Home Assistant, in that order (Device control brings your devices and the tools to control them, Lena her character, context and own tools), a one-line Instructions that hands over to her character, a 32768 context window, keep-alive -1 (her model stays loaded), thinking off, and no temperature or other sampling setting, so the model's own defaults apply.
 - **An Assist pipeline called Lena** that uses that agent, with your default pipeline's speech-to-text and text-to-speech, and **Prefer handling commands locally** off, so every answer is hers, in her voice.
 
 It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without an Ollama server in Home Assistant the box isn't shown: add Ollama first, then use Configure → **Her voice assistant**.

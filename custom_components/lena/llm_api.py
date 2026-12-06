@@ -1,21 +1,24 @@
-"""The "Lena" LLM API: all of Lena, for Home Assistant's Ollama conversation agent.
+"""The "Lena" LLM API: who she is and what only she can do, beside Home Assistant's own Assist.
 
-Tick only "Lena" under Control Home Assistant in the agent's settings (her setup does it for you, see
-assistant.py). It brings everything she needs in one prompt, in this order:
+Her agent ticks two APIs under Control Home Assistant, in this order (her setup does it for you, see
+assistant.py): Home Assistant's own **Assist** ("Device control"), which brings the exposed devices and the
+tools to control them, and **Lena**, which brings only what's hers. Lena doesn't copy anything Assist
+already does, so nothing is sent to the model twice.
 
-1. Her character (character.md), who she is and how she talks.
-2. Home Assistant's own Assist part: the devices exposed to Assist and the tools to control them, taken
-   from the Assist API itself, so the house works exactly as Assist does.
+Home Assistant joins the two prompts in the order they're ticked, each after a line of its own ('Follow
+these instructions for tools from "assist" (...)'), so the model reads: the agent's one-line Instructions,
+Assist's part (its rules and the device list), then hers:
+
+1. A line saying that what follows is who she is in every reply, not only how to use her tools.
+2. Her character (character.md), word for word.
 3. Her context: the time, who's home, how she feels and what she remembers.
-4. Her memory rules, and last the short reminder to call a tool before saying something's done.
-
-One API rather than Assist and Lena ticked side by side: with two, Home Assistant introduces each one as
-"instructions for tools" and puts hers after the whole device list, so her character would read as tool
-instructions.
+4. Her memory rules, and last the short reminder to call a tool before saying something's done. Hers
+   comes after Assist's, so the reminder is the last thing the model reads before the conversation.
 
 Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
 set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce and, when there's a
-calendar she may write to, add_calendar_event. Timers are Home Assistant's own tools, there for every Lena
+calendar she may write to, add_calendar_event. None of their names is one of Assist's, so Home Assistant
+gives them to the model as they are, without a prefix. Timers are Assist's own tools, there for every Lena
 display (an Assist satellite with timers).
 """
 
@@ -44,6 +47,12 @@ def load_character() -> str:
     """Her character, word for word from character.md. Reads a file, so it runs in the executor."""
     return CHARACTER.read_text(encoding="utf-8").strip()
 
+
+# The first line of her part. Home Assistant introduces every API's prompt as "instructions for tools",
+# and hers comes after Assist's device list; this says the character that follows is her, always.
+WHO_YOU_ARE = (
+    "Everything from here on is you: who you are and how you talk in every reply, whether or not you use these tools."
+)
 
 SPOKEN = "You're talking through Home Assistant, so your replies are usually spoken aloud through the house's speakers."
 
@@ -452,22 +461,17 @@ class HistoryTool(_DisplayTool):
 
 
 class LenaAPI(llm.API):
-    """All of Lena for a conversation agent: her character, Assist's house tools, her context and her own
-    tools, in one API (see the top of this file for why one).
+    """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
+    character, her context and her own tools (see the top of this file for how the two fit together).
     """
 
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
-        """Her character, then Assist's prompt (the exposed devices), then her context (time, home,
-        feelings, memory), ending with the reminder to call a tool before saying something's done; and
-        Assist's tools beside her own, for one conversation.
+        """Her character, then her context (time, home, feelings, memory), ending with the reminder to call
+        a tool before saying something's done; and her own tools, for one conversation.
         """
         core = _core(self.hass)
-        # Home Assistant's own Assist API, as the agent would get it if Assist were ticked: same devices,
-        # same tools, same rules.
-        assist = await llm.async_get_api(self.hass, llm.LLM_API_ASSIST, llm_context)
         moments = [m for m in core.catalog.moments if m not in HOUSE_MOMENTS]
         tools: list[llm.Tool] = [
-            *assist.tools,
             RememberTool(),
             ForgetTool(),
             UpdateFactTool(),
@@ -490,16 +494,16 @@ class LenaAPI(llm.API):
         person = core.person_for(user_id=user) if user else None
         core.talked(person)
         context = core.context(person=person, device_id=llm_context.device_id, talking=True)
-        # Her character first, so she reads it before anything else; the reminder last: it only works
-        # there (see HOUSE_REMINDER in brain.py).
-        parts = [core.character, assist.api_prompt, SPOKEN, context, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
+        # Her character right after the line saying it's her; the reminder last: it only works there (see
+        # HOUSE_REMINDER in brain.py).
+        parts = [WHO_YOU_ARE, core.character, SPOKEN, context, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
         prompt = "\n\n".join(part for part in parts if part)
         return llm.APIInstance(
             api=self,
             api_prompt=prompt,
             llm_context=llm_context,
             tools=tools,
-            # Assist's tools describe their arguments with Home Assistant's selectors; this turns those
-            # into what the model reads, and leaves her own tools' plain arguments as they are.
-            custom_serializer=assist.custom_serializer,
+            # Her tools' arguments use Home Assistant's validators (cv.string, cv.boolean); this turns them
+            # into what the model reads, as Assist does for its own.
+            custom_serializer=llm.selector_serializer,
         )

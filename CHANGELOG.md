@@ -2,6 +2,25 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.5.2
+
+Lena now works **beside** Home Assistant's own **Device control** instead of copying it. Her agent ticks both, Device control first and Lena second: Device control brings your devices and the tools to control them, and Lena brings only what's hers (her character, her context and her own tools). Before, her API carried a full copy of Assist's tools and device list, so with both ticked everything was sent twice and every tool got an `assist__` or `lena__` prefix. **Update the integration**; the app doesn't change.
+
+- **Her API is slimmer.** It no longer includes Assist's tools or Assist's prompt (the device list). Her tools are only hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, alarms and reminders, `set_volume`, `announce` and `add_calendar_event`. None shares a name with one of Assist's, so Home Assistant passes them on without a prefix.
+- **Her agent ticks Device control, then Lena.** Home Assistant joins the two prompts in the order they're ticked, so the model reads the device list first, then her part, which starts with a line saying that what follows is who she is in every reply (not only how to use her tools), then her character word for word, her context and memory, and last the **Before you answer** lines. Her character is unchanged.
+- **Agents from earlier versions are put right by themselves.** When Lena starts, her own agent (the one her setup made) gets Device control ticked first and Lena last if it isn't already; any other API you ticked on it stays. So after updating, untick nothing: just restart Home Assistant. No other agent is touched. Configure → **Her voice assistant** does the same, and if you tick them by hand, tick **Device control** first.
+- **Her agent's Instructions** line now says her character follows Home Assistant's device list ("You are Lena. Who you are and how you talk follow below, after Home Assistant's device list."). Her own agent gets it when Lena starts, if its line is still the one setup wrote before; a line you wrote yourself is left alone.
+
+### Repository
+
+- `tools/personality_check.py` sends the new order (Device control's part, then hers, each after Home Assistant's own line), with Home Assistant 2026.12's tool names, and `tools/check.py` keeps its copy of her first line the same as the integration's.
+- The start-up check (real Home Assistant) checks that her API brings only her own tools, and that Device control and Lena ticked together join with no tool sent twice, no prefixes and her part last. New tests cover the same and putting right an older agent.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.5)
+
 ## 2026.12.5
 
 Lena now follows the same standard as the owner's other Home Assistant integrations: date versions, a new repository name, translated names and errors, diagnostics, and stricter, pinned and telemetry-free workflows. Nothing changes in how she talks or what she does. **Update the integration and the app.**

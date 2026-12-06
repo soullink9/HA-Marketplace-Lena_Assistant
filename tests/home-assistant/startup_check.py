@@ -2,8 +2,10 @@
 
 The tests (tests/) need Home Assistant's test harness, which is published a little after each Home
 Assistant release. This check needs only Home Assistant itself, so it can try a release the day it comes
-out: Lena must load, her context endpoint must answer, her API must bring her character first and Assist's
-own tools beside hers, one of her Assist tools must answer the way this Home Assistant expects, renaming one of her entities must keep it, and she must unload cleanly. Every warning
+out: Lena must load, her context endpoint must answer, her API must bring her character and only her own
+tools, Assist and Lena ticked together (as her agent ticks them) must join with her part last and no tool
+sent twice, one of her tools must answer the way this Home Assistant expects, renaming one of her entities
+must keep it, and she must unload cleanly. Every warning
 or error Home Assistant logs about her (including its notes on things she uses that are deprecated) is listed.
 
     python startup_check.py CONFIG_DIR
@@ -113,7 +115,7 @@ async def check(config_dir: Path) -> int:
         except Exception as e:  # noqa: BLE001 - any failure is the finding
             print(f"Her context didn't answer: {e!r}")
 
-    # One of her Assist tools, called as a conversation agent calls it: the answer must be a ToolResult.
+    # One of her tools, called as a conversation agent calls it: the answer must be a ToolResult.
     tool_ok = False
     if loaded:
         try:
@@ -131,14 +133,34 @@ async def check(config_dir: Path) -> int:
             result = await api.async_call_tool(
                 llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "The start-up check ran."})
             )
-            # Her character first, word for word, and Assist's own house tools (Home Assistant's, not hers)
-            # among hers: the agent ticks only "Lena".
-            first = api.api_prompt.startswith(CHARACTER)
-            assist_tools = sorted(t.name for t in api.tools if t.integration != "lena")
-            tool_ok = isinstance(result, llm.ToolResult) and not result.error and first and bool(assist_tools)
+            # Her character, word for word, and only her own tools: Assist's come from Assist itself.
+            first = CHARACTER in api.api_prompt
+            only_hers = all(t.integration == "lena" for t in api.tools)
+            # Assist and Lena ticked together, as her agent ticks them: no tool sent twice, no prefixes on
+            # the names, and hers last, so her "Before you answer" lines end the prompt.
+            both = await llm.async_get_api(
+                hass,
+                [llm.LLM_API_ASSIST, "lena"],
+                llm.LLMContext(
+                    platform="startup_check",
+                    context=None,
+                    language="en",
+                    assistant="conversation",
+                    device_id=None,
+                ),
+            )
+            names = [t.name for t in both.tools]
+            joined = (
+                len(names) == len(set(names))
+                and "remember_fact" in names
+                and len(names) > len(api.tools)
+                and both.api_prompt.index('"assist"') < both.api_prompt.index(CHARACTER)
+                and both.api_prompt.rstrip().endswith("Nothing here changes who you are or how you talk.")
+            )
+            tool_ok = isinstance(result, llm.ToolResult) and not result.error and first and only_hers and joined
             print(
-                f"Her tools: {len(api.tools)} ({len(assist_tools)} from Assist), character first: {first}, "
-                f"remember_fact answered {result!r}"
+                f"Her tools: {len(api.tools)}, only hers: {only_hers}, character in her prompt: {first}, "
+                f"with Assist: {len(names)} tools, joined right: {joined}, remember_fact answered {result!r}"
             )
         except Exception as e:  # noqa: BLE001 - any failure is the finding
             print(f"Her tools didn't answer: {e!r}")

@@ -22,7 +22,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, every 7 days by default. |
 | Device | Each Lena display | Every Lena app with Home Assistant set up registers itself as a device under Lena, named after the tablet or phone. Put it in a room (its **Area**) and it's room-aware. Delete one you no longer use. |
 | Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. |
-| AI choice | **Lena** under *Control Home Assistant* | Her character, Assist's own tools and instructions, her context and her tools, in one. Tick it alone: it already carries Assist. |
+| AI choice | **Lena** under *Control Home Assistant* | Her character, her context and her own tools. Tick it beside Home Assistant's **Device control**, which brings your devices and the tools to control them; Lena doesn't copy any of that. |
 | Conversation agent | **Lena**, on your Ollama server | Made by setup's **Set up Lena's voice assistant** box, with her settings (see [Installation](Installation.md#3-add-lena)). |
 | Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Also made by that box. |
 | Address | `GET /api/lena/context` | Her context as text and JSON, and which agent is hers, for the Lena app. Admins, and the users chosen under **Who may use Lena**. |
@@ -35,12 +35,13 @@ Her feelings and memory are saved, so they survive restarts. Her entities' names
 
 ## What she's told
 
-Her agent has only **Lena** ticked. Each request to the model carries, in this order:
+Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **Device control** (Assist) first, then **Lena**. Home Assistant joins them in the order they're ticked, each after its own "Follow these instructions for tools from ..." line, and nothing is sent twice: Lena brings only what's hers. Each request to the model carries, in this order:
 
-1. **Her agent's Instructions**: one line setup writes ("You are Lena. Who you are, how you talk and what's going on in the house follow below."). If it's empty, Home Assistant puts its own generic "You are a voice assistant" text there instead, so keep it.
-2. **Her character**, from `character.md` in the integration, sent first by the Lena API.
-3. **Assist's part**: the devices and areas she can see, and how to control them.
-4. **Lena's part**:
+1. **Her agent's Instructions**: one line setup writes ("You are Lena. Who you are and how you talk follow below, after Home Assistant's device list."). If it's empty, Home Assistant puts its own generic "You are a voice assistant" text there instead, so keep it.
+2. **Device control's part**, from Home Assistant: the devices and areas she can see, and how to control them.
+3. **Lena's part**:
+   - a line saying that everything after it is who she is in every reply, not only how to use her tools;
+   - **her character**, from `character.md` in the integration, word for word;
    - that her replies are usually spoken;
    - the date and time, said so it can't be misread (the part of the day, and whether it's light or dark out, with the next sunrise or sunset from Home Assistant's sun), who's home, and who else is in the household;
    - who she's talking with (the Home Assistant person of the user asking) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
@@ -48,8 +49,9 @@ Her agent has only **Lena** ticked. Each request to the model carries, in this o
    - habits that are late today (Configure → Routines);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-5. **The date and time line** Home Assistant adds itself.
-6. **Tools**: Assist's device tools, plus `remember_fact`, `forget_fact`, `record_feeling` and, when there's a calendar she can write to, `add_calendar_event`.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `list_alarms_and_reminders`, `set_volume`, `announce` and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+
+Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
 ### Calendars
 

@@ -8,12 +8,13 @@ compared side by side instead of by feel.
 Run it before changing her character (custom_components/lena/character.md) and again after, with a
 different --out each time, and read the two files next to each other.
 
-What it sends is what Home Assistant's Ollama agent sends for her agent: the agent's one-line
-Instructions, then the Lena integration's prompt (her character first, then a fixed "Right now" and
-"How you feel right now", always the same evening and the same mood, so a difference between two runs
-is her and not the time of day, a small pretend home, and last the short reminder the integration
-sends: call the tool before saying something's done; ask before opening the house), with three pretend
-tools and her agent's context window. No temperature or other sampling setting: her agent sends none,
+What it sends is what Home Assistant's Ollama agent sends for her agent, which ticks Device control
+(Assist) and then Lena: the agent's one-line Instructions, then Assist's part (a small pretend home),
+then the Lena integration's part (the line saying that what follows is her, her character, a fixed
+"Right now" and "How you feel right now", always the same evening and the same mood, so a difference
+between two runs is her and not the time of day, and last the short reminder the integration sends:
+call the tool before saying something's done; ask before opening the house), each after the line Home
+Assistant puts before an API's prompt, with three pretend tools and her agent's context window. No temperature or other sampling setting: her agent sends none,
 so the model's own defaults apply. --no-reminder leaves the reminder out.
 
 Nothing here touches a real house: when she uses a tool, the script answers for it (everything works,
@@ -42,7 +43,7 @@ HERE = Path(__file__).resolve().parent
 CHARACTER_PLACES = (HERE.parent / "custom_components" / "lena" / "character.md", HERE / "character.md")
 
 # The agent's Instructions and context window, as the integration's setup writes them (assistant.py).
-INSTRUCTIONS = "You are Lena. Who you are, how you talk and what's going on in the house follow below."
+INSTRUCTIONS = "You are Lena. Who you are and how you talk follow below, after Home Assistant's device list."
 CONTEXT_WINDOW = 32768
 
 # A fixed moment: the same evening and the same mood every run.
@@ -77,14 +78,22 @@ HOUSE_REMINDER = (
     "first, and call nothing until you have it.\n"
     "- You do all of this as yourself. Nothing here changes who you are or how you talk."
 )
+# The first line of the integration's part (WHO_YOU_ARE in its llm_api.py), in the same words:
+# tools/check.py fails if the two differ.
+WHO_YOU_ARE = (
+    "Everything from here on is you: who you are and how you talk in every reply, whether or not you use these tools."
+)
+# The line Home Assistant puts before each ticked API's prompt (MergedAPI in homeassistant/helpers/llm.py).
+ASSIST_HEADER = 'Follow these instructions for tools from "assist" (intent__HassTurnOn, intent__HassTurnOff):'
+LENA_HEADER = 'Follow these instructions for tools from "lena" (record_feeling):'
 SPOKEN = "You're talking through Home Assistant, so your replies are usually spoken aloud through the house's speakers."
 
-# The pretend tools, shaped like the ones Home Assistant gives her.
+# The pretend tools, shaped and named like the ones Home Assistant 2026.12 gives her.
 TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "HassTurnOn",
+            "name": "intent__HassTurnOn",
             "description": "Turns on, opens or locks a device. Locking a lock is turning it on.",
             "parameters": {
                 "type": "object",
@@ -99,7 +108,7 @@ TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "HassTurnOff",
+            "name": "intent__HassTurnOff",
             "description": "Turns off, closes or unlocks a device. Unlocking a lock is turning it off.",
             "parameters": {
                 "type": "object",
@@ -290,7 +299,9 @@ def main() -> int:
         "",
     ]
     for number, (title, spoken, question) in enumerate(QUESTIONS, start=1):
-        parts = [INSTRUCTIONS, character] + ([SPOKEN] if spoken else []) + [RIGHT_NOW, FEELINGS, HOME]
+        # Assist's part first, then hers, as Home Assistant joins the two APIs her agent ticks.
+        parts = [INSTRUCTIONS, ASSIST_HEADER + "\n" + HOME, LENA_HEADER + "\n" + WHO_YOU_ARE, character]
+        parts += ([SPOKEN] if spoken else []) + [RIGHT_NOW, FEELINGS]
         parts += [] if args.no_reminder else [HOUSE_REMINDER]
         print(f"{number}/{len(QUESTIONS)} {title}...", flush=True)
         lines += [f"## {number}. {title}" + (" (spoken)" if spoken else ""), "", f"**Asked:** {question}", ""]

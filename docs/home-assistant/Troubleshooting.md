@@ -13,8 +13,8 @@ To see what she's doing, turn on debug logging: Settings → Devices & services 
 Example: "Sure thing! How can I help you today?" Her character isn't reaching the model.
 
 1. Check the voice assistant you're using is **Lena** (Settings → Voice assistants), and that its conversation agent is the **Lena** agent on your Ollama server.
-2. Open that agent's options: only **Lena** should be ticked under Control Home Assistant, and its Instructions should be the one line setup wrote ("You are Lena..."). Empty Instructions make Home Assistant send its own generic "You are a voice assistant" text. Configure → **Her voice assistant** in the Lena integration puts all of this back.
-3. Look at what was sent in the assistant's debug view (Settings → Voice assistants → Lena → ⋮ → Debug): her character should come right after the Instructions.
+2. Open that agent's options: **Device control** and **Lena** should both be ticked under Control Home Assistant, and its Instructions should be the one line setup wrote ("You are Lena..."). Empty Instructions make Home Assistant send its own generic "You are a voice assistant" text. Configure → **Her voice assistant** in the Lena integration puts all of this back.
+3. Look at what was sent in the assistant's debug view (Settings → Voice assistants → Lena → ⋮ → Debug): her character should come after the device list, under the line 'Follow these instructions for tools from "lena"'. If tool names there start with `assist__` or `lena__`, two APIs bring the same tools: update Lena, then Configure → **Her voice assistant** puts her agent right.
 4. If you edited `custom_components/lena/character.md`, restart Home Assistant after copying it in.
 5. Make sure the context window is large enough (see [Performance tuning](Performance-Tuning.md)). A window too small for her character, the house and the conversation cuts off the start of what's sent, which is where her character is.
 
@@ -64,7 +64,7 @@ Make its description in `feelings.yaml` calmer, or lower **Chance per hour a moo
 ## She records feelings all the time, or never
 
 - All the time: smaller models over-use tools. Use `gemma4:12b` or larger.
-- Never: check **Lena** is ticked under Control Home Assistant on her agent. She's told to use it only when something genuinely lands, so a plain request won't trigger it.
+- Never: check **Device control** and **Lena** are both ticked under Control Home Assistant on her agent. She's told to use it only when something genuinely lands, so a plain request won't trigger it.
 
 ## She says she saved a memory but nothing is in the list
 

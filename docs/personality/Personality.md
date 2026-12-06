@@ -22,7 +22,7 @@ The full text is `custom_components/lena/character.md`. It's the `MESSAGE system
 
 ## How it reaches her
 
-Her voice assistant is Home Assistant's own Ollama conversation agent, with the **Lena** API ticked as its only API. In every request the agent sends a one-line instruction ("You are Lena..."), then the Lena API's prompt, which is her character first, then Home Assistant's own Assist instructions, then her mood, the house and her memory, and last three lines that make her call a tool before saying something's done. Nothing about her lives in Ollama any more: `gemma4:12b` is the plain model.
+Her voice assistant is Home Assistant's own Ollama conversation agent, with Home Assistant's **Device control** and the **Lena** API ticked, in that order. In every request the agent sends a one-line instruction ("You are Lena..."), then Device control's instructions and device list, then the Lena API's prompt: a line saying that what follows is who she is, her character, her mood, the house and her memory, and last three lines that make her call a tool before saying something's done. Nothing about her lives in Ollama any more: `gemma4:12b` is the plain model.
 
 ## Editing her
 
@@ -61,6 +61,6 @@ Setup's **Set up Lena's voice assistant** box makes the agent with these. Home A
 | Context window size | 32768 | Room for her character, Home Assistant's device list and tools, and a long conversation. |
 | Keep alive | -1 (forever) | She stays loaded, so the first answer of the day isn't slow. |
 | Think before responding | Off | Thinking makes voice answers much slower. |
-| Control Home Assistant | Lena only | Her API already includes Assist's tools and instructions. Ticking Assist as well would send them twice. |
+| Control Home Assistant | Device control, then Lena | Device control brings the devices and their tools; Lena brings only what's hers, so nothing is sent twice. In this order her part, with its Before you answer lines, comes last. |
 
 More on speed and memory use: [Performance tuning](../home-assistant/Performance-Tuning.md). How her feelings work: [Her feelings](Moods.md).

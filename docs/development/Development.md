@@ -113,6 +113,7 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | If you change... | ...also update |
 |---|---|
 | Her character | Only `custom_components/lena/character.md`. Nothing else repeats it. Test with `tools/personality_check.py --runs 3` before and after. |
+| The APIs her agent ticks, or their order (Device control, then Lena) | `AGENT_APIS` in `assistant.py` (and `async_fix_agent_apis` there, which puts them right on an agent an older setup made), the first line of her part (`WHO_YOU_ARE` in `llm_api.py`, copied in `tools/personality_check.py`; `tools/check.py` keeps them the same), and [What she's told](../home-assistant/Integration.md#what-shes-told). Test a change with `tools/personality_check.py --runs 3` before releasing it. |
 | The reminder sent last (**Before you answer**) | `HOUSE_REMINDER` in `custom_components/lena/brain.py` and the copy in `tools/personality_check.py` (`tools/check.py` keeps them the same). Test a change with that script before releasing it. |
 | A feeling's name (adding, renaming) | `feelings.yaml`; the tables in `brain.py` if her drift uses it; moments she sets herself are offered from it by `llm_api.py`, except the ones the house sets (`HOUSE_MOMENTS`). See [Her feelings](../personality/Moods.md#adding-or-removing-one). |
 | An entity ID the integration creates | The [integration](../home-assistant/Integration.md) and [installation](../home-assistant/Installation.md) pages, and `DEFAULT_MEMORY_LIST` in the app's `Prefs.kt` |
