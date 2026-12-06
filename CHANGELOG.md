@@ -2,7 +2,7 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions follow [Semantic Versioning](https://semver.org/); while it's below 1.0, anything may still change between releases.
 
-## [Unreleased]
+## [0.7.2] - 2026-12-06
 
 The app installs on **Android 11** again, so it runs on the **Nvidia Shield**, whose newest software is Android 11. **Update the app** (on a Shield, install it as in [Lena on Android TV](docs/app/Android-TV.md)). Nothing changes on Android 13 and newer.
 
@@ -12,6 +12,11 @@ The app installs on **Android 11** again, so it runs on the **Nvidia Shield**, w
 - **Hearing on Android 11 and 12.** The on-device recognizer is used from Android 12 (before that, the device's own speech service, as on a TV), and only Android 13 and later can give the recognizer Lena's microphone, so before that it opens its own and the microphone briefly changes hands after her name. Home Assistant's speech-to-text, the default, works the same on every version. The on-device model's download is only started on Android 13 and later.
 - **Notifications before Android 13** need no permission, so Lena doesn't ask for one; Android's own notification settings still apply.
 - **Older-Android fallbacks**: Material's own colours before Android 12 (no wallpaper colours there); the orb darkens without blurring and the glow uses a standard corner before Android 12; Settings has no **Add the Quick Settings tile** before Android 13 (Quick Settings' own edit button adds it); the Quick Settings tile opens the sheet with Android's older call before Android 14; updates check their signature with the calls every Android has; the launch screen colours moved to `values-v31` theme folders; `SCHEDULE_EXACT_ALARM` (up to Android 12) for her timers and alarms, as `USE_EXACT_ALARM` only exists from Android 13; and before Android 12, a sign-in that can't find a `.local` address says Android before 12 doesn't look those up.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v0.7.0)
+- Lena Android App: Need to update
 
 ## [0.7.1] - 2026-12-06
 
