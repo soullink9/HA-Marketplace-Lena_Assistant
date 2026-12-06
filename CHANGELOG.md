@@ -1,6 +1,35 @@
 # Changelog
 
-Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions follow [Semantic Versioning](https://semver.org/); while it's below 1.0, anything may still change between releases.
+Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
+
+## 2026.12.5
+
+Lena now follows the same standard as the owner's other Home Assistant integrations: date versions, a new repository name, translated names and errors, diagnostics, and stricter, pinned and telemetry-free workflows. Nothing changes in how she talks or what she does. **Update the integration and the app.**
+
+- **Versions are dates now.** This release is 2026.12.5 (a second release on the same day would be 2026.12.5.2), the way Home Assistant numbers its own releases. It sorts above 0.7.2, so the Marketplace and the app offer it as an update as usual.
+- **The repository is now `soullink9/HA-Marketplace-Lena_Assistant`** (it was `Lena-Personal_AI_Assistant`). GitHub and Gitea send the old address on to the new one, so nothing stops working, but it's worth removing Lena's custom repository in the Marketplace and adding the new address (the README's Marketplace badge does it). In the app, a Gitea update address typed with the old name keeps working.
+- **Download diagnostics** (Settings → Devices & services → Lena → ⋮): her settings and state for a bug report, with the people, phones, household and users in her settings, the reasons for her feelings and her memories' text left out.
+- **Her entities' names and icons come from the integration's translations and icons**, and her actions have icons. The names are the same as before, so entity IDs don't change.
+- **Error messages from her actions and nicknames come from the integration's translations**, in the same words (without the closing full stop, which Home Assistant leaves off).
+- **The six Configure settings that had no explanation have one** (her day, being missed, lonely, the weather, how long a mood lasts).
+- **Photo details from Immich are fetched more carefully**: no redirects (the request carries Immich's API key, which must never go to another address), at most 1 MiB, JSON only, and only for real Immich photo IDs; anything odd in Immich's answer is ignored.
+- **Each release also has `lena.zip`**, the integration on its own, for installing by hand.
+- The blueprint says it needs Home Assistant 2026.12.0.
+
+### Repository
+
+- The workflows follow the playbook: every workflow turns the GitHub CLI's telemetry off (`GH_TELEMETRY`, `DO_NOT_TRACK`) and runs in bash; GitHub actions are pinned by commit SHA and Gitea's images by digest; `actions/checkout` keeps no credentials; the Gitea workflows declare their permissions. `tools/check.py` checks all of it. No secret was renamed.
+- `home-assistant.yml` is now `ci.yml` (ruff, the zip, the tests, the start-up check and hassfest, on every push and pull request and weekly), and the Marketplace's check is `validate.yml` (daily).
+- ruff checks and formats all of the Python (`pyproject.toml`, pinned by hash in `requirements-ci.txt`, `scripts/check_python.sh`), on Gitea, on GitHub and before every release; the code was formatted with it. The integration drops `from __future__ import annotations` and imports probatio by its own name.
+- The release tag is checked strictly (a date version) before it's used, and releases are titled `V2026.12.5`. GitHub's catch-up still releases the 0.x tags it may be missing.
+- The config flow sets `MINOR_VERSION` and the integration has `async_migrate_entry`, for when what an entry stores changes.
+- The start-up check also checks her names, a translated error and diagnostics on the newest Home Assistant.
+- New: `SECURITY.md` (report vulnerabilities privately), `CODE_OF_CONDUCT.md`, an issue form for bug reports; the README follows the playbook's order, with Marketplace and setup badges; `docs/assets` is `docs/images`; the installation page says how to remove Lena, and troubleshooting how to turn on debug logging.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
 
 ## [0.7.2] - 2026-12-06
 

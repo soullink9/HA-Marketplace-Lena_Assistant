@@ -93,4 +93,4 @@ Everything else was written for this project, with help from Claude, Anthropic's
 
 ## License
 
-[GNU General Public License v3.0](LICENSE). You may use, study, share and change Lena; if you share a changed version, share its source under the same licence. Third-party models and code included in the repository keep their own licences: see [Third-party notices](THIRD_PARTY_NOTICES.md).
+[GNU General Public License v3.0](LICENSE) (a copy ships in the integration folder, `custom_components/lena/LICENSE`). You may use, study, share and change Lena; if you share a changed version, share its source under the same licence. Third-party models and code included in the repository keep their own licences: see [Third-party notices](THIRD_PARTY_NOTICES.md).
