@@ -1,7 +1,5 @@
 """Her Mood, Energy and Moment, as dropdowns you can watch, use in automations, or set by hand."""
 
-from __future__ import annotations
-
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -28,11 +26,13 @@ def device_info() -> DeviceInfo:
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     """Her three feelings as selects: you can see them, use them in automations and set them by hand."""
     core: LenaCore = entry.runtime_data
-    async_add_entities([
-        FeelingSelect(core, "mood", "Mood", "mdi:emoticon-outline"),
-        FeelingSelect(core, "energy", "Energy", "mdi:battery-heart-variant"),
-        FeelingSelect(core, "moment", "Moment", "mdi:lightning-bolt-outline"),
-    ])
+    async_add_entities(
+        [
+            FeelingSelect(core, "mood"),
+            FeelingSelect(core, "energy"),
+            FeelingSelect(core, "moment"),
+        ]
+    )
 
 
 class FeelingSelect(SelectEntity):
@@ -41,12 +41,13 @@ class FeelingSelect(SelectEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, core: LenaCore, kind: str, name: str, icon: str) -> None:
-        """One of her feelings: kind is mood, energy or moment."""
+    def __init__(self, core: LenaCore, kind: str) -> None:
+        """One of her feelings: kind is mood, energy or moment. Its name comes from translations/en.json and
+        its icon from icons.json, by the same key.
+        """
         self._core = core
         self._kind = kind
-        self._attr_name = name
-        self._attr_icon = icon
+        self._attr_translation_key = kind
         self._attr_unique_id = f"lena_{kind}"
         self._attr_device_info = device_info()
 

@@ -13,15 +13,12 @@ A display that gets no answer in time (Home Assistant restarting, a slow network
 answers are better than none. With Configure's "Only one display answers" off, every claim wins at once.
 """
 
-from __future__ import annotations
-
 import asyncio
-import time
 from dataclasses import dataclass, field
+import time
 from typing import Any
 
 from aiohttp import web
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
@@ -44,6 +41,7 @@ class Arbiter:
     """Gathers the claims for each "Hey Lena" and decides who answers."""
 
     def __init__(self, hass: HomeAssistant, core) -> None:
+        """Decides which display answers when several hear her name."""
         self.hass = hass
         self.core = core
         self._round: _Round | None = None
@@ -63,9 +61,15 @@ class Arbiter:
             # The same words heard late: the display that already answered keeps the turn, except that a phone
             # in someone's hand always answers (the app doesn't wait for this answer there anyway).
             return handheld or current.winner == device_id
-        current.claims.append({
-            "id": device_id, "level": level, "score": score, "handheld": handheld, "order": len(current.claims),
-        })
+        current.claims.append(
+            {
+                "id": device_id,
+                "level": level,
+                "score": score,
+                "handheld": handheld,
+                "order": len(current.claims),
+            }
+        )
         if handheld:
             self._decide(current)  # someone's holding a phone and talking to it: no need to wait
         try:
@@ -95,6 +99,7 @@ class LenaWakeView(HomeAssistantView):
     requires_auth = True
 
     async def post(self, request: web.Request) -> web.Response:
+        """A display that heard her name claims the answer, and is told whether it's the one."""
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
@@ -112,7 +117,7 @@ class LenaWakeView(HomeAssistantView):
         try:
             level = float(body.get("level") or 0.0)
             score = float(body.get("score") or 0.0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return self.json_message("level and score are numbers", status_code=400)
         answer = await core.arbiter.claim(device.id, level, score, bool(body.get("handheld")))
         if answer:

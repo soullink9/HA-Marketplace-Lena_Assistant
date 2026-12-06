@@ -6,9 +6,12 @@ workflows, so a mistake here would stop or spoil a release.
 Run from the repository root:  python3 tests/release/test_release.py   (tools/check.py runs it too)
 Python's standard library only; nothing is built, downloaded or published for real.
 """
+
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from pathlib import Path
 import re
 import struct
 import subprocess
@@ -16,14 +19,12 @@ import sys
 import tempfile
 import threading
 import zipfile
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_apk  # noqa: E402 - the scripts folder, added just above
-import publish_gitea_release as publish  # noqa: E402,F401 - imported so a syntax error fails here too
 import missing_releases  # noqa: E402
+import publish_gitea_release as publish  # noqa: E402,F401 - imported so a syntax error fails here too
 import release_notes  # noqa: E402
 
 REPO = "soullink9/Lena-Personal_AI_Assistant"
@@ -46,24 +47,34 @@ tag = f"v{version}"
 
 def notes_script(tag, notes_file="notes.md"):
     """Run the script as the workflows do; returns (exit code, what it printed, its error)."""
-    out = subprocess.run([sys.executable, str(ROOT / "scripts/release_notes.py"), tag, REPO, str(tmp / notes_file)],
-                         capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/release_notes.py"), tag, REPO, str(tmp / notes_file)],
+        capture_output=True,
+        text=True,
+    )
     return out.returncode, out.stdout, out.stderr
 
 
 versions = release_notes.project_versions()
-check(len(versions) == 2 and set(versions.values()) == {version},
-      f"the app and the integration both say {version}")
+check(len(versions) == 2 and set(versions.values()) == {version}, f"the app and the integration both say {version}")
 code, out, err = notes_script(tag)
 notes = (tmp / "notes.md").read_text() if code == 0 else ""
-check(code == 0 and f"title=v{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
-      f"the project's own version: notes written, title, APK name and pre-release given to the workflow ({out.strip()!r} {err.strip()!r})")
+check(
+    code == 0 and f"title=v{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
+    f"the project's own version: notes written, title, APK name and pre-release given to the workflow ({out.strip()!r} {err.strip()!r})",
+)
 apk_url = f"https://github.com/{REPO}/releases/download/{tag}/lena-v{version}.apk"
-check(notes.startswith("## Install") and apk_url in notes and "## What's in it" in notes,
-      "notes give the install steps with the APK's GitHub download address, then the changelog")
-check(release_notes.absolute_links(release_notes.changelog_section(version), REPO, tag) in notes,
-      "…and the whole of this version's changelog section (with its links made absolute)")
-check(not re.search(r"\]\((?!https?:|#)", notes), "every link in the notes is absolute, so it works on the release page")
+check(
+    notes.startswith("## Install") and apk_url in notes and "## What's in it" in notes,
+    "notes give the install steps with the APK's GitHub download address, then the changelog",
+)
+check(
+    release_notes.absolute_links(release_notes.changelog_section(version), REPO, tag) in notes,
+    "…and the whole of this version's changelog section (with its links made absolute)",
+)
+check(
+    not re.search(r"\]\((?!https?:|#)", notes), "every link in the notes is absolute, so it works on the release page"
+)
 check(f"https://github.com/{REPO}/blob/{tag}/docs/app/Installation.md" in notes, "…pointing at GitHub, at the tag")
 check(notes_script(f"V{version}", "notes-capital.md")[0] == 0, "a capital V typed by mistake is fine")
 
@@ -73,50 +84,104 @@ code, _, err = notes_script(f"v{version}-beta")
 check(code != 0 and "plain version" in err, f"a version with a suffix: refused, Lena has none ({err.strip()})")
 
 changelog = "## [Unreleased]\n\n- next\n\n## [0.6.11] - 2026-11-07\n\nEleven.\n\n## [0.6.1] - 2026-11-01\n\nOne.\n"
-check(release_notes.changelog_section("0.6.1", changelog) == "One." and release_notes.changelog_section("0.6.11", changelog) == "Eleven.",
-      "the changelog is matched on the whole version: 0.6.1 doesn't take 0.6.11's section")
+check(
+    release_notes.changelog_section("0.6.1", changelog) == "One."
+    and release_notes.changelog_section("0.6.11", changelog) == "Eleven.",
+    "the changelog is matched on the whole version: 0.6.1 doesn't take 0.6.11's section",
+)
 check(release_notes.changelog_section("0.6.12", changelog) is None, "a version with no changelog section: none found")
-update_list = ("### What to update\n\n- Lena HA Integration: Need to update\n"
-               "- Lena Android App: No update needed (oldest working v0.6.1)\n")
-check(release_notes.missing_update_lines("Some change.\n\n" + update_list) == [],
-      "a section that says what to update for every part is complete")
-check(release_notes.missing_update_lines(update_list.replace("- Lena HA Integration: Need to update\n", "")) == ["Lena HA Integration"]
-      and release_notes.missing_update_lines(update_list.replace("Lena HA Integration: Need to update", "Lena HA Integration: maybe")) == ["Lena HA Integration"],
-      "a part left out, or not said plainly (Need to update / No update needed (oldest working vX.Y.Z)), is missing")
-check(release_notes.missing_update_lines(update_list.replace(" (oldest working v0.6.1)", "", 1)) == ["Lena Android App"],
-      "a bare 'No update needed', without the oldest version that works, is missing too")
-check(release_notes.missing_update_lines(update_list.replace("Lena HA Integration: Need to update", "Lena HA Integration: Removed: you can delete it")) == ["Lena HA Integration"],
-      "one of Lena's own parts can't be removed")
-old_list = ("### What to update\n\n- Modelfile: No update needed (oldest working v0.6.10)\n- Lena HA Integration: Need to update\n"
-            "- Lena Android App: No update needed (oldest working v0.6.10)\n- Voice Bridge: No update needed (oldest working v0.6.10)\n")
-need_all = ("### What to update\n\n- Modelfile: Need to update\n- Lena HA Integration: Need to update\n"
-            "- Lena Android App: Need to update\n- Voice Bridge: Need to update\n")
-removal = ("### What to update\n\n- Lena HA Integration: Need to update\n- Lena Android App: Need to update\n"
-           "- Modelfile: Removed: you can delete it\n- Voice Bridge: Removed: you can delete it\n")
-history = ("## [0.7.1] - 2026-12-09\n\nNext.\n\n" + update_list.replace("v0.6.1)", "v0.7.0)")
-           + "\n## [0.7.0] - 2026-12-08\n\nAssist only.\n\n" + removal
-           + "\n## [0.6.12] - 2026-11-09\n\nTwelve.\n\n" + old_list
-           + "\n## [0.6.11] - 2026-11-08\n\nEleven.\n\n" + old_list
-           + "\n## [0.6.10] - 2026-11-07\n\nTen.\n\n" + need_all + "\n## [0.6.9] - 2026-11-06\n\nNo list yet.\n")
-check(release_notes.oldest_working_problems(history) == [],
-      "oldest working versions that point at the last release that needed the part are right (0.6.10 after 0.6.9: numbers, "
-      "not text), and parts removed in 0.7.0 aren't asked for after it")
-stale = history.replace("Modelfile: No update needed (oldest working v0.6.10)", "Modelfile: No update needed (oldest working v0.6.9)", 1)
-check(release_notes.oldest_working_problems(stale) == ["0.6.12: Modelfile names v0.6.9, but the last release that needed it was v0.6.10"],
-      "an oldest working version older than the last release that changed the part is caught")
+update_list = (
+    "### What to update\n\n- Lena HA Integration: Need to update\n"
+    "- Lena Android App: No update needed (oldest working v0.6.1)\n"
+)
+check(
+    release_notes.missing_update_lines("Some change.\n\n" + update_list) == [],
+    "a section that says what to update for every part is complete",
+)
+check(
+    release_notes.missing_update_lines(update_list.replace("- Lena HA Integration: Need to update\n", ""))
+    == ["Lena HA Integration"]
+    and release_notes.missing_update_lines(
+        update_list.replace("Lena HA Integration: Need to update", "Lena HA Integration: maybe")
+    )
+    == ["Lena HA Integration"],
+    "a part left out, or not said plainly (Need to update / No update needed (oldest working vX.Y.Z)), is missing",
+)
+check(
+    release_notes.missing_update_lines(update_list.replace(" (oldest working v0.6.1)", "", 1)) == ["Lena Android App"],
+    "a bare 'No update needed', without the oldest version that works, is missing too",
+)
+check(
+    release_notes.missing_update_lines(
+        update_list.replace("Lena HA Integration: Need to update", "Lena HA Integration: Removed: you can delete it")
+    )
+    == ["Lena HA Integration"],
+    "one of Lena's own parts can't be removed",
+)
+old_list = (
+    "### What to update\n\n- Modelfile: No update needed (oldest working v0.6.10)\n- Lena HA Integration: Need to update\n"
+    "- Lena Android App: No update needed (oldest working v0.6.10)\n- Voice Bridge: No update needed (oldest working v0.6.10)\n"
+)
+need_all = (
+    "### What to update\n\n- Modelfile: Need to update\n- Lena HA Integration: Need to update\n"
+    "- Lena Android App: Need to update\n- Voice Bridge: Need to update\n"
+)
+removal = (
+    "### What to update\n\n- Lena HA Integration: Need to update\n- Lena Android App: Need to update\n"
+    "- Modelfile: Removed: you can delete it\n- Voice Bridge: Removed: you can delete it\n"
+)
+history = (
+    "## [0.7.1] - 2026-12-09\n\nNext.\n\n"
+    + update_list.replace("v0.6.1)", "v0.7.0)")
+    + "\n## [0.7.0] - 2026-12-08\n\nAssist only.\n\n"
+    + removal
+    + "\n## [0.6.12] - 2026-11-09\n\nTwelve.\n\n"
+    + old_list
+    + "\n## [0.6.11] - 2026-11-08\n\nEleven.\n\n"
+    + old_list
+    + "\n## [0.6.10] - 2026-11-07\n\nTen.\n\n"
+    + need_all
+    + "\n## [0.6.9] - 2026-11-06\n\nNo list yet.\n"
+)
+check(
+    release_notes.oldest_working_problems(history) == [],
+    "oldest working versions that point at the last release that needed the part are right (0.6.10 after 0.6.9: numbers, "
+    "not text), and parts removed in 0.7.0 aren't asked for after it",
+)
+stale = history.replace(
+    "Modelfile: No update needed (oldest working v0.6.10)", "Modelfile: No update needed (oldest working v0.6.9)", 1
+)
+check(
+    release_notes.oldest_working_problems(stale)
+    == ["0.6.12: Modelfile names v0.6.9, but the last release that needed it was v0.6.10"],
+    "an oldest working version older than the last release that changed the part is caught",
+)
 newer = history.replace("Voice Bridge: Need to update", "Voice Bridge: No update needed (oldest working v0.6.12)")
-check(release_notes.oldest_working_problems(newer) == ["0.6.10: Voice Bridge names v0.6.12, which isn't an earlier release"],
-      "an oldest working version that's newer than its own release is caught")
-back = history.replace("## [0.7.1] - 2026-12-09\n\nNext.\n\n", "## [0.7.1] - 2026-12-09\n\nNext.\n\n- Voice Bridge: Need to update\n", 1)
-check(release_notes.oldest_working_problems(back) == ["0.7.1: names Voice Bridge, which v0.7.0 removed"],
-      "a part named again after the release that removed it is caught")
-check(release_notes.changelog_section("0.5.2", "## 0.5.2 (2026-11-01)\n\nOld style.\n") == "Old style.",
-      "a heading without brackets is read too")
-check(release_notes.release_title("0.6.12") == "v0.6.12" and release_notes.apk_name("0.6.12") == "lena-v0.6.12.apk",
-      "release title v0.6.12 and APK lena-v0.6.12.apk, as every Lena release has had")
-check(release_notes.absolute_links("[a](README.md#b) [c](https://x.y) [d](#e)", REPO, "v1")
-      == f"[a](https://github.com/{REPO}/tree/v1#b) [c](https://x.y) [d](#e)",
-      "README links go to the repository's front page; absolute links and anchors are left alone")
+check(
+    release_notes.oldest_working_problems(newer)
+    == ["0.6.10: Voice Bridge names v0.6.12, which isn't an earlier release"],
+    "an oldest working version that's newer than its own release is caught",
+)
+back = history.replace(
+    "## [0.7.1] - 2026-12-09\n\nNext.\n\n", "## [0.7.1] - 2026-12-09\n\nNext.\n\n- Voice Bridge: Need to update\n", 1
+)
+check(
+    release_notes.oldest_working_problems(back) == ["0.7.1: names Voice Bridge, which v0.7.0 removed"],
+    "a part named again after the release that removed it is caught",
+)
+check(
+    release_notes.changelog_section("0.5.2", "## 0.5.2 (2026-11-01)\n\nOld style.\n") == "Old style.",
+    "a heading without brackets is read too",
+)
+check(
+    release_notes.release_title("0.6.12") == "v0.6.12" and release_notes.apk_name("0.6.12") == "lena-v0.6.12.apk",
+    "release title v0.6.12 and APK lena-v0.6.12.apk, as every Lena release has had",
+)
+check(
+    release_notes.absolute_links("[a](README.md#b) [c](https://x.y) [d](#e)", REPO, "v1")
+    == f"[a](https://github.com/{REPO}/tree/v1#b) [c](https://x.y) [d](#e)",
+    "README links go to the repository's front page; absolute links and anchors are left alone",
+)
 
 # --- check_apk.py: what Lena's updater and Android's installer accept ------------------------------------------
 
@@ -160,9 +225,13 @@ def make_apk(name, manifest=None, pairs=((check_apk.V2_ID, b"certificate: CN=Len
     made += 1
     (tmp / f"apk{made}").mkdir()
     path = tmp / f"apk{made}" / name
-    contents = {"AndroidManifest.xml": manifest if manifest is not None else binary_manifest(
-        ["versionCode", "versionName", check_apk.PACKAGE, version, "android"]),
-        "classes.dex": b"dex\n035\0", "resources.arsc": b"\x02\0\x0c\0"}
+    contents = {
+        "AndroidManifest.xml": manifest
+        if manifest is not None
+        else binary_manifest(["versionCode", "versionName", check_apk.PACKAGE, version, "android"]),
+        "classes.dex": b"dex\n035\0",
+        "resources.arsc": b"\x02\0\x0c\0",
+    }
     contents.update(files or {})
     with zipfile.ZipFile(path, "w") as z:
         for member, data in contents.items():
@@ -175,7 +244,7 @@ def make_apk(name, manifest=None, pairs=((check_apk.V2_ID, b"certificate: CN=Len
         block = signing_block(pairs)
         data = data[:directory] + block + data[directory:]
         end += len(block)
-        data = data[:end + 16] + struct.pack("<I", directory + len(block)) + data[end + 20:]
+        data = data[: end + 16] + struct.pack("<I", directory + len(block)) + data[end + 20 :]
         path.write_bytes(data)
     return path
 
@@ -190,32 +259,74 @@ def sums_for(*paths, wrong=False):
 
 good = make_apk(f"lena-v{version}.apk")
 check(check_apk.problems_in(good, sums_for(good)) == [], f"a signed Lena {version} APK listed in SHA256SUMS passes")
-check(zipfile.ZipFile(good).testzip() is None and check_apk.signing_block(good.read_bytes()) is not None,
-      "…(the test APK is a sound zip with its signing block where Android reads it)")
+check(
+    zipfile.ZipFile(good).testzip() is None and check_apk.signing_block(good.read_bytes()) is not None,
+    "…(the test APK is a sound zip with its signing block where Android reads it)",
+)
 utf16 = make_apk(f"lena-v{version}.apk", manifest=binary_manifest([check_apk.PACKAGE, version], utf8=False))
 check(check_apk.problems_in(utf16) == [], "a manifest with a UTF-16 string pool is read too")
-check(any("debug key" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk",
-      pairs=((check_apk.V2_ID, b"CN=Android Debug, O=Android, C=US"),)))), "signed with the debug key: refused")
-check(any("APK signature" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk", pairs=()))),
-      "not signed at all: refused")
-check(any("APK signature" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk", pairs=((0x42726577, b"pad"),)))),
-      "a signing block with only padding in it: refused")
-check(any("rebuild" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk",
-      manifest=binary_manifest([check_apk.PACKAGE, "0.0.1"])))), "an APK of another version: refused")
-check(any("isn't Lena" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk",
-      manifest=binary_manifest(["com.example.other", version])))), "another app's APK: refused")
-check(any("missing classes.dex" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk", files={"classes.dex": None}))),
-      "an APK without its code: refused")
-check(any("release notes link" in p for p in check_apk.problems_in(make_apk("app-release.apk"))),
-      "the build's own name (app-release.apk): refused, the notes link to lena-v<version>.apk")
-check(any("doesn't list" in p for p in check_apk.problems_in(good, sums_for(make_apk("other.apk")))),
-      "SHA256SUMS without this APK: refused, the updater would stop on it")
-check(any("wrong checksum" in p for p in check_apk.problems_in(good, sums_for(good, wrong=True))),
-      "SHA256SUMS with the wrong checksum: refused")
+check(
+    any(
+        "debug key" in p
+        for p in check_apk.problems_in(
+            make_apk(f"lena-v{version}.apk", pairs=((check_apk.V2_ID, b"CN=Android Debug, O=Android, C=US"),))
+        )
+    ),
+    "signed with the debug key: refused",
+)
+check(
+    any("APK signature" in p for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk", pairs=()))),
+    "not signed at all: refused",
+)
+check(
+    any(
+        "APK signature" in p
+        for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk", pairs=((0x42726577, b"pad"),)))
+    ),
+    "a signing block with only padding in it: refused",
+)
+check(
+    any(
+        "rebuild" in p
+        for p in check_apk.problems_in(
+            make_apk(f"lena-v{version}.apk", manifest=binary_manifest([check_apk.PACKAGE, "0.0.1"]))
+        )
+    ),
+    "an APK of another version: refused",
+)
+check(
+    any(
+        "isn't Lena" in p
+        for p in check_apk.problems_in(
+            make_apk(f"lena-v{version}.apk", manifest=binary_manifest(["com.example.other", version]))
+        )
+    ),
+    "another app's APK: refused",
+)
+check(
+    any(
+        "missing classes.dex" in p
+        for p in check_apk.problems_in(make_apk(f"lena-v{version}.apk", files={"classes.dex": None}))
+    ),
+    "an APK without its code: refused",
+)
+check(
+    any("release notes link" in p for p in check_apk.problems_in(make_apk("app-release.apk"))),
+    "the build's own name (app-release.apk): refused, the notes link to lena-v<version>.apk",
+)
+check(
+    any("doesn't list" in p for p in check_apk.problems_in(good, sums_for(make_apk("other.apk")))),
+    "SHA256SUMS without this APK: refused, the updater would stop on it",
+)
+check(
+    any("wrong checksum" in p for p in check_apk.problems_in(good, sums_for(good, wrong=True))),
+    "SHA256SUMS with the wrong checksum: refused",
+)
 (tmp / "page.apk").write_text("<html>release page</html>")
 check(check_apk.problems_in(tmp / "page.apk") != [], "a web page saved as .apk: refused")
-result = subprocess.run([sys.executable, str(ROOT / "scripts/check_apk.py"), str(good), str(sums_for(good))],
-                        capture_output=True, text=True)
+result = subprocess.run(
+    [sys.executable, str(ROOT / "scripts/check_apk.py"), str(good), str(sums_for(good))], capture_output=True, text=True
+)
 check(result.returncode == 0, f"run as the workflows run it: passes ({result.stdout.strip()}{result.stderr.strip()})")
 
 # --- publish_gitea_release.py against a fake Gitea ------------------------------------------------------------
@@ -223,6 +334,7 @@ check(result.returncode == 0, f"run as the workflows run it: passes ({result.std
 
 class FakeGitea(BaseHTTPRequestHandler):
     """Just enough of Gitea's release API: releases by tag, create, edit, delete and upload attachments."""
+
     releases, calls, uploads, next_id = {}, [], {}, 1  # uploads: asset id -> (bytes, sent as "attachment", type)
 
     def log_message(self, *args):
@@ -246,7 +358,7 @@ class FakeGitea(BaseHTTPRequestHandler):
             return self.reply(401, {"message": "token is required"})
         if not path.startswith(base):
             return self.reply(404, {"message": "not found"})
-        path = path[len(base):]
+        path = path[len(base) :]
         if self.command == "GET" and path.startswith("/releases/tags/"):
             wanted = path.rsplit("/", 1)[1]
             found = [r for r in FakeGitea.releases.values() if r["tag_name"] == wanted]
@@ -293,57 +405,96 @@ env.pop("GITEA_INTERNAL_URL", None)  # a runner's own setting mustn't leak into 
 
 def run_publish(title, extra_env=None, files=(good, sums)):
     """Run the script as the Gitea workflow does, for v0.6.99 on commit abc123."""
-    return subprocess.run([sys.executable, str(ROOT / "scripts/publish_gitea_release.py"), "v0.6.99", "abc123", title,
-                           str(tmp / "notes.md"), "false", *map(str, files)], env={**env, **(extra_env or {})},
-                          capture_output=True, text=True)
+    return subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/publish_gitea_release.py"),
+            "v0.6.99",
+            "abc123",
+            title,
+            str(tmp / "notes.md"),
+            "false",
+            *map(str, files),
+        ],
+        env={**env, **(extra_env or {})},
+        capture_output=True,
+        text=True,
+    )
 
 
 result = run_publish("v0.6.99")
 release = next(iter(FakeGitea.releases.values()), {})
-check(result.returncode == 0 and release.get("tag_name") == "v0.6.99" and release.get("target_commitish") == "abc123"
-      and release.get("name") == "v0.6.99" and release.get("body") == notes and release.get("prerelease") is False
-      and release.get("draft") is False,
-      f"new release: created with its tag on the released commit, title and notes ({result.stdout.strip()!r} {result.stderr.strip()!r})")
+check(
+    result.returncode == 0
+    and release.get("tag_name") == "v0.6.99"
+    and release.get("target_commitish") == "abc123"
+    and release.get("name") == "v0.6.99"
+    and release.get("body") == notes
+    and release.get("prerelease") is False
+    and release.get("draft") is False,
+    f"new release: created with its tag on the released commit, title and notes ({result.stdout.strip()!r} {result.stderr.strip()!r})",
+)
 assets = {a["name"]: FakeGitea.uploads[a["id"]] for a in release.get("assets", [])}
 check(sorted(assets) == sorted([good.name, "SHA256SUMS"]), f"…with the APK and SHA256SUMS attached ({sorted(assets)})")
-check(assets.get(good.name) == (good.read_bytes(), True, "application/vnd.android.package-archive")
-      and assets.get("SHA256SUMS", (None,))[0] == sums.read_bytes(),
-      "…uploaded byte for byte, as Gitea's \"attachment\" field, the APK as an Android package")
+check(
+    assets.get(good.name) == (good.read_bytes(), True, "application/vnd.android.package-archive")
+    and assets.get("SHA256SUMS", (None,))[0] == sums.read_bytes(),
+    '…uploaded byte for byte, as Gitea\'s "attachment" field, the APK as an Android package',
+)
 check(all(auth == "token secret" for _, _, auth in FakeGitea.calls), "every call carries the token")
 
 result = run_publish("v0.6.99 again")
-check(result.returncode == 0 and len(FakeGitea.releases) == 1 and release["name"] == "v0.6.99 again"
-      and sorted(a["name"] for a in release["assets"]) == sorted([good.name, "SHA256SUMS"]),
-      "run again for the same tag: the release is updated and its files replaced, not doubled")
+check(
+    result.returncode == 0
+    and len(FakeGitea.releases) == 1
+    and release["name"] == "v0.6.99 again"
+    and sorted(a["name"] for a in release["assets"]) == sorted([good.name, "SHA256SUMS"]),
+    "run again for the same tag: the release is updated and its files replaced, not doubled",
+)
 
 result = run_publish("v0.6.99", {"RELEASE_TOKEN": "wrong"})
-check(result.returncode != 0 and "401" in result.stderr, f"a token Gitea refuses: stops with Gitea's answer ({result.stderr.strip()[:80]})")
-result = run_publish("v0.6.99 inside", {"GITHUB_SERVER_URL": "https://gitea.example.invalid", "GITEA_INTERNAL_URL": gitea_url})
-check(result.returncode == 0 and release["name"] == "v0.6.99 inside",
-      "public address unreachable from the runner: GITEA_INTERNAL_URL is used instead")
+check(
+    result.returncode != 0 and "401" in result.stderr,
+    f"a token Gitea refuses: stops with Gitea's answer ({result.stderr.strip()[:80]})",
+)
+result = run_publish(
+    "v0.6.99 inside", {"GITHUB_SERVER_URL": "https://gitea.example.invalid", "GITEA_INTERNAL_URL": gitea_url}
+)
+check(
+    result.returncode == 0 and release["name"] == "v0.6.99 inside",
+    "public address unreachable from the runner: GITEA_INTERNAL_URL is used instead",
+)
 result = run_publish("v0.6.99", {"RELEASE_TOKEN": ""})
 check(result.returncode != 0 and "RELEASE_TOKEN" in result.stderr, "no token: stops and says which setting is missing")
 calls_before = len(FakeGitea.calls)
 result = run_publish("v0.6.99", files=(tmp / "missing.apk",))
-check(result.returncode != 0 and "missing.apk" in result.stderr and len(FakeGitea.calls) == calls_before,
-      "a file that wasn't built: stops before touching the release")
+check(
+    result.returncode != 0 and "missing.apk" in result.stderr and len(FakeGitea.calls) == calls_before,
+    "a file that wasn't built: stops before touching the release",
+)
 server.shutdown()
 
 # --- missing_releases.py: which versions GitHub's catch-up starts a release for ----------------------------------
 
-LOG = "\n".join(f"## [{v}] - 2026-11-01\n\n- something\n" for v in ("0.6.17", "0.6.16", "0.6.15", "0.6.14", "0.6.13", "0.6.2-beta"))
+LOG = "\n".join(
+    f"## [{v}] - 2026-11-01\n\n- something\n" for v in ("0.6.17", "0.6.16", "0.6.15", "0.6.14", "0.6.13", "0.6.2-beta")
+)
 TAGS = ["v0.6.2-beta", "v2.18.1", "v0.6.13", "v0.6.14", "v0.6.15", "v0.6.16", "v0.6.17", "v0.6.99"]
 
 
 def starts(releases, runs=(), tags=TAGS, retry=False):
     """The tags the catch-up would start, and its warnings."""
-    actions = missing_releases.to_release(tags, [{"tagName": t, "isDraft": False} for t in releases], list(runs), LOG, retry)
+    actions = missing_releases.to_release(
+        tags, [{"tagName": t, "isDraft": False} for t in releases], list(runs), LOG, retry
+    )
     return [t for k, t in actions if k == "release"], [t for k, t in actions if k == "warning"]
 
 
 got, _ = starts(["v0.6.15"])
-check(got == ["v0.6.16", "v0.6.17"],
-      f"versions newer than the newest released, oldest first; not v2.x, betas or a tag without a changelog section ({got})")
+check(
+    got == ["v0.6.16", "v0.6.17"],
+    f"versions newer than the newest released, oldest first; not v2.x, betas or a tag without a changelog section ({got})",
+)
 got, _ = starts(["v0.6.13", "v0.6.17"])
 check(got == [], f"an older version left without a release isn't started ({got})")
 got, _ = starts([])
@@ -351,25 +502,44 @@ check(got == ["v0.6.17"], f"no release on GitHub at all: only the newest version
 got, _ = starts(["v0.6.15"], runs=[{"headBranch": "v0.6.16", "status": "in_progress", "conclusion": None}])
 check(got == ["v0.6.17"], f"a version whose release is already running is left to that run ({got})")
 got, warned = starts(["v0.6.15"], runs=[{"headBranch": "v0.6.16", "status": "completed", "conclusion": "failure"}])
-check(got == ["v0.6.17"] and len(warned) == 1 and "v0.6.16" in warned[0],
-      f"a failed release run isn't started again, it's reported ({got}, {warned})")
-got, _ = starts(["v0.6.15"], runs=[{"headBranch": "main", "displayTitle": "Release 0.6.16", "status": "queued", "conclusion": None}])
+check(
+    got == ["v0.6.17"] and len(warned) == 1 and "v0.6.16" in warned[0],
+    f"a failed release run isn't started again, it's reported ({got}, {warned})",
+)
+got, _ = starts(
+    ["v0.6.15"], runs=[{"headBranch": "main", "displayTitle": "Release 0.6.16", "status": "queued", "conclusion": None}]
+)
 check(got == ["v0.6.17"], f"a run started from main is matched by its title, Release 0.6.16 ({got})")
-got, warned = starts(["v0.6.15"], runs=[{"headBranch": "v0.6.16", "status": "completed", "conclusion": "failure"}], retry=True)
+got, warned = starts(
+    ["v0.6.15"], runs=[{"headBranch": "v0.6.16", "status": "completed", "conclusion": "failure"}], retry=True
+)
 check(got == ["v0.6.16", "v0.6.17"] and not warned, f"asked to start failed ones again: it does ({got}, {warned})")
-got, _ = starts(["v0.6.15"], runs=[{"headBranch": "v0.6.16", "status": "completed", "conclusion": "failure"},
-                                   {"headBranch": "main", "displayTitle": "Release v0.6.16", "status": "in_progress", "conclusion": None}],
-                retry=True)
+got, _ = starts(
+    ["v0.6.15"],
+    runs=[
+        {"headBranch": "v0.6.16", "status": "completed", "conclusion": "failure"},
+        {"headBranch": "main", "displayTitle": "Release v0.6.16", "status": "in_progress", "conclusion": None},
+    ],
+    retry=True,
+)
 check(got == ["v0.6.17"], f"…but not one that's running again already ({got})")
-actions = missing_releases.to_release(TAGS, [{"tagName": "v0.6.13", "isDraft": False}, {"tagName": "v0.6.14", "isDraft": True}], [], LOG)
-check([t for k, t in actions if k == "release"] == ["v0.6.14", "v0.6.15", "v0.6.16"]
-      and any("v0.6.17" in t for k, t in actions if k == "warning"),
-      f"a draft counts as missing, and at most three start at once, the rest next time ({actions})")
+actions = missing_releases.to_release(
+    TAGS, [{"tagName": "v0.6.13", "isDraft": False}, {"tagName": "v0.6.14", "isDraft": True}], [], LOG
+)
+check(
+    [t for k, t in actions if k == "release"] == ["v0.6.14", "v0.6.15", "v0.6.16"]
+    and any("v0.6.17" in t for k, t in actions if k == "warning"),
+    f"a draft counts as missing, and at most three start at once, the rest next time ({actions})",
+)
 releases = [{"tagName": t, "isDraft": False} for t in ("v0.6.15", "v0.6.17", "v2.18.1")]
-check(missing_releases.is_latest("v0.6.17", releases, LOG) and not missing_releases.is_latest("v0.6.16", releases, LOG),
-      "Latest only for the newest of Lena's versions released, whichever finishes last (a v2.x release doesn't count)")
-check(not missing_releases.is_latest("v0.6.16", releases + [{"tagName": "v0.6.16", "isDraft": False}], LOG),
-      "…an older release published after a newer one isn't Latest")
+check(
+    missing_releases.is_latest("v0.6.17", releases, LOG) and not missing_releases.is_latest("v0.6.16", releases, LOG),
+    "Latest only for the newest of Lena's versions released, whichever finishes last (a v2.x release doesn't count)",
+)
+check(
+    not missing_releases.is_latest("v0.6.16", releases + [{"tagName": "v0.6.16", "isDraft": False}], LOG),
+    "…an older release published after a newer one isn't Latest",
+)
 
 print(f"\n{fails} failures")
 sys.exit(1 if fails else 0)

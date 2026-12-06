@@ -10,13 +10,10 @@ room the usual way (Settings > Devices & services > Lena > the display > Area). 
   it starts, its timers and the wake word choice reach the tablet.
 """
 
-from __future__ import annotations
-
 import asyncio
 from typing import Any
 
 from aiohttp import web
-
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -78,11 +75,13 @@ def speakers(hass: HomeAssistant, area_id: str | None) -> list[dict[str, Any]]:
         if area != area_id:
             continue
         state = hass.states.get(entity.entity_id)
-        found.append({
-            "entity_id": entity.entity_id,
-            "name": (state.name if state else None) or entity.name or entity.original_name or entity.entity_id,
-            "music_assistant": entity.platform == "music_assistant",
-        })
+        found.append(
+            {
+                "entity_id": entity.entity_id,
+                "name": (state.name if state else None) or entity.name or entity.original_name or entity.entity_id,
+                "music_assistant": entity.platform == "music_assistant",
+            }
+        )
     return sorted(found, key=lambda s: (not s["music_assistant"], s["name"].lower()))
 
 
@@ -93,7 +92,11 @@ def describe(hass: HomeAssistant, device: dr.DeviceEntry) -> dict[str, Any]:
     """
     area = ar.async_get(hass).async_get_area(device.area_id) if device.area_id else None
     announce = next(
-        (e.entity_id for e in er.async_entries_for_device(er.async_get(hass), device.id) if e.domain == "assist_satellite"),
+        (
+            e.entity_id
+            for e in er.async_entries_for_device(er.async_get(hass), device.id)
+            if e.domain == "assist_satellite"
+        ),
         None,
     )
     return {
@@ -141,7 +144,9 @@ class LenaDisplayView(HomeAssistantView):
             async_dispatcher_send(hass, SIGNAL_NEW_DISPLAY, device.id)
             # Its satellite is added a moment later; wait briefly so the answer can name it.
             for _ in range(40):
-                if any(e.domain == "assist_satellite" for e in er.async_entries_for_device(er.async_get(hass), device.id)):
+                if any(
+                    e.domain == "assist_satellite" for e in er.async_entries_for_device(er.async_get(hass), device.id)
+                ):
                     break
                 await asyncio.sleep(0.05)
         return self.json(describe(hass, registry.async_get(device.id) or device))

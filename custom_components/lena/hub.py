@@ -11,17 +11,14 @@ Nothing here is kept over a restart of Home Assistant: commands are collected wi
 what's set lives on the displays.
 """
 
-from __future__ import annotations
-
 import asyncio
+from dataclasses import dataclass, field
 import re
 import time
-import uuid
-from dataclasses import dataclass, field
 from typing import Any
+import uuid
 
 from aiohttp import web
-
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -85,13 +82,17 @@ class Hub:
     # ---- Which display -----------------------------------------------------------------------
 
     @callback
-    def targets(self, device_ids: list[str] | None = None, room: str | None = None, asking: str | None = None) -> list[dr.DeviceEntry]:
+    def targets(
+        self, device_ids: list[str] | None = None, room: str | None = None, asking: str | None = None
+    ) -> list[dr.DeviceEntry]:
         """The displays meant: the ones chosen, else the ones in the room named, else the one asked
         through, else the only one there is. Raises TargetError saying what's missing.
         """
         everyone = displays(self.hass, self.entry_id)
         if not everyone:
-            raise TargetError("There are no Lena displays yet: the Lena app registers itself once Home Assistant is set up in it")
+            raise TargetError(
+                "There are no Lena displays yet: the Lena app registers itself once Home Assistant is set up in it"
+            )
         if device_ids:
             chosen = [d for d in everyone if d.id in device_ids]
             if len(chosen) != len(set(device_ids)):
@@ -104,7 +105,9 @@ class Hub:
                 raise TargetError(f"There's no room called {room}. The rooms are: {', '.join(names)}")
             here = [d for d in everyone if d.area_id == area.id]
             if not here:
-                with_displays = sorted({a.name for d in everyone if d.area_id and (a := ar.async_get(self.hass).async_get_area(d.area_id))})
+                with_displays = sorted(
+                    {a.name for d in everyone if d.area_id and (a := ar.async_get(self.hass).async_get_area(d.area_id))}
+                )
                 raise TargetError(
                     f"There's no Lena display in the {area.name}"
                     + (f"; there are in: {', '.join(with_displays)}" if with_displays else "")
@@ -114,7 +117,9 @@ class Hub:
             return [d for d in everyone if d.id == asking]
         if len(everyone) == 1:
             return everyone
-        rooms = sorted({a.name for d in everyone if d.area_id and (a := ar.async_get(self.hass).async_get_area(d.area_id))})
+        rooms = sorted(
+            {a.name for d in everyone if d.area_id and (a := ar.async_get(self.hass).async_get_area(d.area_id))}
+        )
         raise TargetError("Say which room" + (f": {', '.join(rooms)}" if rooms else ""))
 
     # ---- Commands ----------------------------------------------------------------------------
@@ -161,8 +166,14 @@ class Hub:
     # ---- What displays have ------------------------------------------------------------------
 
     @callback
-    def report(self, device_id: str, countdowns: list[dict[str, Any]], volume: int | None, wake_word: str | None = None,
-               phase: str | None = None) -> None:
+    def report(
+        self,
+        device_id: str,
+        countdowns: list[dict[str, Any]],
+        volume: int | None,
+        wake_word: str | None = None,
+        phase: str | None = None,
+    ) -> None:
         """A display's own list, volume, wake word and what it's doing, as it just reported them. A change
         in what it's doing goes to its Assist satellite at once (SIGNAL_PHASE), so a light can follow it.
         """
@@ -245,15 +256,21 @@ class LenaSyncView(HomeAssistantView):
         volume = body.get("volume")
         wake = body.get("wake_word")
         phase = body.get("phase")
-        core.hub.report(device.id, countdowns, int(volume) if isinstance(volume, (int, float)) else None,
-                        str(wake) if isinstance(wake, str) and wake else None,
-                        phase if phase in PHASES else None)
+        core.hub.report(
+            device.id,
+            countdowns,
+            int(volume) if isinstance(volume, (int, float)) else None,
+            str(wake) if isinstance(wake, str) and wake else None,
+            phase if phase in PHASES else None,
+        )
         if core.around is not None:
             photo = body.get("photo")
-            core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)
+            core.around.photo_shown(
+                device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None
+            )
         try:
             after = int(body.get("after") or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             after = 0
         commands, seq = core.hub.collect(device.id, after, body.get("boot"))
         return self.json({"boot": core.hub.boot, "seq": seq, "commands": commands, "quiet": core.quiet(device.id)})

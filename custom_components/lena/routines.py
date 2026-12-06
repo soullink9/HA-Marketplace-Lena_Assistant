@@ -12,8 +12,6 @@ believes is shown on the Lena Routines sensor, but she never comments, so a wron
 first.
 """
 
-from __future__ import annotations
-
 from datetime import date, datetime, timedelta
 import logging
 from typing import Any
@@ -36,6 +34,7 @@ class Routines:
     """The habits she's learned, when each one was chosen, and what's happened today."""
 
     def __init__(self, hass: HomeAssistant, core) -> None:
+        """The habits she watches for, loaded from their store by async_start."""
         self.hass = hass
         self.core = core
         self.learned: dict[str, dict[str, Any]] = {}  # entity_id -> {"name", "groups": brain.learn_routine()}
@@ -82,10 +81,15 @@ class Routines:
         self._unsubs.clear()
 
     def _save(self) -> None:
-        self._store.async_delay_save(lambda: {
-            "learned": self.learned, "watching_since": self.watching_since,
-            "seen": self.seen, "mentioned": self.mentioned,
-        }, 2)
+        self._store.async_delay_save(
+            lambda: {
+                "learned": self.learned,
+                "watching_since": self.watching_since,
+                "seen": self.seen,
+                "mentioned": self.mentioned,
+            },
+            2,
+        )
 
     @callback
     def _on_change(self, event: Event[EventStateChangedData]) -> None:

@@ -14,21 +14,19 @@ around the house (around.py: goodnight, celebrations, the seasons, the shopping 
 the wall, nicknames).
 """
 
-from __future__ import annotations
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er, llm
-import probatio as vol
+import probatio
 
 from . import actions, events, tidy
 from .around import AroundTheHouse
+from .briefing import Briefings, LenaBriefingView
 from .const import DOMAIN
 from .core import LenaCore, load_catalog
 from .displays import LenaDisplayView, display_id_of, displays
-from .briefing import Briefings, LenaBriefingView
 from .hub import Hub, LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .routines import Routines
@@ -86,11 +84,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
         current = hass.data.get(DOMAIN)
         moment = call.data["moment"]
         if current is None or not current.feel(moment, call.data.get("reason", "")):
-            raise ServiceValidationError(f"{moment} isn't one of her moments in feelings.yaml")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_moment",
+                translation_placeholders={"moment": moment},
+            )
 
     hass.services.async_register(
-        DOMAIN, "feel", feel,
-        schema=vol.Schema({vol.Required("moment"): cv.string, vol.Optional("reason", default=""): cv.string}),
+        DOMAIN,
+        "feel",
+        feel,
+        schema=probatio.Schema(
+            {probatio.Required("moment"): cv.string, probatio.Optional("reason", default=""): cv.string}
+        ),
         supports_response=SupportsResponse.NONE,
     )
     entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, "feel"))
@@ -103,22 +109,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
         """
         try:
             return await events.add_event(
-                hass, call.context, call.data.get("calendar"), call.data["title"], call.data["start"],
-                call.data.get("end"), call.data.get("location"), call.data.get("description"),
+                hass,
+                call.context,
+                call.data.get("calendar"),
+                call.data["title"],
+                call.data["start"],
+                call.data.get("end"),
+                call.data.get("location"),
+                call.data.get("description"),
             )
         except events.EventError as error:
-            raise ServiceValidationError(str(error)) from error
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="calendar_problem",
+                translation_placeholders={"reason": str(error)},
+            ) from error
 
     hass.services.async_register(
-        DOMAIN, "add_event", add_event,
-        schema=vol.Schema({
-            vol.Optional("calendar"): cv.string,
-            vol.Required("title"): cv.string,
-            vol.Required("start"): cv.string,
-            vol.Optional("end"): cv.string,
-            vol.Optional("location"): cv.string,
-            vol.Optional("description"): cv.string,
-        }),
+        DOMAIN,
+        "add_event",
+        add_event,
+        schema=probatio.Schema(
+            {
+                probatio.Optional("calendar"): cv.string,
+                probatio.Required("title"): cv.string,
+                probatio.Required("start"): cv.string,
+                probatio.Optional("end"): cv.string,
+                probatio.Optional("location"): cv.string,
+                probatio.Optional("description"): cv.string,
+            }
+        ),
         supports_response=SupportsResponse.OPTIONAL,
     )
     entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, "add_event"))
@@ -135,17 +155,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
             else:
                 devices = core.hub.targets(device_ids=[d.id for d in displays(hass, entry.entry_id)] or None)
         except TargetError as error:
-            raise ServiceValidationError(str(error)) from error
-        core.hub.send(devices, "announce", {"message": call.data["message"], "listen": call.data["listen"], "chime": True})
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="no_such_display",
+                translation_placeholders={"reason": str(error)},
+            ) from error
+        core.hub.send(
+            devices, "announce", {"message": call.data["message"], "listen": call.data["listen"], "chime": True}
+        )
 
     hass.services.async_register(
-        DOMAIN, "announce", announce,
-        schema=vol.Schema({
-            vol.Optional("device_id"): vol.All(cv.ensure_list, [cv.string]),
-            vol.Optional("room"): cv.string,
-            vol.Required("message"): cv.string,
-            vol.Optional("listen", default=False): cv.boolean,
-        }),
+        DOMAIN,
+        "announce",
+        announce,
+        schema=probatio.Schema(
+            {
+                probatio.Optional("device_id"): probatio.All(cv.ensure_list, [cv.string]),
+                probatio.Optional("room"): cv.string,
+                probatio.Required("message"): cv.string,
+                probatio.Optional("listen", default=False): cv.boolean,
+            }
+        ),
         supports_response=SupportsResponse.NONE,
     )
     entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, "announce"))
@@ -159,7 +189,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
         try:
             result = await core.async_tidy_memory()
         except tidy.TidyError as error:
-            raise ServiceValidationError(str(error)) from error
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="tidy_failed",
+                translation_placeholders={"reason": str(error)},
+            ) from error
         if result is None:
             return {"changed": False, "summary": "There's too little in her memory to tidy."}
         return {"changed": result.changed, "summary": result.summary() or "Nothing needed changing."}
@@ -170,12 +204,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     async def undo_memory_tidy(call: ServiceCall) -> None:
         """The lena.undo_memory_tidy action: her memory as it was before her last tidy."""
         if not core.undo_memory_tidy():
-            raise ServiceValidationError("There's no tidy to undo")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_tidy_to_undo")
 
     hass.services.async_register(DOMAIN, "undo_memory_tidy", undo_memory_tidy, supports_response=SupportsResponse.NONE)
     entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, "undo_memory_tidy"))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> bool:
+    """Moves an entry saved by an older Lena to what this one stores (config_flow.LenaConfigFlow's VERSION and
+    MINOR_VERSION). Nothing has changed since version 1.1, so there are no steps yet; an entry from a newer Lena
+    (after a downgrade) can't be read, and Home Assistant says so instead of setting her up.
+    """
+    return entry.version == 1
 
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: LenaConfigEntry, device: dr.DeviceEntry) -> bool:
@@ -191,4 +233,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> Non
     """
     await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
     hass.data.pop(DOMAIN, None)
-

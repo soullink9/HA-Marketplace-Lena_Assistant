@@ -18,10 +18,11 @@ when the signing secrets are missing) installs over nothing, so it must never re
 Python's standard library only, like the other release scripts. Exits non-zero, with every problem found,
 when the APK isn't fit to publish.
 """
+
 import hashlib
+from pathlib import Path
 import struct
 import sys
-from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -45,7 +46,7 @@ def signing_block(data):
     if end < 0 or end + 22 > len(data):
         return None
     directory = struct.unpack_from("<I", data, end + 16)[0]
-    if directory < 24 or data[directory - 16:directory] != SIGNING_MAGIC:
+    if directory < 24 or data[directory - 16 : directory] != SIGNING_MAGIC:
         return None
     size = struct.unpack_from("<Q", data, directory - 24)[0]
     start = directory - size - 8
@@ -55,7 +56,7 @@ def signing_block(data):
     while at < directory - 24:
         length = struct.unpack_from("<Q", data, at)[0]
         scheme = struct.unpack_from("<I", data, at + 8)[0]
-        pairs[scheme] = data[at + 12:at + 8 + length]
+        pairs[scheme] = data[at + 12 : at + 8 + length]
         at += 8 + length
     return pairs
 
@@ -85,13 +86,13 @@ def manifest_strings(binary_xml):
             if length & 0x80:
                 length = ((length & 0x7F) << 8) | binary_xml[at + 1]
                 at += 1
-            found.append(binary_xml[at + 1:at + 1 + length].decode("utf-8", errors="replace"))
+            found.append(binary_xml[at + 1 : at + 1 + length].decode("utf-8", errors="replace"))
         else:
             length = struct.unpack_from("<H", binary_xml, at)[0]
             if length & 0x8000:
                 length = ((length & 0x7FFF) << 16) | struct.unpack_from("<H", binary_xml, at + 2)[0]
                 at += 2
-            found.append(binary_xml[at + 2:at + 2 + length * 2].decode("utf-16-le", errors="replace"))
+            found.append(binary_xml[at + 2 : at + 2 + length * 2].decode("utf-16-le", errors="replace"))
     return found
 
 
@@ -148,8 +149,10 @@ def main():
     problems = problems_in(apk_path, sys.argv[2] if len(sys.argv) > 2 else None)
     if problems:
         sys.exit(f"{apk_path} isn't fit to release:\n  " + "\n  ".join(problems))
-    print(f"{apk_path}: Lena {release_notes.project_versions()['android/app/build.gradle.kts (versionName)']}, "
-          "signed with the release key, listed in SHA256SUMS")
+    print(
+        f"{apk_path}: Lena {release_notes.project_versions()['android/app/build.gradle.kts (versionName)']}, "
+        "signed with the release key, listed in SHA256SUMS"
+    )
 
 
 if __name__ == "__main__":

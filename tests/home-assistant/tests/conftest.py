@@ -1,6 +1,5 @@
-import pytest
-
 from homeassistant.setup import async_setup_component
+import pytest
 
 pytest_plugins = "pytest_homeassistant_custom_component"
 

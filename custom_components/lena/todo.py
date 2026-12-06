@@ -5,11 +5,9 @@ to it ("ask how the vet went"), and its description says who it's about, who tol
 one of her own opinions. Changing the due date in Home Assistant changes when she asks.
 """
 
-from __future__ import annotations
-
-from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
 from datetime import date
 
+from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -28,9 +26,9 @@ class LenaMemory(TodoListEntity):
     """Lena Memory: what she remembers, as a to-do list you can read and edit in Home Assistant. Each
     item is one fact; ticking it off retires it from her prompt without deleting it.
     """
+
     _attr_has_entity_name = True
-    _attr_name = "Memory"
-    _attr_icon = "mdi:head-heart-outline"
+    _attr_translation_key = "memory"
     _attr_unique_id = "lena_memory"
     _attr_should_poll = False
     _attr_supported_features = (
@@ -51,8 +49,11 @@ class LenaMemory(TodoListEntity):
         """Copies the core's list into the entity's items."""
         self._attr_todo_items = [
             TodoItem(
-                summary=m["summary"], uid=m["uid"], status=TodoItemStatus(m.get("status", "needs_action")),
-                due=_day(m.get("follow_up")), description=_details(m),
+                summary=m["summary"],
+                uid=m["uid"],
+                status=TodoItemStatus(m.get("status", "needs_action")),
+                due=_day(m.get("follow_up")),
+                description=_details(m),
             )
             for m in self._core.memory
         ]
@@ -89,7 +90,11 @@ class LenaMemory(TodoListEntity):
         if moving is None:
             return
         items.remove(moving)
-        at = 0 if previous_uid is None else next((i + 1 for i, m in enumerate(items) if m["uid"] == previous_uid), len(items))
+        at = (
+            0
+            if previous_uid is None
+            else next((i + 1 for i, m in enumerate(items) if m["uid"] == previous_uid), len(items))
+        )
         items.insert(at, moving)
         self._core.memory_changed()
 

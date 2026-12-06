@@ -4,8 +4,6 @@ Worries still reach the displays and the phones: that's what she speaks up for. 
 so Home Assistant's own automations can turn it on for a nap, a call or guests.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
@@ -28,23 +26,26 @@ class DoNotDisturb(SwitchEntity):
 
     _attr_has_entity_name = True
     _attr_should_poll = False
-    _attr_name = "Do not disturb"
-    _attr_icon = "mdi:account-voice-off"
+    _attr_translation_key = "do_not_disturb"
     _attr_unique_id = "lena_do_not_disturb"
 
     def __init__(self, core: LenaCore) -> None:
+        """Her Do not disturb switch, on her own device."""
         self._core = core
         self._attr_device_info = device_info()
 
     @property
     def is_on(self) -> bool:
+        """Whether Do not disturb is on."""
         return bool(self._core.presence.get("do_not_disturb"))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turns Do not disturb on: she doesn't speak first."""
         self._core.presence["do_not_disturb"] = True
         self._core.presence_changed()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turns Do not disturb off."""
         self._core.presence["do_not_disturb"] = False
         self._core.presence_changed()
 

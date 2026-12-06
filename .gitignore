@@ -36,3 +36,10 @@ piper-data/
 # Python caches
 __pycache__/
 *.pyc
+
+# Python tooling (ruff, pytest, a local virtualenv, coverage) and the release zip (scripts/build_package.py)
+.ruff_cache/
+.pytest_cache/
+.venv/
+.coverage
+dist/

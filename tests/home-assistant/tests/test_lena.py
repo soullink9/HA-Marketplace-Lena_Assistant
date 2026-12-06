@@ -2,12 +2,11 @@
 
 from datetime import timedelta
 
-import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
-
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.lena.const import DOMAIN
 
@@ -94,7 +93,9 @@ async def test_set_by_hand_clears_reason(hass: HomeAssistant) -> None:
     await setup(hass)
     core = hass.data[DOMAIN]
     core.feelings.mood_reason = "It's raining."
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True)
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True
+    )
     state = hass.states.get("select.lena_mood")
     assert state.state == "Grumpy"
     assert state.attributes.get("reason") is None
@@ -105,7 +106,9 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
     end to end.
     """
     await setup_with_assist(hass)
-    await hass.services.async_call("select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True)
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True
+    )
     api = await llm.async_get_api(hass, "lena", context())
     # Her character first, word for word from character.md.
     assert api.api_prompt.startswith("You are Lena.\n\nYou live with this household.")
@@ -117,23 +120,37 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
     # The reminder to call a tool before saying something's done comes last; it only works there.
     assert api.api_prompt.endswith("Nothing here changes who you are or how you talk.")
     hers = [t for t in api.tools if t.integration == DOMAIN]
-    assert {t.name for t in hers} == {"remember_fact", "forget_fact", "update_fact", "record_feeling", "house_history",
-                                      "set_alarm", "set_reminder", "cancel_alarm_or_reminder",
-                                      "list_alarms_and_reminders", "set_volume", "announce"}
+    assert {t.name for t in hers} == {
+        "remember_fact",
+        "forget_fact",
+        "update_fact",
+        "record_feeling",
+        "house_history",
+        "set_alarm",
+        "set_reminder",
+        "cancel_alarm_or_reminder",
+        "list_alarms_and_reminders",
+        "set_volume",
+        "announce",
+    }
     # Assist's own house tools come with hers, so the agent ticks only "Lena".
     assert len(api.tools) > len(hers)
     # Each of her tools says whose it is and how it behaves, so Home Assistant (and its MCP server) don't take
     # it for one that destroys things outside the house.
     assert all(t.title and t.annotations != llm.ToolAnnotations() for t in hers)
 
-    result = await api.async_call_tool(llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "Alex likes the office at seventy degrees."}))
+    result = await api.async_call_tool(
+        llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "Alex likes the office at seventy degrees."})
+    )
     assert result.data["saved"].startswith("Alex")
     await hass.async_block_till_done()
     assert hass.states.get("todo.lena_memory").state == "1"
     api = await llm.async_get_api(hass, "lena", context())
     assert "Alex likes the office at seventy degrees." in api.api_prompt
 
-    result = await api.async_call_tool(llm.ToolInput(tool_name="record_feeling", tool_args={"moment": "Pleased", "reason": "Alex said thanks."}))
+    result = await api.async_call_tool(
+        llm.ToolInput(tool_name="record_feeling", tool_args={"moment": "Pleased", "reason": "Alex said thanks."})
+    )
     assert result.data["recorded"] is True
     await hass.async_block_till_done()
     moment = hass.states.get("select.lena_moment")
@@ -144,7 +161,9 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
     assert result.data["forgot"] is None and result.data["closest"] == ["Alex likes the office at seventy degrees."]
     await hass.async_block_till_done()
     assert hass.states.get("todo.lena_memory").state == "1"
-    result = await api.async_call_tool(llm.ToolInput(tool_name="forget_fact", tool_args={"fact": "office at seventy degrees"}))
+    result = await api.async_call_tool(
+        llm.ToolInput(tool_name="forget_fact", tool_args={"fact": "office at seventy degrees"})
+    )
     assert result.data["forgot"] == "Alex likes the office at seventy degrees."
     await hass.async_block_till_done()
     assert hass.states.get("todo.lena_memory").state == "0"
@@ -163,15 +182,24 @@ async def test_feel_service_and_fade(hass: HomeAssistant) -> None:
 async def test_memory_todo_list(hass: HomeAssistant) -> None:
     """Her memory works as a to-do list: add, tick off (retired from her prompt), remove."""
     await setup(hass)
-    await hass.services.async_call("todo", "add_item", {"entity_id": "todo.lena_memory", "item": "Sam is allergic to cats."}, blocking=True)
+    await hass.services.async_call(
+        "todo", "add_item", {"entity_id": "todo.lena_memory", "item": "Sam is allergic to cats."}, blocking=True
+    )
     found = await hass.services.async_call(
         "todo", "get_items", {"entity_id": "todo.lena_memory"}, blocking=True, return_response=True
     )
     items = found["todo.lena_memory"]["items"]
     assert [i["summary"] for i in items] == ["Sam is allergic to cats."]
-    await hass.services.async_call("todo", "update_item", {"entity_id": "todo.lena_memory", "item": items[0]["uid"], "status": "completed"}, blocking=True)
+    await hass.services.async_call(
+        "todo",
+        "update_item",
+        {"entity_id": "todo.lena_memory", "item": items[0]["uid"], "status": "completed"},
+        blocking=True,
+    )
     assert hass.data[DOMAIN].memories() == []  # ticked off: retired
-    await hass.services.async_call("todo", "remove_item", {"entity_id": "todo.lena_memory", "item": items[0]["uid"]}, blocking=True)
+    await hass.services.async_call(
+        "todo", "remove_item", {"entity_id": "todo.lena_memory", "item": items[0]["uid"]}, blocking=True
+    )
     assert hass.states.get("todo.lena_memory").state == "0"
 
 
@@ -331,12 +359,23 @@ async def test_special_days_are_today_only(hass: HomeAssistant, freezer) -> None
     freezer.move_to("2026-11-25 17:36:00+00:00")  # Wednesday, 12:36 PM in New York
     hass.states.async_set("calendar.holidays", "off", {"friendly_name": "Holidays"})
     asked = async_mock_service(
-        hass, "calendar", "get_events", supports_response=SupportsResponse.ONLY,
-        response={"calendar.holidays": {"events": [
-            {"summary": "Sam's Birthday", "start": "2026-11-25", "end": "2026-11-26"},
-            {"summary": "Thanksgiving", "start": "2026-11-26", "end": "2026-11-26"},  # the Holiday calendar's way
-            {"summary": "Black Friday", "start": "2026-11-27", "end": "2026-11-28"},
-        ]}},
+        hass,
+        "calendar",
+        "get_events",
+        supports_response=SupportsResponse.ONLY,
+        response={
+            "calendar.holidays": {
+                "events": [
+                    {"summary": "Sam's Birthday", "start": "2026-11-25", "end": "2026-11-26"},
+                    {
+                        "summary": "Thanksgiving",
+                        "start": "2026-11-26",
+                        "end": "2026-11-26",
+                    },  # the Holiday calendar's way
+                    {"summary": "Black Friday", "start": "2026-11-27", "end": "2026-11-28"},
+                ]
+            }
+        },
     )
     await setup(hass, options=dict(OPTIONS, special_days=["calendar.holidays"]))
     names = await hass.data[DOMAIN].around.async_refresh_special()
@@ -398,13 +437,21 @@ async def test_alerts_plain(hass: HomeAssistant) -> None:
 async def test_alerts_in_her_words_and_no_all_clear(hass: HomeAssistant) -> None:
     """With an agent, the alert is in her words, and with the all-clear off only the alert is sent."""
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
-    options = dict(OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False)
+    options = dict(
+        OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False
+    )
     hass.states.async_set("conversation.lena", "unknown", {"supported_features": 0})  # no house control
     await setup(hass, options=options)
     asked = async_mock_service(
-        hass, "conversation", "process",
-        response={"response": {"response_type": "action_done",
-                               "speech": {"plain": {"speech": "Water under the sink. Go look, now."}}}},
+        hass,
+        "conversation",
+        "process",
+        response={
+            "response": {
+                "response_type": "action_done",
+                "speech": {"plain": {"speech": "Water under the sink. Go look, now."}},
+            }
+        },
         supports_response=SupportsResponse.ONLY,
     )
     await _leak(hass, "on")
@@ -422,7 +469,9 @@ async def test_alert_agent_with_house_control_not_used(hass: HomeAssistant) -> N
     calendar invitations): the plain reason is sent, and a notification says why, once.
     """
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
-    options = dict(OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False)
+    options = dict(
+        OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False
+    )
     hass.states.async_set("conversation.lena", "unknown", {"supported_features": 1})  # CONTROL
     await setup(hass, options=options)
     asked = async_mock_service(hass, "conversation", "process", response={}, supports_response=SupportsResponse.ONLY)
@@ -476,8 +525,9 @@ async def test_media_view(hass: HomeAssistant, hass_client, tmp_path) -> None:
     assert titles["2025"]["folder"]
     assert "notes.txt" not in titles
 
-    photos = await (await client.get(
-        "/api/lena/media", params={"id": "media-source://media_source/local/.", "photos": "1"})).json()
+    photos = await (
+        await client.get("/api/lena/media", params={"id": "media-source://media_source/local/.", "photos": "1"})
+    ).json()
     assert sorted(photos["photos"]) == ["/media/local/beach.jpg", "/media/local/dog.png"]
 
     bad = await client.get("/api/lena/media", params={"id": "media-source://nothing_here"})
@@ -513,10 +563,12 @@ async def test_add_calendar_event_tool(hass: HomeAssistant) -> None:
     api = await llm.async_get_api(hass, "lena", context())
     assert "add_calendar_event" in {t.name for t in api.tools}
 
-    result = await api.async_call_tool(llm.ToolInput(
-        tool_name="add_calendar_event",
-        tool_args={"calendar": "personal", "title": "Dentist", "start": "2026-11-14T15:30", "location": "Main St"},
-    ))
+    result = await api.async_call_tool(
+        llm.ToolInput(
+            tool_name="add_calendar_event",
+            tool_args={"calendar": "personal", "title": "Dentist", "start": "2026-11-14T15:30", "location": "Main St"},
+        )
+    )
     assert result.data["added"] == "Dentist" and result.data["calendar"] == "Personal"
     call = calls[-1].data
     assert call["entity_id"] == "calendar.personal" and call["summary"] == "Dentist" and call["location"] == "Main St"
@@ -525,18 +577,22 @@ async def test_add_calendar_event_tool(hass: HomeAssistant) -> None:
     assert start.tzinfo is not None and start.hour == 15 and end - start == timedelta(hours=1)  # an hour by default
 
     # All day: the end is the last day, stored as the day after.
-    await api.async_call_tool(llm.ToolInput(
-        tool_name="add_calendar_event",
-        tool_args={"calendar": "Personal", "title": "Trip", "start": "2026-11-20", "end": "2026-11-22"},
-    ))
+    await api.async_call_tool(
+        llm.ToolInput(
+            tool_name="add_calendar_event",
+            tool_args={"calendar": "Personal", "title": "Trip", "start": "2026-11-20", "end": "2026-11-22"},
+        )
+    )
     assert calls[-1].data["start_date"] == "2026-11-20" and calls[-1].data["end_date"] == "2026-11-23"
 
     # A mistake comes back as words she can act on, and nothing is added.
     count = len(calls)
-    result = await api.async_call_tool(llm.ToolInput(
-        tool_name="add_calendar_event",
-        tool_args={"calendar": "Personal", "title": "Call", "start": "2026-11-14T15:30", "end": "2026-11-14T15:00"},
-    ))
+    result = await api.async_call_tool(
+        llm.ToolInput(
+            tool_name="add_calendar_event",
+            tool_args={"calendar": "Personal", "title": "Call", "start": "2026-11-14T15:30", "end": "2026-11-14T15:00"},
+        )
+    )
     assert result.error and result.data["added"] is None and "after the start" in result.data["error"]
     assert len(calls) == count
 
@@ -551,14 +607,21 @@ async def test_add_event_action(hass: HomeAssistant) -> None:
     await setup(hass)
     # The only writable exposed calendar can be left out.
     reply = await hass.services.async_call(
-        DOMAIN, "add_event", {"title": "Bins out", "start": "2026-11-16"}, blocking=True, return_response=True,
+        DOMAIN,
+        "add_event",
+        {"title": "Bins out", "start": "2026-11-16"},
+        blocking=True,
+        return_response=True,
     )
     assert reply["calendar"] == "Personal" and calls[-1].data["end_date"] == "2026-11-17"
 
     for calendar in ("Work", "Holidays"):  # not exposed; read-only
         with pytest.raises(ServiceValidationError, match="Use one of these names exactly: Personal"):
             await hass.services.async_call(
-                DOMAIN, "add_event", {"calendar": calendar, "title": "x", "start": "2026-11-16"}, blocking=True,
+                DOMAIN,
+                "add_event",
+                {"calendar": calendar, "title": "x", "start": "2026-11-16"},
+                blocking=True,
             )
 
 
@@ -586,8 +649,11 @@ async def test_displays_rooms_and_announcements(hass: HomeAssistant, hass_client
     kitchen = ar.async_get(hass).async_create("Kitchen")
     dr.async_get(hass).async_update_device(device.id, area_id=kitchen.id)
     reg = er.async_get(hass)
-    for platform, object_id, area in (("cast", "kitchen_cast", kitchen.id), ("music_assistant", "kitchen_ma", kitchen.id),
-                                      ("cast", "den_cast", None)):
+    for platform, object_id, area in (
+        ("cast", "kitchen_cast", kitchen.id),
+        ("music_assistant", "kitchen_ma", kitchen.id),
+        ("cast", "den_cast", None),
+    ):
         e = reg.async_get_or_create("media_player", platform, object_id, suggested_object_id=object_id)
         reg.async_update_entity(e.entity_id, area_id=area)
         hass.states.async_set(e.entity_id, "idle", {"friendly_name": object_id.replace("_", " ").title()})
@@ -600,7 +666,9 @@ async def test_displays_rooms_and_announcements(hass: HomeAssistant, hass_client
     # An announcement is queued for the display, with the chime, to collect.
     await hass.services.async_call(DOMAIN, "announce", {"message": "Dinner's ready!", "listen": True}, blocking=True)
     synced = await (await client.post("/api/lena/display/sync", json={"id": "abc-123"})).json()
-    assert [(c["type"], c["message"], c["listen"], c["chime"]) for c in synced["commands"]] == [("announce", "Dinner's ready!", True, True)]
+    assert [(c["type"], c["message"], c["listen"], c["chime"]) for c in synced["commands"]] == [
+        ("announce", "Dinner's ready!", True, True)
+    ]
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "announce", {"message": "x", "device_id": ["nope"]}, blocking=True)
 
@@ -609,8 +677,13 @@ async def test_displays_rooms_and_announcements(hass: HomeAssistant, hass_client
     await hass.async_block_till_done()
     assert hass.states.get(first["satellite"]) is not None
     from custom_components.lena import async_remove_config_entry_device
+
     assert await async_remove_config_entry_device(hass, entry, device)
-    lena = next(d for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id) if (DOMAIN, "lena") in d.identifiers)
+    lena = next(
+        d
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        if (DOMAIN, "lena") in d.identifiers
+    )
     assert lena is not None and not await async_remove_config_entry_device(hass, entry, lena)
 
 
@@ -624,15 +697,26 @@ async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
     freezer.move_to("2026-11-05 12:00:00")
     entry = await setup(hass, options=dict(OPTIONS, memory_tidy_task="ai_task.ollama"))
     core = entry.runtime_data
-    for fact in ("Alex likes coffee.", "Alex takes it black.", "sam dentist thing", "The party is on October 3.", "Yuki is a husky."):
+    for fact in (
+        "Alex likes coffee.",
+        "Alex takes it black.",
+        "sam dentist thing",
+        "The party is on October 3.",
+        "Yuki is a husky.",
+    ):
         core.remember(fact)
     core.memory[-1]["status"] = "completed"  # one she was told to retire: never touched
     before = [dict(m) for m in core.memory]
 
     # The structured answer Home Assistant checks: lines starting with where they came from.
     answer = {"memories": ["[1, 2] Alex likes coffee, black.", "[3] Sam has a dentist appointment to remember."]}
-    asked = async_mock_service(hass, "ai_task", "generate_data", response={"conversation_id": "x", "data": answer},
-                               supports_response=SupportsResponse.ONLY)
+    asked = async_mock_service(
+        hass,
+        "ai_task",
+        "generate_data",
+        response={"conversation_id": "x", "data": answer},
+        supports_response=SupportsResponse.ONLY,
+    )
     reply = await hass.services.async_call(DOMAIN, "tidy_memory", {}, blocking=True, return_response=True)
     assert asked[0].data["entity_id"] == "ai_task.ollama"
     assert asked[0].data["structure"]["memories"]["selector"] == {"text": {"multiple": True}}
@@ -650,17 +734,26 @@ async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
 
     # Too much retired at once: refused, nothing changes.
     hass.services.async_remove("ai_task", "generate_data")
-    async_mock_service(hass, "ai_task", "generate_data",
-                       response={"conversation_id": "x", "data": {"memories": [{"text": "Alex likes coffee.", "from": [1]}]}},
-                       supports_response=SupportsResponse.ONLY)
+    async_mock_service(
+        hass,
+        "ai_task",
+        "generate_data",
+        response={"conversation_id": "x", "data": {"memories": [{"text": "Alex likes coffee.", "from": [1]}]}},
+        supports_response=SupportsResponse.ONLY,
+    )
     with pytest.raises(ServiceValidationError, match="retire 3 of 4"):
         await hass.services.async_call(DOMAIN, "tidy_memory", {}, blocking=True, return_response=True)
     assert core.memory == before
 
     # At bedtime, only once it's due (every 7 days by default; it just tried, so not yet).
     hass.services.async_remove("ai_task", "generate_data")
-    again = async_mock_service(hass, "ai_task", "generate_data", response={"conversation_id": "x", "data": answer},
-                               supports_response=SupportsResponse.ONLY)
+    again = async_mock_service(
+        hass,
+        "ai_task",
+        "generate_data",
+        response={"conversation_id": "x", "data": answer},
+        supports_response=SupportsResponse.ONLY,
+    )
     freezer.move_to("2026-11-05 22:30:00")
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
@@ -683,9 +776,16 @@ async def _display(hass, client, display_id: str, name: str, room: str | None = 
 
 
 async def _sync(client, display_id: str, countdowns=None, after: int = 0, boot: str = "") -> dict:
-    response = await client.post("/api/lena/display/sync", json={
-        "id": display_id, "after": after, "boot": boot, "countdowns": countdowns or [], "volume": 40,
-    })
+    response = await client.post(
+        "/api/lena/display/sync",
+        json={
+            "id": display_id,
+            "after": after,
+            "boot": boot,
+            "countdowns": countdowns or [],
+            "volume": 40,
+        },
+    )
     assert response.status == 200
     return await response.json()
 
@@ -701,9 +801,15 @@ async def test_wake_handheld_phone_answers_late(hass: HomeAssistant, hass_client
     await _display(hass, client, "fold-phone", "Fold phone")
 
     async def claim(display_id: str, level: float, handheld: bool = False) -> dict:
-        response = await client.post("/api/lena/display/wake", json={
-            "id": display_id, "level": level, "score": 0.9, "handheld": handheld,
-        })
+        response = await client.post(
+            "/api/lena/display/wake",
+            json={
+                "id": display_id,
+                "level": level,
+                "score": 0.9,
+                "handheld": handheld,
+            },
+        )
         assert response.status == 200
         return await response.json()
 
@@ -730,14 +836,28 @@ async def test_display_tools_timers_reminders_intercom(hass: HomeAssistant, hass
     assert async_device_supports_timers(hass, kitchen)  # Home Assistant's own timer tools work for it
 
     # Asked through the kitchen: a 5 minute pasta timer (Home Assistant's) and a reminder in 20 seconds.
-    t = await hass.services.async_call(DOMAIN, "set_timer", {"seconds": 300, "label": "pasta", "device_id": kitchen},
-                                       blocking=True, return_response=True)
+    t = await hass.services.async_call(
+        DOMAIN,
+        "set_timer",
+        {"seconds": 300, "label": "pasta", "device_id": kitchen},
+        blocking=True,
+        return_response=True,
+    )
     assert t["set"] == "pasta timer for 5 minutes" and t["on"] == "Kitchen tablet"
-    r = await hass.services.async_call(DOMAIN, "set_reminder", {"message": "Flip the chicken", "in_seconds": 20, "device_id": kitchen},
-                                       blocking=True, return_response=True)
+    r = await hass.services.async_call(
+        DOMAIN,
+        "set_reminder",
+        {"message": "Flip the chicken", "in_seconds": 20, "device_id": kitchen},
+        blocking=True,
+        return_response=True,
+    )
     assert r["set"] == "Reminder in 20 seconds: Flip the chicken"
-    await hass.services.async_call(DOMAIN, "set_alarm", {"time": "7:30 am", "room": "bedroom"}, blocking=True, return_response=True)
-    await hass.services.async_call(DOMAIN, "announce", {"message": "Dinner's ready!", "room": "the kitchen", "listen": True}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "set_alarm", {"time": "7:30 am", "room": "bedroom"}, blocking=True, return_response=True
+    )
+    await hass.services.async_call(
+        DOMAIN, "announce", {"message": "Dinner's ready!", "room": "the kitchen", "listen": True}, blocking=True
+    )
 
     first = await _sync(client, "kitchen-tab")
     assert [c["type"] for c in first["commands"]] == ["timer", "reminder", "announce"]
@@ -752,32 +872,59 @@ async def test_display_tools_timers_reminders_intercom(hass: HomeAssistant, hass
 
     # What the kitchen reports (two reminders), she can list and cancel; its timer is Home Assistant's.
     soon = int((dt_util.utcnow() + timedelta(minutes=4)).timestamp() * 1000)
-    await _sync(client, "kitchen-tab", after=first["seq"], boot=first["boot"], countdowns=[
-        {"kind": "timer", "label": "pasta", "at": soon, "duration": 300, "ha_id": timer["ha_id"]},
-        {"kind": "reminder", "label": "Flip the chicken", "at": soon},
-        {"kind": "reminder", "label": "Stir the sauce", "at": soon},
-    ])
-    listed = await hass.services.async_call(DOMAIN, "list_timers", {"device_id": kitchen}, blocking=True, return_response=True)
+    await _sync(
+        client,
+        "kitchen-tab",
+        after=first["seq"],
+        boot=first["boot"],
+        countdowns=[
+            {"kind": "timer", "label": "pasta", "at": soon, "duration": 300, "ha_id": timer["ha_id"]},
+            {"kind": "reminder", "label": "Flip the chicken", "at": soon},
+            {"kind": "reminder", "label": "Stir the sauce", "at": soon},
+        ],
+    )
+    listed = await hass.services.async_call(
+        DOMAIN, "list_timers", {"device_id": kitchen}, blocking=True, return_response=True
+    )
     text = " ".join(listed["set"])
     assert "pasta" in text and "Flip the chicken" in text
     with pytest.raises(ServiceValidationError, match="Several are set"):
-        await hass.services.async_call(DOMAIN, "cancel_timer", {"kind": "reminder", "device_id": kitchen}, blocking=True, return_response=True)
-    cancelled = await hass.services.async_call(DOMAIN, "cancel_timer", {"kind": "timer", "label": "pasta", "device_id": kitchen},
-                                               blocking=True, return_response=True)
+        await hass.services.async_call(
+            DOMAIN, "cancel_timer", {"kind": "reminder", "device_id": kitchen}, blocking=True, return_response=True
+        )
+    cancelled = await hass.services.async_call(
+        DOMAIN,
+        "cancel_timer",
+        {"kind": "timer", "label": "pasta", "device_id": kitchen},
+        blocking=True,
+        return_response=True,
+    )
     assert cancelled["cancelled"]
 
     # No room and no display named, with two displays: she has to ask which.
     with pytest.raises(ServiceValidationError, match="Say which room"):
         await hass.services.async_call(DOMAIN, "set_timer", {"seconds": 60}, blocking=True, return_response=True)
     with pytest.raises(ServiceValidationError, match="no room called Garage"):
-        await hass.services.async_call(DOMAIN, "set_timer", {"seconds": 60, "room": "Garage"}, blocking=True, return_response=True)
+        await hass.services.async_call(
+            DOMAIN, "set_timer", {"seconds": 60, "room": "Garage"}, blocking=True, return_response=True
+        )
     with pytest.raises(ServiceValidationError, match="from one second to 24 hours"):
-        await hass.services.async_call(DOMAIN, "set_timer", {"seconds": 90000, "device_id": kitchen}, blocking=True, return_response=True)
+        await hass.services.async_call(
+            DOMAIN, "set_timer", {"seconds": 90000, "device_id": kitchen}, blocking=True, return_response=True
+        )
 
     # Her Assist tools use the device the question came from.
-    api = await llm.async_get_api(hass, "lena", llm.LLMContext(
-        platform="test", context=None, language="en", assistant="conversation", device_id=kitchen,
-    ))
+    api = await llm.async_get_api(
+        hass,
+        "lena",
+        llm.LLMContext(
+            platform="test",
+            context=None,
+            language="en",
+            assistant="conversation",
+            device_id=kitchen,
+        ),
+    )
     result = await api.async_call_tool(llm.ToolInput(tool_name="set_volume", tool_args={"change": "quieter"}))
     assert result.data == {"volume": "quieter", "on": "Kitchen tablet"} and not result.error
     # A miss comes back marked as an error, with words she can act on.
@@ -790,12 +937,20 @@ async def test_display_tools_timers_reminders_intercom(hass: HomeAssistant, hass
     # The satellite's wake word choice reaches the display, and shows what it reported.
     from homeassistant.helpers import entity_registry as er
 
-    satellite = next(e.entity_id for e in er.async_entries_for_device(er.async_get(hass), kitchen) if e.domain == "assist_satellite")
-    await client.post("/api/lena/display/sync", json={"id": "kitchen-tab", "after": latest["seq"], "boot": latest["boot"], "wake_word": "HEY_LENA"})
+    satellite = next(
+        e.entity_id for e in er.async_entries_for_device(er.async_get(hass), kitchen) if e.domain == "assist_satellite"
+    )
+    await client.post(
+        "/api/lena/display/sync",
+        json={"id": "kitchen-tab", "after": latest["seq"], "boot": latest["boot"], "wake_word": "HEY_LENA"},
+    )
     entity = hass.data["entity_components"]["assist_satellite"].get_entity(satellite)
     assert entity.async_get_configuration().active_wake_words == ["HEY_LENA"]
     from homeassistant.components.assist_satellite import AssistSatelliteConfiguration
-    await entity.async_set_configuration(AssistSatelliteConfiguration(available_wake_words=[], active_wake_words=["OKAY_NABU"], max_active_wake_words=1))
+
+    await entity.async_set_configuration(
+        AssistSatelliteConfiguration(available_wake_words=[], active_wake_words=["OKAY_NABU"], max_active_wake_words=1)
+    )
     chosen = await _sync(client, "kitchen-tab", after=latest["seq"], boot=latest["boot"])
     assert [(c["type"], c["phrase"]) for c in chosen["commands"]] == [("wake_word", "OKAY_NABU")]
 
@@ -808,16 +963,25 @@ async def test_update_fact(hass: HomeAssistant) -> None:
     core = hass.data[DOMAIN]
     core.remember("Alex works the day shift.")
     core.remember("Sam likes tea.")
-    reply = await hass.services.async_call(DOMAIN, "update_fact", {"old": "Alex shift", "new": "Alex works the night shift."},
-                                           blocking=True, return_response=True)
+    reply = await hass.services.async_call(
+        DOMAIN,
+        "update_fact",
+        {"old": "Alex shift", "new": "Alex works the night shift."},
+        blocking=True,
+        return_response=True,
+    )
     assert reply == {"was": "Alex works the day shift.", "now": "Alex works the night shift."}
     assert core.memories() == ["Alex works the night shift.", "Sam likes tea."]
     with pytest.raises(ServiceValidationError):
-        await hass.services.async_call(DOMAIN, "update_fact", {"old": "the boat", "new": "x"}, blocking=True, return_response=True)
+        await hass.services.async_call(
+            DOMAIN, "update_fact", {"old": "the boat", "new": "x"}, blocking=True, return_response=True
+        )
     # One shared word with two memories: nothing changes, and the closest are named to ask which.
     core.remember("Sam works at the library.")
     with pytest.raises(ServiceValidationError, match="isn't clear"):
-        await hass.services.async_call(DOMAIN, "update_fact", {"old": "works weekends", "new": "x"}, blocking=True, return_response=True)
+        await hass.services.async_call(
+            DOMAIN, "update_fact", {"old": "works weekends", "new": "x"}, blocking=True, return_response=True
+        )
     assert "Sam works at the library." in core.memories()
 
 
@@ -859,17 +1023,23 @@ async def test_house_history(hass: HomeAssistant, freezer) -> None:
         return {e: recorded[e] for e in (entity_ids or recorded) if e in recorded}
 
     with patch("custom_components.lena.history._changes", changes):
-        last = await hass.services.async_call(DOMAIN, "history", {"question": "last_change", "name": "garage door"},
-                                              blocking=True, return_response=True)
+        last = await hass.services.async_call(
+            DOMAIN, "history", {"question": "last_change", "name": "garage door"}, blocking=True, return_response=True
+        )
         assert "Garage Door was last on at" in last["answer"] and "for 4 minutes" in last["answer"]
-        long = await hass.services.async_call(DOMAIN, "history", {"question": "how_long", "name": "the garage door"},
-                                              blocking=True, return_response=True)
+        long = await hass.services.async_call(
+            DOMAIN, "history", {"question": "how_long", "name": "the garage door"}, blocking=True, return_response=True
+        )
         assert "1 time, 4 minutes in all" in long["answer"]
-        missed = await hass.services.async_call(DOMAIN, "history", {"question": "what_happened"}, blocking=True, return_response=True)
+        missed = await hass.services.async_call(
+            DOMAIN, "history", {"question": "what_happened"}, blocking=True, return_response=True
+        )
         text = " ".join(missed["happened"])
         assert "Garage Door on" in text and "Garage Door off" in text and "Sam not_home" in text
         with pytest.raises(ServiceValidationError, match="Nothing called boat"):
-            await hass.services.async_call(DOMAIN, "history", {"question": "last_change", "name": "boat"}, blocking=True, return_response=True)
+            await hass.services.async_call(
+                DOMAIN, "history", {"question": "last_change", "name": "boat"}, blocking=True, return_response=True
+            )
 
 
 async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None:
@@ -878,7 +1048,9 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     """
     from homeassistant.helpers import device_registry as dr
 
-    hass.states.async_set("sensor.backyard_temperature", "41.2", {"friendly_name": "Backyard temperature", "unit_of_measurement": "°F"})
+    hass.states.async_set(
+        "sensor.backyard_temperature", "41.2", {"friendly_name": "Backyard temperature", "unit_of_measurement": "°F"}
+    )
     hass.states.async_set("sensor.trash_pickup", "Today", {"friendly_name": "Trash pickup"})
     await setup(hass, options=dict(OPTIONS, local_weather=["sensor.backyard_temperature"]))
     client = await hass_client()
@@ -897,11 +1069,17 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     day = dt_util.start_of_local_day() + timedelta(days=1)
     freezer.move_to(day + timedelta(hours=7, minutes=15))
     first = await briefing()
-    assert first.startswith("Good morning.") and "Backyard temperature 41.2 °F" in first and "Trash pickup: Today" in first
+    assert (
+        first.startswith("Good morning.") and "Backyard temperature 41.2 °F" in first and "Trash pickup: Today" in first
+    )
     assert await briefing() == ""  # once a morning, and not twice in half an hour
     freezer.move_to(day + timedelta(hours=9))
     assert await briefing() == ""  # the morning's briefing was given
-    core.feelings.moment, core.feelings.moment_reason, core.feelings.moment_since = "Worried", "The leak sensor is wet.", dt_util.now()
+    core.feelings.moment, core.feelings.moment_reason, core.feelings.moment_since = (
+        "Worried",
+        "The leak sensor is wet.",
+        dt_util.now(),
+    )
     assert "leak sensor is wet" in (await briefing()).lower()
     freezer.move_to(day + timedelta(hours=10))
     assert await briefing() == ""  # that worry was mentioned here already

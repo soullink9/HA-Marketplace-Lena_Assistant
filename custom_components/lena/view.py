@@ -6,12 +6,9 @@ Also carries the weather, for the Lena app's display, and "agent", the conversat
 memory out, or ?reasons=0 to leave out why she feels the way she does.
 """
 
-from __future__ import annotations
-
 import re
 
 from aiohttp import web
-
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access, assistant
@@ -22,6 +19,7 @@ class LenaContextView(HomeAssistantView):
     """GET /api/lena/context, for admins and the users chosen in her options (the Lena app calls it with
     its token).
     """
+
     url = "/api/lena/context"
     name = "api:lena:context"
     requires_auth = True
@@ -37,23 +35,25 @@ class LenaContextView(HomeAssistantView):
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         f = core.feelings
-        return self.json({
-            # The time, who's home, feelings, memory: what Assist gets with her character.
-            "context": core.context(
-                with_reasons=request.query.get("reasons") != "0",
-                memory=request.query.get("memory") != "0",
-            ),
-            "feelings": {
-                "mood": f.mood,
-                "mood_reason": f.mood_reason,
-                "energy": f.energy,
-                "moment": f.moment,
-                "moment_reason": f.moment_reason,
-            },
-            "memory": core.memories(),
-            "weather": core.weather_now(),
-            "agent": assistant.lena_agent(hass),
-        })
+        return self.json(
+            {
+                # The time, who's home, feelings, memory: what Assist gets with her character.
+                "context": core.context(
+                    with_reasons=request.query.get("reasons") != "0",
+                    memory=request.query.get("memory") != "0",
+                ),
+                "feelings": {
+                    "mood": f.mood,
+                    "mood_reason": f.mood_reason,
+                    "energy": f.energy,
+                    "moment": f.moment,
+                    "moment_reason": f.moment_reason,
+                },
+                "memory": core.memories(),
+                "weather": core.weather_now(),
+                "agent": assistant.lena_agent(hass),
+            }
+        )
 
 
 class LenaMediaView(HomeAssistantView):
@@ -90,13 +90,15 @@ class LenaMediaView(HomeAssistantView):
         children = folder.children or []
 
         if request.query.get("photos") != "1":
-            return self.json({
-                "title": folder.title,
-                "children": [
-                    {"id": c.media_content_id, "title": c.title, "folder": c.can_expand, "photo": _is_photo(c)}
-                    for c in children
-                ],
-            })
+            return self.json(
+                {
+                    "title": folder.title,
+                    "children": [
+                        {"id": c.media_content_id, "title": c.title, "folder": c.can_expand, "photo": _is_photo(c)}
+                        for c in children
+                    ],
+                }
+            )
 
         photos: list[str] = []
         for c in children:
@@ -132,5 +134,7 @@ def _is_photo(item) -> bool:
     """Whether a media item is a photo. Sources report it differently: some give a MIME type, some only
     a media class.
     """
-    return str(getattr(item, "media_content_type", "") or "").startswith("image/") or \
-        str(getattr(item, "media_class", "")) == "image"
+    return (
+        str(getattr(item, "media_content_type", "") or "").startswith("image/")
+        or str(getattr(item, "media_class", "")) == "image"
+    )

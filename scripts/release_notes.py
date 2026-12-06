@@ -21,10 +21,11 @@ Prints, for the workflow:
     apk=lena-v0.6.12.apk   (the APK's name in the release; the app's updater takes any .apk it finds)
 Exits non-zero, with the reason, when the release must not go ahead.
 """
+
 import json
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAIN_VERSION = re.compile(r"\d+\.\d+\.\d+")
@@ -41,7 +42,9 @@ def project_versions():
     tools/check.py checks the same on every change, this checks it again at release time."""
     manifest = json.loads((ROOT / "custom_components/lena/manifest.json").read_text(encoding="utf-8"))
     return {
-        "android/app/build.gradle.kts (versionName)": _search("android/app/build.gradle.kts", r'versionName = "([^"]+)"'),
+        "android/app/build.gradle.kts (versionName)": _search(
+            "android/app/build.gradle.kts", r'versionName = "([^"]+)"'
+        ),
         "custom_components/lena/manifest.json": manifest.get("version"),
     }
 
@@ -58,7 +61,7 @@ def changelog_section(version, text=None):
         return None
     following = re.compile(r"^## ", re.M).search(text, start.end())
     end = following.start() if following else len(text)
-    return text[start.end():end].strip()
+    return text[start.end() : end].strip()
 
 
 # Every release's changelog section ends with what to update, one line per part, so people know at a
@@ -105,7 +108,7 @@ def missing_update_lines(section):
 
 
 def _version_key(version):
-    """"0.6.9" as (0, 6, 9), so versions compare as numbers: 0.6.9 comes before 0.6.10."""
+    """ "0.6.9" as (0, 6, 9), so versions compare as numbers: 0.6.9 comes before 0.6.10."""
     return tuple(int(n) for n in version.split("."))
 
 
@@ -144,8 +147,9 @@ def oldest_working_problems(text=None):
             elif said not in versions or _version_key(said) >= _version_key(version):
                 problems.append(f"{version}: {part} names v{said}, which isn't an earlier release")
             elif part in oldest and said != oldest[part]:
-                problems.append(f"{version}: {part} names v{said}, but the last release that needed it was "
-                                f"v{oldest[part]}")
+                problems.append(
+                    f"{version}: {part} names v{said}, but the last release that needed it was v{oldest[part]}"
+                )
             else:
                 oldest[part] = said
     return problems
@@ -153,6 +157,7 @@ def oldest_working_problems(text=None):
 
 def absolute_links(text, repo, tag):
     """Relative links (docs/app/Installation.md, README.md#...) as links to the repository at the tag."""
+
     def fix(m):
         target = m[2]
         if re.match(r"^[a-z]+:", target) or target.startswith("#"):
@@ -163,6 +168,7 @@ def absolute_links(text, repo, tag):
         else:
             url = f"https://github.com/{repo}/blob/{tag}/{path}"
         return f"[{m[1]}]({url}{'#' + anchor if anchor else ''})"
+
     return re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", fix, text)
 
 
@@ -201,7 +207,9 @@ def main():
     app = versions["android/app/build.gradle.kts (versionName)"]
     disagree = [f"{where} says {found}" for where, found in versions.items() if found != app]
     if disagree:
-        sys.exit(f"The parts' versions disagree (the app is {app}): " + "; ".join(disagree) + ". Make them match first.")
+        sys.exit(
+            f"The parts' versions disagree (the app is {app}): " + "; ".join(disagree) + ". Make them match first."
+        )
     if not PLAIN_VERSION.fullmatch(version):
         sys.exit(f"{version} isn't a plain version like 0.6.12: Lena's versions have no suffix")
     if version != app:
@@ -210,7 +218,7 @@ def main():
         sys.exit(f"{version} is 1.0 or above, which needs the owner's go-ahead first")
     section = changelog_section(version)
     if not section:
-        sys.exit(f"CHANGELOG.md has no section for {version} (\"## [{version}] - <date>\"): add one first")
+        sys.exit(f'CHANGELOG.md has no section for {version} ("## [{version}] - <date>"): add one first')
 
     notes = install_steps(repo, tag, version) + "## What's in it\n\n" + section + "\n"
     notes_file.write_text(absolute_links(notes, repo, tag), encoding="utf-8")

@@ -9,11 +9,9 @@ that isn't defined there is simply never chosen. The tables below are her temper
 them to change how she drifts.
 """
 
-from __future__ import annotations
-
-import random
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
+import random
 import re
 
 NOTHING = "Nothing"  # the moment when nothing in particular just happened
@@ -52,10 +50,18 @@ ENERGY_WHY = {
 
 # Home Assistant weather conditions, grouped.
 WEATHER_GROUPS = {
-    "rainy": "rain", "pouring": "rain",
-    "lightning": "storm", "lightning-rainy": "storm", "hail": "storm",
-    "snowy": "snow", "snowy-rainy": "snow",
-    "sunny": "sun", "clear-night": "clear", "fog": "fog", "windy": "wind", "windy-variant": "wind",
+    "rainy": "rain",
+    "pouring": "rain",
+    "lightning": "storm",
+    "lightning-rainy": "storm",
+    "hail": "storm",
+    "snowy": "snow",
+    "snowy-rainy": "snow",
+    "sunny": "sun",
+    "clear-night": "clear",
+    "fog": "fog",
+    "windy": "wind",
+    "windy-variant": "wind",
 }
 # Sunshine and a clear night sky are the same weather, by day and by night.
 CLEAR_SKIES = {"sun", "clear"}
@@ -69,13 +75,21 @@ WEATHER_PULL = {
     "wind": ["Restless", "Uneasy"],
 }
 WEATHER_WHY = {
-    "rain": "It's raining.", "storm": "There's a storm outside.", "snow": "It's snowing.",
-    "sun": "It's sunny out.", "clear": "It's a clear night.", "fog": "It's foggy out.",
+    "rain": "It's raining.",
+    "storm": "There's a storm outside.",
+    "snow": "It's snowing.",
+    "sun": "It's sunny out.",
+    "clear": "It's a clear night.",
+    "fog": "It's foggy out.",
     "wind": "It's blowing a gale outside.",
 }
 WEATHER_STARTS = {
-    "rain": "It just started raining.", "storm": "A storm just rolled in.", "snow": "It just started snowing.",
-    "sun": "The sun just came out.", "clear": "The sky just cleared.", "fog": "Fog just rolled in.",
+    "rain": "It just started raining.",
+    "storm": "A storm just rolled in.",
+    "snow": "It just started snowing.",
+    "sun": "The sun just came out.",
+    "clear": "The sky just cleared.",
+    "fog": "Fog just rolled in.",
     "wind": "The wind just picked up.",
 }
 # Which weather a reason is about, so it can be checked later.
@@ -86,10 +100,18 @@ EVERYONE_HOME_WHY = "Everyone's home."
 
 # What a worry sensor means, by its device class.
 WORRY_WORDS = {
-    "moisture": "is detecting water", "smoke": "is detecting smoke", "gas": "is detecting gas",
-    "carbon_monoxide": "is detecting carbon monoxide", "door": "is open", "garage_door": "is open",
-    "window": "is open", "opening": "is open", "lock": "is unlocked", "problem": "is reporting a problem",
-    "safety": "is reporting a problem", "tamper": "detected tampering",
+    "moisture": "is detecting water",
+    "smoke": "is detecting smoke",
+    "gas": "is detecting gas",
+    "carbon_monoxide": "is detecting carbon monoxide",
+    "door": "is open",
+    "garage_door": "is open",
+    "window": "is open",
+    "opening": "is open",
+    "lock": "is unlocked",
+    "problem": "is reporting a problem",
+    "safety": "is reporting a problem",
+    "tamper": "detected tampering",
 }
 
 # What she can worry about: problem sensors, locks and covers (a garage door). A worry starts in these
@@ -226,7 +248,13 @@ def _same_weather(a: str | None, b: str | None) -> bool:
 
 
 def still_true(
-    f: Feelings, now: datetime, weather: str | None, daylight: bool, people_home: int, people_total: int, energy: str,
+    f: Feelings,
+    now: datetime,
+    weather: str | None,
+    daylight: bool,
+    people_home: int,
+    people_total: int,
+    energy: str,
 ) -> str:
     """Her mood's reason as it stands now: news ("it just started raining") becomes how things are once an
     hour has passed, and a reason that's no longer true (the sun's gone down, someone came home) is dropped.
@@ -296,8 +324,14 @@ def energy_pool(now: datetime, wake: time, bed: time) -> list[str]:
 
 # ---- Events -----------------------------------------------------------------------------------
 
+
 def morning(
-    f: Feelings, cat: Catalog, special_days: list[str], weather: str | None, rng: random.Random, daylight: bool = True,
+    f: Feelings,
+    cat: Catalog,
+    special_days: list[str],
+    weather: str | None,
+    rng: random.Random,
+    daylight: bool = True,
 ) -> Change:
     """She wakes up Groggy, in a mood of her own; a special day cheers her up and she knows why."""
     change = Change(energy="Groggy" if "Groggy" in cat.energies else None)
@@ -319,9 +353,19 @@ def bedtime(cat: Catalog) -> Change:
 
 
 def hourly(
-    f: Feelings, cat: Catalog, now: datetime, wake: time, bed: time, weather: str | None,
-    people_home: int, people_total: int, hold_hours: float, change_chance: int, rng: random.Random,
-    daylight: bool = True, lingering: list[str] | None = None,
+    f: Feelings,
+    cat: Catalog,
+    now: datetime,
+    wake: time,
+    bed: time,
+    weather: str | None,
+    people_home: int,
+    people_total: int,
+    hold_hours: float,
+    change_chance: int,
+    rng: random.Random,
+    daylight: bool = True,
+    lingering: list[str] | None = None,
 ) -> Change:
     """Energy follows her day; her mood's reason is kept true; once a mood has lasted, it may drift.
     [lingering] is the pull of what's still with her from the last day or two (afterglow_pull), so a
@@ -391,7 +435,12 @@ def house_empty(f: Feelings, cat: Catalog, rng: random.Random) -> Change:
 
 
 def weather_turned(
-    f: Feelings, cat: Catalog, before: str | None, after: str | None, chance: int, rng: random.Random,
+    f: Feelings,
+    cat: Catalog,
+    before: str | None,
+    after: str | None,
+    chance: int,
+    rng: random.Random,
     daylight: bool = True,
 ) -> Change:
     """The weather changed to something she'd notice. Sunset (sunny to a clear night) isn't news."""
@@ -476,6 +525,7 @@ def find_memory(wanted: str, items: list[str]) -> tuple[str | None, list[str]]:
 
 # ---- What she's told ------------------------------------------------------------------------
 
+
 def describe(f: Feelings, cat: Catalog, with_reasons: bool = True, still: str = "") -> str:
     """The "How you feel right now" section: only the current feelings' descriptions, and [still], one
     line about something from the last day or two that's still with her (afterglow_line).
@@ -506,7 +556,7 @@ MEMORY_RULES = (
     "This list is your memory, shared with the Lena app and the phone. Use remember_fact when someone asks you "
     "to remember something, or tells you a lasting fact that clearly matters (a preference, a routine, a name, a "
     "standing rule): one short statement in the third person, under fifteen words, saying who it's about, like "
-    "\"Alex likes the office at seventy degrees.\" Don't save passing moods, one-off requests, things already "
+    '"Alex likes the office at seventy degrees." Don\'t save passing moods, one-off requests, things already '
     "saved, or anything secret like passwords or door codes. Confirm only after it's saved. Use forget_fact when "
     "asked to forget something."
 )
@@ -560,7 +610,7 @@ def _parse_iso(value: str | None) -> datetime | None:
         return None
     try:
         return datetime.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -626,8 +676,10 @@ def room_manner(area: str | None, bedroom: bool, now: datetime, wake: time, bed:
     if not area or awake_hours(now, wake, bed):
         return ""
     if bedroom:
-        return (f"You're in the {area}, a bedroom, and it's the middle of the night for this house: answer in a "
-                "sentence or two, gently and quietly, and save the banter for the morning.")
+        return (
+            f"You're in the {area}, a bedroom, and it's the middle of the night for this house: answer in a "
+            "sentence or two, gently and quietly, and save the banter for the morning."
+        )
     return f"You're in the {area} and it's late: keep it short and low-key."
 
 
@@ -646,12 +698,15 @@ def wake_winner(claims: list[dict]) -> str | None:
     """
     if not claims:
         return None
-    best = max(claims, key=lambda c: (
-        bool(c.get("handheld")),
-        round(float(c.get("level") or 0.0), 1),
-        round(float(c.get("score") or 0.0), 2),
-        -int(c.get("order") or 0),
-    ))
+    best = max(
+        claims,
+        key=lambda c: (
+            bool(c.get("handheld")),
+            round(float(c.get("level") or 0.0), 1),
+            round(float(c.get("score") or 0.0), 2),
+            -int(c.get("order") or 0),
+        ),
+    )
     return best.get("id")
 
 
@@ -714,8 +769,9 @@ def remembered_items(items: list[dict], present: list[str], today: date) -> str:
     others = [m for m in listed if m not in here and m not in general]
     text = remembered([m["summary"] for m in here + general + others])
     if due:
-        text += ("\nDue to come back to, once and naturally if the moment fits (ask how it went):\n"
-                 + "\n".join(f"- {m['summary']}" for m in due))
+        text += "\nDue to come back to, once and naturally if the moment fits (ask how it went):\n" + "\n".join(
+            f"- {m['summary']}" for m in due
+        )
     return text
 
 
@@ -744,8 +800,7 @@ def hers_line(item: dict | None) -> str:
     """Her opinion or running joke for today, as one line of her prompt, or ""."""
     if not item:
         return ""
-    return ("Something of your own you might bring up once, only if it fits the conversation: "
-            f"{item['summary']}")
+    return f"Something of your own you might bring up once, only if it fits the conversation: {item['summary']}"
 
 
 # ---- Feelings that linger ------------------------------------------------------------------------
@@ -754,12 +809,24 @@ def hers_line(item: dict | None) -> str:
 # her prompt while it's strong, and tilts her mood drift the same way.
 
 AFTERGLOW_HOURS = {
-    "Delighted": 24, "Touched": 24, "Proud": 12, "Relieved": 12,
-    "Amused": 8, "Pleased": 8, "Offended": 8, "Exasperated": 6,
+    "Delighted": 24,
+    "Touched": 24,
+    "Proud": 12,
+    "Relieved": 12,
+    "Amused": 8,
+    "Pleased": 8,
+    "Offended": 8,
+    "Exasperated": 6,
 }
 AFTERGLOW_PULL = {
-    "Delighted": ["Fond", "Cheerful"], "Touched": ["Fond"], "Proud": ["Smug"], "Relieved": ["Content"],
-    "Amused": ["Playful"], "Pleased": ["Cheerful"], "Offended": ["Grumpy"], "Exasperated": ["Grumpy"],
+    "Delighted": ["Fond", "Cheerful"],
+    "Touched": ["Fond"],
+    "Proud": ["Smug"],
+    "Relieved": ["Content"],
+    "Amused": ["Playful"],
+    "Pleased": ["Cheerful"],
+    "Offended": ["Grumpy"],
+    "Exasperated": ["Grumpy"],
 }
 AFTERGLOW_KEEP = 3  # at most this many are kept
 AFTERGLOW_SHOWN = 0.25  # below this strength it's no longer worth a line in her prompt
@@ -816,13 +883,27 @@ def afterglow_pull(glows: list[dict], now: datetime) -> list[str]:
 # Every time she speaks up without being asked goes through one gate, so the house never feels nagged.
 
 SPEAK_OPTIONAL = (  # each switched on in Configure
-    "welcome", "heading_out", "follow_up", "routine", "celebration", "season", "upkeep",
+    "welcome",
+    "heading_out",
+    "follow_up",
+    "routine",
+    "celebration",
+    "season",
+    "upkeep",
 )
 SPEAK_QUIET_MINUTES = 30  # never twice within this long on the same display
 
 
-def may_speak(kind: str, now: datetime, last_here: datetime | None, spoken_today: int, daily: int,
-              quiet: bool, busy: bool, do_not_disturb: bool) -> bool:
+def may_speak(
+    kind: str,
+    now: datetime,
+    last_here: datetime | None,
+    spoken_today: int,
+    daily: int,
+    quiet: bool,
+    busy: bool,
+    do_not_disturb: bool,
+) -> bool:
     """Whether she may speak first now on a display. Never while someone's talking to her there, and not
     twice within half an hour on the same display. A worry always may (it's why she speaks up at all);
     everything else waits out the night in a bedroom and Do not disturb, and fits in the day's budget.
@@ -921,9 +1002,12 @@ def goodnight_section(still_open: list[str], lights: dict[str, list[str]]) -> st
     """
     found = list(still_open)
     if lights:
-        found.append("lights on: " + "; ".join(
-            f"{room}: {', '.join(names)}" if room else ", ".join(names) for room, names in sorted(lights.items())
-        ))
+        found.append(
+            "lights on: "
+            + "; ".join(
+                f"{room}: {', '.join(names)}" if room else ", ".join(names) for room, names in sorted(lights.items())
+            )
+        )
     now = "; ".join(found) + "." if found else "nothing on the list is open and no lights are on."
     return (
         "## Goodnight check\n"
@@ -937,8 +1021,12 @@ def goodnight_section(still_open: list[str], lights: dict[str, list[str]]) -> st
 # Holidays she knows without a calendar. Add Home Assistant's Holiday integration's calendar to her special
 # days (Configure) for your country's own; the two are merged, so nothing is said twice.
 FIXED_HOLIDAYS = {
-    (1, 1): "New Year's Day", (2, 14): "Valentine's Day", (10, 31): "Halloween",
-    (12, 24): "Christmas Eve", (12, 25): "Christmas Day", (12, 31): "New Year's Eve",
+    (1, 1): "New Year's Day",
+    (2, 14): "Valentine's Day",
+    (10, 31): "Halloween",
+    (12, 24): "Christmas Eve",
+    (12, 25): "Christmas Day",
+    (12, 31): "New Year's Eve",
 }
 
 
@@ -949,10 +1037,10 @@ def easter(year: int) -> date:
     g = (8 * b + 13) // 25
     h = (19 * a + b - d - g + 15) % 30
     i, k = divmod(c, 4)
-    l = (32 + 2 * e + 2 * i - h - k) % 7
-    m = (a + 11 * h + 19 * l) // 433
-    month = (h + l - 7 * m + 90) // 25
-    return date(year, month, (h + l - 7 * m + 33 * month + 19) % 32)
+    j = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 19 * j) // 433
+    month = (h + j - 7 * m + 90) // 25
+    return date(year, month, (h + j - 7 * m + 33 * month + 19) % 32)
 
 
 def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
@@ -1014,8 +1102,10 @@ def celebration_line(special: list[str], greet: bool) -> str:
         return ""
     line = f"Today is special: {', '.join(special)}."
     if greet:
-        line += (" This is the first time you're talking today: mention it warmly and naturally, as a person would "
-                 "(Merry Christmas, happy birthday to whoever's birthday it is), once.")
+        line += (
+            " This is the first time you're talking today: mention it warmly and naturally, as a person would "
+            "(Merry Christmas, happy birthday to whoever's birthday it is), once."
+        )
     return line
 
 
@@ -1031,7 +1121,10 @@ _SEASON_NAMES = {
     "march": ("the spring equinox", "the autumn equinox"),
     "june": ("the longest day of the year (the summer solstice)", "the shortest day of the year (the winter solstice)"),
     "september": ("the autumn equinox", "the spring equinox"),
-    "december": ("the shortest day of the year (the winter solstice)", "the longest day of the year (the summer solstice)"),
+    "december": (
+        "the shortest day of the year (the winter solstice)",
+        "the longest day of the year (the summer solstice)",
+    ),
 }
 
 
@@ -1040,7 +1133,7 @@ def solstices(year: int) -> dict[str, datetime]:
     y = (year - 2000) / 1000
     out = {}
     for month, terms in _SEASON_TERMS:
-        jde = sum(c * y ** n for n, c in enumerate(terms))
+        jde = sum(c * y**n for n, c in enumerate(terms))
         out[month] = datetime(2000, 1, 1, 12) + timedelta(days=jde - 2451545.0)
     return out
 
@@ -1055,7 +1148,11 @@ def season_days(day: date, tz: tzinfo, southern: bool = False) -> list[str]:
     for month, moment in solstices(day.year).items():
         if moment.replace(tzinfo=timezone.utc).astimezone(tz).date() == day:
             found.append(_SEASON_NAMES[month][1 if southern else 0])
-    today, tomorrow, yesterday = _offset(day, tz), _offset(day + timedelta(days=1), tz), _offset(day - timedelta(days=1), tz)
+    today, tomorrow, yesterday = (
+        _offset(day, tz),
+        _offset(day + timedelta(days=1), tz),
+        _offset(day - timedelta(days=1), tz),
+    )
     if today is not None and tomorrow is not None and tomorrow != today:
         found.append(f"the clocks go {'forward' if tomorrow > today else 'back'} an hour tonight")
     if today is not None and yesterday is not None and yesterday != today:
@@ -1106,21 +1203,25 @@ def curious_subject(person: str, others: list[str], items: list[dict]) -> str:
     """Who to ask about: whoever she knows least (the person she's talking with, or someone else in the
     household), by how many open memories are about them; the person themself on a tie.
     """
+
     def known(name: str) -> int:
         return sum(1 for m in items if m.get("status") != "completed" and m.get("about") == name)
+
     return min([person, *[o for o in others if o != person]], key=known)
 
 
 def curious_line(person: str, subject: str) -> str:
     """The invitation to ask one getting-to-know-you question."""
     about = "them" if subject == person else subject
-    return (f"If the moment's relaxed (a chat, not a quick request), you might ask {person} one short, warm question "
-            f"to get to know {about} better, something you don't know yet, and remember the answer with who it's "
-            "about. Only one, only if it fits, never in the middle of a task.")
+    return (
+        f"If the moment's relaxed (a chat, not a quick request), you might ask {person} one short, warm question "
+        f"to get to know {about} better, something you don't know yet, and remember the answer with who it's "
+        "about. Only one, only if it fits, never in the middle of a task."
+    )
 
 
 NICKNAME_LINE = (
-    "Nicknames: when someone calls a device or room by a name that isn't its own (\"the big light\"), and you can "
+    'Nicknames: when someone calls a device or room by a name that isn\'t its own ("the big light"), and you can '
     "tell which they mean, ask once whether to remember it; if they say yes, save it with your remember tool "
     "(kind nickname: the nickname as the fact, the thing's exact name as about)."
 )
@@ -1129,15 +1230,19 @@ NICKNAME_LINE = (
 def music_line(room: str | None) -> str:
     """How to pick music for the moment, when there's a Music Assistant speaker."""
     where = f" on the {room}'s speaker" if room else " on the speaker in the room they're in"
-    return ("Music: asked to put something on for a moment or an activity (cooking, a rainy evening, a party), choose "
-            f"it yourself, a genre, artist or playlist that suits the moment and your own taste, play it{where} with "
-            "your music tool, and say in a few words what you chose.")
+    return (
+        "Music: asked to put something on for a moment or an activity (cooking, a rainy evening, a party), choose "
+        f"it yourself, a genre, artist or playlist that suits the moment and your own taste, play it{where} with "
+        "your music tool, and say in a few words what you chose."
+    )
 
 
 def shopping_line(list_name: str) -> str:
     """How to keep the shopping list."""
-    return (f"Shopping list: {list_name}. When someone mentions running out of something or needing to buy it, "
-            "add it to that list with your tool (once, in a word or two), and say so briefly.")
+    return (
+        f"Shopping list: {list_name}. When someone mentions running out of something or needing to buy it, "
+        "add it to that list with your tool (once, in a word or two), and say so briefly."
+    )
 
 
 SHOPPING_SHOWN = 15  # at most this many items in the message
@@ -1168,10 +1273,13 @@ def upkeep_low(readings: list[dict]) -> list[dict]:
         limit = BATTERY_LOW if r.get("kind") == "battery" else FILTER_LOW
         if level is None or level <= limit:
             low.append(r)
-    return sorted(low, key=lambda r: (
-        r["level"] if r.get("level") is not None else (BATTERY_LOW if r.get("kind") == "battery" else FILTER_LOW),
-        r["name"].lower(),
-    ))
+    return sorted(
+        low,
+        key=lambda r: (
+            r["level"] if r.get("level") is not None else (BATTERY_LOW if r.get("kind") == "battery" else FILTER_LOW),
+            r["name"].lower(),
+        ),
+    )
 
 
 def upkeep_critical(r: dict) -> bool:
@@ -1216,6 +1324,7 @@ def upkeep_due(last: str | None, today: date, low: list[dict], told_critical: li
 
 
 # The photo on the wall display, from Immich.
+
 
 def photo_line(info: dict | None, today: date) -> str:
     """What the photo on the display she's speaking through shows, as a line of her context, or "". info is

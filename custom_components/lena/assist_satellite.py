@@ -18,8 +18,6 @@ Edition's does: idle, listening, processing (she's thinking) and responding (she
 pulse while she thinks with an ordinary automation (blueprints/automation/lena/thinking_light.yaml).
 """
 
-from __future__ import annotations
-
 import asyncio
 from typing import Any
 
@@ -75,6 +73,7 @@ class LenaSatellite(AssistSatelliteEntity):
     _attr_supported_features = AssistSatelliteEntityFeature.ANNOUNCE | AssistSatelliteEntityFeature.START_CONVERSATION
 
     def __init__(self, device: dr.DeviceEntry) -> None:
+        """The Assist satellite of one display (a Lena app), on that display's device."""
         display_id = display_id_of(device) or device.id
         self._device_id = device.id
         self._attr_unique_id = f"{display_id}_satellite"
@@ -124,7 +123,9 @@ class LenaSatellite(AssistSatelliteEntity):
         if event == TimerEventType.STARTED:
             hub.send(device, "timer", {"duration": timer.seconds_left, "label": timer.name or "", "ha_id": timer.id})
         elif event == TimerEventType.UPDATED:
-            hub.send(device, "timer_update", {"ha_id": timer.id, "seconds": timer.seconds_left, "active": timer.is_active})
+            hub.send(
+                device, "timer_update", {"ha_id": timer.id, "seconds": timer.seconds_left, "active": timer.is_active}
+            )
         elif event == TimerEventType.CANCELLED:
             hub.send(device, "cancel", {"ha_id": timer.id, "kind": "timer", "label": "", "all": False})
 
@@ -169,7 +170,9 @@ class LenaSatellite(AssistSatelliteEntity):
         reported = self._core.hub.reported.get(self._device_id)
         active = reported.wake_word if reported else None
         return AssistSatelliteConfiguration(
-            available_wake_words=[AssistSatelliteWakeWord(id=k, wake_word=v, trained_languages=["en"]) for k, v in WAKE_WORDS.items()],
+            available_wake_words=[
+                AssistSatelliteWakeWord(id=k, wake_word=v, trained_languages=["en"]) for k, v in WAKE_WORDS.items()
+            ],
             active_wake_words=[active] if active in WAKE_WORDS else [],
             max_active_wake_words=1,
         )

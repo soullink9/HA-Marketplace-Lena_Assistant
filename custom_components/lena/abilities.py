@@ -12,14 +12,11 @@ Timers, alarms and reminders ring on the display: the one named ("remind the kit
 she was asked through. They're queued in the hub for that display to collect (see hub.py).
 """
 
-from __future__ import annotations
-
 from datetime import datetime, timedelta
 import logging
 import re
 from typing import Any
 
-from homeassistant.core import HomeAssistant
 from homeassistant.helpers import intent
 from homeassistant.util import dt as dt_util
 
@@ -53,11 +50,14 @@ def _names(devices) -> str:
 
 
 def _spoken(seconds: int) -> str:
-    """"5 minutes", "1 hour 30 minutes", "20 seconds"."""
+    """ "5 minutes", "1 hour 30 minutes", "20 seconds"."""
     h, rest = divmod(int(seconds), 3600)
     m, s = divmod(rest, 60)
-    parts = [f"{h} hour{'s' if h != 1 else ''}" if h else "", f"{m} minute{'s' if m != 1 else ''}" if m else "",
-             f"{s} second{'s' if s != 1 else ''}" if s and not h else ""]
+    parts = [
+        f"{h} hour{'s' if h != 1 else ''}" if h else "",
+        f"{m} minute{'s' if m != 1 else ''}" if m else "",
+        f"{s} second{'s' if s != 1 else ''}" if s and not h else "",
+    ]
     return " ".join(p for p in parts if p) or "0 seconds"
 
 
@@ -69,8 +69,12 @@ async def _timer_intent(core, device, intent_type: str, slots: dict[str, Any]) -
     """Runs one of Home Assistant's timer intents for a display, and returns what Home Assistant says."""
     try:
         response = await intent.async_handle(
-            core.hass, "lena", intent_type, {k: {"value": v} for k, v in slots.items() if v not in (None, "")},
-            language=core.hass.config.language, device_id=device.id,
+            core.hass,
+            "lena",
+            intent_type,
+            {k: {"value": v} for k, v in slots.items() if v not in (None, "")},
+            language=core.hass.config.language,
+            device_id=device.id,
         )
     except intent.IntentHandleError as error:
         raise AbilityError(str(error) or "Home Assistant couldn't do that with its timers") from error
@@ -88,7 +92,9 @@ async def _timer_intent(core, device, intent_type: str, slots: dict[str, Any]) -
     return response.speech.get("plain", {}).get("speech", "") or "Done."
 
 
-async def set_timer(core, seconds: int, label: str | None = None, device_id=None, room: str | None = None) -> dict[str, Any]:
+async def set_timer(
+    core, seconds: int, label: str | None = None, device_id=None, room: str | None = None
+) -> dict[str, Any]:
     """A Home Assistant timer for [seconds] on the display, with an optional name ("pasta")."""
     seconds = int(seconds)
     if not 1 <= seconds <= MAX_SECONDS:
@@ -97,13 +103,17 @@ async def set_timer(core, seconds: int, label: str | None = None, device_id=None
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     for device in devices:
-        await _timer_intent(core, device, "HassStartTimer", {"hours": hours or None, "minutes": minutes or None,
-                                                              "seconds": secs or None, "name": _label(label)})
+        await _timer_intent(
+            core,
+            device,
+            "HassStartTimer",
+            {"hours": hours or None, "minutes": minutes or None, "seconds": secs or None, "name": _label(label)},
+        )
     return {"set": f"{_label(label) + ' timer' if label else 'Timer'} for {_spoken(seconds)}", "on": _names(devices)}
 
 
 def _clock(text: str) -> tuple[int, int]:
-    """"07:30", "7:30", "19:00" (24-hour), or "7:30 pm" / "7 am"."""
+    """ "07:30", "7:30", "19:00" (24-hour), or "7:30 pm" / "7 am"."""
     match = re.fullmatch(r"\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*", text.lower())
     if not match:
         raise AbilityError(f"Couldn't read the time {text!r}: give it as HH:MM, like 07:30 or 19:00")
@@ -138,8 +148,9 @@ def _day(when: datetime) -> str:
     return "today" if days == 0 else "tomorrow" if days == 1 else when.strftime("on %A")
 
 
-def set_reminder(core, message: str, at: str | None = None, in_seconds: int | None = None,
-                 device_id=None, room: str | None = None) -> dict[str, Any]:
+def set_reminder(
+    core, message: str, at: str | None = None, in_seconds: int | None = None, device_id=None, room: str | None = None
+) -> dict[str, Any]:
     """A reminder: [message] said on the display at a time ([at]: "19:00" for the next 7 PM, or a date and
     time like 2026-11-08T07:30) or after [in_seconds].
     """
@@ -167,12 +178,23 @@ def set_reminder(core, message: str, at: str | None = None, in_seconds: int | No
     devices = _targets(core, device_id, room)
     core.hub.send(devices, "reminder", {"at": int(when.timestamp() * 1000), "message": message})
     soon = when - now < timedelta(hours=1)
-    said = f"in {_spoken(int((when - now).total_seconds()))}" if soon else f"at {when.strftime('%I:%M %p').lstrip('0')} {_day(when)}"
+    said = (
+        f"in {_spoken(int((when - now).total_seconds()))}"
+        if soon
+        else f"at {when.strftime('%I:%M %p').lstrip('0')} {_day(when)}"
+    )
     return {"set": f"Reminder {said}: {message}", "on": _names(devices)}
 
 
-async def cancel(core, kind: str | None = None, label: str | None = None, everything: bool = False,
-                 device_id=None, room: str | None = None, timer_id: str | None = None) -> dict[str, Any]:
+async def cancel(
+    core,
+    kind: str | None = None,
+    label: str | None = None,
+    everything: bool = False,
+    device_id=None,
+    room: str | None = None,
+    timer_id: str | None = None,
+) -> dict[str, Any]:
     """Cancels timers, alarms or reminders on the display: the one named ([label]), all of a [kind], or the
     only one there is. Timers are Home Assistant's (one can be named by its [timer_id]); alarms and
     reminders are the display's own, cancelled from what it reported.
@@ -189,9 +211,15 @@ async def cancel(core, kind: str | None = None, label: str | None = None, everyt
             raise AbilityError("That timer isn't running") from error
         return {"cancelled": ["timer"]}
     devices = _targets(core, device_id, room)
-    own = [c for c in core.hub.countdowns(devices) if c["kind"] in ("alarm", "reminder") and (kind is None or c["kind"] == kind)]
+    own = [
+        c
+        for c in core.hub.countdowns(devices)
+        if c["kind"] in ("alarm", "reminder") and (kind is None or c["kind"] == kind)
+    ]
     label_l = _label(label).lower()
-    named_own = [c for c in own if label_l and (label_l in c.get("label", "").lower() or c.get("label", "").lower() in label_l)]
+    named_own = [
+        c for c in own if label_l and (label_l in c.get("label", "").lower() or c.get("label", "").lower() in label_l)
+    ]
     if kind == "timer" or (kind is None and not named_own):
         said = []
         for device in devices:
@@ -207,15 +235,20 @@ async def cancel(core, kind: str | None = None, label: str | None = None, everyt
     else:
         meant = have
     if not meant:
-        return {"cancelled": [], "note": "Nothing like that is set" + (f" (set: {', '.join(_describe(c) for c in have)})" if have else "")}
+        return {
+            "cancelled": [],
+            "note": "Nothing like that is set" + (f" (set: {', '.join(_describe(c) for c in have)})" if have else ""),
+        }
     if len(meant) > 1 and not everything:
-        raise AbilityError("Several are set: " + "; ".join(_describe(c) for c in meant) + ". Say which, or cancel all of them")
+        raise AbilityError(
+            "Several are set: " + "; ".join(_describe(c) for c in meant) + ". Say which, or cancel all of them"
+        )
     core.hub.send(devices, "cancel", {"kind": kind or meant[0]["kind"], "label": label, "all": bool(everything)})
     return {"cancelled": [_describe(c) for c in meant]}
 
 
 def _describe(item: dict[str, Any]) -> str:
-    """"pasta timer, 3 minutes left", "alarm at 7:30 AM", "reminder at 7:00 PM: take the trash out"."""
+    """ "pasta timer, 3 minutes left", "alarm at 7:30 AM", "reminder at 7:00 PM: take the trash out"."""
     at = dt_util.as_local(dt_util.utc_from_timestamp(item.get("at", 0) / 1000))
     left = max(0, int((at - dt_util.now()).total_seconds()))
     label = item.get("label") or ""
@@ -227,8 +260,9 @@ def _describe(item: dict[str, Any]) -> str:
     return f"reminder at {clock} {_day(at)}: {label}"
 
 
-async def list_countdowns(core, device_id=None, room: str | None = None, everywhere: bool = False,
-                          timers: bool = True) -> dict[str, Any]:
+async def list_countdowns(
+    core, device_id=None, room: str | None = None, everywhere: bool = False, timers: bool = True
+) -> dict[str, Any]:
     """What's set: Home Assistant's timers (as it says them) and the display's alarms and reminders, on
     the display (or the room's), or on every display.
     """
@@ -247,7 +281,9 @@ async def list_countdowns(core, device_id=None, room: str | None = None, everywh
     return {"set": lines or ["Nothing is set."]}
 
 
-def set_volume(core, level: int | None = None, change: str | None = None, device_id=None, room: str | None = None) -> dict[str, Any]:
+def set_volume(
+    core, level: int | None = None, change: str | None = None, device_id=None, room: str | None = None
+) -> dict[str, Any]:
     """Her speaking volume on the display: a level (0-100) or "quieter"/"louder"."""
     if level is None and change not in ("quieter", "louder"):
         raise AbilityError("Give a level from 0 to 100, or say quieter or louder")
@@ -282,7 +318,8 @@ def update_fact(core, old: str, new: str) -> dict[str, Any]:
     if match is None and choices:
         raise AbilityError(
             "Nothing was changed: it isn't clear which memory is meant. The closest: "
-            + "; ".join(f'"{c}"' for c in choices) + ". Ask which one, then try again with its exact words"
+            + "; ".join(f'"{c}"' for c in choices)
+            + ". Ask which one, then try again with its exact words"
         )
     if match is None:
         raise AbilityError("Nothing like that is saved; save it as a new memory instead")

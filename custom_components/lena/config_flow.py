@@ -2,8 +2,6 @@
 misses, what she notices, her day, and, in sections, her rooms and household, speaking first, the wake word,
 routines, her own opinions and her voice assistant."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
@@ -19,58 +17,58 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
-    SelectSelector,
     SelectOptionDict,
+    SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TimeSelector,
 )
-import probatio as vol
+import probatio
 
 from . import assistant, brain
 from .const import (
-    CONF_ASSISTANT_MODEL,
-    CONF_ASSISTANT_SERVER,
-    CONF_ASSISTANT_SET_UP,
     CONF_ACCESS_USERS,
     CONF_ALERT_AGENT,
     CONF_ALERT_ALL_CLEAR,
     CONF_ALERT_PHONES,
+    CONF_ASSISTANT_MODEL,
+    CONF_ASSISTANT_SERVER,
+    CONF_ASSISTANT_SET_UP,
     CONF_AWAY_HOURS,
+    CONF_BEDROOMS,
     CONF_BEDTIME,
     CONF_CALENDARS,
+    CONF_CELEBRATE,
+    CONF_CURIOUS,
     CONF_EMPTY_HOURS,
+    CONF_ENTRANCES,
+    CONF_FOLLOW_UP_LISTEN,
+    CONF_GOODNIGHT,
+    CONF_HERS_DAYS,
+    CONF_HOUSEHOLD,
+    CONF_LEAVE_CHECKS,
+    CONF_LOCAL_WEATHER,
     CONF_MOMENT_MINUTES,
     CONF_MOOD_CHANGE_CHANCE,
     CONF_MOOD_HOLD_HOURS,
     CONF_MORNING,
     CONF_PEOPLE,
-    CONF_LOCAL_WEATHER,
+    CONF_ROUTINE_WATCH_DAYS,
+    CONF_ROUTINES,
+    CONF_SHOPPING_LIST,
+    CONF_SHOPS,
+    CONF_SPEAK,
+    CONF_SPEAK_DAILY,
     CONF_TIDY_DAYS,
     CONF_TIDY_TASK,
+    CONF_UPKEEP,
+    CONF_WAKE_ONE,
+    CONF_WAKE_WINDOW,
     CONF_WEATHER,
     CONF_WEATHER_CHANCE,
     CONF_WORRIES,
-    CONF_BEDROOMS,
-    CONF_ENTRANCES,
-    CONF_FOLLOW_UP_LISTEN,
-    CONF_HERS_DAYS,
-    CONF_CELEBRATE,
-    CONF_CURIOUS,
-    CONF_GOODNIGHT,
-    CONF_SHOPPING_LIST,
-    CONF_SHOPS,
-    CONF_UPKEEP,
-    CONF_HOUSEHOLD,
-    CONF_LEAVE_CHECKS,
-    CONF_ROUTINE_WATCH_DAYS,
-    CONF_ROUTINES,
-    CONF_SPEAK,
-    CONF_SPEAK_DAILY,
-    CONF_WAKE_ONE,
-    CONF_WAKE_WINDOW,
     DOMAIN,
     NAME,
     SECTIONS,
@@ -85,12 +83,14 @@ def _assistant_fields(hass, server: str | None, model: str | None, set_up: bool)
     if not servers:
         return {}
     return {
-        vol.Required(CONF_ASSISTANT_SET_UP, default=set_up): BooleanSelector(),
-        vol.Required(CONF_ASSISTANT_SERVER, default=server or servers[0][0]): SelectSelector(SelectSelectorConfig(
-            options=[SelectOptionDict(value=entry_id, label=title) for entry_id, title in servers],
-            mode=SelectSelectorMode.DROPDOWN,
-        )),
-        vol.Required(CONF_ASSISTANT_MODEL, default=model or assistant.DEFAULT_MODEL): TextSelector(),
+        probatio.Required(CONF_ASSISTANT_SET_UP, default=set_up): BooleanSelector(),
+        probatio.Required(CONF_ASSISTANT_SERVER, default=server or servers[0][0]): SelectSelector(
+            SelectSelectorConfig(
+                options=[SelectOptionDict(value=entry_id, label=title) for entry_id, title in servers],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        probatio.Required(CONF_ASSISTANT_MODEL, default=model or assistant.DEFAULT_MODEL): TextSelector(),
     }
 
 
@@ -101,7 +101,9 @@ async def _async_assistant(hass, settings: dict[str, Any]) -> dict[str, str]:
     if not settings.pop(CONF_ASSISTANT_SET_UP, False):
         return {}
     try:
-        await assistant.async_set_up(hass, settings.get(CONF_ASSISTANT_SERVER, ""), settings.get(CONF_ASSISTANT_MODEL, ""))
+        await assistant.async_set_up(
+            hass, settings.get(CONF_ASSISTANT_SERVER, ""), settings.get(CONF_ASSISTANT_MODEL, "")
+        )
     except assistant.SetupError as error:
         return {"base": str(error)}
     return {}
@@ -110,8 +112,13 @@ async def _async_assistant(hass, settings: dict[str, Any]) -> dict[str, str]:
 class LenaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Adding Lena: one step. She's a single entry per Home Assistant (single_config_entry in the
     manifest); everything else is set later under Configure.
+
+    VERSION and MINOR_VERSION describe what the entry stores; a change to its data or options raises one of them
+    and adds a step to async_migrate_entry (__init__.py), so existing installs move over without being re-added.
     """
+
     VERSION = 1
+    MINOR_VERSION = 1
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The only step: with an Ollama server in Home Assistant, whether to set up her voice assistant on
@@ -127,9 +134,14 @@ class LenaConfigFlow(ConfigFlow, domain=DOMAIN):
         values = user_input or {}
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(_assistant_fields(
-                self.hass, values.get(CONF_ASSISTANT_SERVER), values.get(CONF_ASSISTANT_MODEL), True,
-            )),
+            data_schema=probatio.Schema(
+                _assistant_fields(
+                    self.hass,
+                    values.get(CONF_ASSISTANT_SERVER),
+                    values.get(CONF_ASSISTANT_MODEL),
+                    True,
+                )
+            ),
             errors=errors,
         )
 
@@ -144,7 +156,9 @@ def _number(low: float, high: float, unit: str, step: float = 1) -> NumberSelect
     """A number box (not a slider) with a unit, for settings where an exact value matters more than
     dragging.
     """
-    return NumberSelector(NumberSelectorConfig(min=low, max=high, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX))
+    return NumberSelector(
+        NumberSelectorConfig(min=low, max=high, step=step, unit_of_measurement=unit, mode=NumberSelectorMode.BOX)
+    )
 
 
 class LenaOptionsFlow(OptionsFlowWithReload):
@@ -177,9 +191,9 @@ class LenaOptionsFlow(OptionsFlowWithReload):
             value = o.get(key, brain.DEFAULTS.get(key))
             return {"suggested_value": value} if value is not None else {}
 
-        def switch(key: str) -> vol.Optional:
+        def switch(key: str) -> probatio.Optional:
             """A yes/no setting, showing its saved value or its default."""
-            return vol.Optional(key, default=o.get(key, brain.DEFAULTS.get(key, False)))
+            return probatio.Optional(key, default=o.get(key, brain.DEFAULTS.get(key, False)))
 
         # Who may use her web addresses besides admins (access.py): the other people with an account.
         users = [
@@ -188,89 +202,167 @@ class LenaOptionsFlow(OptionsFlowWithReload):
             if user.is_active and not user.system_generated and not user.is_admin
         ]
         phones = sorted(
-            f"notify.{name}" for name in self.hass.services.async_services().get("notify", {})
+            f"notify.{name}"
+            for name in self.hass.services.async_services().get("notify", {})
             if name.startswith("mobile_app_")
         )
         fields_schema: dict[Any, Any] = {
-            vol.Optional(CONF_PEOPLE, description=default(CONF_PEOPLE)):
-                EntitySelector(EntitySelectorConfig(domain="person", multiple=True)),
-            vol.Optional(CONF_WEATHER, description=default(CONF_WEATHER)):
-                EntitySelector(EntitySelectorConfig(domain="weather")),
+            probatio.Optional(CONF_PEOPLE, description=default(CONF_PEOPLE)): EntitySelector(
+                EntitySelectorConfig(domain="person", multiple=True)
+            ),
+            probatio.Optional(CONF_WEATHER, description=default(CONF_WEATHER)): EntitySelector(
+                EntitySelectorConfig(domain="weather")
+            ),
             # Your own weather station (an Ecowitt in the backyard): what it's like outside right now.
-            vol.Optional(CONF_LOCAL_WEATHER, description=default(CONF_LOCAL_WEATHER)):
-                EntitySelector(EntitySelectorConfig(domain="sensor", multiple=True)),
-            vol.Optional(CONF_CALENDARS, description=default(CONF_CALENDARS)):
-                EntitySelector(EntitySelectorConfig(domain="calendar", multiple=True)),
-            vol.Optional(CONF_WORRIES, description=default(CONF_WORRIES)):
-                EntitySelector(EntitySelectorConfig(domain=brain.WORRY_DOMAINS, multiple=True)),
-            vol.Required(CONF_MORNING, description=default(CONF_MORNING)): TimeSelector(),
-            vol.Required(CONF_BEDTIME, description=default(CONF_BEDTIME)): TimeSelector(),
-            vol.Required(CONF_AWAY_HOURS, description=default(CONF_AWAY_HOURS)): _number(1, 72, "h"),
-            vol.Required(CONF_EMPTY_HOURS, description=default(CONF_EMPTY_HOURS)): _number(1, 24, "h"),
-            vol.Required(CONF_WEATHER_CHANCE, description=default(CONF_WEATHER_CHANCE)): _number(0, 100, "%"),
-            vol.Required(CONF_MOOD_HOLD_HOURS, description=default(CONF_MOOD_HOLD_HOURS)): _number(1, 12, "h"),
-            vol.Required(CONF_MOOD_CHANGE_CHANCE, description=default(CONF_MOOD_CHANGE_CHANCE)): _number(0, 100, "%"),
-            vol.Required(CONF_MOMENT_MINUTES, description=default(CONF_MOMENT_MINUTES)): _number(2, 240, "min"),
+            probatio.Optional(CONF_LOCAL_WEATHER, description=default(CONF_LOCAL_WEATHER)): EntitySelector(
+                EntitySelectorConfig(domain="sensor", multiple=True)
+            ),
+            probatio.Optional(CONF_CALENDARS, description=default(CONF_CALENDARS)): EntitySelector(
+                EntitySelectorConfig(domain="calendar", multiple=True)
+            ),
+            probatio.Optional(CONF_WORRIES, description=default(CONF_WORRIES)): EntitySelector(
+                EntitySelectorConfig(domain=brain.WORRY_DOMAINS, multiple=True)
+            ),
+            probatio.Required(CONF_MORNING, description=default(CONF_MORNING)): TimeSelector(),
+            probatio.Required(CONF_BEDTIME, description=default(CONF_BEDTIME)): TimeSelector(),
+            probatio.Required(CONF_AWAY_HOURS, description=default(CONF_AWAY_HOURS)): _number(1, 72, "h"),
+            probatio.Required(CONF_EMPTY_HOURS, description=default(CONF_EMPTY_HOURS)): _number(1, 24, "h"),
+            probatio.Required(CONF_WEATHER_CHANCE, description=default(CONF_WEATHER_CHANCE)): _number(0, 100, "%"),
+            probatio.Required(CONF_MOOD_HOLD_HOURS, description=default(CONF_MOOD_HOLD_HOURS)): _number(1, 12, "h"),
+            probatio.Required(CONF_MOOD_CHANGE_CHANCE, description=default(CONF_MOOD_CHANGE_CHANCE)): _number(
+                0, 100, "%"
+            ),
+            probatio.Required(CONF_MOMENT_MINUTES, description=default(CONF_MOMENT_MINUTES)): _number(2, 240, "min"),
             # Alerts: the companion app's notify actions on this Home Assistant (notify.mobile_app_...).
-            vol.Optional(CONF_ALERT_PHONES, description=default(CONF_ALERT_PHONES)): SelectSelector(SelectSelectorConfig(
-                options=phones, multiple=True, custom_value=True, mode=SelectSelectorMode.DROPDOWN,
-            )),
-            vol.Optional(CONF_ALERT_AGENT, description=default(CONF_ALERT_AGENT)): ConversationAgentSelector(),
-            vol.Optional(CONF_ALERT_ALL_CLEAR, default=o.get(CONF_ALERT_ALL_CLEAR, brain.DEFAULTS[CONF_ALERT_ALL_CLEAR])): BooleanSelector(),
+            probatio.Optional(CONF_ALERT_PHONES, description=default(CONF_ALERT_PHONES)): SelectSelector(
+                SelectSelectorConfig(
+                    options=phones,
+                    multiple=True,
+                    custom_value=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            probatio.Optional(CONF_ALERT_AGENT, description=default(CONF_ALERT_AGENT)): ConversationAgentSelector(),
+            probatio.Optional(
+                CONF_ALERT_ALL_CLEAR, default=o.get(CONF_ALERT_ALL_CLEAR, brain.DEFAULTS[CONF_ALERT_ALL_CLEAR])
+            ): BooleanSelector(),
             # Her memory: how often she tidies it, and with which AI Task (empty: Home Assistant's default).
-            vol.Optional(CONF_TIDY_DAYS, description=default(CONF_TIDY_DAYS)): _number(0, 90, "days"),
-            vol.Optional(CONF_TIDY_TASK, description=default(CONF_TIDY_TASK)):
-                EntitySelector(EntitySelectorConfig(domain="ai_task")),
+            probatio.Optional(CONF_TIDY_DAYS, description=default(CONF_TIDY_DAYS)): _number(0, 90, "days"),
+            probatio.Optional(CONF_TIDY_TASK, description=default(CONF_TIDY_TASK)): EntitySelector(
+                EntitySelectorConfig(domain="ai_task")
+            ),
             # Which rooms are bedrooms (quiet at night) and by the door, and the household beyond its people.
-            vol.Required("rooms"): section(vol.Schema({
-                vol.Optional(CONF_BEDROOMS, description=default(CONF_BEDROOMS)): AreaSelector(AreaSelectorConfig(multiple=True)),
-                vol.Optional(CONF_ENTRANCES, description=default(CONF_ENTRANCES)): AreaSelector(AreaSelectorConfig(multiple=True)),
-                vol.Optional(CONF_HOUSEHOLD, description=default(CONF_HOUSEHOLD)): TextSelector(TextSelectorConfig(multiple=True)),
-            }), {"collapsed": True}),
+            probatio.Required("rooms"): section(
+                probatio.Schema(
+                    {
+                        probatio.Optional(CONF_BEDROOMS, description=default(CONF_BEDROOMS)): AreaSelector(
+                            AreaSelectorConfig(multiple=True)
+                        ),
+                        probatio.Optional(CONF_ENTRANCES, description=default(CONF_ENTRANCES)): AreaSelector(
+                            AreaSelectorConfig(multiple=True)
+                        ),
+                        probatio.Optional(CONF_HOUSEHOLD, description=default(CONF_HOUSEHOLD)): TextSelector(
+                            TextSelectorConfig(multiple=True)
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
             # The newer ways of speaking first (each off until chosen), how often, and what to check on leaving.
-            vol.Required("speaking_first"): section(vol.Schema({
-                vol.Optional(CONF_SPEAK, description=default(CONF_SPEAK)): SelectSelector(SelectSelectorConfig(
-                    options=list(brain.SPEAK_OPTIONAL), multiple=True, mode=SelectSelectorMode.LIST, translation_key=CONF_SPEAK,
-                )),
-                vol.Required(CONF_SPEAK_DAILY, description=default(CONF_SPEAK_DAILY)): _number(0, 30, "times"),
-                switch(CONF_FOLLOW_UP_LISTEN): BooleanSelector(),
-                vol.Optional(CONF_LEAVE_CHECKS, description=default(CONF_LEAVE_CHECKS)):
-                    EntitySelector(EntitySelectorConfig(domain=["binary_sensor", "cover", "lock"], multiple=True)),
-            }), {"collapsed": True}),
+            probatio.Required("speaking_first"): section(
+                probatio.Schema(
+                    {
+                        probatio.Optional(CONF_SPEAK, description=default(CONF_SPEAK)): SelectSelector(
+                            SelectSelectorConfig(
+                                options=list(brain.SPEAK_OPTIONAL),
+                                multiple=True,
+                                mode=SelectSelectorMode.LIST,
+                                translation_key=CONF_SPEAK,
+                            )
+                        ),
+                        probatio.Required(CONF_SPEAK_DAILY, description=default(CONF_SPEAK_DAILY)): _number(
+                            0, 30, "times"
+                        ),
+                        switch(CONF_FOLLOW_UP_LISTEN): BooleanSelector(),
+                        probatio.Optional(CONF_LEAVE_CHECKS, description=default(CONF_LEAVE_CHECKS)): EntitySelector(
+                            EntitySelectorConfig(domain=["binary_sensor", "cover", "lock"], multiple=True)
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
             # Several displays hearing her name: only the one that heard best answers.
-            vol.Required("wake_word"): section(vol.Schema({
-                switch(CONF_WAKE_ONE): BooleanSelector(),
-                vol.Required(CONF_WAKE_WINDOW, description=default(CONF_WAKE_WINDOW)): _number(150, 1000, "ms", 50),
-            }), {"collapsed": True}),
+            probatio.Required("wake_word"): section(
+                probatio.Schema(
+                    {
+                        switch(CONF_WAKE_ONE): BooleanSelector(),
+                        probatio.Required(CONF_WAKE_WINDOW, description=default(CONF_WAKE_WINDOW)): _number(
+                            150, 1000, "ms", 50
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
             # The habits she learns from Home Assistant's history.
-            vol.Required("routines"): section(vol.Schema({
-                vol.Optional(CONF_ROUTINES, description=default(CONF_ROUTINES)): EntitySelector(EntitySelectorConfig(multiple=True)),
-                vol.Required(CONF_ROUTINE_WATCH_DAYS, description=default(CONF_ROUTINE_WATCH_DAYS)): _number(0, 60, "days"),
-            }), {"collapsed": True}),
+            probatio.Required("routines"): section(
+                probatio.Schema(
+                    {
+                        probatio.Optional(CONF_ROUTINES, description=default(CONF_ROUTINES)): EntitySelector(
+                            EntitySelectorConfig(multiple=True)
+                        ),
+                        probatio.Required(
+                            CONF_ROUTINE_WATCH_DAYS, description=default(CONF_ROUTINE_WATCH_DAYS)
+                        ): _number(0, 60, "days"),
+                    }
+                ),
+                {"collapsed": True},
+            ),
             # Her own opinions and running jokes.
-            vol.Required("personality"): section(vol.Schema({
-                vol.Required(CONF_HERS_DAYS, description=default(CONF_HERS_DAYS)): _number(1, 30, "days"),
-                switch(CONF_CURIOUS): BooleanSelector(),
-            }), {"collapsed": True}),
+            probatio.Required("personality"): section(
+                probatio.Schema(
+                    {
+                        probatio.Required(CONF_HERS_DAYS, description=default(CONF_HERS_DAYS)): _number(1, 30, "days"),
+                        switch(CONF_CURIOUS): BooleanSelector(),
+                    }
+                ),
+                {"collapsed": True},
+            ),
             # Goodnight, the shopping list, the house's upkeep and celebrations.
-            vol.Required("around_the_house"): section(vol.Schema({
-                switch(CONF_GOODNIGHT): BooleanSelector(),
-                vol.Optional(CONF_SHOPPING_LIST, description=default(CONF_SHOPPING_LIST)):
-                    EntitySelector(EntitySelectorConfig(domain="todo")),
-                vol.Optional(CONF_SHOPS, description=default(CONF_SHOPS)):
-                    EntitySelector(EntitySelectorConfig(domain="zone", multiple=True)),
-                switch(CONF_UPKEEP): BooleanSelector(),
-                vol.Optional(CONF_CELEBRATE, description=default(CONF_CELEBRATE)):
-                    EntitySelector(EntitySelectorConfig(domain=["script", "scene"])),
-            }), {"collapsed": True}),
+            probatio.Required("around_the_house"): section(
+                probatio.Schema(
+                    {
+                        switch(CONF_GOODNIGHT): BooleanSelector(),
+                        probatio.Optional(CONF_SHOPPING_LIST, description=default(CONF_SHOPPING_LIST)): EntitySelector(
+                            EntitySelectorConfig(domain="todo")
+                        ),
+                        probatio.Optional(CONF_SHOPS, description=default(CONF_SHOPS)): EntitySelector(
+                            EntitySelectorConfig(domain="zone", multiple=True)
+                        ),
+                        switch(CONF_UPKEEP): BooleanSelector(),
+                        probatio.Optional(CONF_CELEBRATE, description=default(CONF_CELEBRATE)): EntitySelector(
+                            EntitySelectorConfig(domain=["script", "scene"])
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
             # Who may use her web addresses (the Lena app): admins always.
-            vol.Required("access"): section(vol.Schema({
-                vol.Optional(CONF_ACCESS_USERS, description=default(CONF_ACCESS_USERS)): SelectSelector(SelectSelectorConfig(
-                    options=users, multiple=True, mode=SelectSelectorMode.DROPDOWN,
-                )),
-            }), {"collapsed": True}),
+            probatio.Required("access"): section(
+                probatio.Schema(
+                    {
+                        probatio.Optional(CONF_ACCESS_USERS, description=default(CONF_ACCESS_USERS)): SelectSelector(
+                            SelectSelectorConfig(
+                                options=users,
+                                multiple=True,
+                                mode=SelectSelectorMode.DROPDOWN,
+                            )
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
         }
         # Her voice assistant: the Ollama agent and pipeline (assistant.py), only made or put back when ticked.
         if fields := _assistant_fields(self.hass, o.get(CONF_ASSISTANT_SERVER), o.get(CONF_ASSISTANT_MODEL), False):
-            fields_schema["voice_assistant"] = section(vol.Schema(fields), {"collapsed": not errors})
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(fields_schema), errors=errors)
+            fields_schema["voice_assistant"] = section(probatio.Schema(fields), {"collapsed": not errors})
+        return self.async_show_form(step_id="init", data_schema=probatio.Schema(fields_schema), errors=errors)

@@ -12,14 +12,12 @@ CONFIG_DIR gets a minimal configuration and a copy of custom_components/lena. Ex
 load or Home Assistant logged an error about her. Used by .github/workflows/home-assistant.yml.
 """
 
-from __future__ import annotations
-
 import asyncio
+from datetime import timedelta
 import logging
+from pathlib import Path
 import shutil
 import sys
-from datetime import timedelta
-from pathlib import Path
 
 import aiohttp
 from homeassistant import bootstrap, runner
@@ -29,6 +27,7 @@ from homeassistant.const import __version__
 from homeassistant.helpers import entity_registry as er, llm
 from homeassistant.helpers.entity import _entity_class_requires_readd
 from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.loader import async_get_integration
 
 REPO = Path(__file__).resolve().parents[2]
 CHARACTER = (REPO / "custom_components" / "lena" / "character.md").read_text(encoding="utf-8").strip()
@@ -84,8 +83,10 @@ async def check(config_dir: Path) -> int:
     await hass.async_block_till_done()
     entries = hass.config_entries.async_entries("lena")
     loaded = bool(entries) and entries[0].state is ConfigEntryState.LOADED
-    print(f"Home Assistant {__version__}: Lena {'loaded' if loaded else 'did not load'}"
-          f" ({entries[0].state.value if entries else 'no entry'})")
+    print(
+        f"Home Assistant {__version__}: Lena {'loaded' if loaded else 'did not load'}"
+        f" ({entries[0].state.value if entries else 'no entry'})"
+    )
 
     # Her context over HTTP with a long-lived token, exactly as the app asks for it, so
     # Home Assistant's own sign-in and HTTP layers are part of the check.
@@ -100,9 +101,12 @@ async def check(config_dir: Path) -> int:
         )
         token = hass.auth.async_create_access_token(refresh)
         try:
-            async with aiohttp.ClientSession() as session, session.get(
-                "http://127.0.0.1:8123/api/lena/context", headers={"Authorization": f"Bearer {token}"}
-            ) as response:
+            async with (
+                aiohttp.ClientSession() as session,
+                session.get(
+                    "http://127.0.0.1:8123/api/lena/context", headers={"Authorization": f"Bearer {token}"}
+                ) as response,
+            ):
                 body = await response.json()
                 context_ok = response.status == 200 and "context" in body and "feelings" in body and "agent" in body
                 print(f"Her context: HTTP {response.status}, mood {body.get('feelings', {}).get('mood')!r}")
@@ -113,9 +117,17 @@ async def check(config_dir: Path) -> int:
     tool_ok = False
     if loaded:
         try:
-            api = await llm.async_get_api(hass, "lena", llm.LLMContext(
-                platform="startup_check", context=None, language="en", assistant="conversation", device_id=None,
-            ))
+            api = await llm.async_get_api(
+                hass,
+                "lena",
+                llm.LLMContext(
+                    platform="startup_check",
+                    context=None,
+                    language="en",
+                    assistant="conversation",
+                    device_id=None,
+                ),
+            )
             result = await api.async_call_tool(
                 llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "The start-up check ran."})
             )
@@ -124,21 +136,60 @@ async def check(config_dir: Path) -> int:
             first = api.api_prompt.startswith(CHARACTER)
             assist_tools = sorted(t.name for t in api.tools if t.integration != "lena")
             tool_ok = isinstance(result, llm.ToolResult) and not result.error and first and bool(assist_tools)
-            print(f"Her tools: {len(api.tools)} ({len(assist_tools)} from Assist), character first: {first}, "
-                  f"remember_fact answered {result!r}")
+            print(
+                f"Her tools: {len(api.tools)} ({len(assist_tools)} from Assist), character first: {first}, "
+                f"remember_fact answered {result!r}"
+            )
         except Exception as e:  # noqa: BLE001 - any failure is the finding
             print(f"Her tools didn't answer: {e!r}")
+
+    # Her text comes from translations/en.json: entity names by translation key, and errors by their key in
+    # "exceptions", which she reads as plain English when a tool can't do something (a nickname for nothing here).
+    # Diagnostics leave out what's personal.
+    text_ok = False
+    if tool_ok:  # api is the one the tool check above made
+        names = {
+            e: (hass.states.get(e).name if hass.states.get(e) else None)
+            for e in ("select.lena_mood", "switch.lena_do_not_disturb", "todo.lena_memory")
+        }
+        try:
+            await api.async_call_tool(
+                llm.ToolInput(tool_name="remember_fact", tool_args={"fact": "the big light", "kind": "nickname"})
+            )
+            error_text = "no error"
+        except Exception as e:  # noqa: BLE001 - the error is what's checked
+            error_text = str(e)
+        integration = await async_get_integration(hass, "lena")
+        diagnostics = await (await integration.async_get_platform("diagnostics")).async_get_config_entry_diagnostics(
+            hass, entries[0]
+        )
+        text_ok = (
+            names
+            == {
+                "select.lena_mood": "Lena Mood",
+                "switch.lena_do_not_disturb": "Lena Do not disturb",
+                "todo.lena_memory": "Lena Memory",
+            }
+            and error_text.startswith("Say which device or room it's a nickname for, by its name")
+            and diagnostics["state"]["memories"] >= 1
+            and diagnostics["state"]["mood_reason"] in ("", "**REDACTED**")
+        )
+        print(
+            f"Her text: names {list(names.values())}, a tool's error {error_text!r}, diagnostics {sorted(diagnostics['state'])}"
+        )
 
     # Renaming an entity ID (Settings → Entities) changes each of her entities in place, as Home Assistant
     # does for its own, rather than removing it and adding it again (the fallback ends in 2027.11).
     rename_ok = False
     if loaded:
-        readded = sorted({
-            type(entity).__name__
-            for platform in async_get_platforms(hass, "lena")
-            for entity in platform.entities.values()
-            if _entity_class_requires_readd(type(entity))
-        })
+        readded = sorted(
+            {
+                type(entity).__name__
+                for platform in async_get_platforms(hass, "lena")
+                for entity in platform.entities.values()
+                if _entity_class_requires_readd(type(entity))
+            }
+        )
         er.async_get(hass).async_update_entity("select.lena_mood", new_entity_id="select.lena_mood_renamed")
         await hass.async_block_till_done()
         moved = hass.states.get("select.lena_mood") is None and hass.states.get("select.lena_mood_renamed") is not None
@@ -157,7 +208,7 @@ async def check(config_dir: Path) -> int:
     for level, line in dict.fromkeys(collected.lines):
         print(f"{level}: {line}")
         errors += level in ("ERROR", "CRITICAL")
-    return 0 if loaded and context_ok and tool_ok and rename_ok and unload_ok and errors == 0 else 1
+    return 0 if loaded and context_ok and tool_ok and text_ok and rename_ok and unload_ok and errors == 0 else 1
 
 
 def main() -> int:

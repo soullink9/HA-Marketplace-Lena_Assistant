@@ -5,8 +5,6 @@ and what happened today.
 She only sees what's exposed to Assist (the same as her other house tools), named the way you named it.
 """
 
-from __future__ import annotations
-
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -19,7 +17,19 @@ ACTIVE = {"on", "open", "opening", "unlocked", "unlocking", "home", "playing", "
 
 # What "what did I miss" looks at: comings and goings, doors and windows, locks, covers, alarms and leaks.
 NOTABLE_DOMAINS = {"person", "lock", "cover", "alarm_control_panel"}
-NOTABLE_CLASSES = {"door", "garage_door", "window", "opening", "lock", "moisture", "smoke", "gas", "safety", "problem", "tamper"}
+NOTABLE_CLASSES = {
+    "door",
+    "garage_door",
+    "window",
+    "opening",
+    "lock",
+    "moisture",
+    "smoke",
+    "gas",
+    "safety",
+    "problem",
+    "tamper",
+}
 QUIET = {"unavailable", "unknown"}
 MAX_LINES = 40
 
@@ -55,7 +65,9 @@ def find(hass: HomeAssistant, name: str) -> State:
             return found[0]
         if len(found) > 1:
             # Prefer doors, locks and people over their batteries and signal strengths.
-            useful = [s for s in found if s.domain in NOTABLE_DOMAINS or s.attributes.get("device_class") in NOTABLE_CLASSES]
+            useful = [
+                s for s in found if s.domain in NOTABLE_DOMAINS or s.attributes.get("device_class") in NOTABLE_CLASSES
+            ]
             if len(useful) == 1:
                 return useful[0]
             raise HistoryError(f"Which one: {', '.join(sorted(s.name for s in found)[:8])}?")
@@ -70,18 +82,22 @@ async def _changes(hass: HomeAssistant, entity_ids: list[str] | None, start: dat
 
     def read() -> dict[str, list[State]]:
         if entity_ids is not None and len(entity_ids) == 1:
-            return history.state_changes_during_period(hass, start, entity_id=entity_ids[0], include_start_time_state=True)
+            return history.state_changes_during_period(
+                hass, start, entity_id=entity_ids[0], include_start_time_state=True
+            )
         return history.get_significant_states(hass, start, entity_ids=entity_ids, significant_changes_only=True)
 
     return await get_instance(hass).async_add_executor_job(read)
 
 
 def _when(moment: datetime) -> str:
-    """"8:01 AM today", "6:30 PM yesterday", "Tuesday at 7:00 AM"."""
+    """ "8:01 AM today", "6:30 PM yesterday", "Tuesday at 7:00 AM"."""
     local = dt_util.as_local(moment)
     days = (dt_util.now().date() - local.date()).days
     clock = local.strftime("%I:%M %p").lstrip("0")
-    return f"{clock} today" if days == 0 else f"{clock} yesterday" if days == 1 else f"{local.strftime('%A')} at {clock}"
+    return (
+        f"{clock} today" if days == 0 else f"{clock} yesterday" if days == 1 else f"{local.strftime('%A')} at {clock}"
+    )
 
 
 def _length(delta: timedelta) -> str:
@@ -122,7 +138,9 @@ async def last_change(hass: HomeAssistant, name: str, state: str | None = None, 
     """When it last changed (to [state], if given: "open", "on", "home"), looking back [days]."""
     target = find(hass, name)
     start = dt_util.utcnow() - timedelta(days=max(1, min(days, 30)))
-    changes = [s for s in (await _changes(hass, [target.entity_id], start)).get(target.entity_id, []) if s.state not in QUIET]
+    changes = [
+        s for s in (await _changes(hass, [target.entity_id], start)).get(target.entity_id, []) if s.state not in QUIET
+    ]
     wanted = state.strip().lower() if state else None
     active = {wanted} if wanted else ACTIVE
     if not changes:
@@ -137,11 +155,17 @@ async def last_change(hass: HomeAssistant, name: str, state: str | None = None, 
     began, ended = periods[-1]
     what = wanted or next((s.state for s in reversed(changes) if s.state in active), "on")
     if ended is None:
-        return {"answer": f"{target.name} has been {what} since {_when(began)} ({_length(dt_util.utcnow() - began)} so far)"}
-    return {"answer": f"{target.name} was last {what} at {_when(began)}, for {_length(ended - began)} (until {_when(ended)})"}
+        return {
+            "answer": f"{target.name} has been {what} since {_when(began)} ({_length(dt_util.utcnow() - began)} so far)"
+        }
+    return {
+        "answer": f"{target.name} was last {what} at {_when(began)}, for {_length(ended - began)} (until {_when(ended)})"
+    }
 
 
-async def how_long(hass: HomeAssistant, name: str, state: str | None = None, hours: float | None = None) -> dict[str, Any]:
+async def how_long(
+    hass: HomeAssistant, name: str, state: str | None = None, hours: float | None = None
+) -> dict[str, Any]:
     """How long it was (or has been) [state] ("open" by default for doors): the latest time, and the
     total and count over the last [hours] (since midnight by default).
     """
@@ -154,12 +178,15 @@ async def how_long(hass: HomeAssistant, name: str, state: str | None = None, hou
     if not periods:
         return {"answer": f"{target.name} hasn't been {wanted or 'open or on'} in the last week"}
     began, ended = periods[-1]
-    latest = (f"the last time, from {_when(began)} for {_length((ended or now) - began)}"
-              + (" (and still is)" if ended is None else ""))
+    latest = f"the last time, from {_when(began)} for {_length((ended or now) - began)}" + (
+        " (and still is)" if ended is None else ""
+    )
     within = [(max(b, start), e or now) for b, e in periods if (e or now) > start]
     total = sum(((e - b) for b, e in within), timedelta())
     span = f"in the last {hours:g} hours" if hours else "today"
-    return {"answer": f"{target.name}: {latest}. {span.capitalize()}: {len(within)} time{'s' if len(within) != 1 else ''}, {_length(total)} in all"}
+    return {
+        "answer": f"{target.name}: {latest}. {span.capitalize()}: {len(within)} time{'s' if len(within) != 1 else ''}, {_length(total)} in all"
+    }
 
 
 async def what_happened(hass: HomeAssistant, hours: float | None = None) -> dict[str, Any]:
@@ -169,8 +196,12 @@ async def what_happened(hass: HomeAssistant, hours: float | None = None) -> dict
     now = dt_util.utcnow()
     start = now - timedelta(hours=hours) if hours else dt_util.start_of_local_day()
     notable = [
-        s.entity_id for s in hass.states.async_all()
-        if (s.domain in NOTABLE_DOMAINS or (s.domain == "binary_sensor" and s.attributes.get("device_class") in NOTABLE_CLASSES))
+        s.entity_id
+        for s in hass.states.async_all()
+        if (
+            s.domain in NOTABLE_DOMAINS
+            or (s.domain == "binary_sensor" and s.attributes.get("device_class") in NOTABLE_CLASSES)
+        )
         and _exposed(hass, s.entity_id)
     ]
     if not notable:

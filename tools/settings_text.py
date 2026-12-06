@@ -7,12 +7,15 @@ Worth a look: a detail over 90 characters, "phone" in the text (is it true on a 
 used more than once. It reads SettingsActivity.kt's Item, SwitchItem and PickItem calls; text built from
 values (a current setting) shows as written in the code.
 """
-import re
-import sys
+
 from collections import Counter
 from pathlib import Path
+import re
+import sys
 
-SETTINGS = Path(__file__).resolve().parent.parent / "android/app/src/main/kotlin/io/github/soullink9/lena/SettingsActivity.kt"
+SETTINGS = (
+    Path(__file__).resolve().parent.parent / "android/app/src/main/kotlin/io/github/soullink9/lena/SettingsActivity.kt"
+)
 ITEM = re.compile(r'\b(?:Switch|Pick)?Item\([^,\n]*,\s*"((?:[^"\\]|\\.)*)"(?:,\s*"((?:[^"\\]|\\.)*)")?')
 LONG = 90
 
@@ -39,6 +42,7 @@ def worth_a_look(title, detail, times):
 
 
 def main(args):
+    """Lists the app's settings (--look: only those to look at)."""
     found = items()
     times = Counter(title for _, title, _ in found)
     only_look = args == ["--look"]

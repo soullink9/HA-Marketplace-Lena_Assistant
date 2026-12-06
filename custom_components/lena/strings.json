@@ -54,6 +54,12 @@
           "weather": "Rain, storms, snow and sunshine colour her mood.",
           "special_days": "Birthdays, anniversaries or holidays: anything on these today puts her in a good mood.",
           "worries": "Problem sensors she frets about while they're on (leaks, smoke, a door left open), locks left unlocked or jammed, and covers such as a garage door left open. Each counts after two minutes. For locks that are only a worry when nobody's home, use Speaking first: Check these when everyone leaves instead.",
+          "morning": "Her day starts here: her energy follows it, and the morning briefing waits until then.",
+          "bedtime": "Her day ends here: she gets quieter, and at night bedrooms get soft, brief answers.",
+          "away_hours": "How long someone has to be out for her to be delighted when they're back.",
+          "empty_hours": "How long the house can be empty before she gets restless.",
+          "weather_chance": "The chance she reacts when the weather turns. 0 turns weather reactions off.",
+          "mood_hold_hours": "How long a mood holds before it can drift. Moods with a reason stick.",
           "mood_change_chance": "Once a mood has lasted long enough.",
           "moment_minutes": "How long a reaction, like being pleased or exasperated, lasts.",
           "alert_phones": "Phones with the Home Assistant companion app. Tapping the alert opens the Lena app, listening.",
@@ -500,6 +506,44 @@
         "season": "The seasons (first frost, first snow, the shortest day, the clocks changing)",
         "upkeep": "Batteries and filters running low (at most once a week)"
       }
+    }
+  },
+  "exceptions": {
+    "unknown_moment": {
+      "message": "{moment} isn't one of her moments in feelings.yaml."
+    },
+    "calendar_problem": {
+      "message": "{reason}"
+    },
+    "no_such_display": {
+      "message": "{reason}"
+    },
+    "tidy_failed": {
+      "message": "{reason}"
+    },
+    "no_tidy_to_undo": {
+      "message": "There's no tidy to undo."
+    },
+    "nickname_missing": {
+      "message": "Give a short nickname, like \"the big light\"."
+    },
+    "nickname_for_what": {
+      "message": "Say which device or room it's a nickname for, by its name."
+    },
+    "assist_not_loaded": {
+      "message": "Home Assistant's Assist settings aren't loaded yet; try again in a minute."
+    },
+    "nickname_taken": {
+      "message": "\"{nickname}\" is already the name of something here."
+    },
+    "nickname_not_renamable": {
+      "message": "{name} can't take a nickname: Home Assistant can't rename it (it has no unique ID)."
+    },
+    "nickname_several": {
+      "message": "That matches several things: {names}. Ask which, and use its exact name."
+    },
+    "nickname_not_found": {
+      "message": "Nothing exposed to Assist is called \"{thing}\". Use the exact name from Your home."
     }
   }
 }

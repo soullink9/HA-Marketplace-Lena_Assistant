@@ -81,7 +81,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's
 │   └── release/test_release.py    the release scripts in scripts/, against a fake Gitea
 ├── docs/                          everything in detail
-│   ├── assets/                    the logo, avatar and GitHub social preview
+│   ├── images/                    the logo, avatar and GitHub social preview
 │   ├── Getting-Started.md, Overview.md
 │   ├── development/               for contributors: the repository (Development.md), the app (App.md), Settings text (Settings-Text.md)
 │   └── personality/, home-assistant/, app/, voice/   for people setting Lena up
@@ -152,7 +152,7 @@ Everything shares one version and one changelog.
 
 ## The logo
 
-`docs/assets/lena-logo.png` is the source for every image. `python3 tools/make_images.py` (needs `pillow`, `numpy` and `scipy`) rebuilds from it:
+`docs/images/logo.png` is the source for every image. `python3 tools/make_images.py` (needs `pillow`, `numpy` and `scipy`) rebuilds from it:
 
 | Image | Used for |
 |---|---|
@@ -160,8 +160,8 @@ Everything shares one version and one changelog.
 | `mipmap-*/ic_launcher_monochrome.png` | Android's themed icons: the logo's main shapes as a silhouette |
 | `drawable-*/ic_stat_logo.png` | The notification icon |
 | `drawable-nodpi/lena_avatar.png` | Her round avatar in the sheet, settings, widget and notifications |
-| `docs/assets/lena-avatar.png` | Her avatar, for anywhere outside the app that wants a picture of her |
-| `docs/assets/social-preview.png` | GitHub's social preview: Settings → General → Social preview |
+| `docs/images/lena-avatar.png` | Her avatar, for anywhere outside the app that wants a picture of her |
+| `docs/images/social-preview.png` | GitHub's social preview: Settings → General → Social preview |
 | `custom_components/lena/brand/` | The integration's icon and logo in Home Assistant and its Marketplace: `icon.png` and `@2x` (the logo on its rounded dark tile), `logo.png` with her name in dark text, `dark_logo.png` in white for dark themes |
 
 To change the logo, run it with the new file (`python3 tools/make_images.py new-logo.png`), then check the icon in a circle and a rounded square, the notification icon at small size, and the integration's logo on a light and a dark Home Assistant theme.

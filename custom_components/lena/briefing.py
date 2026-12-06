@@ -27,15 +27,12 @@ What's been said is kept, so a restart of Home Assistant doesn't bring the morni
 last few are on the Lena Spoke first sensor with why.
 """
 
-from __future__ import annotations
-
 import asyncio
 from datetime import datetime, timedelta
 import logging
 from typing import Any
 
 from aiohttp import web
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
@@ -55,6 +52,7 @@ class Briefings:
     """What's been said first on each display, kept between restarts."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        """What she has said first on each display, loaded by async_load."""
         self.hass = hass
         self._store: Store = Store(hass, 1, f"{DOMAIN}.briefings")
         # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso}
@@ -62,6 +60,7 @@ class Briefings:
         self._lock = asyncio.Lock()
 
     async def async_load(self) -> None:
+        """Reads what she has said first on each display from its store."""
         self._said = (await self._store.async_load() or {}).get("displays", {})
 
     def _save(self) -> None:
@@ -82,20 +81,32 @@ class Briefings:
 
             def may(kind: str) -> bool:
                 return brain.may_speak(
-                    kind, now, dt_util.parse_datetime(said.get("last") or ""), spoken["count"],
-                    int(core.opt(CONF_SPEAK_DAILY) or 0), core.quiet(device.id), busy,
+                    kind,
+                    now,
+                    dt_util.parse_datetime(said.get("last") or ""),
+                    spoken["count"],
+                    int(core.opt(CONF_SPEAK_DAILY) or 0),
+                    core.quiet(device.id),
+                    busy,
                     bool(core.presence.get("do_not_disturb")),
                 )
 
             kind, text, listen = "", "", False
             f = core.feelings
-            worry = f"{f.moment_reason}|{f.moment_since.isoformat() if f.moment_since else ''}" if f.moment == "Worried" else None
+            worry = (
+                f"{f.moment_reason}|{f.moment_since.isoformat() if f.moment_since else ''}"
+                if f.moment == "Worried"
+                else None
+            )
             morning_start = core._wake_bed()[0]
             morning = morning_start <= now.time() < datetime.strptime("12:00", "%H:%M").time()
             welcome = [name for name, at in core.welcomes.items() if now - at < timedelta(minutes=WELCOME_MINUTES)]
             if worry and said.get("worry") != worry and may("worry"):
                 kind, said["worry"] = "worry", worry
-                text = await core._in_her_words("Worried", f.moment_reason) or f"Something needs attention: {f.moment_reason}"
+                text = (
+                    await core._in_her_words("Worried", f.moment_reason)
+                    or f"Something needs attention: {f.moment_reason}"
+                )
             elif welcome and may("welcome"):
                 kind = "welcome"
                 for name in welcome:
@@ -107,8 +118,13 @@ class Briefings:
                 if text and around.special_days() and around.said("celebration") != today.isoformat():
                     around.note_said("celebration", today)  # the briefing greeted the day
                     await around.celebrate()
-            elif (morning and core.speaks_first("heading_out") and said.get("heading_out") != now.date().isoformat()
-                  and device.area_id in (core.opt(CONF_ENTRANCES) or []) and may("heading_out")):
+            elif (
+                morning
+                and core.speaks_first("heading_out")
+                and said.get("heading_out") != now.date().isoformat()
+                and device.area_id in (core.opt(CONF_ENTRANCES) or [])
+                and may("heading_out")
+            ):
                 said["heading_out"] = now.date().isoformat()  # looked at once a day, said or not
                 text = await heading_out(core)
                 kind = "heading_out" if text else ""
@@ -117,18 +133,31 @@ class Briefings:
                 core.memory_changed()
                 listen = bool(core.opt(CONF_FOLLOW_UP_LISTEN))
                 text = await follow_up(core, item)
-            elif core.speaks_first("routine") and core.routines and (late := core.routines.to_mention(now)) and may("routine"):
+            elif (
+                core.speaks_first("routine")
+                and core.routines
+                and (late := core.routines.to_mention(now))
+                and may("routine")
+            ):
                 kind = "routine"
                 core.routines.mention(late[0])
                 text = await routine_late(core, late[1], late[2], now)
-            elif (core.speaks_first("celebration") and (special := around.special_days())
-                  and around.said("celebration") != today.isoformat() and may("celebration")):
+            elif (
+                core.speaks_first("celebration")
+                and (special := around.special_days())
+                and around.said("celebration") != today.isoformat()
+                and may("celebration")
+            ):
                 kind = "celebration"
                 around.note_said("celebration", today)
                 text = await celebration(core, device, special)
                 await around.celebrate()
-            elif (core.speaks_first("season") and (season := around.season_today(today))
-                  and around.said("season") != today.isoformat() and may("season")):
+            elif (
+                core.speaks_first("season")
+                and (season := around.season_today(today))
+                and around.said("season") != today.isoformat()
+                and may("season")
+            ):
                 kind = "season"
                 around.note_said("season", today)
                 text = await seasonal(core, season)
@@ -163,8 +192,9 @@ def note_spoken(core, now: datetime, kind: str, display: str, text: str) -> None
     spoken = spoken_today(core, now)
     if kind != "worry":
         spoken["count"] = int(spoken.get("count") or 0) + 1
-    spoken["log"] = ([{"at": now.isoformat(), "kind": kind, "display": display, "text": text[:200]}]
-                     + list(spoken.get("log") or []))[:LOG_SIZE]
+    spoken["log"] = (
+        [{"at": now.isoformat(), "kind": kind, "display": display, "text": text[:200]}] + list(spoken.get("log") or [])
+    )[:LOG_SIZE]
     core.presence_changed()
 
 
@@ -181,9 +211,12 @@ async def welcome_home(core, device, names: list[str]) -> str:
     """A short welcome home, in her words."""
     who = " and ".join(names)
     room = _area_name(core, device)
-    prompt = (f"{who} just got home after a while away" + (f" and walked into the {room}" if room else "")
-              + ". Welcome them home in one or two short spoken sentences, warmly, in your own voice. No emoji, "
-              "nothing made up. Reply with only what you'd say.")
+    prompt = (
+        f"{who} just got home after a while away"
+        + (f" and walked into the {room}" if room else "")
+        + ". Welcome them home in one or two short spoken sentences, warmly, in your own voice. No emoji, "
+        "nothing made up. Reply with only what you'd say."
+    )
     return await core.in_her_words(prompt, task_name="Lena's welcome home") or f"Welcome home, {who}."
 
 
@@ -192,14 +225,23 @@ async def heading_out(core) -> str:
     day = await todays_forecast(core)
     rain = day.get("precipitation_probability")
     condition = str(day.get("condition") or "")
-    wet = (isinstance(rain, (int, float)) and rain >= 50) or condition in ("rainy", "pouring", "snowy", "snowy-rainy", "hail", "lightning-rainy")
+    wet = (isinstance(rain, (int, float)) and rain >= 50) or condition in (
+        "rainy",
+        "pouring",
+        "snowy",
+        "snowy-rainy",
+        "hail",
+        "lightning-rainy",
+    )
     if not wet:
         return ""
     what = condition.replace("-", " ") or "rain"
-    prompt = (f"Someone's by the front door in the morning, probably heading out. Today's forecast: {what}"
-              + (f", {rain}% chance of rain" if isinstance(rain, (int, float)) else "")
-              + ". In one short spoken sentence, in your own voice, tell them what to take (an umbrella, a coat). "
-              "Reply with only what you'd say.")
+    prompt = (
+        f"Someone's by the front door in the morning, probably heading out. Today's forecast: {what}"
+        + (f", {rain}% chance of rain" if isinstance(rain, (int, float)) else "")
+        + ". In one short spoken sentence, in your own voice, tell them what to take (an umbrella, a coat). "
+        "Reply with only what you'd say."
+    )
     return await core.in_her_words(prompt, task_name="Lena's heads-up") or f"Take an umbrella: it's {what} today."
 
 
@@ -222,41 +264,54 @@ def follow_up_for(core, now: datetime) -> dict[str, Any] | None:
 async def follow_up(core, item: dict[str, Any]) -> str:
     """Asking how something went, in her words."""
     who = item.get("by") or "them"
-    prompt = (f"You remember this: {brain.outside(item['summary'])} It's time to ask {who} how it went. Ask in one short, "
-              "natural spoken sentence, in your own voice, as someone who remembered. Reply with only what you'd say.")
-    return await core.in_her_words(prompt, task_name="Lena's follow-up") or f"You told me: {item['summary']} How did it go?"
+    prompt = (
+        f"You remember this: {brain.outside(item['summary'])} It's time to ask {who} how it went. Ask in one short, "
+        "natural spoken sentence, in your own voice, as someone who remembered. Reply with only what you'd say."
+    )
+    return (
+        await core.in_her_words(prompt, task_name="Lena's follow-up")
+        or f"You told me: {item['summary']} How did it go?"
+    )
 
 
 async def routine_late(core, name: str, groups: dict, now: datetime) -> str:
     """Noticing a habit hasn't happened yet today, gently, in her words."""
     line = brain.routine_line(name, groups, now)
-    prompt = (f"You noticed something about the household's day: {brain.outside(line)} Mention it in one short, light spoken "
-              "sentence, in your own voice: noticing, not nagging. Reply with only what you'd say.")
+    prompt = (
+        f"You noticed something about the household's day: {brain.outside(line)} Mention it in one short, light spoken "
+        "sentence, in your own voice: noticing, not nagging. Reply with only what you'd say."
+    )
     return await core.in_her_words(prompt, task_name="Lena noticing") or line
 
 
 async def celebration(core, device, special: list[str]) -> str:
     """Greeting the day: a birthday, a holiday, in her words."""
     room = _area_name(core, device)
-    prompt = (f"Today is special: {', '.join(brain.outside(s) for s in special)}. Someone just walked into the {room or 'room'}. Greet them for "
-              "it in one or two short spoken sentences, warmly, in your own voice (Merry Christmas, happy birthday to "
-              "whoever's birthday it is). Nothing made up. Reply with only what you'd say.")
+    prompt = (
+        f"Today is special: {', '.join(brain.outside(s) for s in special)}. Someone just walked into the {room or 'room'}. Greet them for "
+        "it in one or two short spoken sentences, warmly, in your own voice (Merry Christmas, happy birthday to "
+        "whoever's birthday it is). Nothing made up. Reply with only what you'd say."
+    )
     return await core.in_her_words(prompt, task_name="Lena's greeting") or f"Happy {special[0]}!"
 
 
 async def seasonal(core, season: list[str]) -> str:
     """Remarking on the season, once, in her words."""
     line = "; ".join(season)
-    prompt = (f"Something about today: {brain.outside(line)}. Someone just came in. Remark on it in one short, natural spoken sentence, "
-              "the way anyone in the house would, in your own voice. Reply with only what you'd say.")
+    prompt = (
+        f"Something about today: {brain.outside(line)}. Someone just came in. Remark on it in one short, natural spoken sentence, "
+        "the way anyone in the house would, in your own voice. Reply with only what you'd say."
+    )
     return await core.in_her_words(prompt, task_name="Lena noticing") or f"Today: {line[0].upper() + line[1:]}."
 
 
 async def upkeep(core, low: list[dict[str, Any]]) -> str:
     """The house's batteries and filters running low, in her words."""
-    what = ", ".join(brain.upkeep_words(r) for r in low[:brain.UPKEEP_SHOWN])
-    prompt = (f"Running low around the house: {brain.outside(what)}. Mention it in one or two short spoken sentences, in your own "
-              "voice: helpful, not nagging, the most urgent first. Reply with only what you'd say.")
+    what = ", ".join(brain.upkeep_words(r) for r in low[: brain.UPKEEP_SHOWN])
+    prompt = (
+        f"Running low around the house: {brain.outside(what)}. Mention it in one or two short spoken sentences, in your own "
+        "voice: helpful, not nagging, the most urgent first. Reply with only what you'd say."
+    )
     return await core.in_her_words(prompt, task_name="Lena noticing") or f"Running low: {what}."
 
 
@@ -267,8 +322,9 @@ async def todays_forecast(core) -> dict[str, Any]:
         return {}
     try:
         async with asyncio.timeout(10):
-            reply = await core.hass.services.async_call("weather", "get_forecasts", {"entity_id": weather, "type": "daily"},
-                                                        blocking=True, return_response=True)
+            reply = await core.hass.services.async_call(
+                "weather", "get_forecasts", {"entity_id": weather, "type": "daily"}, blocking=True, return_response=True
+            )
         days = ((reply or {}).get(weather) or {}).get("forecast") or []
         return days[0] if days else {}
     except Exception:  # noqa: BLE001 - not every weather service gives a daily forecast
@@ -290,21 +346,38 @@ async def facts(core, device) -> list[str]:
     if weather := core.weather_entity:
         state = hass.states.get(weather)
         if state and state.state not in ("unavailable", "unknown"):
-            out.append(f"Forecast service says: {state.state.replace('-', ' ')}"
-                       + (f", {state.attributes.get('temperature')}{state.attributes.get('temperature_unit', '')}" if state.attributes.get("temperature") is not None else "")
-                       + ".")
+            out.append(
+                f"Forecast service says: {state.state.replace('-', ' ')}"
+                + (
+                    f", {state.attributes.get('temperature')}{state.attributes.get('temperature_unit', '')}"
+                    if state.attributes.get("temperature") is not None
+                    else ""
+                )
+                + "."
+            )
         if day := await todays_forecast(core):
-            bits = [f"high {day.get('temperature')}" if day.get("temperature") is not None else "",
-                    f"low {day.get('templow')}" if day.get("templow") is not None else "",
-                    f"{day.get('precipitation_probability')}% chance of rain" if day.get("precipitation_probability") is not None else "",
-                    str(day.get("condition") or "").replace("-", " ")]
+            bits = [
+                f"high {day.get('temperature')}" if day.get("temperature") is not None else "",
+                f"low {day.get('templow')}" if day.get("templow") is not None else "",
+                f"{day.get('precipitation_probability')}% chance of rain"
+                if day.get("precipitation_probability") is not None
+                else "",
+                str(day.get("condition") or "").replace("-", " "),
+            ]
             out.append("Today's forecast: " + ", ".join(b for b in bits if b) + ".")
     events = await todays_events(hass)
-    out.append(("On the calendar today: " + "; ".join(brain.outside(e) for e in events) + ".") if events else "Nothing on the calendar today.")
+    out.append(
+        ("On the calendar today: " + "; ".join(brain.outside(e) for e in events) + ".")
+        if events
+        else "Nothing on the calendar today."
+    )
     for state in hass.states.async_all():
         name = state.name.lower()
-        if state.domain in ("sensor", "binary_sensor", "calendar") and any(w in name + " " for w in TRASH_WORDS) \
-                and state.state not in ("unavailable", "unknown"):
+        if (
+            state.domain in ("sensor", "binary_sensor", "calendar")
+            and any(w in name + " " for w in TRASH_WORDS)
+            and state.state not in ("unavailable", "unknown")
+        ):
             unit = f" {state.attributes['unit_of_measurement']}" if state.attributes.get("unit_of_measurement") else ""
             out.append(brain.outside(f"{state.name}: {state.state}{unit}") + ".")
     if special := core.around.special_days():
@@ -325,9 +398,17 @@ async def todays_events(hass: HomeAssistant) -> list[str]:
     end = dt_util.start_of_local_day() + timedelta(days=1)
     try:
         async with asyncio.timeout(10):
-            reply = await hass.services.async_call("calendar", "get_events", {
-                "entity_id": calendars, "start_date_time": now.isoformat(), "end_date_time": end.isoformat(),
-            }, blocking=True, return_response=True)
+            reply = await hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": calendars,
+                    "start_date_time": now.isoformat(),
+                    "end_date_time": end.isoformat(),
+                },
+                blocking=True,
+                return_response=True,
+            )
     except Exception:  # noqa: BLE001 - the briefing goes on without the calendar
         _LOGGER.debug("Couldn't read today's calendar", exc_info=True)
         return []
@@ -337,7 +418,14 @@ async def todays_events(hass: HomeAssistant) -> list[str]:
             start = event.get("start", "")
             if "T" in start:
                 when = dt_util.parse_datetime(start)
-                found.append((start, f"{dt_util.as_local(when).strftime('%I:%M %p').lstrip('0')} {event.get('summary', '')}" if when else event.get("summary", "")))
+                found.append(
+                    (
+                        start,
+                        f"{dt_util.as_local(when).strftime('%I:%M %p').lstrip('0')} {event.get('summary', '')}"
+                        if when
+                        else event.get("summary", ""),
+                    )
+                )
             else:
                 found.append(("", f"all day: {event.get('summary', '')}"))
     return [text for _, text in sorted(found)][:10]
@@ -358,7 +446,9 @@ async def morning_briefing(core, device) -> str:
     if text := await core.in_her_words(prompt, task_name="Lena's morning briefing"):
         return text
     # Said plainly, the quote marks around outside text aren't wanted.
-    plain = " ".join(l for l in lines[1:] if not l.startswith("They just came")).replace("«", "").replace("»", "")
+    plain = (
+        " ".join(line for line in lines[1:] if not line.startswith("They just came")).replace("«", "").replace("»", "")
+    )
     return "Good morning. " + plain[:600]
 
 
@@ -372,6 +462,7 @@ class LenaBriefingView(HomeAssistantView):
     requires_auth = True
 
     async def post(self, request: web.Request) -> web.Response:
+        """A display asks whether to speak first, now that someone came in."""
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
@@ -382,7 +473,9 @@ class LenaBriefingView(HomeAssistantView):
             body = await request.json()
         except ValueError:
             return self.json_message("Expected JSON", status_code=400)
-        device = next((d for d in displays(hass, core.entry.entry_id) if display_id_of(d) == str(body.get("id") or "")), None)
+        device = next(
+            (d for d in displays(hass, core.entry.entry_id) if display_id_of(d) == str(body.get("id") or "")), None
+        )
         if device is None:
             return self.json_message("Not a registered display", status_code=404)
         return self.json({"text": await core.briefings.something_to_say(core, device)})

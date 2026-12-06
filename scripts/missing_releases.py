@@ -31,10 +31,11 @@ reported, not started again every few hours (once it's fixed, the catch-up's Run
 again the ones that failed" ticked starts it again).
 At most three are started at once, oldest first.
 """
+
 import json
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_notes  # noqa: E402 - this folder, added just above
@@ -89,19 +90,27 @@ def to_release(tags, releases, runs, changelog, retry_failed=False):
     actions = []
     for tag in missing:
         earlier = runs_by_version.get(version_of(tag), [])
-        failed = bool(earlier) and all(run.get("status") == "completed" and run.get("conclusion") not in ("success", None)
-                                       for run in earlier)
+        failed = bool(earlier) and all(
+            run.get("status") == "completed" and run.get("conclusion") not in ("success", None) for run in earlier
+        )
         if not earlier or (failed and retry_failed):
             actions.append(("release", tag))
         elif failed:
-            actions.append(("warning", f"The release workflow for {tag} didn't succeed, so GitHub has no {tag} release. "
-                                       "Fix what it says, then run Catch up releases with \"Also start again the versions "
-                                       "whose release run failed\" ticked."))
+            actions.append(
+                (
+                    "warning",
+                    f"The release workflow for {tag} didn't succeed, so GitHub has no {tag} release. "
+                    'Fix what it says, then run Catch up releases with "Also start again the versions '
+                    'whose release run failed" ticked.',
+                )
+            )
     starts = [action for action in actions if action[0] == "release"]
     if len(starts) > MOST_AT_ONCE:
         later = [tag for _, tag in starts[MOST_AT_ONCE:]]
         actions = [a for a in actions if a[0] != "release" or a[1] not in later]
-        actions.append(("warning", f"Left for the next run, to start at most {MOST_AT_ONCE} at once: {', '.join(later)}"))
+        actions.append(
+            ("warning", f"Left for the next run, to start at most {MOST_AT_ONCE} at once: {', '.join(later)}")
+        )
     return actions
 
 
@@ -116,6 +125,7 @@ def is_latest(tag, releases, changelog):
 
 
 def main(args):
+    """Prints what to do for each version tag (see the module docstring), or whether a version is the latest."""
     changelog = (release_notes.ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     if args[:1] == ["--latest"] and len(args) == 3:
         releases = json.loads(Path(args[2]).read_text(encoding="utf-8") or "[]")

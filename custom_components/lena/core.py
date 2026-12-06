@@ -6,22 +6,17 @@ who she last talked with and when, what still lingers from her last day or two, 
 without being asked (presence: kept between restarts).
 """
 
-from __future__ import annotations
-
 import asyncio
-import logging
-import random
-import uuid
 from datetime import datetime, time, timedelta
+import logging
 from pathlib import Path
+import random
 from typing import Any
-
-import yaml
+import uuid
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.conversation import ConversationEntityFeature
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
@@ -33,28 +28,29 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+import yaml
 
 from . import brain, tidy
 from .const import (
     CONF_ALERT_AGENT,
     CONF_ALERT_ALL_CLEAR,
+    CONF_ALERT_PHONES,
+    CONF_AWAY_HOURS,
     CONF_BEDROOMS,
+    CONF_BEDTIME,
+    CONF_EMPTY_HOURS,
     CONF_HERS_DAYS,
     CONF_HOUSEHOLD,
     CONF_LEAVE_CHECKS,
     CONF_LOCAL_WEATHER,
-    CONF_SPEAK,
-    CONF_TIDY_DAYS,
-    CONF_TIDY_TASK,
-    CONF_ALERT_PHONES,
-    CONF_AWAY_HOURS,
-    CONF_BEDTIME,
-    CONF_EMPTY_HOURS,
     CONF_MOMENT_MINUTES,
     CONF_MOOD_CHANGE_CHANCE,
     CONF_MOOD_HOLD_HOURS,
     CONF_MORNING,
     CONF_PEOPLE,
+    CONF_SPEAK,
+    CONF_TIDY_DAYS,
+    CONF_TIDY_TASK,
     CONF_WEATHER,
     CONF_WEATHER_CHANCE,
     CONF_WORRIES,
@@ -88,7 +84,7 @@ LEFT_OPEN_MINUTES = 5  # everyone's been out this long before she checks what wa
 
 
 def _joined(items: list[str]) -> str:
-    """"a, b and c"."""
+    """ "a, b and c"."""
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
@@ -98,7 +94,7 @@ def _parse_time(value: str, fallback: str) -> time:
     """
     try:
         return time.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return time.fromisoformat(fallback)
 
 
@@ -259,9 +255,10 @@ class LenaCore:
             f.mood_reason = change.reason
         if change.moment is not None:
             # A moment that matters leaves an afterglow as it ends, which lingers for a day or so.
-            if f.moment not in (brain.NOTHING, change.moment):
-                if glow := brain.afterglow_of(f.moment, f.moment_reason, f.moment_since, now):
-                    self.glows = brain.lingering([glow, *self.glows], now)
+            if f.moment not in (brain.NOTHING, change.moment) and (
+                glow := brain.afterglow_of(f.moment, f.moment_reason, f.moment_since, now)
+            ):
+                self.glows = brain.lingering([glow, *self.glows], now)
             f.moment = change.moment
             f.moment_reason = change.moment_reason if change.moment != brain.NOTHING else ""
             f.moment_since = now if change.moment != brain.NOTHING else None
@@ -277,9 +274,14 @@ class LenaCore:
         f = self.feelings
         self._state_store.async_delay_save(
             lambda: {
-                "mood": f.mood, "mood_reason": f.mood_reason, "mood_since": _ts(f.mood_since),
-                "energy": f.energy, "moment": f.moment, "moment_reason": f.moment_reason,
-                "moment_since": _ts(f.moment_since), "afterglow": self.glows,
+                "mood": f.mood,
+                "mood_reason": f.mood_reason,
+                "mood_since": _ts(f.mood_since),
+                "energy": f.energy,
+                "moment": f.moment,
+                "moment_reason": f.moment_reason,
+                "moment_since": _ts(f.moment_since),
+                "afterglow": self.glows,
             },
             1,
         )
@@ -315,16 +317,25 @@ class LenaCore:
     @callback
     def memory_changed(self) -> None:
         """Saves the memory list and updates the to-do entity."""
-        self._memory_store.async_delay_save(lambda: {
-            "items": self.memory,
-            "tidied": self.tidied.isoformat() if self.tidied else None,
-            "backup": self.memory_backup,
-        }, 1)
+        self._memory_store.async_delay_save(
+            lambda: {
+                "items": self.memory,
+                "tidied": self.tidied.isoformat() if self.tidied else None,
+                "backup": self.memory_backup,
+            },
+            1,
+        )
         async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
     @callback
-    def remember(self, fact: str, about: str | None = None, kind: str | None = None,
-                 follow_up: str | None = None, by: str | None = None) -> dict[str, Any]:
+    def remember(
+        self,
+        fact: str,
+        about: str | None = None,
+        kind: str | None = None,
+        follow_up: str | None = None,
+        by: str | None = None,
+    ) -> dict[str, Any]:
         """Adds a fact to her memory and returns the new item. Optionally: who it's [about] (a person or
         household member she knows; anyone else is left out rather than guessed), its [kind] (fact, plan,
         or hers: her own opinion or running joke), a [follow_up] day to come back to it (YYYY-MM-DD, from
@@ -335,17 +346,21 @@ class LenaCore:
         """
         if kind == brain.NICKNAME:
             name = self.around.add_nickname(about or "", fact)
-            return {"summary": f"\"{fact.strip()}\" now means {name}", "kind": brain.NICKNAME, "about": name}
+            return {"summary": f'"{fact.strip()}" now means {name}', "kind": brain.NICKNAME, "about": name}
         item: dict[str, Any] = {
-            "uid": uuid.uuid4().hex, "summary": fact.strip(), "status": "needs_action", "added": dt_util.now().isoformat(),
+            "uid": uuid.uuid4().hex,
+            "summary": fact.strip(),
+            "status": "needs_action",
+            "added": dt_util.now().isoformat(),
         }
         item.update(self.memory_details(about, kind, follow_up, by))
         self.memory.append(item)
         self.memory_changed()
         return item
 
-    def memory_details(self, about: str | None, kind: str | None, follow_up: str | None,
-                       by: str | None) -> dict[str, Any]:
+    def memory_details(
+        self, about: str | None, kind: str | None, follow_up: str | None, by: str | None
+    ) -> dict[str, Any]:
         """The optional details of a memory, checked: names she knows, a kind she has, a real date. What
         doesn't check out is left out, so a model's guess never ends up saved as fact.
         """
@@ -419,8 +434,12 @@ class LenaCore:
                 title="Lena tidied her memory",
                 notification_id="lena_memory_tidy",
             )
-            _LOGGER.info("Tidied her memory: %s combined, %s clarified, %s retired",
-                         len(result.combined), len(result.clarified), len(result.retired))
+            _LOGGER.info(
+                "Tidied her memory: %s combined, %s clarified, %s retired",
+                len(result.combined),
+                len(result.clarified),
+                len(result.retired),
+            )
         self.memory_changed()
         return result
 
@@ -436,10 +455,14 @@ class LenaCore:
             request: dict[str, Any] = {"task_name": "Tidy Lena's memory", "instructions": instructions}
             if task := self.opt(CONF_TIDY_TASK):
                 request["entity_id"] = task
-            attempts.append(("ai_task (structured)", ("ai_task", "generate_data", {**request, "structure": tidy.STRUCTURE})))
+            attempts.append(
+                ("ai_task (structured)", ("ai_task", "generate_data", {**request, "structure": tidy.STRUCTURE}))
+            )
             attempts.append(("ai_task (text)", ("ai_task", "generate_data", request)))
         if agent := self.writing_agent():  # her memory is outside text too: no agent with house control
-            attempts.append(("conversation agent", ("conversation", "process", {"text": instructions, "agent_id": agent})))
+            attempts.append(
+                ("conversation agent", ("conversation", "process", {"text": instructions, "agent_id": agent}))
+            )
         if not attempts:
             raise tidy.TidyError("Home Assistant has no AI Task set up (Settings > System > General > AI suggestions)")
         problems = []
@@ -516,8 +539,14 @@ class LenaCore:
             out.append(f"{state.name} {state.state}{' ' + unit if unit else ''}")
         return out
 
-    def context(self, with_reasons: bool = True, memory: bool = True, person: str | None = None,
-                device_id: str | None = None, talking: bool = False) -> str:
+    def context(
+        self,
+        with_reasons: bool = True,
+        memory: bool = True,
+        person: str | None = None,
+        device_id: str | None = None,
+        talking: bool = False,
+    ) -> str:
         """The time, who's home, the weather outside from your own sensors, who she's talking with and
         how the room should change how she talks, how she feels (and what still lingers) and what she
         remembers. [person] is the person's name, [device_id] the device she's talking
@@ -526,16 +555,14 @@ class LenaCore:
         """
         now = dt_util.now()
         home = [s.name for s in self.hass.states.async_all("person") if s.state == STATE_HOME]
-        right_now = (
-            "## Right now\n"
-            f"{self.time_of_day()}\n"
-            f"At home: {', '.join(home) if home else 'nobody'}."
-        )
+        right_now = f"## Right now\n{self.time_of_day()}\nAt home: {', '.join(home) if home else 'nobody'}."
         if self.household:
             right_now += f" Also part of the household: {', '.join(self.household)}."
         if local := self.local_weather():
-            right_now += ("\nOutside, from the house's own weather station (more accurate here than any forecast "
-                          "service, so use these for what it's like now): " + "; ".join(local) + ".")
+            right_now += (
+                "\nOutside, from the house's own weather station (more accurate here than any forecast "
+                "service, so use these for what it's like now): " + "; ".join(local) + "."
+            )
         if person:
             right_now += "\n" + brain.talk_line(person, self.presence["talks"].get(person), now)
         area_id, area = self.area_of(device_id)
@@ -651,8 +678,9 @@ class LenaCore:
         the like) can set her mood and its reason.
         """
         special = await self.around.async_refresh_special() if self.around is not None else []
-        self.apply(brain.morning(self.feelings, self.catalog, special, self._weather(), self._rng, self._daylight()),
-                   "morning")
+        self.apply(
+            brain.morning(self.feelings, self.catalog, special, self._weather(), self._rng, self._daylight()), "morning"
+        )
 
     @callback
     def _on_bedtime(self, now: datetime) -> None:
@@ -668,9 +696,19 @@ class LenaCore:
         wake, bed = self._wake_bed()
         home, total = self._home_counts()
         change = brain.hourly(
-            self.feelings, self.catalog, dt_util.now(), wake, bed, self._weather(), home, total,
-            float(self.opt(CONF_MOOD_HOLD_HOURS)), int(self.opt(CONF_MOOD_CHANGE_CHANCE)), self._rng,
-            self._daylight(), brain.afterglow_pull(self.glows, dt_util.now()),
+            self.feelings,
+            self.catalog,
+            dt_util.now(),
+            wake,
+            bed,
+            self._weather(),
+            home,
+            total,
+            float(self.opt(CONF_MOOD_HOLD_HOURS)),
+            int(self.opt(CONF_MOOD_CHANGE_CHANCE)),
+            self._rng,
+            self._daylight(),
+            brain.afterglow_pull(self.glows, dt_util.now()),
         )
         if len(lasting := brain.lingering(self.glows, dt_util.now())) != len(self.glows):
             self.glows = lasting
@@ -685,7 +723,11 @@ class LenaCore:
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None:
             return
-        if old is not None and new.state == STATE_HOME and old.state not in (STATE_HOME, STATE_UNKNOWN, STATE_UNAVAILABLE):
+        if (
+            old is not None
+            and new.state == STATE_HOME
+            and old.state not in (STATE_HOME, STATE_UNKNOWN, STATE_UNAVAILABLE)
+        ):
             away = (new.last_changed - old.last_changed).total_seconds() / 3600
             self.apply(brain.arrived(self.catalog, new.name, away, float(self.opt(CONF_AWAY_HOURS))), "arrived")
             if away >= float(self.opt(CONF_AWAY_HOURS)) and self.speaks_first("welcome"):
@@ -702,7 +744,9 @@ class LenaCore:
                     self.hass, timedelta(hours=float(self.opt(CONF_EMPTY_HOURS))), self._on_empty
                 )
                 if self.opt(CONF_LEAVE_CHECKS) and "left" not in self._timers:
-                    self._timers["left"] = async_call_later(self.hass, timedelta(minutes=LEFT_OPEN_MINUTES), self._on_left)
+                    self._timers["left"] = async_call_later(
+                        self.hass, timedelta(minutes=LEFT_OPEN_MINUTES), self._on_left
+                    )
         else:
             for key in ("empty", "left"):
                 if cancel := self._timers.pop(key, None):
@@ -757,8 +801,15 @@ class LenaCore:
             """Fifteen minutes on: react only if the weather is still what it changed to."""
             self._timers.pop("weather", None)
             if self._weather() == after:
-                change = brain.weather_turned(self.feelings, self.catalog, before, after,
-                                              int(self.opt(CONF_WEATHER_CHANCE)), self._rng, self._daylight())
+                change = brain.weather_turned(
+                    self.feelings,
+                    self.catalog,
+                    before,
+                    after,
+                    int(self.opt(CONF_WEATHER_CHANCE)),
+                    self._rng,
+                    self._daylight(),
+                )
                 self.apply(change, "weather")
 
         self._timers["weather"] = async_call_later(self.hass, timedelta(minutes=15), settled)
@@ -775,6 +826,7 @@ class LenaCore:
         if cancel := self._timers.pop(key, None):
             cancel()
         if brain.worrying(entity_id, new.state):
+
             @callback
             def still_on(now: datetime) -> None:
                 """Two minutes on: if the sensor is still on, she's worried and the phones are told."""
@@ -782,7 +834,11 @@ class LenaCore:
                 state = self.hass.states.get(entity_id)
                 if state and brain.worrying(entity_id, state.state):
                     change = brain.worried(
-                        self.catalog, state.name, state.attributes.get("device_class"), entity_id, state.state,
+                        self.catalog,
+                        state.name,
+                        state.attributes.get("device_class"),
+                        entity_id,
+                        state.state,
                     )
                     self.apply(change, "worry")
                     if change:
@@ -836,18 +892,22 @@ class LenaCore:
             if not self.hass.services.has_service("notify", service):
                 _LOGGER.warning("Can't alert %s: there's no such notify action", phone)
                 continue
-            await self.hass.services.async_call("notify", service, {
-                "title": "Lena",
-                "message": message,
-                "data": {
-                    "tag": "lena-alert",  # the all-clear replaces the worry
-                    "clickAction": OPEN_LENA,
-                    "channel": "Lena",
-                    "importance": "high" if worried else "default",
-                    "priority": "high" if worried else "normal",
-                    "ttl": 0,
+            await self.hass.services.async_call(
+                "notify",
+                service,
+                {
+                    "title": "Lena",
+                    "message": message,
+                    "data": {
+                        "tag": "lena-alert",  # the all-clear replaces the worry
+                        "clickAction": OPEN_LENA,
+                        "channel": "Lena",
+                        "importance": "high" if worried else "default",
+                        "priority": "high" if worried else "normal",
+                        "ttl": 0,
+                    },
                 },
-            })
+            )
 
     async def _in_her_words(self, moment: str, reason: str) -> str | None:
         """The alert written by her: the chosen conversation agent is asked to say it in her own words.
@@ -857,8 +917,10 @@ class LenaCore:
         """
         quoted = brain.outside(reason)
         what = f"Something at home needs attention: {quoted}" if moment == "Worried" else f"It's sorted: {quoted}"
-        prompt = (f"{what} Write the phone notification you'd send the household about it, in your own voice: "
-                  "one or two short sentences, no greeting, no emoji. Reply with only the notification.")
+        prompt = (
+            f"{what} Write the phone notification you'd send the household about it, in your own voice: "
+            "one or two short sentences, no greeting, no emoji. Reply with only the notification."
+        )
         return await self.in_her_words(prompt, seconds=45, limit=300)
 
     def writing_agent(self) -> str | None:
@@ -894,8 +956,9 @@ class LenaCore:
             )
         return None
 
-    async def in_her_words(self, prompt: str, seconds: float = 60, limit: int = 600,
-                           task_name: str | None = None) -> str | None:
+    async def in_her_words(
+        self, prompt: str, seconds: float = 60, limit: int = 600, task_name: str | None = None
+    ) -> str | None:
         """Something written by her: the conversation agent chosen for alerts (Configure), when it has no
         house control ([writing_agent]); or, with [task_name], Home Assistant's AI Task, which has no
         tools. None when neither is set up, it fails or it takes longer than [seconds]; the caller then
@@ -910,8 +973,11 @@ class LenaCore:
             async with asyncio.timeout(seconds):
                 if agent:
                     result = await hass.services.async_call(
-                        "conversation", "process", {"text": prompt, "agent_id": agent},
-                        blocking=True, return_response=True,
+                        "conversation",
+                        "process",
+                        {"text": prompt, "agent_id": agent},
+                        blocking=True,
+                        return_response=True,
                     )
                     response = (result or {}).get("response", {})
                     if response.get("response_type") == "error":
@@ -921,8 +987,9 @@ class LenaCore:
                     request = {"task_name": task_name, "instructions": prompt}
                     if task := self.opt(CONF_TIDY_TASK):
                         request["entity_id"] = task
-                    result = await hass.services.async_call("ai_task", "generate_data", request,
-                                                            blocking=True, return_response=True)
+                    result = await hass.services.async_call(
+                        "ai_task", "generate_data", request, blocking=True, return_response=True
+                    )
                     text = str((result or {}).get("data") or "")
                 else:
                     return None

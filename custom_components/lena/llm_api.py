@@ -19,13 +19,11 @@ calendar she may write to, add_calendar_event. Timers are Home Assistant's own t
 display (an Assist satellite with timers).
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, llm
-import probatio as vol
+import probatio
 
 from . import abilities, actions, brain, events, history
 from .const import DOMAIN, HOUSE_MOMENTS
@@ -64,6 +62,7 @@ class RememberTool(llm.Tool):
     """remember_fact: she saves a fact to the shared memory (the Lena Memory to-do list), so every app
     knows it.
     """
+
     name = "remember_fact"
     title = "Remember a fact"
     annotations = ADDS
@@ -72,12 +71,19 @@ class RememberTool(llm.Tool):
         "Save something to your memory, which is shared with the Lena app and the phone. Use it when someone "
         "asks you to remember something, or tells you a lasting fact that clearly matters."
     )
-    parameters = vol.Schema({
-        vol.Required("fact", description="One short third-person statement saying who it's about, under fifteen words"): cv.string,
-        vol.Optional("about", description="Optional. Who it's about: a person's or pet's name"): cv.string,
-        vol.Optional("follow_up", description="Optional. YYYY-MM-DD to ask how it went"): cv.string,
-        vol.Optional("kind", description="Optional. hers for your own opinion or running joke; nickname to name a device or room (fact: the nickname, about: its exact name)"): vol.In(list(brain.TOOL_KINDS)),
-    })
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "fact", description="One short third-person statement saying who it's about, under fifteen words"
+            ): cv.string,
+            probatio.Optional("about", description="Optional. Who it's about: a person's or pet's name"): cv.string,
+            probatio.Optional("follow_up", description="Optional. YYYY-MM-DD to ask how it went"): cv.string,
+            probatio.Optional(
+                "kind",
+                description="Optional. hers for your own opinion or running joke; nickname to name a device or room (fact: the nickname, about: its exact name)",
+            ): probatio.In(list(brain.TOOL_KINDS)),
+        }
+    )
 
     async def async_call(self, hass, tool_input, llm_context):
         """Saves the fact (with who it's about, a day to come back to it, and who said it, when known)
@@ -86,24 +92,37 @@ class RememberTool(llm.Tool):
         core = _core(hass)
         args = tool_input.tool_args
         user = llm_context.context.user_id if llm_context.context else None
-        item = core.remember(args["fact"], args.get("about"), args.get("kind"), args.get("follow_up"),
-                             core.person_for(user_id=user) if user else None)
-        return llm.ToolResult(data={"saved": item["summary"], **{k: item[k] for k in ("about", "follow_up", "kind") if k in item}})
+        item = core.remember(
+            args["fact"],
+            args.get("about"),
+            args.get("kind"),
+            args.get("follow_up"),
+            core.person_for(user_id=user) if user else None,
+        )
+        return llm.ToolResult(
+            data={"saved": item["summary"], **{k: item[k] for k in ("about", "follow_up", "kind") if k in item}}
+        )
 
 
 class ForgetTool(llm.Tool):
     """forget_fact: removes the saved fact she was asked to forget, when it's clear which one."""
+
     name = "forget_fact"
     title = "Forget a fact"
     annotations = CHANGES
     integration = DOMAIN
     description = "Remove something from your memory when someone asks you to forget it."
-    parameters = vol.Schema({
-        vol.Required("fact", description=(
-            "What to forget, in a few words, or the memory's exact words. It's removed only when it's clear "
-            "which saved memory is meant; otherwise you get the closest ones back to ask which"
-        )): cv.string,
-    })
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "fact",
+                description=(
+                    "What to forget, in a few words, or the memory's exact words. It's removed only when it's clear "
+                    "which saved memory is meant; otherwise you get the closest ones back to ask which"
+                ),
+            ): cv.string,
+        }
+    )
 
     async def async_call(self, hass, tool_input, llm_context):
         """Forgets the memory meant when that's clear; otherwise removes nothing and gives back the
@@ -114,10 +133,16 @@ class ForgetTool(llm.Tool):
         if removed:
             return llm.ToolResult(data={"forgot": removed})
         if choices:
-            return llm.ToolResult(data={"forgot": None, "closest": choices, "note": (
-                "Nothing was removed: it isn't clear which memory they mean. Ask them which one, "
-                "then call forget_fact again with that memory's exact words."
-            )})
+            return llm.ToolResult(
+                data={
+                    "forgot": None,
+                    "closest": choices,
+                    "note": (
+                        "Nothing was removed: it isn't clear which memory they mean. Ask them which one, "
+                        "then call forget_fact again with that memory's exact words."
+                    ),
+                }
+            )
         return llm.ToolResult(data={"forgot": None, "note": "Nothing like that was saved."})
 
 
@@ -125,6 +150,7 @@ class FeelTool(llm.Tool):
     """record_feeling: she sets a short-lived moment when something said to her genuinely lands
     (thanks, an insult, good news).
     """
+
     name = "record_feeling"
     title = "Record a feeling"
     annotations = SETS
@@ -139,10 +165,14 @@ class FeelTool(llm.Tool):
         """Built per request with the moments she may set herself; the ones the house sets (Worried,
         Relieved, Delighted) are left out, so she can't fake or clear a worry.
         """
-        self.parameters = vol.Schema({
-            vol.Required("moment", description="How it made you feel"): vol.In(moments),
-            vol.Required("reason", description="What happened, in a few words, written to yourself"): cv.string,
-        })
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("moment", description="How it made you feel"): probatio.In(moments),
+                probatio.Required(
+                    "reason", description="What happened, in a few words, written to yourself"
+                ): cv.string,
+            }
+        )
 
     async def async_call(self, hass, tool_input, llm_context):
         """Sets the moment and reason; false if the moment isn't one of hers."""
@@ -155,6 +185,7 @@ class AddEventTool(llm.Tool):
     (Home Assistant's own tools can only read calendars). The work is in events.py, shared with the
     lena.add_event action for automations.
     """
+
     name = "add_calendar_event"
     title = "Add a calendar event"
     annotations = llm.ToolAnnotations(destructive=False)
@@ -167,38 +198,49 @@ class AddEventTool(llm.Tool):
 
     def __init__(self, calendars: list[str]) -> None:
         """Built per request with the calendars she may add to, so she can only name real ones."""
-        self.parameters = vol.Schema({
-            vol.Required("calendar", description="The calendar's exact name"): vol.In(calendars),
-            vol.Required("title", description="What it is, in a few words, e.g. Dentist"): cv.string,
-            vol.Required("start", description="2026-11-14 for all day, or 2026-11-14T15:30 at a time"): cv.string,
-            vol.Optional(
-                "end",
-                description="Optional. For all day, the last day (2026-11-16); at a time, when it ends (2026-11-14T16:30). Without it: one day, or one hour",
-            ): cv.string,
-            vol.Optional("location", description="Optional. Where it is"): cv.string,
-            vol.Optional("description", description="Optional. Any details worth keeping"): cv.string,
-        })
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("calendar", description="The calendar's exact name"): probatio.In(calendars),
+                probatio.Required("title", description="What it is, in a few words, e.g. Dentist"): cv.string,
+                probatio.Required(
+                    "start", description="2026-11-14 for all day, or 2026-11-14T15:30 at a time"
+                ): cv.string,
+                probatio.Optional(
+                    "end",
+                    description="Optional. For all day, the last day (2026-11-16); at a time, when it ends (2026-11-14T16:30). Without it: one day, or one hour",
+                ): cv.string,
+                probatio.Optional("location", description="Optional. Where it is"): cv.string,
+                probatio.Optional("description", description="Optional. Any details worth keeping"): cv.string,
+            }
+        )
 
     async def async_call(self, hass, tool_input, llm_context):
         """Adds the event, or tells her what to fix (the error says how) so she can try once more."""
         args = tool_input.tool_args
         try:
             added = await events.add_event(
-                hass, llm_context.context, args.get("calendar"), args.get("title", ""), args.get("start", ""),
-                args.get("end"), args.get("location"), args.get("description"),
+                hass,
+                llm_context.context,
+                args.get("calendar"),
+                args.get("title", ""),
+                args.get("start", ""),
+                args.get("end"),
+                args.get("location"),
+                args.get("description"),
             )
         except events.EventError as error:
             return llm.ToolResult(data={"added": None, "error": str(error)}, error=True)
         return llm.ToolResult(data=added)
 
 
-ROOM = "Optional. The room, when they name one (\"tell the kitchen\", \"remind the bedroom\"); leave out to use the display you're talking through"
+ROOM = 'Optional. The room, when they name one ("tell the kitchen", "remind the bedroom"); leave out to use the display you\'re talking through'
 
 
 class _DisplayTool(llm.Tool):
     """A tool that acts on a display: the one in the room named, else the one she's talking through
     (Assist knows which device a question came from).
     """
+
     integration = DOMAIN
 
     def run(self, core, args: dict, device_id: str | None):
@@ -219,136 +261,193 @@ class _DisplayTool(llm.Tool):
 
 class SetAlarmTool(_DisplayTool):
     """set_alarm: an alarm at a time of day."""
+
     name = "set_alarm"
     title = "Set an alarm"
     annotations = ADDS
     description = "Set an alarm that rings on the display at the next time the clock shows that time."
-    parameters = vol.Schema({
-        vol.Required("time", description="24-hour HH:MM, e.g. 06:45 or 19:00"): cv.string,
-        vol.Optional("label", description="Optional. What it's for"): cv.string,
-        vol.Optional("room", description=ROOM): cv.string,
-    })
+    parameters = probatio.Schema(
+        {
+            probatio.Required("time", description="24-hour HH:MM, e.g. 06:45 or 19:00"): cv.string,
+            probatio.Optional("label", description="Optional. What it's for"): cv.string,
+            probatio.Optional("room", description=ROOM): cv.string,
+        }
+    )
 
     def run(self, core, args, device_id):
+        """Sets the alarm on the display she was asked on, or the room's."""
         return abilities.set_alarm(core, args["time"], args.get("label"), device_id, args.get("room"))
 
 
 class SetReminderTool(_DisplayTool):
     """set_reminder: she says something on the display at a time, or after a while."""
+
     name = "set_reminder"
     title = "Set a reminder"
     annotations = ADDS
-    description = ("Remind them of something: at a time (\"at 7\") or after a while (\"in 20 seconds\"). She says the "
-                   "message out loud on the display when it's time. Give either at or in_seconds. For something on a "
-                   "later day than next week, add a calendar event instead.")
-    parameters = vol.Schema({
-        vol.Required("message", description="What to remind them of, said to them, e.g. Time to flip the chicken"): cv.string,
-        vol.Optional("at", description="When: 24-hour HH:MM for the next time the clock shows it (19:00), or a date and time (2026-11-08T07:30)"): cv.string,
-        vol.Optional("in_seconds", description="Or: how many seconds from now"): vol.Coerce(int),
-        vol.Optional("room", description=ROOM): cv.string,
-    })
+    description = (
+        'Remind them of something: at a time ("at 7") or after a while ("in 20 seconds"). She says the '
+        "message out loud on the display when it's time. Give either at or in_seconds. For something on a "
+        "later day than next week, add a calendar event instead."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "message", description="What to remind them of, said to them, e.g. Time to flip the chicken"
+            ): cv.string,
+            probatio.Optional(
+                "at",
+                description="When: 24-hour HH:MM for the next time the clock shows it (19:00), or a date and time (2026-11-08T07:30)",
+            ): cv.string,
+            probatio.Optional("in_seconds", description="Or: how many seconds from now"): probatio.Coerce(int),
+            probatio.Optional("room", description=ROOM): cv.string,
+        }
+    )
 
     def run(self, core, args, device_id):
-        return abilities.set_reminder(core, args["message"], args.get("at"), args.get("in_seconds"), device_id, args.get("room"))
+        """Sets the reminder on the display she was asked on, or the room's."""
+        return abilities.set_reminder(
+            core, args["message"], args.get("at"), args.get("in_seconds"), device_id, args.get("room")
+        )
 
 
 class CancelReminderTool(_DisplayTool):
     """cancel_alarm_or_reminder: cancels her alarms or reminders (timers are Home Assistant's own tools)."""
+
     name = "cancel_alarm_or_reminder"
     title = "Cancel an alarm or reminder"
     annotations = REMOVES
     description = "Cancel an alarm or a reminder: the one named, or all of a kind. (For timers, use the timer tools.)"
-    parameters = vol.Schema({
-        vol.Required("kind", description="alarm or reminder"): vol.In(["alarm", "reminder"]),
-        vol.Optional("label", description="Optional. What it's for"): cv.string,
-        vol.Optional("all", description="True to cancel all of that kind"): cv.boolean,
-        vol.Optional("room", description=ROOM): cv.string,
-    })
+    parameters = probatio.Schema(
+        {
+            probatio.Required("kind", description="alarm or reminder"): probatio.In(["alarm", "reminder"]),
+            probatio.Optional("label", description="Optional. What it's for"): cv.string,
+            probatio.Optional("all", description="True to cancel all of that kind"): cv.boolean,
+            probatio.Optional("room", description=ROOM): cv.string,
+        }
+    )
 
     def run(self, core, args, device_id):
-        return abilities.cancel(core, args["kind"], args.get("label"), bool(args.get("all")), device_id, args.get("room"))
+        """Cancels a timer, an alarm or a reminder."""
+        return abilities.cancel(
+            core, args["kind"], args.get("label"), bool(args.get("all")), device_id, args.get("room")
+        )
 
 
 class ListRemindersTool(_DisplayTool):
     """list_alarms_and_reminders: what's set (timers are Home Assistant's own tools)."""
+
     name = "list_alarms_and_reminders"
     title = "List alarms and reminders"
     annotations = READS
     description = "What alarms and reminders are set, on this display or everywhere. (For timers, use the timer tools.)"
-    parameters = vol.Schema({
-        vol.Optional("everywhere", description="True for every display in the house"): cv.boolean,
-        vol.Optional("room", description=ROOM): cv.string,
-    })
+    parameters = probatio.Schema(
+        {
+            probatio.Optional("everywhere", description="True for every display in the house"): cv.boolean,
+            probatio.Optional("room", description=ROOM): cv.string,
+        }
+    )
 
     def run(self, core, args, device_id):
+        """Lists the alarms and reminders that are set."""
         return abilities.list_countdowns(core, device_id, args.get("room"), bool(args.get("everywhere")), timers=False)
 
 
 class SetVolumeTool(_DisplayTool):
     """set_volume: how loudly she speaks."""
+
     name = "set_volume"
     title = "Set her volume"
     annotations = ADDS
     description = "Change how loudly you speak on the display: a level, or quieter or louder."
-    parameters = vol.Schema({
-        vol.Optional("level", description="0 to 100"): vol.Coerce(int),
-        vol.Optional("change", description="quieter or louder"): vol.In(["quieter", "louder"]),
-        vol.Optional("room", description=ROOM): cv.string,
-    })
+    parameters = probatio.Schema(
+        {
+            probatio.Optional("level", description="0 to 100"): probatio.Coerce(int),
+            probatio.Optional("change", description="quieter or louder"): probatio.In(["quieter", "louder"]),
+            probatio.Optional("room", description=ROOM): cv.string,
+        }
+    )
 
     def run(self, core, args, device_id):
+        """Sets the volume of the display she was asked on, or the room's."""
         return abilities.set_volume(core, args.get("level"), args.get("change"), device_id, args.get("room"))
 
 
 class AnnounceTool(_DisplayTool):
     """announce: the intercom."""
+
     name = "announce"
     title = "Announce in a room"
     annotations = ADDS
-    description = ("Say something out loud on the display in another room, like an intercom (\"tell the kitchen dinner's "
-                   "ready\"). With listen, she listens there for an answer and answers it herself.")
-    parameters = vol.Schema({
-        vol.Required("message", description="What to say there, as you'd say it to them"): cv.string,
-        vol.Required("room", description="The room to say it in"): cv.string,
-        vol.Optional("listen", description="True to listen for an answer after saying it"): cv.boolean,
-    })
+    description = (
+        "Say something out loud on the display in another room, like an intercom (\"tell the kitchen dinner's "
+        'ready"). With listen, she listens there for an answer and answers it herself.'
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("message", description="What to say there, as you'd say it to them"): cv.string,
+            probatio.Required("room", description="The room to say it in"): cv.string,
+            probatio.Optional("listen", description="True to listen for an answer after saying it"): cv.boolean,
+        }
+    )
 
     def run(self, core, args, device_id):
+        """Says a message on the room's displays."""
         return abilities.announce(core, args["message"], bool(args.get("listen")), None, args["room"])
 
 
 class UpdateFactTool(_DisplayTool):
     """update_fact: corrects a memory in place."""
+
     name = "update_fact"
     title = "Correct a fact"
     annotations = CHANGES
-    description = ("Correct something you remember when it's changed or was wrong (\"Alex moved to the night shift\"), "
-                   "instead of saving a second, conflicting memory.")
-    parameters = vol.Schema({
-        vol.Required("old", description="The memory to change, in a few words"): cv.string,
-        vol.Required("new", description="What it should say now: one short third-person statement"): cv.string,
-    })
+    description = (
+        'Correct something you remember when it\'s changed or was wrong ("Alex moved to the night shift"), '
+        "instead of saving a second, conflicting memory."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("old", description="The memory to change, in a few words"): cv.string,
+            probatio.Required("new", description="What it should say now: one short third-person statement"): cv.string,
+        }
+    )
 
     def run(self, core, args, device_id):
+        """Changes one of her memories (only on a clear match)."""
         return abilities.update_fact(core, args["old"], args["new"])
 
 
 class HistoryTool(_DisplayTool):
     """house_history: what happened in the house."""
+
     name = "house_history"
     title = "Look up the house's history"
     annotations = READS
-    description = ("Look back at the house's history: when something last happened (\"when did the garage door last "
-                   "open?\"), how long something lasted (\"how long was the back door open?\"), or what happened today "
-                   "(\"what did I miss?\": people coming and going, doors, locks, alarms).")
-    parameters = vol.Schema({
-        vol.Required("question", description="last_change, how_long or what_happened"): vol.In(["last_change", "how_long", "what_happened"]),
-        vol.Optional("name", description="What to look up, by its name in the home (not for what_happened)"): cv.string,
-        vol.Optional("state", description="Optional. The state asked about: open, on, home, locked"): cv.string,
-        vol.Optional("hours", description="Optional. How far back, in hours; today by default"): vol.Coerce(float),
-    })
+    description = (
+        "Look back at the house's history: when something last happened (\"when did the garage door last "
+        'open?"), how long something lasted ("how long was the back door open?"), or what happened today '
+        '("what did I miss?": people coming and going, doors, locks, alarms).'
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("question", description="last_change, how_long or what_happened"): probatio.In(
+                ["last_change", "how_long", "what_happened"]
+            ),
+            probatio.Optional(
+                "name", description="What to look up, by its name in the home (not for what_happened)"
+            ): cv.string,
+            probatio.Optional(
+                "state", description="Optional. The state asked about: open, on, home, locked"
+            ): cv.string,
+            probatio.Optional(
+                "hours", description="Optional. How far back, in hours; today by default"
+            ): probatio.Coerce(float),
+        }
+    )
 
     def run(self, core, args, device_id):
+        """Answers from the house's history."""
         return actions.ask_history(core.hass, args)
 
 
@@ -369,9 +468,16 @@ class LenaAPI(llm.API):
         moments = [m for m in core.catalog.moments if m not in HOUSE_MOMENTS]
         tools: list[llm.Tool] = [
             *assist.tools,
-            RememberTool(), ForgetTool(), UpdateFactTool(), HistoryTool(),
-            SetAlarmTool(), SetReminderTool(), CancelReminderTool(), ListRemindersTool(),
-            SetVolumeTool(), AnnounceTool(),
+            RememberTool(),
+            ForgetTool(),
+            UpdateFactTool(),
+            HistoryTool(),
+            SetAlarmTool(),
+            SetReminderTool(),
+            CancelReminderTool(),
+            ListRemindersTool(),
+            SetVolumeTool(),
+            AnnounceTool(),
         ]
         if moments:
             tools.append(FeelTool(moments))
@@ -389,7 +495,10 @@ class LenaAPI(llm.API):
         parts = [core.character, assist.api_prompt, SPOKEN, context, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
         prompt = "\n\n".join(part for part in parts if part)
         return llm.APIInstance(
-            api=self, api_prompt=prompt, llm_context=llm_context, tools=tools,
+            api=self,
+            api_prompt=prompt,
+            llm_context=llm_context,
+            tools=tools,
             # Assist's tools describe their arguments with Home Assistant's selectors; this turns those
             # into what the model reads, and leaves her own tools' plain arguments as they are.
             custom_serializer=assist.custom_serializer,

@@ -26,7 +26,7 @@
     "intent",
     "llm"
   ],
-  "documentation": "https://github.com/soullink9/Lena-Personal_AI_Assistant/blob/main/docs/home-assistant/Installation.md",
+  "documentation": "https://github.com/soullink9/Lena-Personal_AI_Assistant",
   "integration_type": "service",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/soullink9/Lena-Personal_AI_Assistant/issues",

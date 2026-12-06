@@ -9,14 +9,12 @@ Retired lines are ticked off, not deleted: they stay on the list, out of her pro
 one off yourself. Ticked-off lines are never touched.
 """
 
-from __future__ import annotations
-
-import json
-import re
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
+import json
+import re
 from typing import Any
+import uuid
 
 MIN_ITEMS = 4  # fewer than this, there's nothing worth tidying
 MAX_TEXT = 300
@@ -58,7 +56,7 @@ def _age(item: dict[str, Any], now: datetime) -> str:
     added = item.get("added")
     try:
         days = (now - datetime.fromisoformat(added)).days if added else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         days = None
     if days is None:
         return "saved a while ago"
@@ -106,8 +104,8 @@ def instructions(items: list[dict[str, Any]], now: datetime) -> str:
         f"{now:%A, %B} {now.day}, {now.year}.\n\n"
         f"Her memory:\n{numbered}\n\n"
         "Rewrite it, following these rules:\n"
-        "- Combine lines that are about the same thing into one line (\"Alex likes coffee.\" and \"Alex takes "
-        "it black.\" become \"Alex likes coffee, black.\").\n"
+        '- Combine lines that are about the same thing into one line ("Alex likes coffee." and "Alex takes '
+        'it black." become "Alex likes coffee, black.").\n'
         "- Clarify a vague line into one clear sentence, using only what the lines say. Never invent or "
         "guess facts.\n"
         "- Leave out lines that are outdated (a date or event that has passed and was already asked about, a fact a "
@@ -116,8 +114,8 @@ def instructions(items: list[dict[str, Any]], now: datetime) -> str:
         "- Keep each line short, third person, one fact or a few closely related ones.\n"
         "- Keep lines that are fine as they are word for word.\n\n"
         "Give back the new memory as a list of lines. Start each line with the numbers of the lines it comes "
-        "from, in brackets, then the line: \"[1, 2] Alex likes coffee, black.\" for two combined, \"[3] Sam has a "
-        "dentist appointment on Friday.\" for one clarified, \"[5] Pat bikes to work.\" for one kept as it is. "
+        'from, in brackets, then the line: "[1, 2] Alex likes coffee, black." for two combined, "[3] Sam has a '
+        'dentist appointment on Friday." for one clarified, "[5] Pat bikes to work." for one kept as it is. '
         "Each number may be used only once; lines you leave out are simply not listed."
     )
 
@@ -142,7 +140,7 @@ def _entry(item: Any) -> Any:
     if isinstance(item, str):
         match = _LINE.match(item)
         if not match:
-            raise TidyError(f"\"{item[:80]}\" didn't start with the numbers of the lines it came from")
+            raise TidyError(f'"{item[:80]}" didn\'t start with the numbers of the lines it came from')
         numbers = [int(n) for n in re.findall(r"\d+", match.group(1))]
         return {"text": match.group(2), "from": numbers}
     return item
@@ -165,7 +163,7 @@ def _parse(answer: Any) -> list[dict[str, Any]]:
         if parsed is None:
             lines = [line.strip(" -*•\t") for line in text.splitlines() if _LINE.match(line.strip(" -*•\t"))]
             if not lines:
-                raise TidyError(f"The answer wasn't a list of memory lines: \"{text.strip()[:120]}\"")
+                raise TidyError(f'The answer wasn\'t a list of memory lines: "{text.strip()[:120]}"')
             parsed = {"memories": lines}
         answer = parsed
     memories = answer.get("memories") if isinstance(answer, dict) else answer if isinstance(answer, list) else None
@@ -192,11 +190,11 @@ def plan(memory: list[dict[str, Any]], answer: Any, now: datetime) -> Plan:
         if not text or len(text) > MAX_TEXT:
             raise TidyError("A memory in the answer was empty or too long")
         if not isinstance(sources, list) or not sources:
-            raise TidyError(f"\"{text}\" didn't say which lines it came from")
+            raise TidyError(f'"{text}" didn\'t say which lines it came from')
         numbers = []
         for n in sources:
             if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= len(open_items) or n in used:
-                raise TidyError(f"\"{text}\" came from a line that doesn't exist or was already used")
+                raise TidyError(f'"{text}" came from a line that doesn\'t exist or was already used')
             used.add(n)
             numbers.append(n)
         originals = [open_items[n - 1] for n in sorted(numbers)]
@@ -209,7 +207,10 @@ def plan(memory: list[dict[str, Any]], answer: Any, now: datetime) -> Plan:
                 result.clarified.append((first["summary"], text))
         else:
             replacement[first["uid"]] = {
-                "uid": uuid.uuid4().hex, "summary": text, "status": "needs_action", "added": now.isoformat(),
+                "uid": uuid.uuid4().hex,
+                "summary": text,
+                "status": "needs_action",
+                "added": now.isoformat(),
                 **_details(originals),
             }
             for other in originals[1:]:

@@ -7,10 +7,7 @@ speak for a display. In a household with children's or guests' accounts that's t
 get in by default; the accounts the Lena app signs in with are added there when they aren't admins.
 """
 
-from __future__ import annotations
-
 from aiohttp import web
-
 from homeassistant.auth.models import User
 from homeassistant.components.http import KEY_HASS_USER
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView

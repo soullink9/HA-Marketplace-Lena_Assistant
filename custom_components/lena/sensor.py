@@ -7,8 +7,6 @@
   believes about each ("around 7:05 AM on weekdays"), so a wrong guess can be spotted.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
@@ -55,8 +53,7 @@ class _LenaSensor(SensorEntity):
 class SpokeFirstSensor(_LenaSensor):
     """sensor.lena_spoke_first."""
 
-    _attr_name = "Spoke first"
-    _attr_icon = "mdi:account-voice"
+    _attr_translation_key = "spoke_first"
     _attr_unique_id = "lena_spoke_first"
     _attr_native_unit_of_measurement = "times"
 
@@ -75,8 +72,7 @@ class SpokeFirstSensor(_LenaSensor):
 class RoutinesSensor(_LenaSensor):
     """sensor.lena_routines."""
 
-    _attr_name = "Routines"
-    _attr_icon = "mdi:calendar-clock"
+    _attr_translation_key = "routines"
     _attr_unique_id = "lena_routines"
 
     @property

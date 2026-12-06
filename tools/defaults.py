@@ -31,10 +31,10 @@ Standard library only.
 
 from __future__ import annotations
 
-import re
-import sys
 from dataclasses import dataclass
 from pathlib import Path
+import re
+import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = ROOT / "adjustments/defaults.env"
@@ -122,66 +122,196 @@ def seconds(*options: tuple[str, int]) -> dict[str, str]:
 # Every setting with a default, in the order Settings shows them. The labels are the app's own, so the
 # file reads like the screen. Keep in step with Prefs.kt (which uses Defaults.*) and the Settings pages.
 SETTINGS = [
-    Setting("Wall display › Screensaver › Screensaver after", "DIM_SECONDS", "Int", seconds(
-        ("30 seconds", 30), ("1 minute", 60), ("2 minutes", 120), ("5 minutes", 300), ("10 minutes", 600),
-        ("15 minutes", 900), ("30 minutes", 1800), ("1 hour", 3600), ("Never", 0))),
-    Setting("Wall display › Screensaver › Each photo for", "SLIDE_SECONDS", "Int", seconds(
-        ("5 seconds", 5), ("10 seconds", 10), ("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60), ("5 minutes", 300))),
-    Setting("Wall display › Screensaver › Transition", "SLIDE_TRANSITION", "SlideTransition", {
-        "Fade": "SlideTransition.FADE", "Slide": "SlideTransition.SLIDE",
-        "Slow zoom and fade": "SlideTransition.ZOOM", "None": "SlideTransition.NONE"}),
+    Setting(
+        "Wall display › Screensaver › Screensaver after",
+        "DIM_SECONDS",
+        "Int",
+        seconds(
+            ("30 seconds", 30),
+            ("1 minute", 60),
+            ("2 minutes", 120),
+            ("5 minutes", 300),
+            ("10 minutes", 600),
+            ("15 minutes", 900),
+            ("30 minutes", 1800),
+            ("1 hour", 3600),
+            ("Never", 0),
+        ),
+    ),
+    Setting(
+        "Wall display › Screensaver › Each photo for",
+        "SLIDE_SECONDS",
+        "Int",
+        seconds(
+            ("5 seconds", 5),
+            ("10 seconds", 10),
+            ("15 seconds", 15),
+            ("30 seconds", 30),
+            ("1 minute", 60),
+            ("5 minutes", 300),
+        ),
+    ),
+    Setting(
+        "Wall display › Screensaver › Transition",
+        "SLIDE_TRANSITION",
+        "SlideTransition",
+        {
+            "Fade": "SlideTransition.FADE",
+            "Slide": "SlideTransition.SLIDE",
+            "Slow zoom and fade": "SlideTransition.ZOOM",
+            "None": "SlideTransition.NONE",
+        },
+    ),
     Setting("Wall display › Screensaver › Shuffle", "SLIDE_SHUFFLE", "Boolean", ON_OFF),
-    Setting("Wall display › Screensaver › Fit", "SLIDE_FRAMING", "Framing", {
-        "Smart": "Framing.SMART", "Fill the screen": "Framing.FILL", "Whole photo": "Framing.WHOLE"}),
+    Setting(
+        "Wall display › Screensaver › Fit",
+        "SLIDE_FRAMING",
+        "Framing",
+        {"Smart": "Framing.SMART", "Fill the screen": "Framing.FILL", "Whole photo": "Framing.WHOLE"},
+    ),
     Setting("Wall display › Screensaver › Time and her mood on top", "SLIDE_OVERLAY", "Boolean", ON_OFF),
     Setting("Wall display › Screensaver › Her dim clock at night", "SLIDE_CLOCK_AT_NIGHT", "Boolean", ON_OFF),
     # Camera mode (CameraActivity): off unless switched on, per device.
     Setting("Wall display › Cameras › Camera mode", "CAMERA_MODE", "Boolean", ON_OFF),
-    Setting("Wall display › Cameras › Show at first", "CAMERA_VIEW", "CameraView", {
-        "Show all": "CameraView.SHOW_ALL", "Selected only": "CameraView.SELECTED", "Spotlight select": "CameraView.SPOTLIGHT",
-        "Spotlight on motion": "CameraView.MOTION", "Rotate": "CameraView.ROTATE"}),
-    Setting("Wall display › Cameras › What counts as motion", "CAMERA_MOTION", "MotionKind", {
-        "People, vehicles and the doorbell": "MotionKind.PEOPLE_VEHICLES_DOORBELL", "Any motion": "MotionKind.ANY",
-        "The doorbell only": "MotionKind.DOORBELL"}),
-    Setting("Wall display › Cameras › Take turns every", "CAMERA_ROTATE_SECONDS", "Int", seconds(
-        ("5 seconds", 5), ("10 seconds", 10), ("20 seconds", 20), ("30 seconds", 30))),
-    Setting("Wall display › Cameras › Stay on motion for", "CAMERA_HOLD_SECONDS", "Int", seconds(
-        ("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60))),
+    Setting(
+        "Wall display › Cameras › Show at first",
+        "CAMERA_VIEW",
+        "CameraView",
+        {
+            "Show all": "CameraView.SHOW_ALL",
+            "Selected only": "CameraView.SELECTED",
+            "Spotlight select": "CameraView.SPOTLIGHT",
+            "Spotlight on motion": "CameraView.MOTION",
+            "Rotate": "CameraView.ROTATE",
+        },
+    ),
+    Setting(
+        "Wall display › Cameras › What counts as motion",
+        "CAMERA_MOTION",
+        "MotionKind",
+        {
+            "People, vehicles and the doorbell": "MotionKind.PEOPLE_VEHICLES_DOORBELL",
+            "Any motion": "MotionKind.ANY",
+            "The doorbell only": "MotionKind.DOORBELL",
+        },
+    ),
+    Setting(
+        "Wall display › Cameras › Take turns every",
+        "CAMERA_ROTATE_SECONDS",
+        "Int",
+        seconds(("5 seconds", 5), ("10 seconds", 10), ("20 seconds", 20), ("30 seconds", 30)),
+    ),
+    Setting(
+        "Wall display › Cameras › Stay on motion for",
+        "CAMERA_HOLD_SECONDS",
+        "Int",
+        seconds(("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60)),
+    ),
     Setting("Wall display › Cameras › Sound", "CAMERA_SOUND", "Boolean", ON_OFF),
     Setting("Talking to Lena › Wake word › Listen for her name", "WAKE_WORD", "Boolean", ON_OFF, reset=False),
-    Setting("Talking to Lena › Wake word › Listens", "WAKE_EVERYWHERE", "Boolean", {
-        "Only on the wall display": "false", "Whenever Lena is open": "true"}),
-    Setting("Talking to Lena › Wake word › Her name", "WAKE_PHRASE", "WakePhrase", {
-        "Hey Lena": "WakePhrase.HEY_LENA", "Lena": "WakePhrase.LENA", "Hey Jarvis": "WakePhrase.JARVIS",
-        "Okay Nabu": "WakePhrase.OKAY_NABU", "Hey Mycroft": "WakePhrase.HEY_MYCROFT", "Alexa": "WakePhrase.ALEXA",
-        "Hey Home Assistant": "WakePhrase.HEY_HOME_ASSISTANT"}),
-    Setting("Talking to Lena › Wake word › How sure she must be", "WAKE_SENSITIVITY", "WakeSensitivity", {
-        "Fewer false starts": "WakeSensitivity.STRICT", "Balanced": "WakeSensitivity.BALANCED",
-        "Easier to wake": "WakeSensitivity.RELAXED"}),
-    Setting("Talking to Lena › How she looks and sounds › Her look", "ASK_STYLE", "AskStyle", {
-        "Orb": "AskStyle.ORB", "Sheet": "AskStyle.SHEET", "Glow": "AskStyle.GLOW", "Bar": "AskStyle.BAR",
-        "Island": "AskStyle.ISLAND", "Subtitles": "AskStyle.SUBTITLES"}),
-    Setting("Talking to Lena › How she looks and sounds › Hearing you", "HEARING", "Hearing", {
-        "Home Assistant": "Hearing.HOME_ASSISTANT", "On this phone": "Hearing.PHONE"}),
-    Setting("Talking to Lena › How she looks and sounds › Her voice", "SPEAKING", "Speaking", {
-        "Home Assistant's voice": "Speaking.HOME_ASSISTANT", "The phone's voice": "Speaking.PHONE",
-        "Don't read replies aloud": "Speaking.OFF"}),
+    Setting(
+        "Talking to Lena › Wake word › Listens",
+        "WAKE_EVERYWHERE",
+        "Boolean",
+        {"Only on the wall display": "false", "Whenever Lena is open": "true"},
+    ),
+    Setting(
+        "Talking to Lena › Wake word › Her name",
+        "WAKE_PHRASE",
+        "WakePhrase",
+        {
+            "Hey Lena": "WakePhrase.HEY_LENA",
+            "Lena": "WakePhrase.LENA",
+            "Hey Jarvis": "WakePhrase.JARVIS",
+            "Okay Nabu": "WakePhrase.OKAY_NABU",
+            "Hey Mycroft": "WakePhrase.HEY_MYCROFT",
+            "Alexa": "WakePhrase.ALEXA",
+            "Hey Home Assistant": "WakePhrase.HEY_HOME_ASSISTANT",
+        },
+    ),
+    Setting(
+        "Talking to Lena › Wake word › How sure she must be",
+        "WAKE_SENSITIVITY",
+        "WakeSensitivity",
+        {
+            "Fewer false starts": "WakeSensitivity.STRICT",
+            "Balanced": "WakeSensitivity.BALANCED",
+            "Easier to wake": "WakeSensitivity.RELAXED",
+        },
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Her look",
+        "ASK_STYLE",
+        "AskStyle",
+        {
+            "Orb": "AskStyle.ORB",
+            "Sheet": "AskStyle.SHEET",
+            "Glow": "AskStyle.GLOW",
+            "Bar": "AskStyle.BAR",
+            "Island": "AskStyle.ISLAND",
+            "Subtitles": "AskStyle.SUBTITLES",
+        },
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Hearing you",
+        "HEARING",
+        "Hearing",
+        {"Home Assistant": "Hearing.HOME_ASSISTANT", "On this phone": "Hearing.PHONE"},
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Her voice",
+        "SPEAKING",
+        "Speaking",
+        {
+            "Home Assistant's voice": "Speaking.HOME_ASSISTANT",
+            "The phone's voice": "Speaking.PHONE",
+            "Don't read replies aloud": "Speaking.OFF",
+        },
+    ),
     Setting("Talking to Lena › How she looks and sounds › Her voice follows her mood", "MOOD_VOICE", "Boolean", ON_OFF),
     Setting("Talking to Lena › How she looks and sounds › Adjust her volume", "AUTO_VOLUME", "Boolean", ON_OFF),
     # Her volume's limits ([Loudness]): what she keeps her own volume changes within. Each kind of device
     # has its own, since a TV box's volume is the volume of everything on the TV (Prefs.quietestVolume).
-    Setting("Talking to Lena › How she looks and sounds › Her quietest (phones and tablets)", "QUIETEST_VOLUME", "Int",
-            percents(0, 10, 20, 30, 40, 50, 60)),
-    Setting("Talking to Lena › How she looks and sounds › Her loudest (phones and tablets)", "LOUDEST_VOLUME", "Int",
-            percents(50, 60, 70, 80, 90, 100)),
-    Setting("Talking to Lena › How she looks and sounds › Her quietest (TVs)", "TV_QUIETEST_VOLUME", "Int",
-            percents(0, 10, 20, 30, 40, 50, 60)),
-    Setting("Talking to Lena › How she looks and sounds › Her loudest (TVs)", "TV_LOUDEST_VOLUME", "Int",
-            percents(50, 60, 70, 80, 90, 100)),
-    Setting("Talking to Lena › How she looks and sounds › Keep listening", "FOLLOW_UP", "FollowUp", {
-        "After every reply": "FollowUp.ALWAYS", "When she asks a question": "FollowUp.QUESTIONS", "Off": "FollowUp.OFF"}),
-    Setting("Talking to Lena › Interacting with Lena › The assistant gesture opens", "ASSIST", "AssistAction", {
-        "Talk to Lena": "AssistAction.ASK", "Type to Lena": "AssistAction.TYPE"}),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Her quietest (phones and tablets)",
+        "QUIETEST_VOLUME",
+        "Int",
+        percents(0, 10, 20, 30, 40, 50, 60),
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Her loudest (phones and tablets)",
+        "LOUDEST_VOLUME",
+        "Int",
+        percents(50, 60, 70, 80, 90, 100),
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Her quietest (TVs)",
+        "TV_QUIETEST_VOLUME",
+        "Int",
+        percents(0, 10, 20, 30, 40, 50, 60),
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Her loudest (TVs)",
+        "TV_LOUDEST_VOLUME",
+        "Int",
+        percents(50, 60, 70, 80, 90, 100),
+    ),
+    Setting(
+        "Talking to Lena › How she looks and sounds › Keep listening",
+        "FOLLOW_UP",
+        "FollowUp",
+        {
+            "After every reply": "FollowUp.ALWAYS",
+            "When she asks a question": "FollowUp.QUESTIONS",
+            "Off": "FollowUp.OFF",
+        },
+    ),
+    Setting(
+        "Talking to Lena › Interacting with Lena › The assistant gesture opens",
+        "ASSIST",
+        "AssistAction",
+        {"Talk to Lena": "AssistAction.ASK", "Type to Lena": "AssistAction.TYPE"},
+    ),
     Setting("Talking to Lena › Interacting with Lena › On the lock screen", "LOCK_SCREEN", "Boolean", ON_OFF),
     Setting("Device customization › Notifications › Alerts on this device", "ALERTS", "Boolean", ON_OFF),
     Setting("Device customization › Widgets and tile › Her mood on the widget", "WIDGET_MOOD", "Boolean", ON_OFF),
@@ -227,7 +357,7 @@ def read_env() -> tuple[dict[str, Entry], list[str]]:
             continue
         found = SETTING_LINE.match(line)
         if found is None:
-            odd.append(f"Line {number} isn't a setting (NAME=value) or a comment (# ...): \"{line}\"")
+            odd.append(f'Line {number} isn\'t a setting (NAME=value) or a comment (# ...): "{line}"')
             continue
         name = found.group(1)
         if name in entries:
@@ -290,11 +420,11 @@ def problems(entries: dict[str, Entry], odd: list[str]) -> list[str]:
             found.append(f"Missing setting: {setting.const} ({setting.name})")
             continue
         if not entry.current:
-            found.append(f"{setting.const} has no \"# Current default:\" line above it")
+            found.append(f'{setting.const} has no "# Current default:" line above it')
         elif setting.canonical(entry.current) is None:
-            found.append(f"{setting.const}: Current default \"{entry.current}\" isn't one of: {setting.possible()}")
+            found.append(f'{setting.const}: Current default "{entry.current}" isn\'t one of: {setting.possible()}')
         if entry.asked and setting.canonical(entry.asked) is None:
-            found.append(f"{setting.const}: \"{entry.asked}\" isn't one of: {setting.possible()}")
+            found.append(f'{setting.const}: "{entry.asked}" isn\'t one of: {setting.possible()}')
     return found
 
 
@@ -351,7 +481,9 @@ def check() -> list[str]:
         return found
     for setting in SETTINGS:
         if entries[setting.const].asked:
-            found.append(f"{setting.const} asks for \"{entries[setting.const].asked}\": run python3 tools/defaults.py apply")
+            found.append(
+                f'{setting.const} asks for "{entries[setting.const].asked}": run python3 tools/defaults.py apply'
+            )
     if KOTLIN_PATH.read_text(encoding="utf-8") != kotlin(current_defaults(entries)):
         found.append("Defaults.kt doesn't match adjustments/defaults.env: run python3 tools/defaults.py apply")
     return found

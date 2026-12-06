@@ -4,24 +4,27 @@
     pip install pillow numpy scipy
     python3 tools/make_images.py [path/to/new-logo.png]
 
-With no argument it uses docs/assets/lena-logo.png. Makes the launcher icon (foreground and
-themed silhouette), the notification icon, the in-app avatar, and docs/assets/lena-avatar.png
+With no argument it uses docs/images/logo.png. Makes the launcher icon (foreground and
+themed silhouette), the notification icon, the in-app avatar, and docs/images/lena-avatar.png
 and social-preview.png, Android TV's banners, and the Home Assistant integration's brand images. The logo is expected to be square on a plain dark background; if yours
 changes, update BG (its background colour) and the artwork centre and width below.
 """
-import sys, os
+
+import os
+import sys
+
 import numpy as np
-from PIL import Image, ImageFilter, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy import ndimage
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = sys.argv[1] if len(sys.argv) > 1 else f"{REPO}/docs/assets/lena-logo.png"
+SRC = sys.argv[1] if len(sys.argv) > 1 else f"{REPO}/docs/images/logo.png"
 RES = f"{REPO}/android/app/src/main/res"
 src = Image.open(SRC).convert("RGB")
 W = src.size[0]
 BG = (4, 5, 19)
-cx, cy = (58 + 647) / 2, (16 + 654) / 2   # centre of the artwork
-SPAN = 640                                 # artwork width in source pixels
+cx, cy = (58 + 647) / 2, (16 + 654) / 2  # centre of the artwork
+SPAN = 640  # artwork width in source pixels
 
 # ---- clean silhouette (main shapes only) -----------------------------------
 a = np.asarray(src).astype(float)
@@ -34,6 +37,7 @@ sizes = ndimage.sum(binary, lab, range(1, n + 1))
 keep = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s > binary.size * 0.002])
 sil = Image.fromarray((keep * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1.2))
 
+
 def place(img, px, content_px, fill):
     """img centred on the artwork, so the artwork spans content_px of a px canvas."""
     s = content_px / SPAN
@@ -41,6 +45,7 @@ def place(img, px, content_px, fill):
     c = Image.new(img.mode, (px, px), fill)
     c.paste(big, (round(px / 2 - cx * s), round(px / 2 - cy * s)))
     return c
+
 
 DENS = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 for name, k in DENS.items():
@@ -60,13 +65,15 @@ for name, k in DENS.items():
 # in-app avatar: what the launcher icon shows (the middle 72dp at the same scale)
 os.makedirs(f"{RES}/drawable-nodpi", exist_ok=True)
 full = place(src, 432, 68 * 4, BG)
-full.crop((72, 72, 360, 360)).resize((256, 256), Image.LANCZOS).save(f"{RES}/drawable-nodpi/lena_avatar.png", optimize=True)
+full.crop((72, 72, 360, 360)).resize((256, 256), Image.LANCZOS).save(
+    f"{RES}/drawable-nodpi/lena_avatar.png", optimize=True
+)
 
 # ---- repository images -------------------------------------------------------
-assets = f"{REPO}/docs/assets"
+assets = f"{REPO}/docs/images"
 os.makedirs(assets, exist_ok=True)
-if os.path.abspath(SRC) != os.path.abspath(f"{assets}/lena-logo.png"):
-    src.save(f"{assets}/lena-logo.png", optimize=True)
+if os.path.abspath(SRC) != os.path.abspath(f"{assets}/logo.png"):
+    src.save(f"{assets}/logo.png", optimize=True)
 place(src, 512, 430, BG).save(f"{assets}/lena-avatar.png", optimize=True)
 
 # social preview, 1280x640: logo left, name and line right
@@ -87,7 +94,9 @@ sp.save(f"{assets}/social-preview.png", optimize=True)
 os.makedirs(f"{RES}/drawable-xhdpi", exist_ok=True)
 banner = Image.new("RGB", (320, 180), BG)
 banner.paste(place(src, 150, 136, BG), (14, 15))
-ImageDraw.Draw(banner).text((172, 52), "Lena", font=ImageFont.truetype(f"{fonts}/InterDisplay-Bold.otf", 62), fill=(255, 255, 255))
+ImageDraw.Draw(banner).text(
+    (172, 52), "Lena", font=ImageFont.truetype(f"{fonts}/InterDisplay-Bold.otf", 62), fill=(255, 255, 255)
+)
 banner.save(f"{RES}/drawable-xhdpi/tv_banner.png", optimize=True)
 
 # The "Talk to Lena" entry's banner (for a remote's customisable button): the logo, and what it does.
@@ -108,13 +117,15 @@ talk.save(f"{RES}/drawable-xhdpi/tv_banner_talk.png", optimize=True)
 brand = f"{REPO}/custom_components/lena/brand"
 os.makedirs(brand, exist_ok=True)
 
+
 def tile(px):
     """The artwork on a rounded dark square, px wide, with transparent corners."""
-    t = place(src, px * 4, px * 4 * 0.86, BG).convert("RGBA")   # drawn 4x, then shrunk: smooth corners
+    t = place(src, px * 4, px * 4 * 0.86, BG).convert("RGBA")  # drawn 4x, then shrunk: smooth corners
     mask = Image.new("L", t.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, t.size[0] - 1, t.size[1] - 1), radius=round(px * 4 * 0.22), fill=255)
     t.putalpha(mask)
     return t.resize((px, px), Image.LANCZOS)
+
 
 def wordmark(h, colour):
     """Tile plus "Lena", h pixels high, trimmed to the content."""
@@ -125,6 +136,7 @@ def wordmark(h, colour):
     canvas.alpha_composite(tile(h))
     ImageDraw.Draw(canvas).text((h + gap - left, (h - (bottom - top)) / 2 - top), "Lena", font=name, fill=colour)
     return canvas
+
 
 for suffix, k in (("", 1), ("@2x", 2)):
     tile(256 * k).save(f"{brand}/icon{suffix}.png", optimize=True)

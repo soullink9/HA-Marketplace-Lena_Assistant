@@ -26,9 +26,9 @@ Standard library only.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "wall-display-debloat.sh"
 
@@ -38,13 +38,13 @@ LISTS_START = ": <<'__END__'"
 # "Expert" packages that are safe on a Wi-Fi wall tablet. The rest of that tier (Wi-Fi, Bluetooth,
 # the navigation bar, media storage, the share sheet, the launcher, software updates…) stays.
 EXPERT_PICKS = {
-    "com.sec.android.app.samsungapps",      # Galaxy Store
-    "com.samsung.android.app.routines",     # Modes and Routines
-    "com.samsung.android.contacts",         # Samsung Contacts
+    "com.sec.android.app.samsungapps",  # Galaxy Store
+    "com.samsung.android.app.routines",  # Modes and Routines
+    "com.samsung.android.contacts",  # Samsung Contacts
     "com.samsung.android.sume.nn.service",  # Gallery's photo remaster
-    "com.android.dynsystem",                # Dynamic System Updates (for testing other system images)
-    "com.google.android.contactkeys",       # Android System Key Verifier
-    "com.android.backupconfirm",            # backup restore confirmation
+    "com.android.dynsystem",  # Dynamic System Updates (for testing other system images)
+    "com.google.android.contactkeys",  # Android System Key Verifier
+    "com.android.backupconfirm",  # backup restore confirmation
 }
 
 # Samsung's packages are in UAD's "Oem" list with every other manufacturer's; these prefixes pick them out.
@@ -99,6 +99,7 @@ def summary(description: str) -> str:
 
 
 def main() -> None:
+    """Writes the debloat script's package lists from Universal Android Debloater's list."""
     if len(sys.argv) != 2:
         sys.exit("Usage: python3 tools/devices/debloat_lists.py path/to/uad_lists.json")
     uad = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))

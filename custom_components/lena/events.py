@@ -13,8 +13,6 @@ CalDAV and the like; read-only ones such as holidays don't). She names a calenda
 and times as the local time of the house, the way people say them.
 """
 
-from __future__ import annotations
-
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -22,8 +20,7 @@ from homeassistant.components.homeassistant.exposed_entities import async_should
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
-import probatio as vol
-
+import probatio
 
 # CalendarEntityFeature.CREATE_EVENT; a plain number, so this file doesn't depend on the calendar
 # integration being loaded.
@@ -70,23 +67,23 @@ def _pick_calendar(calendars: dict[str, str], name: str | None) -> tuple[str, st
         if calendar_name.lower() == wanted:
             return calendar_name, entity_id
     choices = ", ".join(sorted(calendars))
-    raise EventError(f"No calendar is called \"{name}\". Use one of these names exactly: {choices}.")
+    raise EventError(f'No calendar is called "{name}". Use one of these names exactly: {choices}.')
 
 
 def _when(value: str, field: str) -> date | datetime:
     """A day ("2026-11-14") or a time of day ("2026-11-14T15:30"), read as the house's local time."""
     text = (value or "").strip()
     if not text:
-        raise EventError(f"\"{field}\" is empty.")
+        raise EventError(f'"{field}" is empty.')
     has_time = "T" in text or " " in text or ":" in text
     if not has_time:
         day = dt_util.parse_date(text)
         if day is None:
-            raise EventError(f"\"{field}\" isn't a date like 2026-11-14: \"{value}\".")
+            raise EventError(f'"{field}" isn\'t a date like 2026-11-14: "{value}".')
         return day
     moment = dt_util.parse_datetime(text.replace(" ", "T", 1))
     if moment is None:
-        raise EventError(f"\"{field}\" isn't a date and time like 2026-11-14T15:30: \"{value}\".")
+        raise EventError(f'"{field}" isn\'t a date and time like 2026-11-14T15:30: "{value}".')
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=dt_util.get_default_time_zone())
     return moment
@@ -146,7 +143,7 @@ async def add_event(
 
     try:
         await hass.services.async_call("calendar", "create_event", data, blocking=True, context=context)
-    except (HomeAssistantError, vol.Invalid, ValueError) as error:  # refused, or the schema didn't take it
+    except (HomeAssistantError, probatio.Invalid, ValueError) as error:  # refused, or the schema didn't take it
         raise EventError(f"{calendar_name} didn't accept it: {error}") from error
 
     added = {"added": summary, "calendar": calendar_name}

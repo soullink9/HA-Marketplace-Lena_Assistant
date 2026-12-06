@@ -1,0 +1,77 @@
+{
+  "entity": {
+    "select": {
+      "mood": {
+        "default": "mdi:emoticon-outline"
+      },
+      "energy": {
+        "default": "mdi:battery-heart-variant"
+      },
+      "moment": {
+        "default": "mdi:lightning-bolt-outline"
+      }
+    },
+    "sensor": {
+      "spoke_first": {
+        "default": "mdi:account-voice"
+      },
+      "routines": {
+        "default": "mdi:calendar-clock"
+      }
+    },
+    "switch": {
+      "do_not_disturb": {
+        "default": "mdi:account-voice-off"
+      }
+    },
+    "todo": {
+      "memory": {
+        "default": "mdi:head-heart-outline"
+      }
+    }
+  },
+  "services": {
+    "feel": {
+      "service": "mdi:emoticon-outline"
+    },
+    "add_event": {
+      "service": "mdi:calendar-plus"
+    },
+    "announce": {
+      "service": "mdi:bullhorn"
+    },
+    "tidy_memory": {
+      "service": "mdi:broom"
+    },
+    "undo_memory_tidy": {
+      "service": "mdi:undo"
+    },
+    "set_timer": {
+      "service": "mdi:timer-outline"
+    },
+    "set_alarm": {
+      "service": "mdi:alarm"
+    },
+    "set_reminder": {
+      "service": "mdi:bell-ring-outline"
+    },
+    "cancel_timer": {
+      "service": "mdi:timer-off-outline"
+    },
+    "list_timers": {
+      "service": "mdi:format-list-bulleted"
+    },
+    "set_volume": {
+      "service": "mdi:volume-high"
+    },
+    "update_fact": {
+      "service": "mdi:pencil-outline"
+    },
+    "history": {
+      "service": "mdi:history"
+    },
+    "remember": {
+      "service": "mdi:head-heart-outline"
+    }
+  }
+}

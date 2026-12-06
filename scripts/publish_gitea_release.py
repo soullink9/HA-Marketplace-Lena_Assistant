@@ -18,15 +18,16 @@ Safe to run again for the same tag: an existing release gets the new title, note
 by hand on Gitea, or one whose upload failed halfway, ends up complete. Exits non-zero, with the reason, on any
 error.
 """
+
 import json
 import mimetypes
 import os
+from pathlib import Path
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from pathlib import Path
 
 # Android's own type for APKs, which Python doesn't know; anything else unknown is sent as plain bytes.
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
@@ -36,6 +37,7 @@ class Gitea:
     """The few calls of Gitea's API a release needs."""
 
     def __init__(self, server, repository, token):
+        """Gitea's API for one repository, called with this token."""
         self.base = f"{server.rstrip('/')}/api/v1/repos/{repository}"
         self.token = token
 
@@ -69,13 +71,18 @@ class Gitea:
         name = Path(file_path).name
         file_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
         body = (
-            f"--{boundary}\r\n"
-            f'Content-Disposition: form-data; name="attachment"; filename="{name}"\r\n'
-            f"Content-Type: {file_type}\r\n\r\n"
-        ).encode() + Path(file_path).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="attachment"; filename="{name}"\r\n'
+                f"Content-Type: {file_type}\r\n\r\n"
+            ).encode()
+            + Path(file_path).read_bytes()
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
         query = urllib.parse.urlencode({"name": name})
-        return self.call("POST", f"/releases/{release_id}/assets?{query}", body,
-                         f"multipart/form-data; boundary={boundary}")
+        return self.call(
+            "POST", f"/releases/{release_id}/assets?{query}", body, f"multipart/form-data; boundary={boundary}"
+        )
 
 
 def publish(gitea, tag, commit, title, notes, prerelease, file_paths):
@@ -102,7 +109,9 @@ def publish(gitea, tag, commit, title, notes, prerelease, file_paths):
 def main():
     """Read the arguments and environment, and publish."""
     if len(sys.argv) < 7:
-        sys.exit("Usage: publish_gitea_release.py <tag> <commit> <title> <notes file> <prerelease true|false> <file>...")
+        sys.exit(
+            "Usage: publish_gitea_release.py <tag> <commit> <title> <notes file> <prerelease true|false> <file>..."
+        )
     tag, commit, title, notes_file, prerelease = sys.argv[1:6]
     file_paths = sys.argv[6:]
     missing = [v for v in ("GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "RELEASE_TOKEN") if not os.environ.get(v)]
@@ -114,7 +123,9 @@ def main():
     server = os.environ.get("GITEA_INTERNAL_URL") or os.environ["GITHUB_SERVER_URL"]
     gitea = Gitea(server, os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_TOKEN"])
     try:
-        publish(gitea, tag, commit, title, Path(notes_file).read_text(encoding="utf-8"), prerelease == "true", file_paths)
+        publish(
+            gitea, tag, commit, title, Path(notes_file).read_text(encoding="utf-8"), prerelease == "true", file_paths
+        )
     except urllib.error.HTTPError as e:
         sys.exit(f"Gitea refused {e.url}: {e.code} {e.read().decode(errors='replace')}")
     except urllib.error.URLError as e:

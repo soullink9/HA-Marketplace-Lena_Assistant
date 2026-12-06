@@ -17,8 +17,6 @@
 What she's said and when is kept in .storage (lena.around), so a restart doesn't repeat anything.
 """
 
-from __future__ import annotations
-
 import asyncio
 from datetime import date, datetime, timedelta
 import logging
@@ -61,6 +59,7 @@ class AroundTheHouse:
     """Goodnight, celebrations, seasons, curiosity, music, shopping, upkeep and the photo on the wall."""
 
     def __init__(self, hass: HomeAssistant, core) -> None:
+        """What she knows around the house, loaded from its store by async_start."""
         self.hass = hass
         self.core = core
         # firsts: {"frost"|"snow": {"winter", "date"}}; greeted: {"date", "who": [...]}; curious: {person: date};
@@ -94,6 +93,7 @@ class AroundTheHouse:
 
     @callback
     def async_stop(self) -> None:
+        """Stops listening for the weather, the shopping list and the rest (when Lena unloads)."""
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -106,6 +106,7 @@ class AroundTheHouse:
         return self.data["said"].get(kind)
 
     def note_said(self, kind: str, day: date) -> None:
+        """Remembers that she mentioned [kind] on [day], so she doesn't say it twice."""
         self.data["said"][kind] = day.isoformat()
         self._save()
 
@@ -171,7 +172,12 @@ class AroundTheHouse:
                 return {}
             entry = entities.async_get(state.entity_id)
             area_id = entry.area_id if entry else None
-            if area_id is None and entry is not None and entry.device_id and (device := devices.async_get(entry.device_id)):
+            if (
+                area_id is None
+                and entry is not None
+                and entry.device_id
+                and (device := devices.async_get(entry.device_id))
+            ):
                 area_id = device.area_id
             area = areas.async_get_area(area_id) if area_id else None
             found.setdefault(area.name if area else "", []).append(state.name)
@@ -196,9 +202,11 @@ class AroundTheHouse:
             try:
                 async with asyncio.timeout(15):
                     reply = await self.hass.services.async_call(
-                        "calendar", "get_events",
+                        "calendar",
+                        "get_events",
                         {"entity_id": calendars, "start_date_time": start, "end_date_time": start + timedelta(days=1)},
-                        blocking=True, return_response=True,
+                        blocking=True,
+                        return_response=True,
                     )
                 tz = dt_util.get_default_time_zone()
                 for cal in (reply or {}).values():
@@ -229,6 +237,7 @@ class AroundTheHouse:
 
     @property
     def southern(self) -> bool:
+        """Whether the house is south of the equator, where the seasons are the other way round."""
         return (self.hass.config.latitude or 0) < 0
 
     def season_today(self, today: date) -> list[str]:
@@ -278,8 +287,10 @@ class AroundTheHouse:
         if area_id and any(s["music_assistant"] for s in speakers(self.hass, area_id)):
             return brain.music_line(room)
         entities = er.async_get(self.hass)
-        if any((e := entities.async_get(s.entity_id)) and e.platform == "music_assistant"
-               for s in self.hass.states.async_all("media_player")):
+        if any(
+            (e := entities.async_get(s.entity_id)) and e.platform == "music_assistant"
+            for s in self.hass.states.async_all("media_player")
+        ):
             return brain.music_line(None)
         return ""
 
@@ -292,7 +303,8 @@ class AroundTheHouse:
         if new is None or old is None or new.state == old.state:
             return
         shops = {
-            state.name: zone for zone in self.core.opt(CONF_SHOPS) or []
+            state.name: zone
+            for zone in self.core.opt(CONF_SHOPS) or []
             if (state := self.hass.states.get(zone)) is not None
         }
         if new.state not in shops:
@@ -312,8 +324,11 @@ class AroundTheHouse:
         try:
             async with asyncio.timeout(15):
                 reply = await self.hass.services.async_call(
-                    "todo", "get_items", {"entity_id": todo, "status": "needs_action"},
-                    blocking=True, return_response=True,
+                    "todo",
+                    "get_items",
+                    {"entity_id": todo, "status": "needs_action"},
+                    blocking=True,
+                    return_response=True,
                 )
         except Exception:  # noqa: BLE001 - no list, no message
             _LOGGER.warning("Couldn't read the shopping list %s", todo, exc_info=True)
@@ -324,10 +339,16 @@ class AroundTheHouse:
             return False
         message = brain.shopping_message(shop, items)
         for phone in phones:
-            await self.hass.services.async_call("notify", phone, {
-                "title": "Lena", "message": message,
-                "data": {"tag": "lena-shopping", "clickAction": OPEN_LENA},
-            }, blocking=False)
+            await self.hass.services.async_call(
+                "notify",
+                phone,
+                {
+                    "title": "Lena",
+                    "message": message,
+                    "data": {"tag": "lena-shopping", "clickAction": OPEN_LENA},
+                },
+                blocking=False,
+            )
         return True
 
     def phones_of(self, person: str) -> list[str]:
@@ -366,7 +387,13 @@ class AroundTheHouse:
                 continue
             if state.attributes.get("unit_of_measurement") != "%":
                 continue
-            kind = "battery" if device_class == "battery" else "filter" if "filter" in (state.entity_id + state.name).lower() else None
+            kind = (
+                "battery"
+                if device_class == "battery"
+                else "filter"
+                if "filter" in (state.entity_id + state.name).lower()
+                else None
+            )
             if kind is None:
                 continue
             try:
@@ -386,6 +413,7 @@ class AroundTheHouse:
         return brain.upkeep_due(upkeep.get("last"), today, self.low(), list(upkeep.get("critical") or []))
 
     def upkeep_mentioned(self, low: list[dict[str, Any]], today: date) -> None:
+        """Remembers that she mentioned low batteries today, and which were critical then."""
         upkeep = self.data["upkeep"]
         upkeep["last"] = today.isoformat()
         upkeep["critical"] = [r["id"] for r in low if brain.upkeep_critical(r)]
@@ -432,7 +460,9 @@ class AroundTheHouse:
         try:
             session = async_get_clientsession(self.hass, bool(data.get("verify_ssl", True)))
             async with asyncio.timeout(10):
-                async with session.get(url, headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json"}) as reply:
+                async with session.get(
+                    url, headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json"}
+                ) as reply:
                     reply.raise_for_status()
                     asset_info = await reply.json()
         except Exception:  # noqa: BLE001 - the photo just goes unexplained
@@ -442,7 +472,9 @@ class AroundTheHouse:
         place = ", ".join(p for p in (exif.get("city"), exif.get("state") or exif.get("country")) if p)
         people = [p.get("name") for p in asset_info.get("people") or [] if isinstance(p, dict) and p.get("name")]
         return {
-            "taken": str(asset_info.get("localDateTime") or exif.get("dateTimeOriginal") or asset_info.get("fileCreatedAt") or "")[:10],
+            "taken": str(
+                asset_info.get("localDateTime") or exif.get("dateTimeOriginal") or asset_info.get("fileCreatedAt") or ""
+            )[:10],
             "place": place,
             "people": people,
             "description": (exif.get("description") or "").strip()[:200],
@@ -458,10 +490,10 @@ class AroundTheHouse:
         """
         nickname = nickname.strip().strip('"').strip()
         if not nickname or len(nickname) > 60:
-            raise ServiceValidationError("Give a short nickname, like \"the big light\".")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="nickname_missing")
         wanted = _plain(thing)
         if not wanted:
-            raise ServiceValidationError("Say which device or room it's a nickname for, by its name.")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="nickname_for_what")
         entities, areas = er.async_get(self.hass), ar.async_get(self.hass)
         exposed = []
         for state in self.hass.states.async_all():
@@ -469,10 +501,14 @@ class AroundTheHouse:
                 if async_should_expose(self.hass, "conversation", state.entity_id):
                     exposed.append(state)
             except KeyError:
-                raise ServiceValidationError("Home Assistant's Assist settings aren't loaded yet; try again in a minute.") from None
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="assist_not_loaded") from None
         taken = {_plain(s.name) for s in exposed} | {_plain(a.name) for a in areas.async_list_areas()}
         if _plain(nickname) in taken:
-            raise ServiceValidationError(f"\"{nickname}\" is already the name of something here.")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="nickname_taken",
+                translation_placeholders={"nickname": nickname},
+            )
         # Its exact name first (a device, then a room), then a device whose name contains it.
         matches = [s for s in exposed if _plain(s.name) == wanted]
         area = next((a for a in areas.async_list_areas() if _plain(a.name) == wanted), None)
@@ -488,11 +524,22 @@ class AroundTheHouse:
                 areas.async_update(area.id, aliases=type(area.aliases)([*area.aliases, nickname]))
             return area.name
         if len(matches) == 1:
-            raise ServiceValidationError(f"{matches[0].name} can't take a nickname: Home Assistant can't rename it (it has no unique ID).")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="nickname_not_renamable",
+                translation_placeholders={"name": matches[0].name},
+            )
         if len(matches) > 1:
-            raise ServiceValidationError("That matches several things: " + ", ".join(s.name for s in matches[:6])
-                                     + ". Ask which, and use its exact name.")
-        raise ServiceValidationError(f"Nothing exposed to Assist is called \"{thing}\". Use the exact name from Your home.")
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="nickname_several",
+                translation_placeholders={"names": ", ".join(s.name for s in matches[:6])},
+            )
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="nickname_not_found",
+            translation_placeholders={"thing": thing},
+        )
 
 
 def _plain(text: str) -> str:

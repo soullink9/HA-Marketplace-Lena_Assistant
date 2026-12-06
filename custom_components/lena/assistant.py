@@ -12,8 +12,6 @@ Ollama server you pick, and a pipeline called "Lena". Running it again puts thos
 installs Ollama, pulls a model or changes any other agent or pipeline.
 """
 
-from __future__ import annotations
-
 import asyncio
 from dataclasses import dataclass
 import logging
@@ -65,6 +63,7 @@ class SetupResult:
     """What setup made: the agent's entity, and the pipeline's name (None when Home Assistant had no
     speech engines to build one with).
     """
+
     agent: str
     pipeline: str | None
 
@@ -106,7 +105,10 @@ async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupRes
     existing = next((s for s in entry.subentries.values() if s.unique_id == AGENT_UNIQUE_ID), None)
     if existing is None:
         subentry = ConfigSubentry(
-            data=MappingProxyType(data), subentry_type="conversation", title=NAME, unique_id=AGENT_UNIQUE_ID,
+            data=MappingProxyType(data),
+            subentry_type="conversation",
+            title=NAME,
+            unique_id=AGENT_UNIQUE_ID,
         )
         hass.config_entries.async_add_subentry(entry, subentry)
         subentry_id = subentry.subentry_id
@@ -139,12 +141,21 @@ async def _async_set_up_pipeline(hass: HomeAssistant, agent: str) -> str | None:
     if pipeline is None:
         preferred = assist_pipeline.async_get_pipeline(hass)
         pipeline = await assist_pipeline.async_create_default_pipeline(
-            hass, preferred.stt_engine, preferred.tts_engine, NAME,
+            hass,
+            preferred.stt_engine,
+            preferred.tts_engine,
+            NAME,
         )
         if pipeline is None:
-            _LOGGER.info("No pipeline made for Lena: Home Assistant couldn't use the preferred pipeline's speech engines")
+            _LOGGER.info(
+                "No pipeline made for Lena: Home Assistant couldn't use the preferred pipeline's speech engines"
+            )
             return None
     await assist_pipeline.async_update_pipeline(
-        hass, pipeline, name=NAME, conversation_engine=agent, prefer_local_intents=False,
+        hass,
+        pipeline,
+        name=NAME,
+        conversation_engine=agent,
+        prefer_local_intents=False,
     )
     return NAME
