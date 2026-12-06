@@ -16,7 +16,7 @@ are easy to make when editing:
     the Ollama example's context window drifting from her agent's;
   - Python that doesn't compile, and private data slipping into the repository;
   - the integration's brand images missing or the wrong size;
-  - the parts' versions disagreeing, or reaching 1.0 before that's approved;
+  - the parts' versions disagreeing, or not being a date version (2026.12.5);
   - a library or Python package that hasn't been approved;
   - the release scripts in scripts/ going wrong (tests/release/test_release.py).
 
@@ -615,7 +615,7 @@ import release_notes  # noqa: E402 - the scripts folder, added just above
 gradle = (ROOT / "android/app/build.gradle.kts").read_text()
 versions = release_notes.project_versions()
 app_version = versions["android/app/build.gradle.kts (versionName)"]
-newest = re.search(r"^## \[?v?([0-9][^\] ]*)", (ROOT / "CHANGELOG.md").read_text(), re.M)
+newest = re.search(r"^## \[?v?([0-9][^\]\s]*)", (ROOT / "CHANGELOG.md").read_text(), re.M)
 versions["CHANGELOG.md (newest section)"] = newest.group(1) if newest else None
 for where, v in versions.items():
     check(v == app_version, f"{where} is version {app_version} (got {v})")
@@ -638,8 +638,12 @@ check(
     + (f" ({'; '.join(wrong_oldest)})" if wrong_oldest else ""),
 )
 
-# No 1.0 until the owner says so: every part stays 0.x.
-check(app_version.split(".")[0] == "0", f"the version stays below 1.0 until it's approved (got {app_version})")
+# Versions are dates (YEAR.MONTH.DAY, a fourth number from 2 for a second release that day), as release_notes.py
+# checks again at release time.
+check(
+    release_notes.DATE_VERSION.fullmatch(app_version) is not None,
+    f"the version is a date version like 2026.12.5, without leading zeros (got {app_version})",
+)
 
 # ---- 11. No new dependencies without approval ---------------------------------------------------
 # Every library the app pulls in, and every non-standard Python module the shipped code imports,

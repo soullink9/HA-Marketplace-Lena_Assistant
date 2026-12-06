@@ -2,7 +2,7 @@
 refuse never gets published.
 
 Used by both release workflows, after the build:
-    python3 scripts/check_apk.py lena-v0.6.12.apk SHA256SUMS
+    python3 scripts/check_apk.py lena-v2026.12.5.apk SHA256SUMS
 
 Lena updates herself from her GitHub releases (Updates.kt): she takes the release's .apk, checks it against the
 release's SHA256SUMS, its package name, its build number and the signing key of the app already installed,

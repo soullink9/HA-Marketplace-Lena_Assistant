@@ -156,7 +156,7 @@ It can't run Home Assistant, Ollama or the app. The integration's own tests do r
 
 Everything shares one version and one changelog.
 
-- **Releasing:** set the new version everywhere (see the table above; `tools/check.py` catches a mismatch), turn `## [Unreleased]` in `CHANGELOG.md` into the version's section, then on Gitea **Actions → Release → Run workflow** with the version (`0.6.12`). That runs every test, builds and signs the app, and publishes the release and its tag on Gitea; the push mirror takes the tag to GitHub, where the same release is published. Details in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).
+- **Releasing:** set the new version everywhere (see the table above; `tools/check.py` catches a mismatch), turn `## [Unreleased]` in `CHANGELOG.md` into the version's section, then on Gitea **Actions → Release → Run workflow** with the version (`2026.12.5`). That runs every test, builds and signs the app, and publishes the release and its tag on Gitea; the push mirror takes the tag to GitHub, where the same release is published. Details in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).
 - **The integration** ships in the same release as the app. People update it from Home Assistant's Marketplace (or by copying the new folder in) and restarting; the changelog's **What to update** says whether a release needs it, the app, or both.
 
 ## The logo

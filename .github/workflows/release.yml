@@ -3,14 +3,14 @@
 # both use the scripts in scripts/.)
 #
 # Two ways to start it:
-#   - Actions tab → Release → Run workflow, and enter the version (0.6.12). If the tag v0.6.12 is here (from
+#   - Actions tab → Release → Run workflow, and enter the version (2026.12.5). If the tag v2026.12.5 is here (from
 #     Gitea's mirror) it releases that tag's code; if not, it releases the branch you run it from and creates the
 #     tag. catch-up-releases.yml starts it this way for releases the mirror's tags didn't start.
-#   - Push a version tag:  git tag v0.6.12 && git push origin v0.6.12. A tag pushed here by Gitea's push mirror
+#   - Push a version tag:  git tag -a v2026.12.5 -m "LENA 2026.12.5" && git push origin main v2026.12.5. A tag pushed here by Gitea's push mirror
 #     (after a release on Gitea) starts it too, so each release appears on both.
 # It refuses to publish unless every part of the project and CHANGELOG.md are at that version, no default setting
 # is waiting to be applied, the APK is signed with your key, and every test passes, so a release always matches
-# the code in it. Lena's versions are plain numbers, so there are no pre-releases.
+# the code in it. Lena's versions are dates (2026.12.5), so there are no pre-releases.
 name: Release
 # Which version a run is for, also for a run started with the button (whose branch is main): catch-up-releases.yml
 # reads it to start no version twice.
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, without the v (for example 0.6.12)"
+        description: "Version to release, without the v (for example 2026.12.5)"
         required: true
 
 permissions:
@@ -59,6 +59,13 @@ jobs:
             tag="$GITHUB_REF_NAME"
           else
             tag="v${INPUT_VERSION#[vV]}"  # (a "v" typed by mistake is fine)
+          fi
+          # Only a version tag reaches the outputs, file names and GitHub's API: a date version (v2026.12.5,
+          # v2026.12.5.2), or one of the 0.x versions before them, which catch-up-releases.yml may still release.
+          date='^[vV][0-9]{4}\.(1[0-2]|[1-9])\.(3[01]|[12][0-9]|[1-9])(\.([2-9]|[1-9][0-9]+))?$'
+          if ! [[ "$tag" =~ $date || "$tag" =~ ^[vV]0\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$tag isn't a version tag like v2026.12.5"
+            exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then

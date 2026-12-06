@@ -8,17 +8,20 @@ The notes always point at the public copy on GitHub, also in a release made on G
 1. The tag must name the version every part of the project carries (project_versions below): the app, the
    Home Assistant integration. A leading "v" is ignored. A
    mismatch fails the release, so an APK is never published under the wrong version.
-2. Lena's versions are plain numbers (0.6.12), with no "-beta" or other suffix, and stay below 1.0 until the
-   owner says otherwise; anything else is refused.
-3. CHANGELOG.md must have a section for it ("## [0.6.12] - 2026-11-08"), matched on the whole version, so
-   0.6.1 never takes 0.6.11's section.
+2. Lena's versions are dates (since December 2026; 0.7.2 was the last 0.x): the release date in US Eastern time
+   as YEAR.MONTH.DAY without leading zeros (2026.12.5), with a fourth number from 2 for a second release on the
+   same day (2026.12.5.2). That is how Home Assistant numbers its own releases, and it sorts correctly for Home
+   Assistant, the Marketplace and Python; a suffix such as -R2 would sort as a pre-release. Anything else is
+   refused.
+3. CHANGELOG.md must have a section for it ("## 2026.12.5"; older ones read "## [0.6.12] - 2026-11-08"),
+   matched on the whole version, so 0.6.1 never takes 0.6.11's section.
 4. The notes are short install steps for each part, then that changelog section. Links in the changelog are
    relative to the repository; they're made absolute (at the tag) so they work on the release page.
 
 Prints, for the workflow:
     prerelease=false   (always: Lena has no pre-releases; printed so both workflows read it the same way)
-    title=v0.6.12      (Lena's releases are titled with the plain version)
-    apk=lena-v0.6.12.apk   (the APK's name in the release; the app's updater takes any .apk it finds)
+    title=V2026.12.5   (Lena's releases are titled with the version and a capital V)
+    apk=lena-v2026.12.5.apk   (the APK's name in the release; the app's updater takes any .apk it finds)
 Exits non-zero, with the reason, when the release must not go ahead.
 """
 
@@ -28,7 +31,10 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-PLAIN_VERSION = re.compile(r"\d+\.\d+\.\d+")
+# A date version, checked strictly: a real month and day, no leading zeros, a same-day number from 2.
+DATE_VERSION = re.compile(r"[0-9]{4}\.(1[0-2]|[1-9])\.(3[01]|[12][0-9]|[1-9])(\.([2-9]|[1-9][0-9]+))?")
+# Any of Lena's versions, the date ones and the 0.x ones before them, as changelog headings and update lines name them.
+ANY_VERSION = r"\d+\.\d+\.\d+(?:\.\d+)?"
 
 
 def _search(path, pattern):
@@ -77,7 +83,7 @@ UPDATE_PARTS = ("Lena HA Integration", "Lena Android App")
 REMOVED_PARTS = ("Modelfile", "Open WebUI Tools", "Open WebUI Filters", "Voice Bridge")
 NEED_UPDATE = "Need to update"
 REMOVED = "Removed: you can delete it"
-NO_UPDATE = re.compile(r"No update needed \(oldest working v(\d+\.\d+\.\d+)\)")
+NO_UPDATE = re.compile(rf"No update needed \(oldest working v({ANY_VERSION})\)")
 
 
 def update_answers(section, parts=UPDATE_PARTS + REMOVED_PARTS):
@@ -108,7 +114,8 @@ def missing_update_lines(section):
 
 
 def _version_key(version):
-    """ "0.6.9" as (0, 6, 9), so versions compare as numbers: 0.6.9 comes before 0.6.10."""
+    """ "0.6.9" as (0, 6, 9), so versions compare as numbers, part by part: 0.6.9 comes before 0.6.10, any 0.x
+    before 2026.12.5, and 2026.12.5 before 2026.12.5.2 before 2026.12.6."""
     return tuple(int(n) for n in version.split("."))
 
 
@@ -122,7 +129,7 @@ def oldest_working_problems(text=None):
     `text` is the changelog to read, for the tests."""
     if text is None:
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    headings = list(re.finditer(r"^## \[?v?(\d+\.\d+\.\d+)\]?(?=\s|$).*$", text, re.M))
+    headings = list(re.finditer(rf"^## \[?v?({ANY_VERSION})\]?(?=\s|$).*$", text, re.M))
     versions = [h.group(1) for h in headings]
     problems = []
     oldest = {}  # part -> its oldest working version so far
@@ -173,8 +180,8 @@ def absolute_links(text, repo, tag):
 
 
 def release_title(version):
-    """The release's name: the plain version with its v, as every Lena release has had ("v0.6.11")."""
-    return f"v{version}"
+    """The release's name: the version with a capital V ("V2026.12.5"), as the owner's other projects have it."""
+    return f"V{version}"
 
 
 def apk_name(version):
@@ -192,7 +199,9 @@ def install_steps(repo, tag, version):
         f"download [{apk_name(version)}]({apk_url}) on an Android 11 or newer phone and open it "
         "([Installation](docs/app/Installation.md)); `SHA256SUMS` below lets you check the file.\n"
         "- **Home Assistant integration:** update **Lena** under Settings → Updates (from the Marketplace) and restart "
-        "Home Assistant, or copy `custom_components/lena` over the old folder "
+        "Home Assistant. By hand: download "
+        f"[lena.zip](https://github.com/{repo}/releases/download/{tag}/lena.zip), unzip it into your Home Assistant's "
+        "`custom_components` folder (it holds the `lena` folder) and restart "
         "([Installation](docs/home-assistant/Installation.md)).\n\n"
     )
 
@@ -210,15 +219,16 @@ def main():
         sys.exit(
             f"The parts' versions disagree (the app is {app}): " + "; ".join(disagree) + ". Make them match first."
         )
-    if not PLAIN_VERSION.fullmatch(version):
-        sys.exit(f"{version} isn't a plain version like 0.6.12: Lena's versions have no suffix")
+    if not DATE_VERSION.fullmatch(version):
+        sys.exit(
+            f"{version} isn't a date version like 2026.12.5 (or 2026.12.5.2 for a second release that day): "
+            "no leading zeros, no suffix"
+        )
     if version != app:
         sys.exit(f"{version} isn't the project's version ({app}): release {app}, or change the version first")
-    if not version.startswith("0."):
-        sys.exit(f"{version} is 1.0 or above, which needs the owner's go-ahead first")
     section = changelog_section(version)
     if not section:
-        sys.exit(f'CHANGELOG.md has no section for {version} ("## [{version}] - <date>"): add one first')
+        sys.exit(f'CHANGELOG.md has no section for {version} ("## {version}"): add one first')
 
     notes = install_steps(repo, tag, version) + "## What's in it\n\n" + section + "\n"
     notes_file.write_text(absolute_links(notes, repo, tag), encoding="utf-8")

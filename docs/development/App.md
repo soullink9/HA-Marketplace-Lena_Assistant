@@ -146,11 +146,11 @@ The same scripts build the app everywhere: `scripts/build_apk.sh` builds and sig
 
 ## Making a release
 
-1. In `android/app/build.gradle.kts`, raise `versionCode` by one and set `versionName` (for example, `0.6.12`). `versionCode` must always go up, whatever the name says: Android compares it, not the name.
-2. Set the same version in `custom_components/lena/manifest.json`, and turn `## [Unreleased]` in `CHANGELOG.md` into `## [0.6.12] - <date>`. `tools/check.py` catches anything missed.
+1. In `android/app/build.gradle.kts`, raise `versionCode` by one and set `versionName` (the date, for example `2026.12.5`; see [CONTRIBUTING](../../CONTRIBUTING.md#development-rules)). `versionCode` must always go up, whatever the name says: Android compares it, not the name.
+2. Set the same version in `custom_components/lena/manifest.json`, and turn `## [Unreleased]` in `CHANGELOG.md` into `## 2026.12.5`. `tools/check.py` catches anything missed.
 3. Commit and push.
-4. On Gitea: **Actions → Release → Run workflow**, and enter the version without the v (`0.6.12`).
+4. On Gitea: **Actions → Release → Run workflow**, and enter the version without the v (`2026.12.5`).
 
-It checks the version against every part and the changelog, runs every test, builds, signs and checks the APK, creates the tag (`v0.6.12`) and publishes the release on Gitea. Gitea's push mirror then takes the tag to GitHub, whose release workflow publishes the same release there; that's the one the app updates from. Running it again for the same version updates that release rather than adding a second.
+It checks the version against every part and the changelog, runs every test, builds, signs and checks the APK, creates the tag (`v2026.12.5`) and publishes the release on Gitea. Gitea's push mirror then takes the tag to GitHub, whose release workflow publishes the same release there; that's the one the app updates from. Running it again for the same version updates that release rather than adding a second.
 
-Pushing a tag yourself (`git tag v0.6.12 && git push origin v0.6.12`) does the same. The tag must match the version, or nothing is published. GitHub's **Actions → Release → Run workflow** releases from GitHub alone, with the same version box. More in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).
+Pushing a tag yourself (`git tag -a v2026.12.5 -m "LENA 2026.12.5" && git push origin main v2026.12.5`) does the same. The tag must match the version, or nothing is published. GitHub's **Actions → Release → Run workflow** releases from GitHub alone, with the same version box. More in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).

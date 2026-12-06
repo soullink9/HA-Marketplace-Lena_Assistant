@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the app's release APK, names it lena-<label>.apk and writes SHA256SUMS next to it.
 #
-#   scripts/build_apk.sh v0.6.12      a release: lena-v0.6.12.apk (the name scripts/release_notes.py links to)
+#   scripts/build_apk.sh v2026.12.5    a release: lena-v2026.12.5.apk (the name scripts/release_notes.py links to)
 #   scripts/build_apk.sh 1a2b3c4      a test build, named after its commit
 #
 # Signs with your key when LENA_KEYSTORE and LENA_KEYSTORE_PASSWORD are set (the workflows load them from the

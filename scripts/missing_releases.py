@@ -22,7 +22,7 @@ asks this which releases are missing and starts the release workflow for each of
     don't count), else false:
     release.yml marks only that one Latest, so releases started together in any order leave the newest on top.
 
-Which tags count: only Lena's versions, the plain numbers release_notes.py accepts (v0.6.17), with a section in
+Which tags count: only Lena's versions, the versions release_notes.py accepts (v2026.12.5, and the 0.x ones before them such as v0.6.17), with a section in
 CHANGELOG.md. That leaves out the old -beta tags and the tags kept from the repositories merged into this one
 (v2.x), which never get a release. Of those, only versions newer than the newest one already released: an old
 version without a release was left that way on purpose. With no release on GitHub at all, only the newest.
@@ -40,14 +40,16 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_notes  # noqa: E402 - this folder, added just above
 
-TAG = re.compile(r"^[vV](\d+)\.(\d+)\.(\d+)$")
+TAG = re.compile(r"^[vV](\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$")
 MOST_AT_ONCE = 3
 
 
 def version_of(tag):
-    """(0, 6, 17) for "v0.6.17", or None for a tag that isn't one of Lena's plain versions."""
+    """(0, 6, 17) for "v0.6.17", (2026, 12, 5, 2) for "v2026.12.5.2", or None for a tag that isn't one of Lena's
+    versions. Tuples compare part by part, so every 0.x comes before the date versions, and 2026.12.5 before
+    2026.12.5.2."""
     match = TAG.match(tag.strip())
-    return tuple(int(part) for part in match.groups()) if match else None
+    return tuple(int(part) for part in match.groups() if part is not None) if match else None
 
 
 def lenas_versions(tags, changelog):
@@ -68,7 +70,7 @@ def published(releases):
 def run_version(run):
     """The version a release run is for, (0, 6, 17), from its title or its branch; None if neither says."""
     for text in (run.get("displayTitle") or "", run.get("headBranch") or ""):
-        match = re.search(r"\b[vV]?(\d+\.\d+\.\d+)\b", text)
+        match = re.search(r"\b[vV]?(\d+\.\d+\.\d+(?:\.\d+)?)\b", text)
         if match:
             return version_of("v" + match.group(1))
     return None

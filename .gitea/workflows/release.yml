@@ -2,13 +2,13 @@
 # CHANGELOG.md.
 #
 # Two ways to start it:
-#   - Actions tab → Release → Run workflow, and enter the version (0.6.12). This also creates the tag (v0.6.12) on
+#   - Actions tab → Release → Run workflow, and enter the version (2026.12.5). This also creates the tag (v2026.12.5) on
 #     the commit it releases.
-#   - Push a version tag:  git tag v0.6.12 && git push origin v0.6.12
+#   - Push a version tag:  git tag -a v2026.12.5 -m "LENA 2026.12.5" && git push origin main v2026.12.5
 # It refuses to publish unless every part of the project (the app, the integration) and CHANGELOG.md are at that
 # version, no default setting is waiting to be applied, the APK is
 # signed with your key, and every test passes, so a release always matches the code in it. Lena's versions are
-# plain numbers, so there are no pre-releases.
+# dates (2026.12.5), so there are no pre-releases.
 #
 # With Gitea push-mirroring to GitHub, the new tag reaches GitHub too, and GitHub's own release workflow
 # (.github/workflows/release.yml) publishes the same release there, which is where the app updates from. If the
@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release, without the v (for example 0.6.12)"
+        description: "Version to release, without the v (for example 2026.12.5)"
         required: true
 
 # Gitea versions with workflow permissions give the job token only this; older ones ignore the key. On those, set
@@ -214,6 +214,12 @@ jobs:
             tag="$GITHUB_REF_NAME"
           else
             tag="v${INPUT_VERSION#[vV]}"  # (a "v" typed by mistake is fine)
+          fi
+          # Only a version tag reaches the outputs, file names and Gitea's API: a date version (v2026.12.5,
+          # v2026.12.5.2), nothing else.
+          if ! [[ "$tag" =~ ^[vV][0-9]{4}\.(1[0-2]|[1-9])\.(3[01]|[12][0-9]|[1-9])(\.([2-9]|[1-9][0-9]+))?$ ]]; then
+            echo "::error::$tag isn't a version tag like v2026.12.5"
+            exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

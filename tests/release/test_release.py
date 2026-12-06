@@ -60,13 +60,17 @@ check(len(versions) == 2 and set(versions.values()) == {version}, f"the app and 
 code, out, err = notes_script(tag)
 notes = (tmp / "notes.md").read_text() if code == 0 else ""
 check(
-    code == 0 and f"title=v{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
+    code == 0 and f"title=V{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
     f"the project's own version: notes written, title, APK name and pre-release given to the workflow ({out.strip()!r} {err.strip()!r})",
 )
 apk_url = f"https://github.com/{REPO}/releases/download/{tag}/lena-v{version}.apk"
 check(
     notes.startswith("## Install") and apk_url in notes and "## What's in it" in notes,
     "notes give the install steps with the APK's GitHub download address, then the changelog",
+)
+check(
+    f"https://github.com/{REPO}/releases/download/{tag}/lena.zip" in notes,
+    "…and the integration's zip, for installing by hand",
 )
 check(
     release_notes.absolute_links(release_notes.changelog_section(version), REPO, tag) in notes,
@@ -78,10 +82,22 @@ check(
 check(f"https://github.com/{REPO}/blob/{tag}/docs/app/Installation.md" in notes, "…pointing at GitHub, at the tag")
 check(notes_script(f"V{version}", "notes-capital.md")[0] == 0, "a capital V typed by mistake is fine")
 
-code, _, err = notes_script("v9.9.9")
+code, _, err = notes_script("v2099.1.1")
 check(code != 0 and "isn't the project's version" in err, f"another version: refused ({err.strip()})")
 code, _, err = notes_script(f"v{version}-beta")
-check(code != 0 and "plain version" in err, f"a version with a suffix: refused, Lena has none ({err.strip()})")
+check(code != 0 and "date version" in err, f"a version with a suffix: refused, Lena has none ({err.strip()})")
+for not_a_date in ("0.7.3", "2026.01.05", "2026.13.1", "2026.12.32", "2026.12.5.1", "2026.12.5.02"):
+    check(
+        release_notes.DATE_VERSION.fullmatch(not_a_date) is None,
+        f"{not_a_date} isn't a date version (0.x, leading zeros, no such month or day, a same-day number below 2)",
+    )
+for a_date in ("2026.1.5", "2026.12.5", "2026.12.31", "2026.12.5.2", "2026.12.5.10"):
+    check(release_notes.DATE_VERSION.fullmatch(a_date) is not None, f"{a_date} is a date version")
+check(
+    sorted(["2026.12.6", "2026.12.5.10", "0.7.2", "2026.12.5", "2026.12.5.2"], key=release_notes._version_key)
+    == ["0.7.2", "2026.12.5", "2026.12.5.2", "2026.12.5.10", "2026.12.6"],
+    "versions sort as numbers, part by part: 0.x first, then each day, a second release after the first",
+)
 
 changelog = "## [Unreleased]\n\n- next\n\n## [0.6.11] - 2026-11-07\n\nEleven.\n\n## [0.6.1] - 2026-11-01\n\nOne.\n"
 check(
@@ -174,8 +190,9 @@ check(
     "a heading without brackets is read too",
 )
 check(
-    release_notes.release_title("0.6.12") == "v0.6.12" and release_notes.apk_name("0.6.12") == "lena-v0.6.12.apk",
-    "release title v0.6.12 and APK lena-v0.6.12.apk, as every Lena release has had",
+    release_notes.release_title("2026.12.5") == "V2026.12.5"
+    and release_notes.apk_name("2026.12.5") == "lena-v2026.12.5.apk",
+    "release title V2026.12.5 and APK lena-v2026.12.5.apk",
 )
 check(
     release_notes.absolute_links("[a](README.md#b) [c](https://x.y) [d](#e)", REPO, "v1")
@@ -497,6 +514,23 @@ check(
 )
 got, _ = starts(["v0.6.13", "v0.6.17"])
 check(got == [], f"an older version left without a release isn't started ({got})")
+DATED = LOG + "".join(f"## {v}\n\n- something\n" for v in ("2026.12.5", "2026.12.5.2", "2026.12.6"))
+got = [
+    t
+    for k, t in missing_releases.to_release(
+        [*TAGS, "v2026.12.6", "v2026.12.5", "v2026.12.5.2"], [{"tagName": "v0.6.17", "isDraft": False}], [], DATED
+    )
+    if k == "release"
+]
+check(
+    got == ["v2026.12.5", "v2026.12.5.2", "v2026.12.6"],
+    f"date versions come after every 0.x, and a second release of a day after the first ({got})",
+)
+check(
+    missing_releases.is_latest("v2026.12.5.2", [{"tagName": "v2026.12.5", "isDraft": False}], DATED)
+    and not missing_releases.is_latest("v0.6.17", [{"tagName": "v2026.12.5", "isDraft": False}], DATED),
+    "Latest goes to the newest date version, never back to a 0.x",
+)
 got, _ = starts([])
 check(got == ["v0.6.17"], f"no release on GitHub at all: only the newest version ({got})")
 got, _ = starts(["v0.6.15"], runs=[{"headBranch": "v0.6.16", "status": "in_progress", "conclusion": None}])
