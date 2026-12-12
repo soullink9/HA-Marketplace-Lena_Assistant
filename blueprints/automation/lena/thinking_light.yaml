@@ -13,7 +13,7 @@ blueprint:
   domain: automation
   source_url: https://github.com/soullink9/HA-Marketplace-Lena_Assistant/blob/main/blueprints/automation/lena/thinking_light.yaml
   homeassistant:
-    min_version: "2026.12.0"
+    min_version: "2026.12.2"
   input:
     satellite:
       name: Lena display

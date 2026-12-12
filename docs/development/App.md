@@ -74,18 +74,18 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | Item | Version |
 |---|---|
 | Android | 11 (API 30) minimum SDK (for the Nvidia Shield; newer calls behind `Compat.kt` or a version check), 16 (API 36) target SDK, 17 (API 37.0) compile SDK, written `compileSdk { version = release(37) { minorApiLevel = 0 } }` because Google publishes Android 17 only as `platforms;android-37.0` (a bare `compileSdk = 37` looks for an `android-37` that doesn't exist). The compile SDK only decides which APIs the build can see, so it follows what the newest Jetpack libraries need; the target SDK changes how the app behaves and stays until the phone runs a newer Android. |
-| Android Gradle Plugin | 9.5.1 (compiles Kotlin itself: no Kotlin Android plugin) |
-| Gradle | 9.9.2 |
-| Kotlin | 2.4.21 (Kotlin Gradle plugin and Compose compiler plugin, same version) |
+| Android Gradle Plugin | 9.5.3 (compiles Kotlin itself: no Kotlin Android plugin) |
+| Gradle | 9.9.4 |
+| Kotlin | 2.5.0 (Kotlin Gradle plugin and Compose compiler plugin, same version) |
 | Compose BOM | 2026.09.00 (Compose 1.12, Material 3 1.4); material-icons-extended 1.7.8, its last release |
 | Other Jetpack | activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.1, webkit 1.18.0, work 2.12.0, glance-appwidget 1.2.0 |
-| Other libraries | kotlinx-coroutines-android 1.11.0, LiteRT 1.4.0 |
+| Other libraries | kotlinx-coroutines-android 1.11.0, LiteRT 1.4.2 |
 | Java | 17 language level; builds on JDK 17 or 21 |
 
 Newer Jetpack releases may need a newer compile SDK. Check before raising a version. Held back on purpose:
 
-- **Compose BOM 2026.11 (Compose 1.13, Material 3 1.5)** builds only against compile SDK 37.1, and Android Gradle Plugin 9.5 supports up to 37. Move when an Android Gradle Plugin release supports 37.1.
-- **LiteRT 2** replaces the `Interpreter` API that `WakeWord.kt` uses with its `CompiledModel` API, so moving to it means rewriting how the wake word runs its models and testing it on a phone and a TV.
+- **Compose BOM 2026.11 and 2026.12 (Compose 1.13, Material 3 1.5)** build only against compile SDK 37.1, and Android Gradle Plugin 9.5 (9.5.3 as of December 2026) supports up to 37; 9.6 is still a preview. Move when a stable Android Gradle Plugin release supports 37.1.
+- **LiteRT 2** (2.4 as of December 2026) has the `Interpreter` API that `WakeWord.kt` uses again since 2.1, CPU only, but its library adds foreground-service and NPU entries to the app's manifest and its own model-download support, so moving needs a look at the merged manifest and a test of the wake word on a phone and a TV. 1.4.2 is Google's current release for the `Interpreter` API.
 
 ## How Lena talks to Home Assistant
 
@@ -122,7 +122,7 @@ All the models are committed in `app/src/main/assets/wakeword/`, so the build do
 
 ## Building locally
 
-There's no Gradle wrapper in the repository. Use Android Studio, or install Gradle 9.9.2, a JDK 17 or 21, and the Android SDK, then:
+There's no Gradle wrapper in the repository. Use Android Studio, or install Gradle 9.9.4, a JDK 17 or 21, and the Android SDK, then:
 
 ```sh
 cd android
@@ -140,7 +140,7 @@ export LENA_KEYSTORE_PASSWORD='your password'
 
 The same scripts build the app everywhere: `scripts/build_apk.sh` builds and signs the release APK, names it `lena-v<version>.apk` (or `lena-<commit>.apk` for test builds) and writes `SHA256SUMS`; for a release, `scripts/check_apk.py` then checks it the way the app's updater and Android will.
 
-- **On Gitea** (where the project lives), `.gitea/workflows/test.yml` builds on every push, in the official `gradle:9.9.2-jdk21` image from Docker Hub. It has Gradle and a JDK but no Android SDK, so `scripts/android_sdk.sh` fetches Google's command-line tools from dl.google.com, checks them against the SHA-256 Google publishes, and installs Android 17's platform (the compile SDK). Nothing comes from GitHub, so it builds when GitHub is down. `tests/app/commands_check/run.sh` uses the Kotlin compiler inside Gradle there, as the image has no `kotlinc`.
+- **On Gitea** (where the project lives), `.gitea/workflows/test.yml` builds on every push, in the official `gradle:9.9.4-jdk21` image from Docker Hub. It has Gradle and a JDK but no Android SDK, so `scripts/android_sdk.sh` fetches Google's command-line tools from dl.google.com, checks them against the SHA-256 Google publishes, and installs Android 17's platform (the compile SDK). Nothing comes from GitHub, so it builds when GitHub is down. `tests/app/commands_check/run.sh` uses the Kotlin compiler inside Gradle there, as the image has no `kotlinc`.
 - **On GitHub** (the public mirror), `build.yml` builds each change to the app on GitHub's Ubuntu runner, with the JDK and Android SDK already installed there and Gradle downloaded from gradle.org (checked against its published SHA-256), and keeps the APK and `SHA256SUMS` as the run's artifact.
 - **Releases** (`.gitea/workflows/release.yml` and `.github/workflows/release.yml`) load your signing key from the secrets, refuse to go on without it, and publish only after every test has passed. The release step is the only one allowed to write.
 

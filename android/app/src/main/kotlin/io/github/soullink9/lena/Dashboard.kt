@@ -127,7 +127,7 @@ class DashboardActivity : ComponentActivity() {
          */
         fun isHomeScreen(c: Context): Boolean {
             val home = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo
-            return home?.packageName == c.packageName && home.name == DashboardActivity::class.java.name
+            return home != null && home.packageName == c.packageName && home.name == DashboardActivity::class.java.name
         }
 
         /**

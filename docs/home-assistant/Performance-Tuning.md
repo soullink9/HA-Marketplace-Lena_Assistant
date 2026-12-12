@@ -7,7 +7,7 @@ A voice assistant needs to answer in a few seconds. Lena runs on llama.cpp's **l
 ## 1. Is the model fully on the GPU, with enough context?
 
 ```
-curl http://<llama-server>:8080/props?model=gemma-4-12b-it-qat-q4_0
+curl -H "Authorization: Bearer $LLAMA_API_KEY" http://<llama-server>:8080/props?model=gemma-4-12b-it-qat-q4_0
 ```
 
 - `n_ctx` is the context window she really got. It must be at least **32768**: her character, the house and a conversation come to about 8,000 tokens before anyone speaks, and tool results add more. More is fine (Gemma 4 goes up to 262144) if your GPU has the memory.

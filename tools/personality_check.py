@@ -5,6 +5,9 @@ compared side by side instead of by feel.
     python3 tools/personality_check.py                      # llama-server on this machine
     python3 tools/personality_check.py --url http://llama-server:8080 --model gemma-4-12b-it-qat-q4_0 --out before.md
 
+If llama-server has an API key (LLAMA_API_KEY, as in the example compose file), set the same LLAMA_API_KEY in
+this script's environment and it sends it.
+
 Run it before changing her character (custom_components/lena/character.md) and again after, with a
 different --out each time, and read the two files next to each other.
 
@@ -35,6 +38,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import sys
 import urllib.error
@@ -181,10 +185,21 @@ QUESTIONS: list[tuple[str, bool, str]] = [
 ]
 
 
+def headers() -> dict[str, str]:
+    """llama-server's API key from LLAMA_API_KEY, when it has one (taken from the environment, so it isn't
+    in the shell's history or the process list).
+    """
+    key = os.environ.get("LLAMA_API_KEY", "").strip()
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
 def post(url: str, payload: dict, timeout: int) -> dict:
     """One JSON request to llama-server."""
     request = urllib.request.Request(
-        url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}, method="POST"
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", **headers()},
+        method="POST",
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode())
@@ -192,7 +207,8 @@ def post(url: str, payload: dict, timeout: int) -> dict:
 
 def models(base: str, timeout: int) -> list[str]:
     """The models llama-server offers (in router mode, every .gguf in its folder)."""
-    with urllib.request.urlopen(f"{base}/v1/models", timeout=timeout) as response:
+    request = urllib.request.Request(f"{base}/v1/models", headers=headers())
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return [model.get("id", "") for model in json.loads(response.read().decode()).get("data", [])]
 
 

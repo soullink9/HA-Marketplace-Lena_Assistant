@@ -8,7 +8,7 @@ Menu names change between Home Assistant versions; if a path doesn't match, look
 
 ## What you need
 
-- **Needs:** Home Assistant 2026.12 or newer. Lena is built for the newest Home Assistant only: each release of hers may need the Home Assistant release that came out before it, so update Home Assistant first.
+- **Needs:** Home Assistant 2026.12.2 or newer. Lena is built for the newest Home Assistant only: each release of hers may need the Home Assistant release that came out before it, so update Home Assistant first.
 - A machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s **llama-server** with her model, for example `gemma-4-12b-it-qat-q4_0.gguf`, and a context window of at least 32768 (`LLAMA_ARG_CTX_SIZE`; a GPU that fits a 12B model and that context, 16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller. [The example](../../llama-cpp/docker-compose.example.yml) runs it in router mode.
 - For voice: speech-to-text and text-to-speech connected to Home Assistant, for example Whisper and Piper through the Wyoming integration ([Piper](../voice/Piper.md)). Not needed if you only type to her.
 - Home Assistant's analytics off: Settings → System → Analytics, every box unticked. Lena sends no telemetry and her house shouldn't either ([Privacy and Security](../app/Privacy-and-Security.md#no-telemetry)).
@@ -36,7 +36,7 @@ Then restart Home Assistant (Settings → System → Restart).
 
 ## 2. Connect llama.cpp
 
-Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<server>:8080/v1`) and its API key if you set one, then pick any model it offers. Home Assistant makes a conversation agent for that model; you can delete it once Lena's setup has made hers in the next step.
+Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<server>:8080/v1`) and its API key (`LLAMA_API_KEY`; the example requires one, since llama-server answers anyone who can reach it otherwise), then pick any model it offers. Home Assistant makes a conversation agent for that model; you can delete it once Lena's setup has made hers in the next step.
 
 ## 3. Add Lena
 

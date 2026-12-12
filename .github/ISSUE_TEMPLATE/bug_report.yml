@@ -12,7 +12,7 @@ body:
     attributes:
       label: Versions
       description: Home Assistant, the Lena integration, and the app with your Android version if it's the app.
-      placeholder: Home Assistant 2026.12.0, Lena integration and app versions, Android 16
+      placeholder: Home Assistant 2026.12.2, Lena integration and app versions, Android 16
     validations:
       required: true
   - type: dropdown

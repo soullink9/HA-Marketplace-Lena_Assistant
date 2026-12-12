@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the Android SDK the app's build needs, straight from Google, for a runner that doesn't have one (the
-# Gitea runner's jobs run in the official gradle:9.9.2-jdk21 image, which has Gradle and a JDK but no SDK).
+# Gitea runner's jobs run in the official gradle:9.9.4-jdk21 image, which has Gradle and a JDK but no SDK).
 #
 #   scripts/android_sdk.sh            (installs into $ANDROID_HOME, default /opt/android-sdk)
 #

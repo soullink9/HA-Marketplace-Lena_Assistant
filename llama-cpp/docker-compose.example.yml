@@ -22,10 +22,18 @@
 #     and then quietly shrinks it until it fits your GPU memory, as low as 4096,
 #     which cuts her prompt without an error. In router mode it applies to every
 #     model the server loads.
-#   - Check what you got: curl http://llama-server:8080/props?model=MODEL and
+#   - Check what you got: curl -H "Authorization: Bearer $LLAMA_API_KEY"
+#     http://llama-server:8080/props?model=MODEL and
 #     look for n_ctx.
 #   - Put the model file in ./models first, for example Gemma 4 12B QAT Q4_0
 #     from Hugging Face. Nothing is downloaded by the server itself.
+#   - LLAMA_API_KEY is required: llama-server answers anyone who can reach port
+#     8080, and several of its 2026 security flaws can be reached over the
+#     network. Put a long random key in a .env file next to this one
+#     (LLAMA_API_KEY=...; openssl rand -hex 32 makes one) and enter the same key
+#     in Home Assistant's llama.cpp integration. /health stays open without it.
+#   - Keep it current: the image tag follows llama.cpp's newest build, so run
+#     docker compose pull && docker compose up -d now and then for its fixes.
 #   - llama.cpp sends no telemetry.
 # =============================================================================
 services:
@@ -43,6 +51,7 @@ services:
       - LLAMA_ARG_MODELS_DIR=/models      # router mode: every model in the folder
       - LLAMA_ARG_HOST=0.0.0.0
       - LLAMA_ARG_PORT=8080
+      - LLAMA_API_KEY=${LLAMA_API_KEY:?set LLAMA_API_KEY in .env (see Notes)}
       - LLAMA_ARG_N_GPU_LAYERS=99         # the whole model on the GPU
       - LLAMA_ARG_CTX_SIZE=32768          # at least 32768 for her (see Notes)
       - LLAMA_ARG_FLASH_ATTN=on           # less VRAM per token of context

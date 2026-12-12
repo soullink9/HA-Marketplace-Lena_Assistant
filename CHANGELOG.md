@@ -2,6 +2,25 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.12
+
+Security update: everything Lena is built with is on its newest release, for the vulnerabilities disclosed in the last weeks. **Update Home Assistant to 2026.12.2 first** (it fixes the critical orjson flaws in Home Assistant itself), then **update the app**; the integration doesn't change.
+
+- **Home Assistant 2026.12.2 or newer** is now the minimum (`hacs.json`, the blueprint). 2026.12.2 replaces orjson, whose flaws could run code when Home Assistant reads or writes untrusted JSON. Lena's start-up check passes on 2026.12.2.
+- **App:** Kotlin 2.5.0 (was 2.4.21; 2.5.0 fixes four security issues in the Kotlin build tools and updates seven dependencies with known vulnerabilities), Android Gradle Plugin 9.5.3 (was 9.5.1), LiteRT 1.4.2 (was 1.4.0; the wake word's models, still the `Interpreter` API). One line in the dashboard's home-screen check is written so Kotlin 2.5 accepts it; it works the same.
+- **The example llama.cpp setup needs an API key now** (`LLAMA_API_KEY` in a `.env` file beside it). llama-server answers anyone who can reach its port, and several of its 2026 flaws (CVE-2026-21869, CVE-2026-43631 among them) can be reached over the network. Enter the same key in Home Assistant's llama.cpp integration (Settings → Devices & services → llama.cpp → Reconfigure). Its image follows llama.cpp's newest build: `docker compose pull && docker compose up -d` gets the fixes. `tools/personality_check.py` sends the key from `LLAMA_API_KEY`.
+
+### Repository
+
+- Gradle 9.9.4 (was 9.9.2) on every runner: it fixes a critical code injection in Kotlin DSL plugin accessors (GHSA-586q-8676-p43g), a repository filter flaw (GHSA-882j-w269-vr32), and updates Commons Codec, MINA SSHD and dd-plist. The Gitea image is `gradle:9.9.4-jdk21`.
+- Gitea's Python images take Python 3.14.11 and 3.15.3 with their security fixes (new digests); ruff 0.17.7.
+- Already newest: the Jetpack libraries, kotlinx-coroutines 1.11.0, and the GitHub actions (checkout 7.0.1, setup-python 7.1.0, upload-artifact 7.0.2, hacs/action, hassfest). Still held, see docs/development/App.md: Compose 1.13 and Material 3 1.5 (they need compile SDK 37.1; Android Gradle Plugin 9.5.3 still stops at 37) and LiteRT 2.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.6.2)
+- Lena Android App: Need to update
+
 ## 2026.12.6.2
 
 On llama.cpp, her memory tidy works with her agent for alerts, and Configure says where to choose it. 2026.12.6 told you to pick a second llama.cpp agent for her memory tidy, but **Tidy it with** only takes an AI Task, and Home Assistant's llama.cpp integration has none. **Update the integration**; the app doesn't change.

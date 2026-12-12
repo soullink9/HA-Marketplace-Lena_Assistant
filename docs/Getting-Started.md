@@ -17,16 +17,16 @@ Lena lives in Home Assistant: her character, feelings, memory and tools are all 
 You need a machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s **llama-server** with a GPU that fits Gemma 4 12B and a context of at least 32768 tokens (16 GB of VRAM is comfortable). A bigger model with tool calling works too; nothing smaller.
 
 1. Download the model file, for example `gemma-4-12b-it-qat-q4_0.gguf`, into llama-server's models folder.
-2. Run llama-server with a context of at least 32768 (`LLAMA_ARG_CTX_SIZE`). The [example llama.cpp setup](../llama-cpp/docker-compose.example.yml) does, in router mode. See [Performance tuning](home-assistant/Performance-Tuning.md).
+2. Run llama-server with a context of at least 32768 (`LLAMA_ARG_CTX_SIZE`) and an API key (`LLAMA_API_KEY`), so only Home Assistant can use it. The [example llama.cpp setup](../llama-cpp/docker-compose.example.yml) does, in router mode. See [Performance tuning](home-assistant/Performance-Tuning.md).
 
-**Test:** `curl http://<llama-server>:8080/v1/models` lists the model, and `/props?model=<name>` shows `n_ctx` of 32768 or more. Her character isn't in the model: Home Assistant sends it with every request (part 2).
+**Test:** `curl -H "Authorization: Bearer $LLAMA_API_KEY" http://<llama-server>:8080/v1/models` lists the model, and `/props?model=<name>` shows `n_ctx` of 32768 or more. Her character isn't in the model: Home Assistant sends it with every request (part 2).
 
 ## 2. Home Assistant
 
 Full details: [Home Assistant installation](home-assistant/Installation.md). Everything is done in the Home Assistant UI:
 
 1. **Install the integration** from Home Assistant's Marketplace (or copy `custom_components/lena` into your config folder and restart).
-2. **Connect llama.cpp:** Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<llama-server>:8080/v1`).
+2. **Connect llama.cpp:** Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<llama-server>:8080/v1`) and its API key.
 3. **Add Lena:** Add integration → **Lena**. Leave **Set up Lena's voice assistant** ticked, pick your llama.cpp server and type the model's name (`gemma-4-12b-it-qat-q4_0`). She makes her own conversation agent and a voice assistant called Lena, with her settings.
 4. **Configure** it (optional): the people she misses, your weather, special-days calendars and sensors that worry her.
 5. **Make Lena your preferred voice assistant** (Settings → Voice assistants), with your speech-to-text and text-to-speech, for example Whisper and Piper ([Piper](voice/Piper.md)).

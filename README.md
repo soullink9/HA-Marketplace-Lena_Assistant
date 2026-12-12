@@ -31,7 +31,7 @@ Everything she is appears in Home Assistant as one device, **Lena**: her Mood, E
 
 ## Install
 
-**Needs:** Home Assistant 2026.12 or newer, and a machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s llama-server with a GPU that fits a 12B model and a 32k context (16 GB of VRAM is comfortable).
+**Needs:** Home Assistant 2026.12.2 or newer, and a machine running [llama.cpp](https://github.com/ggml-org/llama.cpp)'s llama-server with a GPU that fits a 12B model and a 32k context (16 GB of VRAM is comfortable).
 
 1. **Download.** Install from the Marketplace (**Settings → Marketplace**, or the first badge above), or copy `custom_components/lena` into `/config/custom_components/` and restart.
 2. **Add the integration.** Put her model in llama-server (Gemma 4 12B, for example `gemma-4-12b-it-qat-q4_0.gguf`, with a context of at least 32768), add Home Assistant's **llama.cpp** integration, then **Settings → Devices & services → Add integration → Lena** and leave **Set up Lena's voice assistant** ticked.
