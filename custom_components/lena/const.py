@@ -72,6 +72,9 @@ OPEN_LENA = "intent:#Intent;action=io.github.soullink9.lena.TALK;launchFlags=0x1
 
 # Sent whenever her feelings or memory change, so her entities update.
 SIGNAL_UPDATED = "lena_updated"
+# Sent with a display's device id when a wall display stops syncing or starts again, so its Assist satellite
+# shows it as unavailable or available (hub.py).
+SIGNAL_AVAILABLE = "lena_available"
 # Sent with a display's device id and what it's doing (idle, listening, processing, responding), so its
 # Assist satellite shows it.
 SIGNAL_PHASE = "lena_phase"

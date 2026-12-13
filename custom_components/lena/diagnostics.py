@@ -12,7 +12,6 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
-from . import LenaConfigEntry
 from .const import (
     CONF_ACCESS_USERS,
     CONF_ALERT_PHONES,
@@ -22,6 +21,7 @@ from .const import (
     CONF_SHOPS,
 )
 from .displays import displays
+from .runtime import LenaConfigEntry
 
 # Settings that name people, their phones, the household's pets and the shops they go to.
 TO_REDACT = {

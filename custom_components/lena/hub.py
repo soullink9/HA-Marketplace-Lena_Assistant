@@ -13,22 +13,32 @@ what's set lives on the displays.
 
 import asyncio
 from dataclasses import dataclass, field
+from datetime import datetime
+from functools import partial
+import logging
 import re
 import time
 from typing import Any
 import uuid
 
 from aiohttp import web
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access
-from .const import DOMAIN, SIGNAL_PHASE
+from .const import SIGNAL_AVAILABLE, SIGNAL_PHASE
 from .displays import display_id_of, displays
+from .runtime import loaded_core
+
+_LOGGER = logging.getLogger(__name__)
 
 KEEP_SECONDS = 15 * 60  # a command no display collected in this long is dropped
+# A wall display syncs every 3 seconds while it shows her, and every 30 after a failed sync. Two failed syncs
+# in a row, or a minute with another app in front or the screen off, and it can't take an announcement.
+OFFLINE_SECONDS = 60
 KINDS = ("timer", "alarm", "reminder")
 # What a display can be doing, in the words of Home Assistant's Assist satellite states.
 PHASES = ("idle", "listening", "processing", "responding")
@@ -46,7 +56,7 @@ class Command:
     device_id: str
     type: str  # timer, alarm, reminder, cancel, volume, announce
     data: dict[str, Any]
-    at: float = field(default_factory=time.time)
+    at: float = field(default_factory=lambda: time.time())  # looked up each time, so tests can move the clock
     collected: asyncio.Event = field(default_factory=asyncio.Event)
 
     def as_dict(self) -> dict[str, Any]:
@@ -63,6 +73,7 @@ class Reported:
     seen: float = 0.0
     wake_word: str | None = None  # the phrase it listens for (WakePhrase name), or None when it doesn't listen
     phase: str | None = None  # what it's doing: idle, listening, processing or responding (PHASES)
+    wall: bool = False  # a wall display, which syncs every few seconds while it shows her (OFFLINE_SECONDS)
 
 
 class Hub:
@@ -78,13 +89,22 @@ class Hub:
         self._seq = 0
         self._queue: list[Command] = []
         self.reported: dict[str, Reported] = {}
+        self._quiet_timers: dict[str, CALLBACK_TYPE] = {}  # wall display -> its OFFLINE_SECONDS timer
+        self._offline: set[str] = set()  # wall displays that stopped syncing
+
+    @callback
+    def async_stop(self) -> None:
+        """Stops watching the wall displays (Lena is unloading)."""
+        for cancel in self._quiet_timers.values():
+            cancel()
+        self._quiet_timers.clear()
 
     # ---- Which display -----------------------------------------------------------------------
 
     @callback
     def targets(
         self, device_ids: list[str] | None = None, room: str | None = None, asking: str | None = None
-    ) -> list[dr.DeviceEntry]:
+    ) -> list[dr.BaseDeviceEntry]:
         """The displays meant: the ones chosen, else the ones in the room named, else the one asked
         through, else the only one there is. Raises TargetError saying what's missing.
         """
@@ -125,7 +145,7 @@ class Hub:
     # ---- Commands ----------------------------------------------------------------------------
 
     @callback
-    def send(self, devices: list[dr.DeviceEntry], kind: str, data: dict[str, Any]) -> list[Command]:
+    def send(self, devices: list[dr.BaseDeviceEntry], kind: str, data: dict[str, Any]) -> list[Command]:
         """Queues a command for each display, and returns them (to wait for with [collected])."""
         self._drop_old()
         sent = []
@@ -173,17 +193,53 @@ class Hub:
         volume: int | None,
         wake_word: str | None = None,
         phase: str | None = None,
+        wall: bool = False,
     ) -> None:
         """A display's own list, volume, wake word and what it's doing, as it just reported them. A change
         in what it's doing goes to its Assist satellite at once (SIGNAL_PHASE), so a light can follow it.
+
+        A [wall] display is expected again within OFFLINE_SECONDS; if it doesn't sync by then, its satellite
+        is unavailable until it does. Phones sync only after an answer, so they're never marked.
         """
         before = self.reported.get(device_id)
-        self.reported[device_id] = Reported(countdowns, volume, time.time(), wake_word, phase)
+        self.reported[device_id] = Reported(countdowns, volume, time.time(), wake_word, phase, wall)
         if phase is not None and (before is None or before.phase != phase):
             async_dispatcher_send(self.hass, SIGNAL_PHASE, device_id, phase)
+        if cancel := self._quiet_timers.pop(device_id, None):
+            cancel()
+        if wall:
+            self._quiet_timers[device_id] = async_call_later(
+                self.hass, OFFLINE_SECONDS, partial(self._went_quiet, device_id)
+            )
+        if device_id in self._offline:
+            self._offline.discard(device_id)
+            _LOGGER.info("The Lena display %s is syncing again", self._name(device_id))
+            async_dispatcher_send(self.hass, SIGNAL_AVAILABLE, device_id)
 
     @callback
-    def countdowns(self, devices: list[dr.DeviceEntry]) -> list[dict[str, Any]]:
+    def _went_quiet(self, device_id: str, _now: datetime) -> None:
+        """A wall display didn't sync for OFFLINE_SECONDS: its satellite is unavailable (logged once)."""
+        self._quiet_timers.pop(device_id, None)
+        self._offline.add(device_id)
+        _LOGGER.info(
+            "The Lena display %s stopped syncing (it's off, lost its connection or isn't showing Lena), so it "
+            "can't take announcements until it's back",
+            self._name(device_id),
+        )
+        async_dispatcher_send(self.hass, SIGNAL_AVAILABLE, device_id)
+
+    @callback
+    def available(self, device_id: str) -> bool:
+        """Whether a display can take commands: False only for a wall display that stopped syncing."""
+        return device_id not in self._offline
+
+    def _name(self, device_id: str) -> str:
+        """A display's name, for the log."""
+        device = dr.async_get(self.hass).async_get(device_id)
+        return (device.name_by_user or device.name or device_id) if device else device_id
+
+    @callback
+    def countdowns(self, devices: list[dr.BaseDeviceEntry]) -> list[dict[str, Any]]:
         """Every timer, alarm and reminder the displays have, soonest first, with the display's name."""
         out = []
         for device in devices:
@@ -231,7 +287,7 @@ class LenaSyncView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
-        core = hass.data.get(DOMAIN)
+        core = loaded_core(hass)
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         try:
@@ -262,12 +318,10 @@ class LenaSyncView(HomeAssistantView):
             int(volume) if isinstance(volume, (int, float)) else None,
             str(wake) if isinstance(wake, str) and wake else None,
             phase if phase in PHASES else None,
+            body.get("wall") is True,
         )
-        if core.around is not None:
-            photo = body.get("photo")
-            core.around.photo_shown(
-                device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None
-            )
+        photo = body.get("photo")
+        core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)
         try:
             after = int(body.get("after") or 0)
         except TypeError, ValueError:

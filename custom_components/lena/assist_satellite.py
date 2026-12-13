@@ -21,6 +21,7 @@ pulse while she thinks with an ordinary automation (blueprints/automation/lena/t
 import asyncio
 from typing import Any
 
+from homeassistant.components.assist_pipeline import PipelineEvent
 from homeassistant.components.assist_satellite import (
     AssistSatelliteAnnouncement,
     AssistSatelliteConfiguration,
@@ -31,12 +32,15 @@ from homeassistant.components.assist_satellite import (
 from homeassistant.components.assist_satellite.entity import AssistSatelliteState
 from homeassistant.components.intent import TimerEventType, TimerInfo, async_register_timer_handler
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, SIGNAL_PHASE
+from .const import DOMAIN, SIGNAL_AVAILABLE, SIGNAL_PHASE
+from .core import LenaCore
 from .displays import SIGNAL_NEW_DISPLAY, display_id_of, display_info, displays
+from .runtime import LenaConfigEntry
 
 # The app's wake words (its WakePhrase names), as a satellite's wake word choices.
 WAKE_WORDS = {
@@ -52,15 +56,22 @@ WAKE_WORDS = {
 COLLECT_SECONDS = 20  # how long an announcement waits for the display to pick it up
 WORDS_PER_SECOND = 2.5  # roughly how fast she speaks, to wait until she's done
 
+# Each display's announcements wait for that display alone, so they may run side by side.
+PARALLEL_UPDATES = 0
 
-async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """A satellite for every display registered so far, and for each new one as it registers."""
-    async_add_entities([LenaSatellite(d) for d in displays(hass, entry.entry_id)])
+    core = entry.runtime_data
+    async_add_entities([LenaSatellite(core, d) for d in displays(hass, entry.entry_id)])
 
     @callback
     def added(device_id: str) -> None:
+        """A new display registered (displays.py): its satellite."""
         if device := dr.async_get(hass).async_get(device_id):
-            async_add_entities([LenaSatellite(device)])
+            async_add_entities([LenaSatellite(core, device)])
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_NEW_DISPLAY, added))
 
@@ -72,21 +83,26 @@ class LenaSatellite(AssistSatelliteEntity):
     _attr_name = None
     _attr_supported_features = AssistSatelliteEntityFeature.ANNOUNCE | AssistSatelliteEntityFeature.START_CONVERSATION
 
-    def __init__(self, device: dr.DeviceEntry) -> None:
+    def __init__(self, core: LenaCore, device: dr.BaseDeviceEntry) -> None:
         """The Assist satellite of one display (a Lena app), on that display's device."""
         display_id = display_id_of(device) or device.id
+        self._core = core
         self._device_id = device.id
         self._attr_unique_id = f"{display_id}_satellite"
         self._attr_device_info = display_info(display_id, device.name or "Lena display")
 
     @property
-    def _core(self):
-        return self.hass.data[DOMAIN]
+    def available(self) -> bool:
+        """Unavailable while a wall display isn't syncing (hub.Hub.available): it couldn't take an
+        announcement. A phone, which syncs only after an answer, is always available.
+        """
+        return self._core.hub.available(self._device_id)
 
-    def _device(self) -> dr.DeviceEntry:
+    def _device(self) -> dr.BaseDeviceEntry:
+        """This display's device; an error if it was deleted while something was on its way to it."""
         device = dr.async_get(self.hass).async_get(self._device_id)
         if device is None:
-            raise RuntimeError("This display was removed")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="display_removed")
         return device
 
     async def async_added_to_hass(self) -> None:
@@ -96,6 +112,13 @@ class LenaSatellite(AssistSatelliteEntity):
         await super().async_added_to_hass()
         self.async_on_remove(async_register_timer_handler(self.hass, self._device_id, self._on_timer))
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_PHASE, self._on_phase))
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_AVAILABLE, self._on_available))
+
+    @callback
+    def _on_available(self, device_id: str) -> None:
+        """A wall display stopped syncing or is back: show it."""
+        if device_id == self._device_id:
+            self.async_write_ha_state()
 
     @callback
     def _on_phase(self, device_id: str, phase: str) -> None:
@@ -154,12 +177,16 @@ class LenaSatellite(AssistSatelliteEntity):
             data["conversation_id"] = self._conversation_id
         (command,) = self._core.hub.send([self._device()], "announce", data)
         if not await self._core.hub.collected(command, COLLECT_SECONDS):
-            raise TimeoutError("The display didn't pick up the announcement: is Lena on screen?")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="announcement_not_collected",
+                translation_placeholders={"seconds": str(COLLECT_SECONDS)},
+            )
         words = len(announcement.message.split())
         await asyncio.sleep(min(60.0, 1.5 + words / WORDS_PER_SECOND))
 
     @callback
-    def on_pipeline_event(self, event) -> None:
+    def on_pipeline_event(self, event: PipelineEvent) -> None:
         """The display runs its own listening, so Home Assistant's voice pipeline never runs here."""
 
     # ---- Wake word ---------------------------------------------------------------------------

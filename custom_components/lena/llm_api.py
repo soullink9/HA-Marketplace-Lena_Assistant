@@ -22,7 +22,9 @@ gives them to the model as they are, without a prefix. Timers are Assist's own t
 display (an Assist satellite with timers).
 """
 
+from collections.abc import Awaitable
 from pathlib import Path
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, llm
@@ -30,6 +32,8 @@ import probatio
 
 from . import abilities, actions, brain, events, history
 from .const import DOMAIN, HOUSE_MOMENTS
+from .core import LenaCore
+from .runtime import require_core
 
 # How each tool behaves, for whoever lists her tools (Home Assistant's MCP server passes these on to MCP
 # clients). Home Assistant assumes the worst of a tool that says nothing: that it writes, destroys and reaches
@@ -57,14 +61,11 @@ WHO_YOU_ARE = (
 SPOKEN = "You're talking through Home Assistant, so your replies are usually spoken aloud through the house's speakers."
 
 
-def _core(hass: HomeAssistant):
-    """The running core, found through hass.data rather than passed in, because Home Assistant creates
-    the API and its tools itself.
+def _core(hass: HomeAssistant) -> LenaCore:
+    """The running core, looked up when a tool runs rather than passed in, because Home Assistant creates
+    the API and its tools itself. An error when Lena isn't loaded (runtime.require_core).
     """
-    core = hass.data.get(DOMAIN)
-    if core is None:
-        raise RuntimeError("Lena isn't set up")
-    return core
+    return require_core(hass)
 
 
 class RememberTool(llm.Tool):
@@ -94,7 +95,9 @@ class RememberTool(llm.Tool):
         }
     )
 
-    async def async_call(self, hass, tool_input, llm_context):
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
         """Saves the fact (with who it's about, a day to come back to it, and who said it, when known)
         and tells her what was saved.
         """
@@ -133,7 +136,9 @@ class ForgetTool(llm.Tool):
         }
     )
 
-    async def async_call(self, hass, tool_input, llm_context):
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
         """Forgets the memory meant when that's clear; otherwise removes nothing and gives back the
         closest few, so she asks which one instead of deleting the wrong memory for good. With nothing
         like it saved she says so, rather than claim to have forgotten something she never knew.
@@ -145,7 +150,7 @@ class ForgetTool(llm.Tool):
             return llm.ToolResult(
                 data={
                     "forgot": None,
-                    "closest": choices,
+                    "closest": list(choices),
                     "note": (
                         "Nothing was removed: it isn't clear which memory they mean. Ask them which one, "
                         "then call forget_fact again with that memory's exact words."
@@ -183,7 +188,9 @@ class FeelTool(llm.Tool):
             }
         )
 
-    async def async_call(self, hass, tool_input, llm_context):
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
         """Sets the moment and reason; false if the moment isn't one of hers."""
         ok = _core(hass).feel(tool_input.tool_args["moment"], tool_input.tool_args.get("reason", ""))
         return llm.ToolResult(data={"recorded": ok}, error=not ok)
@@ -223,7 +230,9 @@ class AddEventTool(llm.Tool):
             }
         )
 
-    async def async_call(self, hass, tool_input, llm_context):
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
         """Adds the event, or tells her what to fix (the error says how) so she can try once more."""
         args = tool_input.tool_args
         try:
@@ -252,16 +261,19 @@ class _DisplayTool(llm.Tool):
 
     integration = DOMAIN
 
-    def run(self, core, args: dict, device_id: str | None):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
+        """Does it on the display; what it returns is what the tool answers (or something to await)."""
         raise NotImplementedError
 
-    async def async_call(self, hass, tool_input, llm_context):
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
         """Runs it, or tells her what's missing (which room, a time she can't read) so she can ask or fix it.
         A miss is marked as an error, which Home Assistant hands the model along with the words.
         """
         try:
             result = self.run(_core(hass), dict(tool_input.tool_args), llm_context.device_id)
-            if hasattr(result, "__await__"):
+            if isinstance(result, Awaitable):
                 result = await result
             return llm.ToolResult(data=result)
         except (abilities.AbilityError, history.HistoryError) as error:
@@ -283,7 +295,7 @@ class SetAlarmTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Sets the alarm on the display she was asked on, or the room's."""
         return abilities.set_alarm(core, args["time"], args.get("label"), device_id, args.get("room"))
 
@@ -313,7 +325,7 @@ class SetReminderTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Sets the reminder on the display she was asked on, or the room's."""
         return abilities.set_reminder(
             core, args["message"], args.get("at"), args.get("in_seconds"), device_id, args.get("room")
@@ -336,7 +348,7 @@ class CancelReminderTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Cancels a timer, an alarm or a reminder."""
         return abilities.cancel(
             core, args["kind"], args.get("label"), bool(args.get("all")), device_id, args.get("room")
@@ -357,7 +369,7 @@ class ListRemindersTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Lists the alarms and reminders that are set."""
         return abilities.list_countdowns(core, device_id, args.get("room"), bool(args.get("everywhere")), timers=False)
 
@@ -377,7 +389,7 @@ class SetVolumeTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Sets the volume of the display she was asked on, or the room's."""
         return abilities.set_volume(core, args.get("level"), args.get("change"), device_id, args.get("room"))
 
@@ -400,7 +412,7 @@ class AnnounceTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Says a message on the room's displays."""
         return abilities.announce(core, args["message"], bool(args.get("listen")), None, args["room"])
 
@@ -422,7 +434,7 @@ class UpdateFactTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Changes one of her memories (only on a clear match)."""
         return abilities.update_fact(core, args["old"], args["new"])
 
@@ -455,7 +467,7 @@ class HistoryTool(_DisplayTool):
         }
     )
 
-    def run(self, core, args, device_id):
+    def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Answers from the house's history."""
         return actions.ask_history(core.hass, args)
 

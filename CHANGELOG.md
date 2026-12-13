@@ -2,6 +2,32 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.13
+
+Lena's integration now meets Home Assistant's **Integration Quality Scale** up to **Platinum**, the level Home Assistant asks of its best integrations: strict typing, tests covering 96% of her code, error messages you can read, repairs for settings only you can fix, and documentation for every part. **Update the integration and the app** (the app tells Home Assistant when it's a wall display).
+
+- **A wall display that stops syncing shows as unavailable.** Its Assist satellite goes unavailable after a minute without a sync (the tablet is off, lost its Wi-Fi, or another app is in front), and comes back at its next sync. Home Assistant's log says so once each way. Phones, which sync only after an answer, always stay available.
+- **Repairs instead of notifications and log lines.** An agent for alerts that can control the house (or doesn't exist), and a phone for alerts that's gone from the companion app, each show under Settings → System → Repairs and clear themselves once the setting is fixed. The old "Lena isn't using that agent" notification is gone.
+- **Errors you can read.** Her actions fail with a message saying why (a room without a display, a time she can't read, Lena not loaded) in Home Assistant's own popup, in your language where Home Assistant has it.
+- **Fixed: cancelling one of Home Assistant's timers by its id** (`lena.cancel_timer` with `timer_id`) always said "That timer isn't running"; Home Assistant had renamed the call. It cancels it now.
+- A calendar event without a title no longer shows as "all day:" in her morning briefing.
+- Her sensors (`sensor.lena_spoke_first`, `sensor.lena_routines`) are diagnostic entities now, under the device's **Diagnostic** section.
+- Her actions are there as soon as Home Assistant starts, and say Lena isn't loaded until she is.
+- Displays register with Home Assistant's current device call, ahead of the old one stopping in 2027.12.
+
+### Repository
+
+- **Home Assistant's own test harness.** The tests run on `pytest-homeassistant`, which Home Assistant now publishes with every release (2026.12.2 here), instead of the community harness that stopped at 2026.10. The Home Assistant tests run again in CI instead of being skipped.
+- **Strict typing:** mypy in strict mode checks the integration in CI (`pyproject.toml`), and **coverage** must stay at 95% or more (96% now, from 76%: new tests for her decisions, the house's history on a real recorder, routines, briefings, displays and her memory). Both are pinned with hashes in `tests/home-assistant/requirements-tools.txt`.
+- `custom_components/lena/quality_scale.yaml` lists all 54 rules with how each is met or why it doesn't apply, and `tools/check.py` fails if one is missing or open below the tier the manifest claims (`"quality_scale": "platinum"`).
+- Shared code for her entities (`entity.py`), her config entry's runtime data (`runtime.py`, nothing kept in `hass.data`), and reading service replies (`replies.py`).
+- Docs: how her information stays up to date, supported devices, use cases, examples, known limitations, repairs and unavailable displays (docs/home-assistant/Integration.md, Troubleshooting.md).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.12
 
 Security update: everything Lena is built with is on its newest release, for the vulnerabilities disclosed in the last weeks. **Update Home Assistant to 2026.12.2 first** (it fixes the critical orjson flaws in Home Assistant itself), then **update the app**; the integration doesn't change.

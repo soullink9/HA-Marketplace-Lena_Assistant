@@ -6,10 +6,11 @@ from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.lena import llm_api
-from custom_components.lena.const import DOMAIN
+from custom_components.lena.const import DOMAIN, SECTIONS
+from custom_components.lena.runtime import loaded_core
 
 OPTIONS = {
     "people": ["person.alex", "person.sam"],
@@ -75,7 +76,7 @@ async def test_entity_id_change_in_place(hass: HomeAssistant) -> None:
     er.async_get(hass).async_update_entity("select.lena_mood", new_entity_id="select.her_mood")
     await hass.async_block_till_done()
     assert hass.states.get("select.lena_mood") is None
-    assert hass.states.get("select.her_mood").state == hass.data[DOMAIN].feelings.mood
+    assert hass.states.get("select.her_mood").state == loaded_core(hass).feelings.mood
 
 
 async def test_entities(hass: HomeAssistant) -> None:
@@ -92,7 +93,7 @@ async def test_entities(hass: HomeAssistant) -> None:
 async def test_set_by_hand_clears_reason(hass: HomeAssistant) -> None:
     """Picking a mood by hand clears the old reason, which no longer explains it."""
     await setup(hass)
-    core = hass.data[DOMAIN]
+    core = loaded_core(hass)
     core.feelings.mood_reason = "It's raining."
     await hass.services.async_call(
         "select", "select_option", {"entity_id": "select.lena_mood", "option": "Grumpy"}, blocking=True
@@ -198,7 +199,7 @@ async def test_memory_todo_list(hass: HomeAssistant) -> None:
         {"entity_id": "todo.lena_memory", "item": items[0]["uid"], "status": "completed"},
         blocking=True,
     )
-    assert hass.data[DOMAIN].memories() == []  # ticked off: retired
+    assert loaded_core(hass).memories() == []  # ticked off: retired
     await hass.services.async_call(
         "todo", "remove_item", {"entity_id": "todo.lena_memory", "item": items[0]["uid"]}, blocking=True
     )
@@ -244,7 +245,7 @@ async def test_arrival_after_a_long_time(hass: HomeAssistant, freezer) -> None:
 async def test_hourly_drift(hass: HomeAssistant) -> None:
     """A mood that has lasted long enough drifts on the hour (with the change chance at 100%)."""
     await setup(hass)
-    core = hass.data[DOMAIN]
+    core = loaded_core(hass)
     core.feelings.mood_since = dt_util.now() - timedelta(hours=5)
     before = core.feelings.mood
     core._on_hour(dt_util.now())  # what the hourly timer calls
@@ -267,7 +268,7 @@ async def test_no_sunshine_after_dark(hass: HomeAssistant) -> None:
 async def test_sunset_is_not_news(hass: HomeAssistant) -> None:
     """Going from sunny to a clear night at sunset doesn't count as the weather turning."""
     await setup(hass)
-    core = hass.data[DOMAIN]
+    core = loaded_core(hass)
     hass.states.async_set("sun.sun", "above_horizon")
     hass.states.async_set("weather.home", "sunny", {"temperature": 60})
     await hass.async_block_till_done()
@@ -296,7 +297,7 @@ async def test_mood_reason_stays_true(hass: HomeAssistant, sun, weather, reason,
     is dropped, while the mood stays.
     """
     await setup(hass, dict(OPTIONS, mood_change_chance=0))
-    core = hass.data[DOMAIN]
+    core = loaded_core(hass)
     hass.states.async_set("sun.sun", sun)
     hass.states.async_set("weather.home", weather, {"temperature": 60})
     core.feelings.mood, core.feelings.mood_reason = "Playful", reason
@@ -326,7 +327,7 @@ async def test_who_may_use_lena(hass: HomeAssistant, hass_client_no_auth) -> Non
     """Her web addresses answer admins, and other users only once they're chosen under Who may use Lena:
     her memory isn't for every account in the house.
     """
-    from pytest_homeassistant_custom_component.common import CLIENT_ID, MockUser
+    from pytest_homeassistant.common import CLIENT_ID, MockUser
 
     entry = await setup(hass)
     kid = MockUser(name="Kid").add_to_hass(hass)  # in no group, so not an admin
@@ -349,7 +350,7 @@ async def test_time_of_day_in_context(hass: HomeAssistant, freezer) -> None:
     freezer.move_to("2026-10-31 00:05:00+00:00")  # 8:05 PM in New York
     await setup(hass)
     hass.states.async_set("sun.sun", "below_horizon", {"next_rising": "2026-10-31T11:16:00+00:00"})
-    text = hass.data[DOMAIN].context()
+    text = loaded_core(hass).context()
     assert "8:05 PM: evening, and dark out (the sun rises at 7:16 AM)." in text
 
 
@@ -380,13 +381,13 @@ async def test_special_days_are_today_only(hass: HomeAssistant, freezer) -> None
         },
     )
     await setup(hass, options=dict(OPTIONS, special_days=["calendar.holidays"]))
-    names = await hass.data[DOMAIN].around.async_refresh_special()
+    names = await loaded_core(hass).around.async_refresh_special()
     assert asked, "the special days calendar was read"
     assert names == ["Sam's Birthday"]
-    assert "Thanksgiving" not in hass.data[DOMAIN].context()
+    assert "Thanksgiving" not in loaded_core(hass).context()
 
     freezer.move_to("2026-11-26 17:36:00+00:00")  # Thanksgiving itself
-    assert "Thanksgiving" in await hass.data[DOMAIN].around.async_refresh_special()
+    assert "Thanksgiving" in await loaded_core(hass).around.async_refresh_special()
 
 
 async def test_options_flow(hass: HomeAssistant) -> None:
@@ -394,11 +395,22 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     entry = await setup(hass, options={})
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form"
-    user_input = dict(OPTIONS, weather_chance=30)
+    # The frontend sends every section, even closed ones; their settings are saved flat beside the rest.
+    from custom_components.lena.brain import DEFAULTS
+
+    sections = {
+        name: {key: DEFAULTS[key] for key in keys if key in DEFAULTS}
+        for name, keys in SECTIONS.items()
+        if name != "voice_assistant"
+    }
+    sections["rooms"] = {"bedrooms": ["bedroom"]}
+    user_input = dict(OPTIONS, weather_chance=30, **sections)
     result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=user_input)
     assert result["type"] == "create_entry"
     await hass.async_block_till_done()
     assert entry.options["weather_chance"] == 30
+    assert entry.options["bedrooms"] == ["bedroom"]
+    assert "rooms" not in entry.options
     assert hass.states.get("select.lena_mood") is not None  # reloaded fine
 
 
@@ -468,8 +480,10 @@ async def test_alerts_in_her_words_and_no_all_clear(hass: HomeAssistant) -> None
 
 async def test_alert_agent_with_house_control_not_used(hass: HomeAssistant) -> None:
     """An alert agent that can control the house isn't given her prompts (they hold outside text, such as
-    calendar invitations): the plain reason is sent, and a notification says why, once.
+    calendar invitations): the plain reason is sent, and a repair says why until it's changed.
     """
+    from homeassistant.helpers import issue_registry as ir
+
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
     options = dict(
         OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False
@@ -480,8 +494,13 @@ async def test_alert_agent_with_house_control_not_used(hass: HomeAssistant) -> N
     await _leak(hass, "on")
     assert asked == []
     assert calls[0].data["message"] == "Leak sensor is detecting water."
-    core = hass.data[DOMAIN]
-    assert "conversation.lena" in core._unsafe_agents_told
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "alert_agent")
+    assert issue is not None and issue.translation_key == "alert_agent_controls_house"
+
+    # No longer able to control the house: she writes with it, and the repair goes.
+    hass.states.async_set("conversation.lena", "unknown", {"supported_features": 0})
+    assert loaded_core(hass).writing_agent() == "conversation.lena"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "alert_agent") is None
 
 
 async def test_outside_text_is_quoted() -> None:
@@ -988,7 +1007,7 @@ async def test_update_fact(hass: HomeAssistant) -> None:
     from homeassistant.exceptions import ServiceValidationError
 
     await setup(hass)
-    core = hass.data[DOMAIN]
+    core = loaded_core(hass)
     core.remember("Alex works the day shift.")
     core.remember("Sam likes tea.")
     reply = await hass.services.async_call(
@@ -1083,7 +1102,7 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     await setup(hass, options=dict(OPTIONS, local_weather=["sensor.backyard_temperature"]))
     client = await hass_client()
     device = dr.async_get(hass).async_get(await _display(hass, client, "kitchen-tab", "Kitchen tablet", "Kitchen"))
-    core = hass.data[DOMAIN]
+    core = loaded_core(hass)
     assert "Backyard temperature 41.2 °F" in core.context()
     # The app's request (POST /api/lena/display/briefing) answers with this; its time is moved below.
     reply = await (await client.post("/api/lena/display/briefing", json={"id": "kitchen-tab"})).json()

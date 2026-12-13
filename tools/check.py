@@ -18,6 +18,7 @@ are easy to make when editing:
   - the integration's brand images missing or the wrong size;
   - the parts' versions disagreeing, or not being a date version (2026.12.5);
   - a library or Python package that hasn't been approved;
+  - quality_scale.yaml missing a rule of Home Assistant's quality scale, or a rule open below the tier claimed;
   - the release scripts in scripts/ going wrong (tests/release/test_release.py).
 
 Exit code 0 means every check passed.
@@ -812,6 +813,120 @@ for platform, names in translations["entity"].items():
             bool(icons.get("entity", {}).get(platform, {}).get(key, {}).get("default")),
             f"{platform} {key} has its icon in icons.json",
         )
+
+# ---- 13b. Home Assistant's Integration Quality Scale ------------------------------------------------
+# Home Assistant's own checks (hassfest) read quality_scale.yaml only for integrations in Home Assistant itself,
+# so it's checked here the way hassfest would: every rule of the scale listed, each done, todo or exempt (with
+# its reason), and every rule up to the tier the manifest claims done or exempt. The rules are Home Assistant's
+# (script/hassfest/quality_scale.py, ALL_RULES, as of 2026.12.2); a rule added there is added here.
+
+QUALITY_RULES = {
+    "bronze": (
+        "action-setup",
+        "appropriate-polling",
+        "brands",
+        "common-modules",
+        "config-flow",
+        "config-flow-test-coverage",
+        "dependency-transparency",
+        "docs-actions",
+        "docs-conditions",
+        "docs-high-level-description",
+        "docs-installation-instructions",
+        "docs-removal-instructions",
+        "docs-triggers",
+        "entity-event-setup",
+        "entity-unique-id",
+        "has-entity-name",
+        "runtime-data",
+        "test-before-configure",
+        "test-before-setup",
+        "unique-config-entry",
+    ),
+    "silver": (
+        "action-exceptions",
+        "config-entry-unloading",
+        "docs-configuration-parameters",
+        "docs-installation-parameters",
+        "entity-unavailable",
+        "integration-owner",
+        "log-when-unavailable",
+        "parallel-updates",
+        "reauthentication-flow",
+        "test-coverage",
+    ),
+    "gold": (
+        "devices",
+        "diagnostics",
+        "discovery",
+        "discovery-update-info",
+        "docs-data-update",
+        "docs-examples",
+        "docs-known-limitations",
+        "docs-supported-devices",
+        "docs-supported-functions",
+        "docs-troubleshooting",
+        "docs-use-cases",
+        "dynamic-devices",
+        "entity-category",
+        "entity-device-class",
+        "entity-disabled-by-default",
+        "entity-translations",
+        "exception-translations",
+        "icon-translations",
+        "reconfiguration-flow",
+        "repair-issues",
+        "stale-devices",
+    ),
+    "platinum": (
+        "async-dependency",
+        "inject-websession",
+        "strict-typing",
+    ),
+}
+
+QUALITY_TIERS = list(QUALITY_RULES)
+scale = yaml.safe_load((LENA / "quality_scale.yaml").read_text()) or {}
+listed = scale.get("rules") if isinstance(scale.get("rules"), dict) else {}
+every_rule = {rule for rules in QUALITY_RULES.values() for rule in rules}
+check(
+    set(listed) == every_rule,
+    "quality_scale.yaml lists every rule of the quality scale, and only those"
+    + (
+        f" (missing: {sorted(every_rule - set(listed))}, unknown: {sorted(set(listed) - every_rule)})"
+        if set(listed) != every_rule
+        else ""
+    ),
+)
+
+
+def _status(value):
+    """A rule's status, or None when it isn't written the way hassfest takes it."""
+    if value in ("done", "todo"):
+        return value
+    if (
+        isinstance(value, dict)
+        and set(value) == {"status", "comment"}
+        and isinstance(value["comment"], str)
+        and value["comment"].strip()
+        and value["status"] in ("done", "todo", "exempt")
+    ):
+        return value["status"]
+    return None
+
+
+badly_written = sorted(rule for rule, value in listed.items() if _status(value) is None)
+check(
+    not badly_written,
+    "each quality scale rule is done, todo, or has a status and its reason"
+    + (f" {badly_written}" if badly_written else ""),
+)
+claimed = json.loads((LENA / "manifest.json").read_text()).get("quality_scale")
+check(claimed in QUALITY_TIERS, f"the manifest claims a quality scale tier ({claimed})")
+if claimed in QUALITY_TIERS:
+    needed = [rule for tier in QUALITY_TIERS[: QUALITY_TIERS.index(claimed) + 1] for rule in QUALITY_RULES[tier]]
+    open_rules = [rule for rule in needed if _status(listed.get(rule)) not in ("done", "exempt")]
+    check(not open_rules, f"every rule up to {claimed} is done or exempt" + (f" {open_rules}" if open_rules else ""))
 
 # ---- 13a. Workflows: pinned, no actions on Gitea, no telemetry ------------------------------------
 # GitHub actions by full commit SHA, Gitea's images by digest, no `uses:` on Gitea (it would download from GitHub),

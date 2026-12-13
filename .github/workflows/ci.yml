@@ -48,9 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The newest Home Assistant the test harness supports, and the release Lena targets (keep that one
-        # last: tools/check.py compares it with hacs.json). Lena supports only that release and newer; until
-        # the harness for it is out, the tests are skipped with a warning and the start-up job below checks her.
+        # The newest Home Assistant release, and the release Lena targets (keep that one last: tools/check.py
+        # compares it with hacs.json), each with Home Assistant's own test harness for it (pytest-homeassistant):
+        # strict typing (mypy), the tests, and at least 95% of her code covered.
         home-assistant: ["latest", "2026.12"]
     name: test (Home Assistant ${{ matrix.home-assistant }})
     steps:

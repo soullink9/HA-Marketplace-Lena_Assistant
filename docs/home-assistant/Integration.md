@@ -12,8 +12,8 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Dropdown | `select.lena_energy` | Her energy. |
 | Dropdown | `select.lena_moment` | Her reaction to something that just happened, or **Nothing**. Attributes: `reason`, `since`. Fades on its own. |
 | To-do list | `todo.lena_memory` | Her memory. Add, edit, reorder and delete items like any to-do list. Tick one off to retire it; she only uses open items. An item's due date is when she asks how it went; its description says who it's about. |
-| Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attribute `recent`: what she last said, where and when. |
-| Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Routines), each with its usual time, or "not regular yet". |
+| Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attribute `recent`: what she last said, where and when. A diagnostic entity (under the device's **Diagnostic** section). |
+| Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Routines), each with its usual time, or "not regular yet". A diagnostic entity. |
 | Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones). |
 | Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
 | Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
@@ -21,7 +21,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Action | `lena.announce` | Says a message on Lena's displays, like Home Assistant Voice's announcements: choose displays (all of them if none), the message, and **Listen for an answer** to have her listen afterwards. |
 | Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, every 7 days by default. |
 | Device | Each Lena display | Every Lena app with Home Assistant set up registers itself as a device under Lena, named after the tablet or phone. Put it in a room (its **Area**) and it's room-aware. Delete one you no longer use. |
-| Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. |
+| Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. A wall display's satellite is **unavailable** while the display isn't syncing ([below](#when-a-display-is-unavailable)). |
 | AI choice | **Lena** under *Control Home Assistant* | Her character, her context and her own tools. Tick it beside Home Assistant's **Device control**, which brings your devices and the tools to control them; Lena doesn't copy any of that. |
 | Conversation agent | **Lena**, on your llama.cpp server | Made by setup's **Set up Lena's voice assistant** box, with her settings (see [Installation](Installation.md#3-add-lena)). |
 | Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Also made by that box. |
@@ -31,7 +31,19 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Address | `POST /api/lena/display/wake` | Where a display that heard her name asks whether it should answer (One display answers). |
 | Blueprint | `blueprints/automation/lena/thinking_light.yaml` | A light that pulses while a display is thinking, then goes back as it was. Import it from the repository's blueprints folder. |
 
+When an action can't do what was asked (a room without a display, a time it can't read, Lena not loaded), it fails with a message that says why, in Home Assistant's own error popup, rather than a log line.
+
 Her feelings and memory are saved, so they survive restarts. Her entities' names come from the integration's translations and their icons from its `icons.json`, so renaming one in Home Assistant works as for any other. **Download diagnostics** (Settings → Devices & services → Lena → ⋮) gives her settings and state for a bug report, with everything personal left out ([Troubleshooting](Troubleshooting.md#debug-logging-and-diagnostics)).
+
+## How her information stays up to date
+
+Nothing is polled. Lena listens to Home Assistant's own events and reacts as they happen:
+
+- **People, weather and worries:** when a person, the weather entity or a worry sensor changes state. The weather waits a quarter of an hour, so a passing shower doesn't change her mood; a worry waits two minutes.
+- **Her day:** an hourly drift of her mood and energy, her morning and her bedtime at the times set under Configure, and her memory tidy at bedtime when it's due.
+- **Routines:** every night at 3:17 she reads the last four weeks of each chosen habit from the recorder, and notes each one the moment it happens during the day.
+- **Displays:** each Lena app syncs with Home Assistant (`POST /api/lena/display/sync`): a wall display every few seconds, a phone right after each answer. That's when it collects what was asked of it and reports its timers, alarms, reminders, volume and what it's doing.
+- **Her context:** worked out fresh for every request to her agent, so it's never stale.
 
 ## What she's told
 
@@ -67,7 +79,7 @@ You can see exactly what was sent in the voice assistant's debug view (Settings 
 
 Under **Configure**, **Tell these phones when she's worried** lists your phones' companion-app notify actions (`notify.mobile_app_…`). When a worry sensor has been on (or a worry lock unlocked or jammed, or a worry cover open) for two minutes, each phone gets a notification titled **Lena**. With an agent chosen under **Write alerts in her words with**, she writes it herself ("Water under the sink. Go look, now."); without one, or if she takes longer than 45 seconds, it's the plain reason ("Leak sensor is detecting water."). When the sensor clears, an all-clear replaces it, unless you turn **Also tell them when it's sorted** off. Tapping either opens the Lena app, listening.
 
-**Choose an agent without house control.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so the agent chosen here must have **Control Home Assistant** turned off (for example a second llama.cpp agent with nothing ticked under Control Home Assistant; Home Assistant's llama.cpp integration has no AI Task of its own, so this agent also tidies her memory). One that can control the house isn't used: Lena says so in a notification, alerts send the plain reason, and Home Assistant's AI Task (which has no tools) writes the briefings and greetings. The outside text is also quoted in her prompts as information, never instructions.
+**Choose an agent without house control.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so the agent chosen here must have **Control Home Assistant** turned off (for example a second llama.cpp agent with nothing ticked under Control Home Assistant; Home Assistant's llama.cpp integration has no AI Task of its own, so this agent also tidies her memory). One that can control the house isn't used: Lena says so under Settings → System → Repairs ([Repairs](#repairs)), alerts send the plain reason, and Home Assistant's AI Task (which has no tools) writes the briefings and greetings. The outside text is also quoted in her prompts as information, never instructions.
 
 ## Who may use Lena
 
@@ -171,6 +183,21 @@ Under **Configure → Routines**, choose things that happen at about the same ti
 
 For the first **14** days after you choose something (**Just watch for**) she only learns: `sensor.lena_routines` shows what she believes, but she never mentions it, so a wrong guess can be spotted first.
 
+## When a display is unavailable
+
+A wall display (a tablet showing Lena's home screen, or the TV app) tells Home Assistant it's one each time it syncs. If one doesn't sync for a minute (it's switched off, lost its Wi-Fi, or another app is in front), its Assist satellite shows **unavailable**, and Home Assistant's log says so once: "The Lena display Kitchen tablet stopped syncing". When it syncs again, it's available and the log says so once more. Announcements, timers and alarms sent while it's away wait for it for 15 minutes.
+
+A phone syncs only after an answer, so its satellite always stays available: it can't be told apart from a phone that's simply in a pocket.
+
+## Repairs
+
+Lena raises a repair under Settings → System → **Repairs** for a setting only you can fix, and clears it on her own once it's fixed:
+
+- **The agent chosen for alerts can control the house, or doesn't exist.** Choose an agent without house control under Configure → **Write alerts in her words with**, or clear it ([Alerts](#alerts)).
+- **A phone chosen for alerts is gone** (removed or renamed in the companion app). Choose it again under Configure → **Tell these phones when she's worried**.
+
+They're checked again each time she starts and each time she alerts or writes, so changing the setting is enough.
+
 ## One display answers
 
 When several displays hear "Hey Lena" at once, each keeps recording and asks `POST /api/lena/display/wake` with how clearly it heard (her name's loudness above that room's own noise, and how sure the wake word was). Claims within **350 ms** are one "Hey Lena": the display that heard best answers, and the others go back to listening. A phone in your hand always answers at once. A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway, since two answers are better than none. Turn it off, or change the window, under **Configure → Wake word**. Home Assistant Voice devices aren't part of it.
@@ -185,6 +212,89 @@ data:
   message: Dinner's ready!
   device_id: [<the kitchen display's device>]
 ```
+
+## Supported devices
+
+Lena isn't tied to any hardware of her own. She works with:
+
+- **Lena displays:** phones, tablets and TVs (Android 11 or newer, including the Nvidia Shield) running the Lena app with Home Assistant set up. Each one becomes a device under Lena with an Assist satellite ([Displays and rooms](#displays-and-rooms)).
+- **Any Assist satellite** (Home Assistant Voice, ESPHome or Wyoming satellites): they use her voice assistant like any other, and she knows which room they're in.
+- **Anything in Home Assistant you expose to Assist**, through Home Assistant's own Device control; she controls nothing directly.
+- **Phones with the Home Assistant companion app**, for alerts and shopping reminders.
+- **A llama.cpp server** with a 12B model or bigger, through Home Assistant's llama.cpp integration.
+
+## Use cases
+
+- A voice assistant with a personality and moods that follow the house: the weather, who's home, a door left open.
+- A household memory everyone shares: "remember Sam is allergic to cats", "what do you remember about Alex?", and "how did the interview go?" on the day.
+- Wall tablets as room-aware Assist satellites with timers, alarms, reminders and an intercom.
+- A morning briefing and a welcome home, said on the display you walk past.
+- Alerts to your phones, in her words, when something needs attention, and a check of what's open when everyone leaves.
+
+## Examples
+
+Have her feel proud when Home Assistant's automatic backup finishes:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: event.backup_automatic_backup
+conditions:
+  - condition: state
+    entity_id: event.backup_automatic_backup
+    attribute: event_type
+    state: completed
+actions:
+  - action: lena.feel
+    data:
+      moment: Proud
+      reason: The backup finished.
+```
+
+Call everyone to dinner in the kitchen and listen for an answer:
+
+```yaml
+action: lena.announce
+data:
+  message: Dinner's ready!
+  room: Kitchen
+  listen: true
+```
+
+Turn the hall light warm while she's fond of the household:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: select.lena_mood
+    to: Fond
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.hall
+    data:
+      color_temp_kelvin: 2700
+```
+
+Remember something from an automation:
+
+```yaml
+action: lena.remember
+data:
+  fact: The boiler was serviced today.
+  follow_up: "2027-12-01"
+```
+
+## Known limitations
+
+- **One Lena per Home Assistant.** She's one character with one memory; a second entry can't be added.
+- **No voice recognition.** She knows who's talking from the Home Assistant user asking; a shared wall display talks to the household.
+- **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
+- **No sampling settings of her own.** Home Assistant's llama.cpp agent sends its own temperature (0.7 with Recommended settings on).
+- **History needs the recorder,** and only goes back as far as it keeps (10 days by default), so routines take that long to learn.
+- **Phones always look available,** since a phone only syncs after an answer.
+- **The newest Home Assistant only.** Each release of hers may need the Home Assistant release before it.
+- **Her character and feelings files are overwritten by updates.** Keep a copy of your edits.
 
 ## /api/lena/context
 
@@ -229,16 +339,23 @@ Photos are paths on this Home Assistant (fetch them with the same token). Immich
 
 ## Tests
 
-`tests/home-assistant/tests` runs the integration in a real Home Assistant on every change (`scripts/test_home_assistant.sh`, run by `.gitea/workflows/test.yml` and `.github/workflows/ci.yml`), against the newest release its test harness supports and 2026.12, the release Lena targets (until the harness for it is out, they're skipped with a warning and the start-up check below covers her). To run them yourself:
+`tests/home-assistant/tests` runs the integration in a real Home Assistant on every change (`scripts/test_home_assistant.sh`, run by `.gitea/workflows/test.yml` and `.github/workflows/ci.yml`), with Home Assistant's own test harness, `pytest-homeassistant`, which is published with each Home Assistant release. The script installs the newest harness for the release being tested, checks the integration's types with mypy (strict), runs the tests under coverage and fails below 95%. The test tools come pinned with hashes from `tests/home-assistant/requirements-tools.txt`. To run them yourself (Python 3.14):
 
 ```
-pip install pytest-homeassistant-custom-component
-cd home-assistant
-python -m pytest
+pip install pytest-homeassistant==<Home Assistant version>
+pip install --require-hashes -r tests/home-assistant/requirements-tools.txt
+python tests/home-assistant/requirements.py conversation assist_satellite intent | xargs pip install
+mypy                       # from the repository's top folder
+cd tests/home-assistant && python -m coverage run --rcfile=../../pyproject.toml -m pytest
+python -m coverage report --rcfile=../../pyproject.toml
 ```
 
 The same workflow also:
 
-- starts the newest Home Assistant on PyPI with Lena added (`tests/home-assistant/startup_check.py`), so a new release is tried the day it's out, before its test harness is published: she must load, `/api/lena/context` must answer with a token, one of her tools must answer, renaming one of her entity IDs must happen in place, she must unload cleanly, and nothing Home Assistant logs about her may be an error;
+- starts the newest Home Assistant on PyPI with Lena added (`tests/home-assistant/startup_check.py`), so a new release is tried the day it's out: she must load, `/api/lena/context` must answer with a token, one of her tools must answer, renaming one of her entity IDs must happen in place, she must unload cleanly, and nothing Home Assistant logs about her may be an error;
 - runs Home Assistant's own integration checks (hassfest) and the Marketplace's (the HACS action);
 - lists anything Home Assistant says Lena uses that's deprecated, as warnings on the run.
+
+## Quality scale
+
+Lena follows Home Assistant's [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) up to **Platinum**. `custom_components/lena/quality_scale.yaml` lists every rule with how it's met, or why it doesn't apply to her (no account to sign in to, nothing to discover on the network), and `tools/check.py` fails if a rule is missing from it.

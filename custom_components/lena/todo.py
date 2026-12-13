@@ -6,31 +6,34 @@ one of her own opinions. Changing the due date in Home Assistant changes when sh
 """
 
 from datetime import date
+from typing import Any
 
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import SIGNAL_UPDATED
 from .core import LenaCore
-from .select import device_info
+from .entity import LenaEntity
+from .runtime import LenaConfigEntry
+
+# Editing the list only changes the core's memory: nothing to queue.
+PARALLEL_UPDATES = 0
 
 
-async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
     """Her memory as a to-do list."""
     async_add_entities([LenaMemory(entry.runtime_data)])
 
 
-class LenaMemory(TodoListEntity):
+class LenaMemory(LenaEntity, TodoListEntity):
     """Lena Memory: what she remembers, as a to-do list you can read and edit in Home Assistant. Each
     item is one fact; ticking it off retires it from her prompt without deleting it.
     """
 
-    _attr_has_entity_name = True
     _attr_translation_key = "memory"
     _attr_unique_id = "lena_memory"
-    _attr_should_poll = False
     _attr_supported_features = (
         TodoListEntityFeature.CREATE_TODO_ITEM
         | TodoListEntityFeature.UPDATE_TODO_ITEM
@@ -41,8 +44,7 @@ class LenaMemory(TodoListEntity):
 
     def __init__(self, core: LenaCore) -> None:
         """Reads the list from the core, which owns and saves it."""
-        self._core = core
-        self._attr_device_info = device_info()
+        super().__init__(core)
         self._refresh()
 
     def _refresh(self) -> None:
@@ -98,15 +100,6 @@ class LenaMemory(TodoListEntity):
         items.insert(at, moving)
         self._core.memory_changed()
 
-    async def async_added_to_hass(self) -> None:
-        """Follow the core's changes for as long as the entity exists."""
-        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_UPDATED, self._updated))
-
-    @callback
-    def async_entity_id_changed(self, old_entity_id: str) -> None:
-        """Renaming the entity ID changes it in place: nothing here is keyed on it."""
-        super().async_entity_id_changed(old_entity_id)
-
     @callback
     def _updated(self) -> None:
         """The memory changed (she remembered or forgot something): refresh and write the state."""
@@ -122,7 +115,7 @@ def _day(value: str | None) -> date | None:
         return None
 
 
-def _details(m: dict) -> str | None:
+def _details(m: dict[str, Any]) -> str | None:
     """Who a memory is about and who told her, and whether it's her own opinion, as its description."""
     parts = []
     if m.get("about"):

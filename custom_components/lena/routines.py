@@ -14,9 +14,9 @@ first.
 
 from datetime import date, datetime, timedelta
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
@@ -24,6 +24,10 @@ from homeassistant.util import dt as dt_util
 
 from . import brain, history
 from .const import CONF_ROUTINE_WATCH_DAYS, CONF_ROUTINES, DOMAIN, SIGNAL_UPDATED
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads this module (directly or through hub.py)
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,7 +37,7 @@ LEARN_DAYS = 28  # how far back she looks (as far as the recorder keeps)
 class Routines:
     """The habits she's learned, when each one was chosen, and what's happened today."""
 
-    def __init__(self, hass: HomeAssistant, core) -> None:
+    def __init__(self, hass: HomeAssistant, core: LenaCore) -> None:
         """The habits she watches for, loaded from their store by async_start."""
         self.hass = hass
         self.core = core
@@ -128,7 +132,7 @@ class Routines:
         days = int(self.core.opt(CONF_ROUTINE_WATCH_DAYS) or 0)
         return (today - since).days < days
 
-    def late(self, now: datetime) -> list[tuple[str, str, dict]]:
+    def late(self, now: datetime) -> list[tuple[str, str, dict[str, Any]]]:
         """The regular habits that are late today, as (entity_id, name, learned groups)."""
         today = now.date()
         found = []
@@ -149,7 +153,7 @@ class Routines:
         self.mentioned[entity_id] = dt_util.now().date().isoformat()
         self._save()
 
-    def to_mention(self, now: datetime) -> tuple[str, str, dict] | None:
+    def to_mention(self, now: datetime) -> tuple[str, str, dict[str, Any]] | None:
         """A late habit she hasn't spoken about today, if there is one."""
         today = now.date().isoformat()
         return next((late for late in self.late(now) if self.mentioned.get(late[0]) != today), None)
@@ -172,7 +176,7 @@ class Routines:
         return out
 
 
-def _firsts(changes: list, start: datetime, today: date) -> dict[date, int | None]:
+def _firsts(changes: list[State], start: datetime, today: date) -> dict[date, int | None]:
     """The minutes past midnight it first became active on each whole day before today (None: not that
     day). Days before the first change the recorder has are left out: the recorder may only keep ten days
     (its default), and a day it doesn't know about isn't a day the habit was skipped.

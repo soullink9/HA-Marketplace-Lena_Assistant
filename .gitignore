@@ -42,4 +42,5 @@ __pycache__/
 .pytest_cache/
 .venv/
 .coverage
+.mypy_cache/
 dist/

@@ -19,7 +19,7 @@ from homeassistant.components.conversation import ConversationEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr
+from homeassistant.helpers import area_registry as ar, device_registry as dr, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
@@ -31,6 +31,8 @@ from homeassistant.util import dt as dt_util
 import yaml
 
 from . import brain, tidy
+from .around import AroundTheHouse
+from .briefing import Briefings
 from .const import (
     CONF_ALERT_AGENT,
     CONF_ALERT_ALL_CLEAR,
@@ -58,9 +60,15 @@ from .const import (
     OPEN_LENA,
     SIGNAL_UPDATED,
 )
+from .hub import Hub
+from .replies import as_dict, as_str
+from .routines import Routines
+from .wake import Arbiter
 
 _LOGGER = logging.getLogger(__name__)
 FEELINGS_FILE = Path(__file__).parent / "feelings.yaml"
+# The repair shown while the agent chosen for alerts isn't used (writing_agent).
+ALERT_AGENT_ISSUE = "alert_agent"
 
 
 def load_catalog() -> brain.Catalog:
@@ -108,6 +116,12 @@ def _dt(value: str | None) -> datetime | None:
     return dt_util.parse_datetime(value) if value else None
 
 
+def _spoken(reply: object) -> str:
+    """What a conversation agent said, from conversation.process's answer."""
+    speech = as_dict(as_dict(as_dict(reply).get("response")).get("speech"))
+    return as_str(as_dict(speech.get("plain")).get("speech"))
+
+
 def has_ai_task(hass: HomeAssistant) -> bool:
     """Whether Home Assistant has an AI Task entity to write with. Its ai_task action is there even with
     none (it comes with Home Assistant), and then only fails, so the action alone doesn't count. Home
@@ -128,13 +142,12 @@ class LenaCore:
         self.catalog = catalog
         self.feelings = brain.Feelings()
         self.memory: list[dict[str, str]] = []  # {"uid", "summary", "status": "needs_action" | "completed", "added"}
-        self._unsafe_agents_told: set[str] = set()  # alert agents passed over (writing_agent), told once each
         self.character = ""  # who she is, word for word from character.md (llm_api.load_character)
-        self.hub = None  # the displays' commands and reports (hub.Hub), set up with the entry
-        self.briefings = None  # what she's said first on each display (briefing.Briefings)
-        self.routines = None  # the habits she's learned (routines.Routines), set up with the entry
-        self.arbiter = None  # which display answers the wake word (wake.Arbiter), set up with the entry
-        self.around = None  # goodnight, celebrations, seasons, shopping, upkeep, photos (around.AroundTheHouse)
+        self.hub = Hub(hass, entry.entry_id)  # the displays' commands and reports
+        self.briefings = Briefings(hass)  # what she's said first on each display
+        self.routines = Routines(hass, self)  # the habits she's learned
+        self.arbiter = Arbiter(hass, self)  # which display answers the wake word
+        self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         self.presence: dict[str, Any] = {"talks": {}, "spoken": {}, "do_not_disturb": False}
@@ -192,7 +205,12 @@ class LenaCore:
         """Loads how she felt and what she remembers from before the restart, then starts her day:
         morning, bedtime and hourly timers and listeners for people, weather and worries. Saved
         feelings win over the defaults, so a restart doesn't reset her mood.
+
+        Repairs about her settings (alert_agent, alert_phone_*) are cleared: they come back the next time
+        she alerts or writes, if they still apply, so a setting changed in Configure doesn't leave one behind.
         """
+        for issue_id in [i for (domain, i) in ir.async_get(self.hass).issues if domain == DOMAIN]:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         saved = await self._state_store.async_load() or {}
         f = self.feelings
         f.mood = saved.get("mood", f.mood)
@@ -485,9 +503,9 @@ class LenaCore:
                 problems.append(f"{name}: {err}")
                 continue
             if domain == "conversation":
-                answer = reply.get("response", {}).get("speech", {}).get("plain", {}).get("speech", "")
+                answer: Any = _spoken(reply)
             else:
-                answer = reply.get("data")
+                answer = as_dict(reply).get("data")
             if answer not in (None, "", {}):
                 return answer
             _LOGGER.debug("Tidying with %s gave back an empty answer", name)
@@ -580,9 +598,8 @@ class LenaCore:
         wake, bed = self._wake_bed()
         if manner := brain.room_manner(area, self.is_bedroom(area_id), now, wake, bed):
             right_now += "\n" + manner
-        if self.routines is not None:
-            for line in self.routines.late_lines(now):
-                right_now += "\n" + line
+        for line in self.routines.late_lines(now):
+            right_now += "\n" + line
         still = brain.afterglow_line(self.glows, now) if with_reasons else ""
         parts = [right_now, brain.describe(self.feelings, self.catalog, with_reasons, still)]
         if memory:
@@ -591,8 +608,7 @@ class LenaCore:
             if hers := brain.hers_line(self.todays_hers()):
                 text += "\n" + hers
             parts.append(text)
-        if self.around is not None:
-            parts += self.around.context(person, device_id, talking)
+        parts += self.around.context(person, device_id, talking)
         return "\n\n".join(parts)
 
     # ---- Who and where ---------------------------------------------------------------------
@@ -688,7 +704,7 @@ class LenaCore:
         """Her morning: she wakes up, and today's special days from the chosen calendars (birthdays and
         the like) can set her mood and its reason.
         """
-        special = await self.around.async_refresh_special() if self.around is not None else []
+        special = await self.around.async_refresh_special()
         self.apply(
             brain.morning(self.feelings, self.catalog, special, self._weather(), self._rng, self._daylight()), "morning"
         )
@@ -852,14 +868,14 @@ class LenaCore:
                         state.state,
                     )
                     self.apply(change, "worry")
-                    if change:
+                    if change.moment:
                         self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
 
             self._timers[key] = async_call_later(self.hass, timedelta(minutes=2), still_on)
         elif brain.worry_clear(entity_id, new.state):
             change = brain.worry_cleared(self.feelings, self.catalog, new.name, self._worries_on())
             self.apply(change, "worry cleared")
-            if change and change.moment != brain.NOTHING:
+            if change.moment and change.moment != brain.NOTHING:
                 self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
 
     @callback
@@ -900,9 +916,20 @@ class LenaCore:
         worried = moment == "Worried"
         for phone in phones:
             service = phone.removeprefix("notify.")
+            issue = f"alert_phone_{service}"
             if not self.hass.services.has_service("notify", service):
-                _LOGGER.warning("Can't alert %s: there's no such notify action", phone)
+                # A phone removed from the companion app, or renamed: only the user can choose again.
+                ir.async_create_issue(
+                    self.hass,
+                    DOMAIN,
+                    issue,
+                    is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key="alert_phone_missing",
+                    translation_placeholders={"phone": phone},
+                )
                 continue
+            ir.async_delete_issue(self.hass, DOMAIN, issue)
             await self.hass.services.async_call(
                 "notify",
                 service,
@@ -942,29 +969,30 @@ class LenaCore:
         talked into unlocking a door by a calendar invitation, so such an agent is passed over: Home
         Assistant marks it with the conversation CONTROL feature. An agent that can't be checked (not
         an entity, or not loaded) is passed over too. Then the AI Task writes, which has no tools.
+        While it's passed over, a repair in Settings → Repairs says why (gone once it's usable or cleared).
         """
-        agent = self.opt(CONF_ALERT_AGENT)
+        agent: str | None = self.opt(CONF_ALERT_AGENT)
         if not agent:
+            ir.async_delete_issue(self.hass, DOMAIN, ALERT_AGENT_ISSUE)
             return None
         state = self.hass.states.get(agent) if agent.startswith("conversation.") else None
         if state is None:
-            reason = "it isn't a conversation entity Lena can check"
+            problem = "alert_agent_unknown"
         elif int(state.attributes.get(ATTR_SUPPORTED_FEATURES) or 0) & ConversationEntityFeature.CONTROL:
-            reason = "it can control Home Assistant"
+            problem = "alert_agent_controls_house"
         else:
+            ir.async_delete_issue(self.hass, DOMAIN, ALERT_AGENT_ISSUE)
             return agent
-        if agent not in self._unsafe_agents_told:
-            self._unsafe_agents_told.add(agent)
-            _LOGGER.warning("Not writing with %s: %s", agent, reason)
-            persistent_notification.async_create(
-                self.hass,
-                f"Lena doesn't write her alerts and briefings with **{agent}**, because {reason}. Those prompts "
-                "hold outside text, like calendar invitations, that could steer an agent with house control. "
-                "Choose an agent with **Control Home Assistant** turned off in Lena's options (Write alerts in "
-                "her words with), or leave it empty to use Home Assistant's AI Task.",
-                title="Lena: alert agent not used",
-                notification_id=f"lena_unsafe_agent_{agent}",
-            )
+        # A repair rather than a log line: only the user can choose another agent, and it's a safety matter.
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ALERT_AGENT_ISSUE,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=problem,
+            translation_placeholders={"agent": agent},
+        )
         return None
 
     async def in_her_words(
@@ -990,10 +1018,9 @@ class LenaCore:
                         blocking=True,
                         return_response=True,
                     )
-                    response = (result or {}).get("response", {})
-                    if response.get("response_type") == "error":
+                    if as_dict(as_dict(result).get("response")).get("response_type") == "error":
                         return None
-                    text = response.get("speech", {}).get("plain", {}).get("speech", "")
+                    text = _spoken(result)
                 elif task_name and has_ai_task(hass):
                     request = {"task_name": task_name, "instructions": prompt}
                     if task := self.opt(CONF_TIDY_TASK):
@@ -1001,7 +1028,7 @@ class LenaCore:
                     result = await hass.services.async_call(
                         "ai_task", "generate_data", request, blocking=True, return_response=True
                     )
-                    text = str((result or {}).get("data") or "")
+                    text = str(as_dict(result).get("data") or "")
                 else:
                     return None
             return text.strip().strip('"')[:limit] or None

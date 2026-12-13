@@ -30,11 +30,11 @@ last few are on the Lena Spoke first sensor with why.
 import asyncio
 from datetime import datetime, timedelta
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -42,6 +42,12 @@ from homeassistant.util import dt as dt_util
 from . import access, brain
 from .const import CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
 from .displays import display_id_of, displays
+from .replies import as_dict, as_list, as_str
+from .runtime import loaded_core
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads this module (directly or through hub.py)
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,7 +60,7 @@ class Briefings:
     def __init__(self, hass: HomeAssistant) -> None:
         """What she has said first on each display, loaded by async_load."""
         self.hass = hass
-        self._store: Store = Store(hass, 1, f"{DOMAIN}.briefings")
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.briefings")
         # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso}
         self._said: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
@@ -66,7 +72,7 @@ class Briefings:
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {"displays": self._said}, 5)
 
-    async def something_to_say(self, core, device) -> str:
+    async def something_to_say(self, core: LenaCore, device: dr.BaseDeviceEntry) -> str:
         """What to say on [device] as someone comes in, or "" (most of the time). A follow-up asked with
         listening is said through the display's announcement instead, so it can listen, and "" comes back.
         """
@@ -133,12 +139,7 @@ class Briefings:
                 core.memory_changed()
                 listen = bool(core.opt(CONF_FOLLOW_UP_LISTEN))
                 text = await follow_up(core, item)
-            elif (
-                core.speaks_first("routine")
-                and core.routines
-                and (late := core.routines.to_mention(now))
-                and may("routine")
-            ):
+            elif core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
                 kind = "routine"
                 core.routines.mention(late[0])
                 text = await routine_late(core, late[1], late[2], now)
@@ -178,16 +179,16 @@ class Briefings:
 WELCOME_MINUTES = 30  # a welcome home waits this long for a display to see them
 
 
-def spoken_today(core, now: datetime) -> dict[str, Any]:
+def spoken_today(core: LenaCore, now: datetime) -> dict[str, Any]:
     """Today's count of times she spoke first (worries not counted), and the last few, with why."""
     spoken = core.presence.setdefault("spoken", {})
     if spoken.get("date") != now.date().isoformat():
         spoken.update({"date": now.date().isoformat(), "count": 0})
     spoken.setdefault("log", [])
-    return spoken
+    return as_dict(spoken)
 
 
-def note_spoken(core, now: datetime, kind: str, display: str, text: str) -> None:
+def note_spoken(core: LenaCore, now: datetime, kind: str, display: str, text: str) -> None:
     """Records what she said first, where and why, for the Lena Spoke first sensor."""
     spoken = spoken_today(core, now)
     if kind != "worry":
@@ -201,13 +202,13 @@ def note_spoken(core, now: datetime, kind: str, display: str, text: str) -> None
 LOG_SIZE = 10
 
 
-def _area_name(core, device) -> str | None:
+def _area_name(core: LenaCore, device: dr.BaseDeviceEntry) -> str | None:
     """The room a display is in, or None."""
     area = ar.async_get(core.hass).async_get_area(device.area_id) if device.area_id else None
     return area.name if area else None
 
 
-async def welcome_home(core, device, names: list[str]) -> str:
+async def welcome_home(core: LenaCore, device: dr.BaseDeviceEntry, names: list[str]) -> str:
     """A short welcome home, in her words."""
     who = " and ".join(names)
     room = _area_name(core, device)
@@ -220,7 +221,7 @@ async def welcome_home(core, device, names: list[str]) -> str:
     return await core.in_her_words(prompt, task_name="Lena's welcome home") or f"Welcome home, {who}."
 
 
-async def heading_out(core) -> str:
+async def heading_out(core: LenaCore) -> str:
     """A heads-up by the door when the day's weather calls for it (rain, snow), or "" when it doesn't."""
     day = await todays_forecast(core)
     rain = day.get("precipitation_probability")
@@ -245,7 +246,7 @@ async def heading_out(core) -> str:
     return await core.in_her_words(prompt, task_name="Lena's heads-up") or f"Take an umbrella: it's {what} today."
 
 
-def follow_up_for(core, now: datetime) -> dict[str, Any] | None:
+def follow_up_for(core: LenaCore, now: datetime) -> dict[str, Any] | None:
     """A due follow-up she can ask about now: told her by the one person who's home (or by no one in
     particular when someone's home), so she asks the right person.
     """
@@ -261,7 +262,7 @@ def follow_up_for(core, now: datetime) -> dict[str, Any] | None:
     return None
 
 
-async def follow_up(core, item: dict[str, Any]) -> str:
+async def follow_up(core: LenaCore, item: dict[str, Any]) -> str:
     """Asking how something went, in her words."""
     who = item.get("by") or "them"
     prompt = (
@@ -274,7 +275,7 @@ async def follow_up(core, item: dict[str, Any]) -> str:
     )
 
 
-async def routine_late(core, name: str, groups: dict, now: datetime) -> str:
+async def routine_late(core: LenaCore, name: str, groups: dict[str, Any], now: datetime) -> str:
     """Noticing a habit hasn't happened yet today, gently, in her words."""
     line = brain.routine_line(name, groups, now)
     prompt = (
@@ -284,7 +285,7 @@ async def routine_late(core, name: str, groups: dict, now: datetime) -> str:
     return await core.in_her_words(prompt, task_name="Lena noticing") or line
 
 
-async def celebration(core, device, special: list[str]) -> str:
+async def celebration(core: LenaCore, device: dr.BaseDeviceEntry, special: list[str]) -> str:
     """Greeting the day: a birthday, a holiday, in her words."""
     room = _area_name(core, device)
     prompt = (
@@ -295,7 +296,7 @@ async def celebration(core, device, special: list[str]) -> str:
     return await core.in_her_words(prompt, task_name="Lena's greeting") or f"Happy {special[0]}!"
 
 
-async def seasonal(core, season: list[str]) -> str:
+async def seasonal(core: LenaCore, season: list[str]) -> str:
     """Remarking on the season, once, in her words."""
     line = "; ".join(season)
     prompt = (
@@ -305,7 +306,7 @@ async def seasonal(core, season: list[str]) -> str:
     return await core.in_her_words(prompt, task_name="Lena noticing") or f"Today: {line[0].upper() + line[1:]}."
 
 
-async def upkeep(core, low: list[dict[str, Any]]) -> str:
+async def upkeep(core: LenaCore, low: list[dict[str, Any]]) -> str:
     """The house's batteries and filters running low, in her words."""
     what = ", ".join(brain.upkeep_words(r) for r in low[: brain.UPKEEP_SHOWN])
     prompt = (
@@ -315,7 +316,7 @@ async def upkeep(core, low: list[dict[str, Any]]) -> str:
     return await core.in_her_words(prompt, task_name="Lena noticing") or f"Running low: {what}."
 
 
-async def todays_forecast(core) -> dict[str, Any]:
+async def todays_forecast(core: LenaCore) -> dict[str, Any]:
     """Today's daily forecast from the weather entity, or {} when there's none."""
     weather = core.weather_entity
     if not weather:
@@ -325,13 +326,13 @@ async def todays_forecast(core) -> dict[str, Any]:
             reply = await core.hass.services.async_call(
                 "weather", "get_forecasts", {"entity_id": weather, "type": "daily"}, blocking=True, return_response=True
             )
-        days = ((reply or {}).get(weather) or {}).get("forecast") or []
-        return days[0] if days else {}
+        days = as_list(as_dict(as_dict(reply).get(weather)).get("forecast"))
+        return as_dict(days[0]) if days else {}
     except Exception:  # noqa: BLE001 - not every weather service gives a daily forecast
         return {}
 
 
-async def facts(core, device) -> list[str]:
+async def facts(core: LenaCore, device: dr.BaseDeviceEntry) -> list[str]:
     """What a morning briefing can mention: today, the weather (your own sensors first), today's calendar,
     trash and recycling, and any worry. Text from outside the house's control (calendar titles, sensor
     names and states, special days) is quoted with brain.outside, so her model reads it as data.
@@ -413,25 +414,22 @@ async def todays_events(hass: HomeAssistant) -> list[str]:
         _LOGGER.debug("Couldn't read today's calendar", exc_info=True)
         return []
     found: list[tuple[str, str]] = []
-    for result in (reply or {}).values():
-        for event in result.get("events", []):
-            start = event.get("start", "")
+    for result in as_dict(reply).values():
+        for event in map(as_dict, as_list(as_dict(result).get("events"))):
+            start, summary = as_str(event.get("start")), as_str(event.get("summary"))
+            if not summary:
+                continue
             if "T" in start:
                 when = dt_util.parse_datetime(start)
                 found.append(
-                    (
-                        start,
-                        f"{dt_util.as_local(when).strftime('%I:%M %p').lstrip('0')} {event.get('summary', '')}"
-                        if when
-                        else event.get("summary", ""),
-                    )
+                    (start, f"{dt_util.as_local(when).strftime('%I:%M %p').lstrip('0')} {summary}" if when else summary)
                 )
             else:
-                found.append(("", f"all day: {event.get('summary', '')}"))
+                found.append(("", f"all day: {summary}"))
     return [text for _, text in sorted(found)][:10]
 
 
-async def morning_briefing(core, device) -> str:
+async def morning_briefing(core: LenaCore, device: dr.BaseDeviceEntry) -> str:
     """The morning greeting and briefing, in her own words: through her conversation agent (Configure:
     alerts in her words) if one is chosen, else Home Assistant's AI Task, else plainly from the facts.
     """
@@ -466,7 +464,7 @@ class LenaBriefingView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
-        core = hass.data.get(DOMAIN)
+        core = loaded_core(hass)
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         try:

@@ -1,0 +1,150 @@
+# Home Assistant's Integration Quality Scale for Lena: every rule, up to Platinum.
+# https://developers.home-assistant.io/docs/core/integration-quality-scale/
+# Home Assistant's own checks (hassfest) read this file only for its own integrations, so tools/check.py
+# checks it here: every rule listed, nothing unknown, an exemption always with its reason.
+rules:
+  # Bronze
+  action-setup:
+    status: done
+    comment: Her actions are registered once in async_setup, and say she isn't loaded (not_loaded) until she is.
+  appropriate-polling:
+    status: exempt
+    comment: Nothing is polled. She reacts to state changes, timers and the displays' own syncs.
+  brands: done
+  common-modules:
+    status: done
+    comment: entity.py (the shared entity), runtime.py (her config entry's type and finding her), replies.py.
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: done
+    comment: No requirements; everything she uses is Home Assistant's own.
+  docs-actions:
+    status: done
+    comment: docs/home-assistant/Integration.md (What it creates, Her tools on the displays).
+  docs-conditions:
+    status: exempt
+    comment: She provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions:
+    status: done
+    comment: docs/home-assistant/Installation.md#removing
+  docs-triggers:
+    status: exempt
+    comment: She provides no triggers; her entities' states and the satellites' are used with Home Assistant's own.
+  entity-event-setup:
+    status: done
+    comment: LenaEntity subscribes in async_added_to_hass and unsubscribes with async_on_remove.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure:
+    status: done
+    comment: >-
+      There's nothing to connect to; the voice assistant step checks the llama.cpp server and model exist
+      before it makes her agent, and shows why if not.
+  test-before-setup:
+    status: exempt
+    comment: >-
+      She connects to nothing outside Home Assistant at setup: her character and feelings are files in the
+      integration, her memory is Home Assistant's own storage.
+  unique-config-entry:
+    status: done
+    comment: single_config_entry in the manifest; there's one Lena.
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: done
+    comment: docs/home-assistant/Installation.md (4. Tell her about your house) and Integration.md, each Configure section.
+  docs-installation-parameters:
+    status: done
+    comment: docs/home-assistant/Installation.md (3. Add Lena).
+  entity-unavailable:
+    status: done
+    comment: >-
+      A wall display's Assist satellite is unavailable while the display isn't syncing. Her own entities are
+      her state, held in Home Assistant, so they're always available while she's loaded.
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: A wall display that stops syncing is logged once at info level, and once again when it's back.
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: She has no credentials; the llama.cpp server's API key belongs to Home Assistant's llama.cpp integration.
+  test-coverage:
+    status: done
+    comment: scripts/test_home_assistant.sh fails below 95%.
+
+  # Gold
+  devices:
+    status: done
+    comment: Lena's own device, and a device for each display that registers.
+  diagnostics: done
+  discovery-update-info:
+    status: exempt
+    comment: Nothing is discovered on the network; displays register themselves through the Lena app.
+  discovery:
+    status: exempt
+    comment: >-
+      A service integration with nothing on the network to find; displays register themselves through the
+      Lena app.
+  docs-data-update:
+    status: done
+    comment: docs/home-assistant/Integration.md#how-her-information-stays-up-to-date
+  docs-examples:
+    status: done
+    comment: docs/home-assistant/Integration.md#examples
+  docs-known-limitations:
+    status: done
+    comment: docs/home-assistant/Integration.md#known-limitations
+  docs-supported-devices:
+    status: done
+    comment: docs/home-assistant/Integration.md#supported-devices
+  docs-supported-functions:
+    status: done
+    comment: docs/home-assistant/Integration.md#what-it-creates
+  docs-troubleshooting:
+    status: done
+    comment: docs/home-assistant/Troubleshooting.md
+  docs-use-cases:
+    status: done
+    comment: docs/home-assistant/Integration.md#use-cases
+  dynamic-devices:
+    status: done
+    comment: A display that registers gets its device and Assist satellite at once, without a reload.
+  entity-category:
+    status: done
+    comment: Her sensors are diagnostic; her feelings, memory and Do not disturb are her main entities.
+  entity-device-class:
+    status: done
+    comment: No device class fits her counts or her feelings; none is claimed where it doesn't.
+  entity-disabled-by-default:
+    status: done
+    comment: She has no noisy or rarely used entities to disable.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: exempt
+    comment: Her config entry holds no data; every setting is in Configure (the options flow).
+  repair-issues:
+    status: done
+    comment: An alert agent that can control the house (or is gone), and an alert phone that's gone.
+  stale-devices:
+    status: done
+    comment: A display's device can be deleted (async_remove_config_entry_device); it registers again if its app is still set up.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: No requirements; everything she uses is Home Assistant's own, which is async.
+  inject-websession:
+    status: done
+    comment: The only web requests (Immich photo details) use Home Assistant's shared session, async_get_clientsession.
+  strict-typing:
+    status: done
+    comment: mypy in strict mode, in CI (scripts/test_home_assistant.sh, pyproject.toml [tool.mypy]).

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 import random
 import re
+from typing import Any
 
 NOTHING = "Nothing"  # the moment when nothing in particular just happened
 
@@ -133,7 +134,7 @@ def worry_clear(entity_id: str, state: str) -> bool:
 
 
 # How often a mood's own moment fades (minutes) is a setting; these are the rest of the dials' defaults.
-DEFAULTS = {
+DEFAULTS: dict[str, Any] = {
     "morning": "06:30:00",
     "bedtime": "22:30:00",
     "away_hours": 4,
@@ -267,7 +268,7 @@ def still_true(
             return ""
         if reason == WEATHER_STARTS.get(was) and age < 1:
             return reason
-        return WEATHER_WHY[group]
+        return WEATHER_WHY[group] if group else ""
     if reason in (HOUSE_EMPTY_WHY, HOUSE_EMPTY_LONG_WHY) and people_home > 0:
         return ""
     if reason == EVERYONE_HOME_WHY and not (people_total > 1 and people_home == people_total):
@@ -639,7 +640,7 @@ def when_words(then: datetime, now: datetime) -> str:
     return f"{round(days / 30)} months ago"
 
 
-def record_talk(entry: dict | None, now: datetime) -> dict:
+def record_talk(entry: dict[str, Any] | None, now: datetime) -> dict[str, Any]:
     """Notes that someone is talking to her now. When it's the start of a new conversation (nothing for
     TALK_GAP), the previous time is kept as "before", so she can say how long it had been.
     """
@@ -651,7 +652,7 @@ def record_talk(entry: dict | None, now: datetime) -> dict:
     return entry
 
 
-def talk_line(name: str, entry: dict | None, now: datetime) -> str:
+def talk_line(name: str, entry: dict[str, Any] | None, now: datetime) -> str:
     """Who she's talking with, and when they last talked before this conversation."""
     entry = entry or {}
     last, before = _parse_iso(entry.get("last")), _parse_iso(entry.get("before"))
@@ -686,11 +687,11 @@ def room_manner(area: str | None, bedroom: bool, now: datetime, wake: time, bed:
 # ---- One display answers ----------------------------------------------------------------------
 # When several displays hear her name at once, each sends a claim; the one that heard you best answers.
 
-WAKE_WINDOW_MS = DEFAULTS["wake_window"]  # how long claims are gathered before deciding (Configure)
+WAKE_WINDOW_MS: int = DEFAULTS["wake_window"]  # how long claims are gathered before deciding (Configure)
 WAKE_LINGER_MS = 1500  # a claim this soon after the first is the same "Hey Lena", heard late
 
 
-def wake_winner(claims: list[dict]) -> str | None:
+def wake_winner(claims: list[dict[str, Any]]) -> str | None:
     """The display that should answer, from each display's claim: {"id", "level", "score", "handheld",
     "order"}. A phone in someone's hand always wins (they're clearly talking to it); then the clearest
     voice (level: decibels above that room's own background noise, so a display next to a TV doesn't win
@@ -718,7 +719,7 @@ KINDS = ("fact", "plan", "hers")
 NICKNAME = "nickname"  # not a memory: the house's own word for a device or room, saved as its alias
 TOOL_KINDS = (*KINDS, NICKNAME)  # what her remember tool takes
 FOLLOW_UP_DAYS = 2  # a follow-up stays due this many days past its date, then she lets it go
-HERS_DAYS = DEFAULTS["hers_days"]  # one of her own opinions isn't brought up again for this many days
+HERS_DAYS: int = DEFAULTS["hers_days"]  # one of her own opinions isn't brought up again for this many days
 
 
 def match_name(wanted: str | None, names: list[str]) -> str | None:
@@ -739,7 +740,7 @@ def match_name(wanted: str | None, names: list[str]) -> str | None:
     return matches[0] if len(matches) == 1 else None
 
 
-def follow_up_due(item: dict, today: date) -> bool:
+def follow_up_due(item: dict[str, Any], today: date) -> bool:
     """Whether a memory's follow-up is due: its day has come, it isn't long past, and she hasn't asked."""
     if item.get("status") == "completed" or item.get("asked"):
         return False
@@ -750,12 +751,12 @@ def follow_up_due(item: dict, today: date) -> bool:
     return day <= today <= day + timedelta(days=FOLLOW_UP_DAYS)
 
 
-def _present(item: dict, present: list[str]) -> bool:
+def _present(item: dict[str, Any], present: list[str]) -> bool:
     """Whether a memory is about, or was told by, someone who's here."""
     return any(item.get(key) and item.get(key) in present for key in ("about", "by"))
 
 
-def remembered_items(items: list[dict], present: list[str], today: date) -> str:
+def remembered_items(items: list[dict[str, Any]], present: list[str], today: date) -> str:
     """Her memory as a prompt section. The household's lines about the people who are here come first
     (home, or talking to her), then the household in general, then everyone else, so what matters now is
     near the top. Her own opinions aren't listed here (hers_line), and due follow-ups are added at the end
@@ -775,7 +776,7 @@ def remembered_items(items: list[dict], present: list[str], today: date) -> str:
     return text
 
 
-def pick_hers(items: list[dict], today: date, days: int = HERS_DAYS) -> dict | None:
+def pick_hers(items: list[dict[str, Any]], today: date, days: int = HERS_DAYS) -> dict[str, Any] | None:
     """Which of her own opinions or running jokes to have in mind today: the one offered longest ago,
     and none that was offered within [days], so nothing turns into a tic. None when there's none to offer.
     """
@@ -796,7 +797,7 @@ def pick_hers(items: list[dict], today: date, days: int = HERS_DAYS) -> dict | N
     return min(candidates, key=lambda pair: pair[0])[1]
 
 
-def hers_line(item: dict | None) -> str:
+def hers_line(item: dict[str, Any] | None) -> str:
     """Her opinion or running joke for today, as one line of her prompt, or ""."""
     if not item:
         return ""
@@ -832,7 +833,7 @@ AFTERGLOW_KEEP = 3  # at most this many are kept
 AFTERGLOW_SHOWN = 0.25  # below this strength it's no longer worth a line in her prompt
 
 
-def afterglow_of(moment: str, reason: str, since: datetime | None, now: datetime) -> dict | None:
+def afterglow_of(moment: str, reason: str, since: datetime | None, now: datetime) -> dict[str, Any] | None:
     """What an ending moment leaves behind, or None for a moment that doesn't linger (or has no reason,
     so there'd be nothing to say about it).
     """
@@ -842,7 +843,7 @@ def afterglow_of(moment: str, reason: str, since: datetime | None, now: datetime
     return {"moment": moment, "reason": reason.strip(), "since": (since or now).isoformat(), "hours": hours}
 
 
-def afterglow_strength(glow: dict, now: datetime) -> float:
+def afterglow_strength(glow: dict[str, Any], now: datetime) -> float:
     """How strongly it's still with her: 1 when it happened, fading evenly to 0 over its hours."""
     since = _parse_iso(glow.get("since"))
     hours = float(glow.get("hours") or 0)
@@ -852,14 +853,14 @@ def afterglow_strength(glow: dict, now: datetime) -> float:
     return max(0.0, min(1.0, 1 - gone / hours))
 
 
-def lingering(glows: list[dict], now: datetime) -> list[dict]:
+def lingering(glows: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
     """The afterglows that haven't faded yet, newest first, at most AFTERGLOW_KEEP."""
     alive = [g for g in glows if afterglow_strength(g, now) > 0]
     alive.sort(key=lambda g: g.get("since") or "", reverse=True)
     return alive[:AFTERGLOW_KEEP]
 
 
-def afterglow_line(glows: list[dict], now: datetime) -> str:
+def afterglow_line(glows: list[dict[str, Any]], now: datetime) -> str:
     """The strongest afterglow as a line of her prompt, or "" when none is strong enough to mention."""
     strong = [g for g in glows if afterglow_strength(g, now) >= AFTERGLOW_SHOWN]
     if not strong:
@@ -870,7 +871,7 @@ def afterglow_line(glows: list[dict], now: datetime) -> str:
     return f"Still with you from {when_words(since, now)}: you were {glow['moment'].lower()}. ({reason})"
 
 
-def afterglow_pull(glows: list[dict], now: datetime) -> list[str]:
+def afterglow_pull(glows: list[dict[str, Any]], now: datetime) -> list[str]:
     """The moods her afterglows pull her toward, while they're strong enough to show."""
     pull: list[str] = []
     for glow in glows:
@@ -936,11 +937,11 @@ def _group(day: date) -> str:
     return "weekend" if day.weekday() >= 5 else "weekday"
 
 
-def learn_routine(firsts: dict[date, int | None]) -> dict[str, dict]:
+def learn_routine(firsts: dict[date, int | None]) -> dict[str, dict[str, Any]]:
     """The usual time for each group: {"weekday": {"usual", "spread", "days"}, ...} from the minutes past
     midnight it first happened on each day (None: it didn't). Groups that aren't regular are left out.
     """
-    learned: dict[str, dict] = {}
+    learned: dict[str, dict[str, Any]] = {}
     for group in ("weekday", "weekend"):
         days = [m for d, m in firsts.items() if _group(d) == group]
         times = sorted(m for m in days if m is not None)
@@ -954,15 +955,16 @@ def learn_routine(firsts: dict[date, int | None]) -> dict[str, dict]:
     return learned
 
 
-def routine_late(learned: dict[str, dict], now: datetime, seen_today: bool) -> bool:
+def routine_late(learned: dict[str, dict[str, Any]], now: datetime, seen_today: bool) -> bool:
     """Whether a regular habit is late today: past its usual time by more than the margin, not yet seen
     today, and not so long ago that it's no longer worth a word.
     """
     usual = learned.get(_group(now.date()))
     if usual is None or seen_today:
         return False
-    past = now.hour * 60 + now.minute - usual["usual"]
-    return max(ROUTINE_MARGIN, 2 * usual["spread"]) < past <= ROUTINE_LATE_FOR
+    past: int = now.hour * 60 + now.minute - usual["usual"]
+    margin: int = max(ROUTINE_MARGIN, 2 * usual["spread"])
+    return margin < past <= ROUTINE_LATE_FOR
 
 
 def clock_words(minutes: int) -> str:
@@ -971,7 +973,7 @@ def clock_words(minutes: int) -> str:
     return f"{(hour % 12) or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
 
 
-def routine_line(name: str, learned: dict[str, dict], now: datetime) -> str:
+def routine_line(name: str, learned: dict[str, dict[str, Any]], now: datetime) -> str:
     """A late habit as a line of her prompt."""
     group = _group(now.date())
     usual = clock_words(learned[group]["usual"])
@@ -1199,7 +1201,7 @@ def curious_due(last: str | None, today: date, days: int = CURIOUS_DAYS) -> bool
         return True
 
 
-def curious_subject(person: str, others: list[str], items: list[dict]) -> str:
+def curious_subject(person: str, others: list[str], items: list[dict[str, Any]]) -> str:
     """Who to ask about: whoever she knows least (the person she's talking with, or someone else in the
     household), by how many open memories are about them; the person themself on a tie.
     """
@@ -1263,7 +1265,7 @@ UPKEEP_DAYS = 7  # she brings it up at most this often, unless something's about
 UPKEEP_SHOWN = 6
 
 
-def upkeep_low(readings: list[dict]) -> list[dict]:
+def upkeep_low(readings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What's running low, lowest first: readings are {"id", "name", "kind": battery or filter, "level": percent,
     or None for a battery that only says it's low}.
     """
@@ -1282,13 +1284,13 @@ def upkeep_low(readings: list[dict]) -> list[dict]:
     )
 
 
-def upkeep_critical(r: dict) -> bool:
+def upkeep_critical(r: dict[str, Any]) -> bool:
     """Whether a reading is about to run out."""
     level = r.get("level")
     return level is not None and level <= (BATTERY_CRITICAL if r.get("kind") == "battery" else FILTER_CRITICAL)
 
 
-def upkeep_words(r: dict) -> str:
+def upkeep_words(r: dict[str, Any]) -> str:
     """One low reading in plain words: "Hallway smoke alarm battery 10%"."""
     what = r["name"]
     if r.get("kind") == "battery" and "batter" not in what.lower():
@@ -1298,7 +1300,7 @@ def upkeep_words(r: dict) -> str:
     return f"{what} {round(r['level'])}%" if r.get("level") is not None else f"{what} low"
 
 
-def upkeep_line(low: list[dict]) -> str:
+def upkeep_line(low: list[dict[str, Any]]) -> str:
     """What's running low, as a line of her context, or ""."""
     if not low:
         return ""
@@ -1307,7 +1309,9 @@ def upkeep_line(low: list[dict]) -> str:
     return f"Running low around the house: {shown}{more}. Mention it only if asked, or if it fits."
 
 
-def upkeep_due(last: str | None, today: date, low: list[dict], told_critical: list[str]) -> list[dict]:
+def upkeep_due(
+    last: str | None, today: date, low: list[dict[str, Any]], told_critical: list[str]
+) -> list[dict[str, Any]]:
     """What to bring up first now, or []: everything low once a week, or something about to run out that she
     hasn't mentioned yet.
     """
@@ -1326,7 +1330,7 @@ def upkeep_due(last: str | None, today: date, low: list[dict], told_critical: li
 # The photo on the wall display, from Immich.
 
 
-def photo_line(info: dict | None, today: date) -> str:
+def photo_line(info: dict[str, Any] | None, today: date) -> str:
     """What the photo on the display she's speaking through shows, as a line of her context, or "". info is
     {"taken": "YYYY-MM-DD", "place", "people": [...], "description"}.
     """

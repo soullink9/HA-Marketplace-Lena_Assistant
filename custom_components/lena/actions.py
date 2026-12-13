@@ -16,6 +16,8 @@ import probatio
 
 from . import abilities, brain, history
 from .const import DOMAIN
+from .core import LenaCore
+from .runtime import require_core
 
 TARGET = {
     probatio.Optional("device_id"): probatio.All(cv.ensure_list, [cv.string]),
@@ -23,22 +25,33 @@ TARGET = {
 }
 
 
-def register(hass: HomeAssistant, entry) -> None:
-    """Registers the actions, removed again when Lena is unloaded."""
-    core = entry.runtime_data
+type Run = Callable[[LenaCore, dict[str, Any]], Any]
 
-    def add(name: str, schema: dict, run: Callable[[dict[str, Any]], Any], response: SupportsResponse) -> None:
-        async def handle(call: ServiceCall) -> dict | None:
+
+def register(hass: HomeAssistant) -> None:
+    """Registers the actions once, when Home Assistant loads Lena (__init__.async_setup). Each finds the
+    running core when it's called, and says so when Lena isn't loaded.
+    """
+
+    def add(name: str, schema: dict[Any, Any], run: Run, response: SupportsResponse) -> None:
+        """One action: [run] gets the core and the action's data; what it can't do is an error the user sees."""
+
+        async def handle(call: ServiceCall) -> dict[str, Any] | None:
+            """Runs the action on the running core."""
+            core = require_core(hass)
             try:
-                result = run(dict(call.data))
+                result = run(core, dict(call.data))
                 if isinstance(result, Awaitable):
                     result = await result
             except (abilities.AbilityError, history.HistoryError) as error:
-                raise ServiceValidationError(str(error)) from error
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="action_failed",
+                    translation_placeholders={"reason": str(error)},
+                ) from error
             return result if response != SupportsResponse.NONE else None
 
         hass.services.async_register(DOMAIN, name, handle, schema=probatio.Schema(schema), supports_response=response)
-        entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, name))
 
     def where(d: dict[str, Any]) -> dict[str, Any]:
         return {"device_id": d.get("device_id"), "room": d.get("room")}
@@ -51,13 +64,13 @@ def register(hass: HomeAssistant, entry) -> None:
             probatio.Optional("label"): cv.string,
             **TARGET,
         },
-        lambda d: abilities.set_timer(core, d["seconds"], d.get("label"), **where(d)),
+        lambda core, d: abilities.set_timer(core, d["seconds"], d.get("label"), **where(d)),
         optional,
     )
     add(
         "set_alarm",
         {probatio.Required("time"): cv.string, probatio.Optional("label"): cv.string, **TARGET},
-        lambda d: abilities.set_alarm(core, d["time"], d.get("label"), **where(d)),
+        lambda core, d: abilities.set_alarm(core, d["time"], d.get("label"), **where(d)),
         optional,
     )
     add(
@@ -68,7 +81,7 @@ def register(hass: HomeAssistant, entry) -> None:
             probatio.Optional("in_seconds"): probatio.All(probatio.Coerce(int), probatio.Range(min=1)),
             **TARGET,
         },
-        lambda d: abilities.set_reminder(core, d["message"], d.get("at"), d.get("in_seconds"), **where(d)),
+        lambda core, d: abilities.set_reminder(core, d["message"], d.get("at"), d.get("in_seconds"), **where(d)),
         optional,
     )
     add(
@@ -80,7 +93,7 @@ def register(hass: HomeAssistant, entry) -> None:
             probatio.Optional("timer_id"): cv.string,
             **TARGET,
         },
-        lambda d: abilities.cancel(
+        lambda core, d: abilities.cancel(
             core, d.get("kind"), d.get("label"), d["all"], timer_id=d.get("timer_id"), **where(d)
         ),
         optional,
@@ -88,7 +101,7 @@ def register(hass: HomeAssistant, entry) -> None:
     add(
         "list_timers",
         {probatio.Optional("everywhere", default=False): cv.boolean, **TARGET},
-        lambda d: abilities.list_countdowns(core, everywhere=d["everywhere"], **where(d)),
+        lambda core, d: abilities.list_countdowns(core, everywhere=d["everywhere"], **where(d)),
         SupportsResponse.ONLY,
     )
     add(
@@ -98,7 +111,7 @@ def register(hass: HomeAssistant, entry) -> None:
             probatio.Optional("change"): probatio.In(["quieter", "louder"]),
             **TARGET,
         },
-        lambda d: abilities.set_volume(core, d.get("level"), d.get("change"), **where(d)),
+        lambda core, d: abilities.set_volume(core, d.get("level"), d.get("change"), **where(d)),
         optional,
     )
     add(
@@ -110,13 +123,13 @@ def register(hass: HomeAssistant, entry) -> None:
             probatio.Optional("kind"): probatio.In(list(brain.TOOL_KINDS)),
             probatio.Optional("by"): cv.string,
         },
-        lambda d: remembered(core, d),
+        lambda core, d: remembered(core, d),
         optional,
     )
     add(
         "update_fact",
         {probatio.Required("old"): cv.string, probatio.Required("new"): cv.string},
-        lambda d: abilities.update_fact(core, d["old"], d["new"]),
+        lambda core, d: abilities.update_fact(core, d["old"], d["new"]),
         optional,
     )
     add(
@@ -127,12 +140,12 @@ def register(hass: HomeAssistant, entry) -> None:
             probatio.Optional("state"): cv.string,
             probatio.Optional("hours"): probatio.All(probatio.Coerce(float), probatio.Range(min=0.1, max=24 * 30)),
         },
-        lambda d: ask_history(hass, d),
+        lambda core, d: ask_history(hass, d),
         SupportsResponse.ONLY,
     )
 
 
-def remembered(core, d: dict[str, Any]) -> dict[str, Any]:
+def remembered(core: LenaCore, d: dict[str, Any]) -> dict[str, Any]:
     """Saves a memory with its details (who it's about, a day to come back to it, its kind, who said it;
     by name, for "by") and says what was saved.
     """

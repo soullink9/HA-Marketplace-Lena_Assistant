@@ -85,7 +85,9 @@ async def _changes(hass: HomeAssistant, entity_ids: list[str] | None, start: dat
             return history.state_changes_during_period(
                 hass, start, entity_id=entity_ids[0], include_start_time_state=True
             )
-        return history.get_significant_states(hass, start, entity_ids=entity_ids, significant_changes_only=True)
+        found = history.get_significant_states(hass, start, entity_ids=entity_ids, significant_changes_only=True)
+        # Full states only (not minimal_response), but the recorder's type allows its short form too.
+        return {entity_id: [s for s in states if isinstance(s, State)] for entity_id, states in found.items()}
 
     return await get_instance(hass).async_add_executor_job(read)
 

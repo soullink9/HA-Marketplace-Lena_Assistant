@@ -9,10 +9,11 @@ memory out, or ?reasons=0 to leave out why she feels the way she does.
 import re
 
 from aiohttp import web
+from homeassistant.components.media_player import BrowseMedia
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access, assistant
-from .const import DOMAIN
+from .runtime import loaded_core
 
 
 class LenaContextView(HomeAssistantView):
@@ -31,7 +32,7 @@ class LenaContextView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
-        core = hass.data.get(DOMAIN)
+        core = loaded_core(hass)
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         f = core.feelings
@@ -76,7 +77,7 @@ class LenaMediaView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
-        if hass.data.get(DOMAIN) is None:
+        if loaded_core(hass) is None:
             return self.json_message("Lena isn't set up", status_code=404)
         if "media_source" not in hass.config.components:
             return self.json_message("Home Assistant's media browser isn't set up", status_code=404)
@@ -130,7 +131,7 @@ def _screen_sized(url: str) -> str:
     return url
 
 
-def _is_photo(item) -> bool:
+def _is_photo(item: BrowseMedia) -> bool:
     """Whether a media item is a photo. Sources report it differently: some give a MIME type, some only
     a media class.
     """

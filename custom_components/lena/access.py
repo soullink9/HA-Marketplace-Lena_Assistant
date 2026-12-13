@@ -7,15 +7,21 @@ speak for a display. In a household with children's or guests' accounts that's t
 get in by default; the accounts the Lena app signs in with are added there when they aren't admins.
 """
 
+from typing import TYPE_CHECKING
+
 from aiohttp import web
 from homeassistant.auth.models import User
 from homeassistant.components.http import KEY_HASS_USER
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
-from .const import CONF_ACCESS_USERS, DOMAIN
+from .const import CONF_ACCESS_USERS
+from .runtime import loaded_core
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads hub.py, which uses this module
 
 
-def allowed(core, user: User | None) -> bool:
+def allowed(core: LenaCore, user: User | None) -> bool:
     """Whether this Home Assistant user may use Lena's web addresses: an admin, or a user chosen in her
     options. A request without a user (it can't happen behind requires_auth) is refused.
     """
@@ -28,7 +34,7 @@ def refused(view: HomeAssistantView, request: web.Request) -> web.Response | Non
     """The 403 answer for a user who may not use Lena's web addresses, or None to go on. Before she's set
     up there's nothing to give out, and the view says so itself.
     """
-    core = request.app[KEY_HASS].data.get(DOMAIN)
+    core = loaded_core(request.app[KEY_HASS])
     if core is None or allowed(core, request.get(KEY_HASS_USER)):
         return None
     return view.json_message(

@@ -15,13 +15,17 @@ she was asked through. They're queued in the hub for that display to collect (se
 from datetime import datetime, timedelta
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.helpers import intent
+from homeassistant.helpers import device_registry as dr, intent
 from homeassistant.util import dt as dt_util
 
 from . import brain
 from .hub import KINDS, TargetError
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads this module (directly or through hub.py)
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,7 +37,7 @@ class AbilityError(ValueError):
     """Couldn't do it; the message says why, in words she can pass on or act on."""
 
 
-def _targets(core, device_id: str | list[str] | None, room: str | None):
+def _targets(core: LenaCore, device_id: str | list[str] | None, room: str | None) -> list[dr.BaseDeviceEntry]:
     """The displays meant: the room named, else the display given (the one she was asked through)."""
     ids = [device_id] if isinstance(device_id, str) else list(device_id or [])
     try:
@@ -44,9 +48,9 @@ def _targets(core, device_id: str | list[str] | None, room: str | None):
         raise AbilityError(str(error)) from error
 
 
-def _names(devices) -> str:
+def _names(devices: list[dr.BaseDeviceEntry]) -> str:
     """The displays' names, for her answer."""
-    return ", ".join(d.name_by_user or d.name for d in devices)
+    return ", ".join(d.name_by_user or d.name or "a Lena display" for d in devices)
 
 
 def _spoken(seconds: int) -> str:
@@ -65,7 +69,7 @@ def _label(text: str | None) -> str:
     return (text or "").strip()[:MAX_TEXT]
 
 
-async def _timer_intent(core, device, intent_type: str, slots: dict[str, Any]) -> str:
+async def _timer_intent(core: LenaCore, device: dr.BaseDeviceEntry, intent_type: str, slots: dict[str, Any]) -> str:
     """Runs one of Home Assistant's timer intents for a display, and returns what Home Assistant says."""
     try:
         response = await intent.async_handle(
@@ -93,7 +97,11 @@ async def _timer_intent(core, device, intent_type: str, slots: dict[str, Any]) -
 
 
 async def set_timer(
-    core, seconds: int, label: str | None = None, device_id=None, room: str | None = None
+    core: LenaCore,
+    seconds: int,
+    label: str | None = None,
+    device_id: str | list[str] | None = None,
+    room: str | None = None,
 ) -> dict[str, Any]:
     """A Home Assistant timer for [seconds] on the display, with an optional name ("pasta")."""
     seconds = int(seconds)
@@ -127,7 +135,9 @@ def _clock(text: str) -> tuple[int, int]:
     return hour, minute
 
 
-def set_alarm(core, at: str, label: str | None = None, device_id=None, room: str | None = None) -> dict[str, Any]:
+def set_alarm(
+    core: LenaCore, at: str, label: str | None = None, device_id: str | list[str] | None = None, room: str | None = None
+) -> dict[str, Any]:
     """An alarm at the next [at] (a time of day) on the display."""
     hour, minute = _clock(at)
     devices = _targets(core, device_id, room)
@@ -149,7 +159,12 @@ def _day(when: datetime) -> str:
 
 
 def set_reminder(
-    core, message: str, at: str | None = None, in_seconds: int | None = None, device_id=None, room: str | None = None
+    core: LenaCore,
+    message: str,
+    at: str | None = None,
+    in_seconds: int | None = None,
+    device_id: str | list[str] | None = None,
+    room: str | None = None,
 ) -> dict[str, Any]:
     """A reminder: [message] said on the display at a time ([at]: "19:00" for the next 7 PM, or a date and
     time like 2026-11-08T07:30) or after [in_seconds].
@@ -187,11 +202,11 @@ def set_reminder(
 
 
 async def cancel(
-    core,
+    core: LenaCore,
     kind: str | None = None,
     label: str | None = None,
     everything: bool = False,
-    device_id=None,
+    device_id: str | list[str] | None = None,
     room: str | None = None,
     timer_id: str | None = None,
 ) -> dict[str, Any]:
@@ -203,11 +218,12 @@ async def cancel(
     if kind not in (None, *KINDS):
         raise AbilityError("Cancel a timer, an alarm or a reminder")
     if timer_id:
-        from homeassistant.components.intent.timers import TIMER_DATA
+        from homeassistant.components.intent.const import TIMER_DATA
+        from homeassistant.components.intent.timers import TimerNotFoundError
 
         try:
-            core.hass.data[TIMER_DATA].cancel_timer(timer_id)
-        except Exception as error:  # noqa: BLE001 - an unknown or finished timer
+            await core.hass.data[TIMER_DATA].async_cancel_timer(timer_id)
+        except TimerNotFoundError as error:  # an unknown or finished timer
             raise AbilityError("That timer isn't running") from error
         return {"cancelled": ["timer"]}
     devices = _targets(core, device_id, room)
@@ -261,7 +277,11 @@ def _describe(item: dict[str, Any]) -> str:
 
 
 async def list_countdowns(
-    core, device_id=None, room: str | None = None, everywhere: bool = False, timers: bool = True
+    core: LenaCore,
+    device_id: str | list[str] | None = None,
+    room: str | None = None,
+    everywhere: bool = False,
+    timers: bool = True,
 ) -> dict[str, Any]:
     """What's set: Home Assistant's timers (as it says them) and the display's alarms and reminders, on
     the display (or the room's), or on every display.
@@ -282,7 +302,11 @@ async def list_countdowns(
 
 
 def set_volume(
-    core, level: int | None = None, change: str | None = None, device_id=None, room: str | None = None
+    core: LenaCore,
+    level: int | None = None,
+    change: str | None = None,
+    device_id: str | list[str] | None = None,
+    room: str | None = None,
 ) -> dict[str, Any]:
     """Her speaking volume on the display: a level (0-100) or "quieter"/"louder"."""
     if level is None and change not in ("quieter", "louder"):
@@ -293,7 +317,13 @@ def set_volume(
     return {"volume": data.get("level", change), "on": _names(devices)}
 
 
-async def announce(core, message: str, listen: bool = False, device_id=None, room: str | None = None) -> dict[str, Any]:
+async def announce(
+    core: LenaCore,
+    message: str,
+    listen: bool = False,
+    device_id: str | list[str] | None = None,
+    room: str | None = None,
+) -> dict[str, Any]:
     """Says [message] on the display(s) in [room] (the intercom), after the announcement chime, and with
     [listen] listens there for an answer. Sent straight to the displays, so unlike Home Assistant's
     assist_satellite.announce (which also works on them) it needs no text-to-speech engine: she says it in
@@ -307,7 +337,7 @@ async def announce(core, message: str, listen: bool = False, device_id=None, roo
     return {"announced": message, "on": _names(devices), "listening": bool(listen)}
 
 
-def update_fact(core, old: str, new: str) -> dict[str, Any]:
+def update_fact(core: LenaCore, old: str, new: str) -> dict[str, Any]:
     """Corrects a memory: the saved line [old] means becomes [new], in its place. Only when it's clear
     which line is meant (brain.find_memory); otherwise the closest few are named, to ask which one.
     """

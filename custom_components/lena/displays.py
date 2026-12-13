@@ -22,6 +22,7 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access
 from .const import DOMAIN
+from .runtime import loaded_core
 
 # Sent with a display's device id when a new display registers, so its satellite is added.
 SIGNAL_NEW_DISPLAY = "lena_new_display"
@@ -43,7 +44,7 @@ def display_info(display_id: str, name: str) -> DeviceInfo:
     )
 
 
-def display_id_of(device: dr.DeviceEntry) -> str | None:
+def display_id_of(device: dr.BaseDeviceEntry) -> str | None:
     """The app's own id for a display device, or None for any other device (Lena herself)."""
     for domain, ident in device.identifiers:
         if domain == DOMAIN and ident.startswith(DISPLAY_PREFIX):
@@ -52,7 +53,7 @@ def display_id_of(device: dr.DeviceEntry) -> str | None:
 
 
 @callback
-def displays(hass: HomeAssistant, entry_id: str) -> list[dr.DeviceEntry]:
+def displays(hass: HomeAssistant, entry_id: str) -> list[dr.BaseDeviceEntry]:
     """Every registered display, as devices."""
     return [d for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry_id) if display_id_of(d)]
 
@@ -86,7 +87,7 @@ def speakers(hass: HomeAssistant, area_id: str | None) -> list[dict[str, Any]]:
 
 
 @callback
-def describe(hass: HomeAssistant, device: dr.DeviceEntry) -> dict[str, Any]:
+def describe(hass: HomeAssistant, device: dr.BaseDeviceEntry) -> dict[str, Any]:
     """What the app needs to know about its display: its device, its room and that room's speakers, and
     its Assist satellite.
     """
@@ -123,7 +124,7 @@ class LenaDisplayView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
-        core = hass.data.get(DOMAIN)
+        core = loaded_core(hass)
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         try:
@@ -139,7 +140,9 @@ class LenaDisplayView(HomeAssistantView):
         # Looked up among Lena's own devices: Home Assistant's lookups by identifier have changed between
         # versions.
         existing = next((d for d in displays(hass, core.entry.entry_id) if display_id_of(d) == display_id), None)
-        device = registry.async_get_or_create(config_entry_id=core.entry.entry_id, **display_info(display_id, name))
+        device = registry.async_get_or_create_from_info(
+            config_entry_id=core.entry.entry_id, device_info=display_info(display_id, name)
+        )
         if existing is None:
             async_dispatcher_send(hass, SIGNAL_NEW_DISPLAY, device.id)
             # Its satellite is added a moment later; wait briefly so the answer can name it.

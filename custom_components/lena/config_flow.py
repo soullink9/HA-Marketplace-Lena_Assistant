@@ -5,7 +5,7 @@ routines, her own opinions and her voice assistant."""
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     AreaSelector,
@@ -75,7 +75,7 @@ from .const import (
 )
 
 
-def _assistant_fields(hass, server: str | None, model: str | None, set_up: bool) -> dict:
+def _assistant_fields(hass: HomeAssistant, server: str | None, model: str | None, set_up: bool) -> dict[Any, Any]:
     """The voice assistant's fields: the tick, which llama.cpp server and which model. Empty when Home
     Assistant has no llama.cpp server yet (add the llama.cpp integration first, then run it from Configure).
     A saved server that isn't a llama.cpp server any more (an Ollama one, from before 2026.12.6) is
@@ -98,7 +98,7 @@ def _assistant_fields(hass, server: str | None, model: str | None, set_up: bool)
     }
 
 
-async def _async_assistant(hass, settings: dict[str, Any]) -> dict[str, str]:
+async def _async_assistant(hass: HomeAssistant, settings: dict[str, Any]) -> dict[str, str]:
     """Sets up her voice assistant when the tick is on (assistant.py), and takes the tick out of
     [settings] either way, so it's never saved. The form's errors, empty when it worked or wasn't asked.
     """

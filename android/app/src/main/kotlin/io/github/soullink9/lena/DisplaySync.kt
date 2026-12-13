@@ -89,6 +89,10 @@ object DisplaySync {
             // What it's doing (idle, listening, processing, responding), which its Assist satellite shows.
             .put("phase", DisplayPhase.now.ha)
             .put("photo", OnScreen.photo)
+            // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
+            // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
+            // Phones sync only after an answer, so they never say this.
+            .put("wall", DashboardActivity.isWallDisplay(c))
         val reply = try {
             ha.syncDisplay(body)
         } catch (e: HaHttpException) {

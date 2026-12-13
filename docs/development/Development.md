@@ -46,7 +46,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   └── brand/                     her icon and logo in Home Assistant (made by make_images.py)
 ├── blueprints/automation/lena/     Home Assistant blueprints (a light that pulses while she's thinking)
 ├── hacs.json                      for Home Assistant's Marketplace: her name and the Home Assistant she needs
-├── pyproject.toml                 ruff's settings (nothing needed to run Lena)
+├── pyproject.toml                 ruff's, mypy's and coverage's settings (nothing needed to run Lena)
 ├── requirements-ci.txt            ruff for CI, pinned by version and hashes
 ├── SECURITY.md, CODE_OF_CONDUCT.md   reporting a vulnerability privately; how everyone taking part behaves
 ├── android/                       the Lena app (Gradle project)
@@ -77,7 +77,8 @@ How the repository is organized and how to change it without breaking things. Th
 ├── tests/                         every test (see tests/README.md)
 │   ├── home-assistant/
 │   │   ├── tests/                 runs the integration in a real Home Assistant
-│   │   ├── startup_check.py       starts the newest Home Assistant with Lena, before its test harness is out
+│   │   ├── startup_check.py       starts the newest Home Assistant with Lena
+│   │   ├── requirements-tools.txt mypy and coverage for the tests, pinned by version and hashes
 │   │   ├── requirements.py        the packages Home Assistant pins for what Lena loads, for CI
 │   │   └── pytest.ini
 │   ├── app/                       the app's checks, plain Kotlin and Java run without a device

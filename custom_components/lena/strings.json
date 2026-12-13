@@ -544,6 +544,32 @@
     },
     "nickname_not_found": {
       "message": "Nothing exposed to Assist is called \"{thing}\". Use the exact name from Your home."
+    },
+    "not_loaded": {
+      "message": "Lena isn't loaded. Check Settings → Devices & services → Lena."
+    },
+    "action_failed": {
+      "message": "{reason}"
+    },
+    "display_removed": {
+      "message": "That Lena display was deleted from Home Assistant."
+    },
+    "announcement_not_collected": {
+      "message": "The display didn't pick up the announcement within {seconds} seconds. Is Lena on its screen and connected?"
+    }
+  },
+  "issues": {
+    "alert_phone_missing": {
+      "title": "Lena can't alert {phone}",
+      "description": "Lena's alerts go to {phone}, but Home Assistant has no such notify action any more (the phone was removed from the companion app, or renamed). Open Settings → Devices & services → Lena → Configure and choose the phone again under **Tell these phones when she's worried**."
+    },
+    "alert_agent_unknown": {
+      "title": "Lena doesn't write with {agent}",
+      "description": "Lena's alerts and briefings are set to be written by **{agent}**, but it isn't a conversation agent she can check, so she doesn't use it. Open Settings → Devices & services → Lena → Configure and choose an agent under **Write alerts in her words with**, or clear it to use Home Assistant's AI Task."
+    },
+    "alert_agent_controls_house": {
+      "title": "Lena doesn't write with {agent}",
+      "description": "Lena's alerts and briefings are set to be written by **{agent}**, but it can control Home Assistant. Those prompts hold outside text, like calendar invitations, that could steer an agent with house control, so she doesn't use it. Open Settings → Devices & services → Lena → Configure and choose an agent with nothing ticked under **Control Home Assistant** for **Write alerts in her words with**, or clear it to use Home Assistant's AI Task."
     }
   }
 }

@@ -16,15 +16,19 @@ answers are better than none. With Configure's "Only one display answers" off, e
 import asyncio
 from dataclasses import dataclass, field
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access, brain
-from .const import CONF_WAKE_ONE, CONF_WAKE_WINDOW, DOMAIN
+from .const import CONF_WAKE_ONE, CONF_WAKE_WINDOW
 from .displays import display_id_of, displays
+from .runtime import loaded_core
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads this module (directly or through hub.py)
 
 
 @dataclass
@@ -40,7 +44,7 @@ class _Round:
 class Arbiter:
     """Gathers the claims for each "Hey Lena" and decides who answers."""
 
-    def __init__(self, hass: HomeAssistant, core) -> None:
+    def __init__(self, hass: HomeAssistant, core: LenaCore) -> None:
         """Decides which display answers when several hear her name."""
         self.hass = hass
         self.core = core
@@ -103,8 +107,8 @@ class LenaWakeView(HomeAssistantView):
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
-        core = hass.data.get(DOMAIN)
-        if core is None or core.arbiter is None:
+        core = loaded_core(hass)
+        if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         try:
             body = await request.json()

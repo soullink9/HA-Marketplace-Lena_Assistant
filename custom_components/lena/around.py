@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 import json
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -48,6 +48,11 @@ from .const import (
     OPEN_LENA,
 )
 from .displays import speakers
+from .replies import as_dict, as_list, as_str
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads this module (directly or through hub.py)
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,7 +67,7 @@ PHOTO_DETAILS_MAX = 1024 * 1024  # bytes of Immich's answer read at most; an ass
 class AroundTheHouse:
     """Goodnight, celebrations, seasons, curiosity, music, shopping, upkeep and the photo on the wall."""
 
-    def __init__(self, hass: HomeAssistant, core) -> None:
+    def __init__(self, hass: HomeAssistant, core: LenaCore) -> None:
         """What she knows around the house, loaded from its store by async_start."""
         self.hass = hass
         self.core = core
@@ -107,7 +112,7 @@ class AroundTheHouse:
 
     def said(self, kind: str) -> str | None:
         """The day she last said something of this kind first (celebration, season, upkeep)."""
-        return self.data["said"].get(kind)
+        return as_str(self.data["said"].get(kind)) or None
 
     def note_said(self, kind: str, day: date) -> None:
         """Remembers that she mentioned [kind] on [day], so she doesn't say it twice."""
@@ -213,12 +218,12 @@ class AroundTheHouse:
                         return_response=True,
                     )
                 tz = dt_util.get_default_time_zone()
-                for cal in (reply or {}).values():
-                    for event in cal.get("events", []):
+                for cal in as_dict(reply).values():
+                    for event in map(as_dict, as_list(as_dict(cal).get("events"))):
                         # Only what's on today: calendars also give events that merely touch the window.
                         if not brain.on_day(str(event.get("start")), str(event.get("end")), start.date(), tz):
                             continue
-                        if (summary := event.get("summary")) and summary not in found:
+                        if (summary := as_str(event.get("summary"))) and summary not in found:
                             found.append(summary)
             except Exception:  # noqa: BLE001 - a calendar problem shouldn't stop her day
                 _LOGGER.warning("Couldn't read the special days calendars", exc_info=True)
@@ -337,7 +342,8 @@ class AroundTheHouse:
         except Exception:  # noqa: BLE001 - no list, no message
             _LOGGER.warning("Couldn't read the shopping list %s", todo, exc_info=True)
             return False
-        items = [i["summary"] for i in ((reply or {}).get(todo) or {}).get("items", []) if i.get("summary")]
+        listed = map(as_dict, as_list(as_dict(as_dict(reply).get(todo)).get("items")))
+        items = [summary for item in listed if (summary := as_str(item.get("summary")))]
         phones = self.phones_of(person)
         if not items or not phones:
             return False
@@ -363,7 +369,7 @@ class AroundTheHouse:
         for tracker in (state.attributes.get("device_trackers") or []) if state else []:
             entry = entities.async_get(tracker)
             device = devices.async_get(entry.device_id) if entry and entry.device_id else None
-            if device is None or entry.platform != "mobile_app":
+            if entry is None or device is None or entry.platform != "mobile_app":
                 continue
             service = f"mobile_app_{slugify(device.name or '')}"
             if self.hass.services.has_service("notify", service) and service not in found:
@@ -377,7 +383,7 @@ class AroundTheHouse:
         that only says it's low). Phones and tablets are left out: they're charged, not changed.
         """
         entities = er.async_get(self.hass)
-        out = []
+        out: list[dict[str, Any]] = []
         for state in self.hass.states.async_all(("sensor", "binary_sensor")):
             if state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 continue
@@ -485,19 +491,19 @@ class AroundTheHouse:
             _LOGGER.debug("Couldn't read the photo's details from Immich", exc_info=True)
             return None
         # Hostile or odd data counts as missing: only text is used, and only from the shapes Immich sends.
-        exif = asset_info.get("exifInfo") if isinstance(asset_info.get("exifInfo"), dict) else {}
+        exif = as_dict(asset_info.get("exifInfo"))
         place = ", ".join(
             p for p in (exif.get("city"), exif.get("state") or exif.get("country")) if isinstance(p, str) and p
         )
-        listed = asset_info.get("people") if isinstance(asset_info.get("people"), list) else []
-        people = [p["name"] for p in listed if isinstance(p, dict) and isinstance(p.get("name"), str) and p["name"]]
+        listed = map(as_dict, as_list(asset_info.get("people")))
+        people = [name for p in listed if (name := as_str(p.get("name")))]
         return {
             "taken": str(
                 asset_info.get("localDateTime") or exif.get("dateTimeOriginal") or asset_info.get("fileCreatedAt") or ""
             )[:10],
             "place": place,
             "people": people,
-            "description": exif["description"].strip()[:200] if isinstance(exif.get("description"), str) else "",
+            "description": as_str(exif.get("description")).strip()[:200],
         }
 
     # ---- Nicknames ---------------------------------------------------------------------------

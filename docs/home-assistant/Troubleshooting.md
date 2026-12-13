@@ -49,6 +49,14 @@ Add the Lena integration first (Settings → Devices & services → Add integrat
 - The sensor has to stay on for two minutes before she worries, so a quick blip doesn't wake anyone.
 - Alerts that arrive with the plain reason instead of her words: check the agent under **Write alerts in her words with** answers in Developer tools → Actions → `conversation.process`.
 
+## A display shows unavailable
+
+Only wall displays go unavailable, after a minute without syncing. Check the tablet is on, on Wi-Fi, and showing Lena (not another app or a screen saver). It comes back by itself at its next sync; Home Assistant's log notes when it stopped and when it's back. See [When a display is unavailable](Integration.md#when-a-display-is-unavailable).
+
+## Something under Repairs mentions Lena
+
+Lena only raises a repair for a setting you need to change: an alert agent that can control the house (or is gone), or an alert phone that's gone. Fix the setting under Lena → Configure and the repair goes away by itself. See [Repairs](Integration.md#repairs).
+
 ## Her feelings don't show in the app
 
 Check Settings → Connections → Home Assistant → **Test connection** in the app. Open `https://<your Home Assistant>/api/lena/context` with the app's token to test: a 403 means that user isn't an admin and isn't chosen under the integration's **Who may use Lena**.

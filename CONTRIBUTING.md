@@ -29,6 +29,7 @@ These apply to every change, by people and by AI assistants alike.
 - Documentation moves with the code: when a function, class or piece of logic changes, its comment, the docs pages that describe it and the changelog change in the same commit.
 - Readable over clever: plain steps over dense one-liners, named helpers over nested expressions, and a comment that says why wherever the reason isn't obvious.
 - Nothing breaks: refactors and new features keep existing behavior and pass `tools/check.py`, the Home Assistant tests and the app build.
+- The integration stays at **Platinum** on Home Assistant's [Integration Quality Scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/): strict typing (mypy), at least 95% test coverage, errors raised with translated messages, and `custom_components/lena/quality_scale.yaml` saying how each rule is met. A change that touches a rule updates its line there.
 
 **Workflow**
 - [Conventional Commits](https://www.conventionalcommits.org/) for every commit: `feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `build:`, `ci:`, `chore:`, `perf:`, optionally with a scope such as `feat(app):` or `fix(integration):`. Turn on the check once per clone with `git config core.hooksPath tools/git-hooks`.
@@ -63,7 +64,7 @@ tests/app/presence_check/run.sh            # wake word loudness and display stat
 tests/app/pairing_check/run.sh             # Set up from your phone: QR codes, the page, its cipher (kotlinc or Gradle; Node for the cipher)
 tests/app/frontend_check/run.sh            # the wake word front end against the original C (needs g++ and a JDK)
 scripts/check_python.sh                # ruff check and format check of all the Python (in a virtualenv: it pip installs)
-scripts/test_home_assistant.sh latest  # the integration in a real Home Assistant (in a virtualenv: it pip installs)
+scripts/test_home_assistant.sh latest  # the integration in a real Home Assistant: mypy (strict), the tests, 95% coverage (in a virtualenv: it pip installs)
 scripts/start_home_assistant.sh        # the newest Home Assistant started with Lena (in a virtualenv: it pip installs)
 ```
 

@@ -162,8 +162,10 @@ async def _async_set_up_pipeline(hass: HomeAssistant, agent: str) -> str | None:
         preferred = assist_pipeline.async_get_pipeline(hass)
         pipeline = await assist_pipeline.async_create_default_pipeline(
             hass,
-            preferred.stt_engine,
-            preferred.tts_engine,
+            # None (no engine) works here, and keeps a text-only preferred pipeline text-only, though Home
+            # Assistant's type for it says str.
+            preferred.stt_engine,  # type: ignore[arg-type]
+            preferred.tts_engine,  # type: ignore[arg-type]
             NAME,
         )
         if pipeline is None:
