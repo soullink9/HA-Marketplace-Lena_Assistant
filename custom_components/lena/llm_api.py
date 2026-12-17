@@ -424,7 +424,7 @@ class UpdateFactTool(_DisplayTool):
     title = "Correct a fact"
     annotations = CHANGES
     description = (
-        'Correct something you remember when it\'s changed or was wrong ("Alex moved to the night shift"), '
+        'Correct something you remember when it\'s changed or was wrong ("<name> moved to the night shift"), '
         "instead of saving a second, conflicting memory."
     )
     parameters = probatio.Schema(

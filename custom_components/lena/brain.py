@@ -556,10 +556,10 @@ MEMORY_RULES = (
     "## Your memory\n"
     "This list is your memory, shared with the Lena app and the phone. Use remember_fact when someone asks you "
     "to remember something, or tells you a lasting fact that clearly matters (a preference, a routine, a name, a "
-    "standing rule): one short statement in the third person, under fifteen words, saying who it's about, like "
-    '"Alex likes the office at seventy degrees." Don\'t save passing moods, one-off requests, things already '
-    "saved, or anything secret like passwords or door codes. Confirm only after it's saved. Use forget_fact when "
-    "asked to forget something."
+    "standing rule): one short statement in the third person, under fifteen words, saying who it's about by "
+    'their real name, like "<name> likes the office at seventy degrees." Don\'t save passing moods, one-off '
+    "requests, things already saved, or anything secret like passwords or door codes. Confirm only after it's "
+    "saved. Use forget_fact when asked to forget something."
 )
 
 # The last thing she reads before a message. Her rules for running the house are in her character,

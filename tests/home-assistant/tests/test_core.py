@@ -233,6 +233,35 @@ async def test_tidy_problems(hass: HomeAssistant, caplog) -> None:
     await core._tidy_if_due()
 
 
+async def test_tidy_agent_error(hass: HomeAssistant) -> None:
+    """On llama.cpp alone (no AI Task) the agent for alerts tidies. When its model writes nothing, Home Assistant
+    answers with an error whose speech is "Unable to get response.": that's reported as the agent failing,
+    never read as her new memory.
+    """
+    hass.states.async_set("conversation.writer", "on", {"supported_features": 0})
+
+    async def failed(call: ServiceCall) -> dict[str, Any]:
+        return {
+            "response": {
+                "response_type": "error",
+                "speech": {"plain": {"speech": "Unable to get response."}},
+                "data": {"code": "unknown"},
+            }
+        }
+
+    _, core = await _core(hass, alert_agent="conversation.writer")
+    hass.services.async_register("conversation", "process", failed, supports_response=SupportsResponse.ONLY)
+    for n in range(tidy.MIN_ITEMS):
+        core.remember(f"Fact number {n}.")
+    before = core.memories()
+    with pytest.raises(
+        tidy.TidyError,
+        match=r"Her model didn't answer: conversation agent \(conversation.writer\) failed: Unable to get response\.",
+    ):
+        await core.async_tidy_memory()
+    assert core.memories() == before
+
+
 async def test_phone_alerts_and_repairs(hass: HomeAssistant) -> None:
     """A chosen phone that's gone from the companion app is a repair, cleared once it's back."""
     _, core = await _core(hass, alert_phones=["notify.mobile_app_gone"])

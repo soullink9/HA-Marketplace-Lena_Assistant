@@ -503,6 +503,11 @@ class LenaCore:
                 problems.append(f"{name}: {err}")
                 continue
             if domain == "conversation":
+                # An agent that failed still answers, with its error as the speech ("Unable to get response."
+                # when the model wrote nothing): that's a failure to report, not a memory list to read.
+                if as_dict(as_dict(reply).get("response")).get("response_type") == "error":
+                    problems.append(f"{name} ({data['agent_id']}) failed: {_spoken(reply) or 'no reason given'}")
+                    continue
                 answer: Any = _spoken(reply)
             else:
                 answer = as_dict(reply).get("data")

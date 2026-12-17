@@ -2,6 +2,11 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+- **Fixed: tidying her memory added people who aren't in it** ("Alex", "Sam"). The tidy request showed the model examples with those names, and it copied them into her real memory. Its examples name nobody now, and it tells the model to use only the names already in each line. Her memory rules and the `update_fact` tool's example use `<name>` instead of a made-up name for the same reason.
+- **Fixed: a failed tidy blamed the answer instead of the agent.** When the agent for alerts gets no reply from its model, Home Assistant answers "Unable to get response.", and Lena read that as the model's memory list ("The answer wasn't a list of memory lines"). Now the log says the agent failed, names it and gives Home Assistant's reason.
+
 ## 2026.12.13
 
 Lena's integration now meets Home Assistant's **Integration Quality Scale** up to **Platinum**, the level Home Assistant asks of its best integrations: strict typing, tests covering 96% of her code, error messages you can read, repairs for settings only you can fix, and documentation for every part. **Update the integration and the app** (the app tells Home Assistant when it's a wall display).

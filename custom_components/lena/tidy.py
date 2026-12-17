@@ -95,7 +95,7 @@ def _details(originals: list[dict[str, Any]]) -> dict[str, Any]:
 
 def instructions(items: list[dict[str, Any]], now: datetime) -> str:
     """The request for the AI Task: her open memory lines, numbered, with their ages and details, and the
-    rules.
+    rules. Its examples name nobody: a model copied example names ("Alex", "Sam") into her real memory.
     """
     numbered = "\n".join(f"{i}. {m['summary']} ({_notes(m, now)})" for i, m in enumerate(items, 1))
     return (
@@ -104,18 +104,19 @@ def instructions(items: list[dict[str, Any]], now: datetime) -> str:
         f"{now:%A, %B} {now.day}, {now.year}.\n\n"
         f"Her memory:\n{numbered}\n\n"
         "Rewrite it, following these rules:\n"
-        '- Combine lines that are about the same thing into one line ("Alex likes coffee." and "Alex takes '
-        'it black." become "Alex likes coffee, black.").\n'
+        "- Combine lines that are about the same thing into one line.\n"
         "- Clarify a vague line into one clear sentence, using only what the lines say. Never invent or "
         "guess facts.\n"
+        "- Use only the names in her memory above, and keep each line about whoever its own lines are about. "
+        "Never add a name, a person or a pet that isn't in the lines it comes from.\n"
         "- Leave out lines that are outdated (a date or event that has passed and was already asked about, a fact a "
         "newer line replaces) or that were only ever for a moment. Keep everything else, even if it's old.\n"
         "- Never combine her own opinions with facts about the household.\n"
         "- Keep each line short, third person, one fact or a few closely related ones.\n"
         "- Keep lines that are fine as they are word for word.\n\n"
         "Give back the new memory as a list of lines. Start each line with the numbers of the lines it comes "
-        'from, in brackets, then the line: "[1, 2] Alex likes coffee, black." for two combined, "[3] Sam has a '
-        'dentist appointment on Friday." for one clarified, "[5] Pat bikes to work." for one kept as it is. '
+        'from, in brackets, then the line: "[1, 2] the combined line" for two combined, "[3] the clarified '
+        'line" for one clarified, "[5] the line as it was" for one kept as it is. '
         "Each number may be used only once; lines you leave out are simply not listed."
     )
 
@@ -124,7 +125,7 @@ def instructions(items: list[dict[str, Any]], now: datetime) -> str:
 # so the model can't answer in prose).
 STRUCTURE = {
     "memories": {
-        "description": "The new memory: one entry per line, each starting with its source numbers in brackets, like [1, 2] Alex likes coffee, black.",
+        "description": "The new memory: one entry per line, each starting with its source numbers in brackets, like [1, 2] the combined line.",
         "required": True,
         "selector": {"text": {"multiple": True}},
     }

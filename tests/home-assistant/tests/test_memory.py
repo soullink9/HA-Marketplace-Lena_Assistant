@@ -57,6 +57,16 @@ def test_tidy_answers() -> None:
     assert "saved today" in notes
 
 
+def test_tidy_examples_name_nobody() -> None:
+    """The tidy request names nobody of its own: a model copied the old examples' "Alex" and "Sam" into her
+    real memory. Only the names in her memory reach the model.
+    """
+    memory = [{"uid": str(n), "summary": f"The porch light is on timer {n}."} for n in range(4)]
+    asked = tidy.instructions(memory, NOW) + str(tidy.STRUCTURE)
+    for name in ("Alex", "Sam", "Pat"):
+        assert name not in asked
+
+
 async def test_memory_list_edits(hass: HomeAssistant) -> None:
     """Editing a line, its follow-up day, ticking it off, and reordering; descriptions say who and whose."""
     await setup(hass)
