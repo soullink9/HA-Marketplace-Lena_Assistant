@@ -16,7 +16,11 @@ curl -H "Authorization: Bearer $LLAMA_API_KEY" http://<llama-server>:8080/props?
 
 ## 2. Raw generation speed
 
-The container log prints the prompt and generation speed (tokens per second) after each request. A 12B model fully on a modern 16 GB card should generate far faster than speech. A low rate points to hardware, drivers, or part of the model on the CPU. Gemma 4 doesn't think before answering unless asked, so there's no hidden reasoning delay.
+The container log prints the prompt and generation speed (tokens per second) after each request. A 12B model fully on a modern 16 GB card should generate far faster than speech. A low rate points to hardware, drivers, or part of the model on the CPU. llama-server lets a model think before answering whenever its chat template can, Gemma 4 included, unless it's started with `LLAMA_ARG_REASONING=off` (`--reasoning off`), as [the example](../../llama-cpp/docker-compose.example.yml) is. Turn it off for Lena: the thinking is a hidden delay before every answer, Home Assistant's llama.cpp integration throws it away, and it counts against her agent's maximum tokens, so a long job like tidying her memory can spend them all thinking and give Home Assistant no answer. To check, ask for a short reply and look for `reasoning_content` in what comes back:
+
+```
+curl -s http://<llama-server>:8080/v1/chat/completions -H "Authorization: Bearer $LLAMA_API_KEY" -H 'Content-Type: application/json' -d '{"model":"gemma-4-12b-it-qat-q4_0","messages":[{"role":"user","content":"Say hi"}]}'
+```
 
 ## 3. Context and prompt size
 

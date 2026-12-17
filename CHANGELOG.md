@@ -5,6 +5,7 @@ Everything in this repository (the Android app and the Home Assistant integratio
 ## [Unreleased]
 
 - **Fixed: tidying her memory added people who aren't in it** ("Alex", "Sam"). The tidy request showed the model examples with those names, and it copied them into her real memory. Its examples name nobody now, and it tells the model to use only the names already in each line. Her memory rules and the `update_fact` tool's example use `<name>` instead of a made-up name for the same reason.
+- **Fixed: her memory tidy got no answer on llama.cpp** ("Unable to get response" in Home Assistant's log). llama-server lets Gemma 4 think before it answers unless told not to, and Home Assistant's llama.cpp integration throws the thinking away while counting it against the agent's maximum tokens (3000). Rewriting a long memory took all of them thinking, so no answer was left. **Add `LLAMA_ARG_REASONING=off` to your llama-server** (the example now has it) and recreate the container. Her replies come sooner too: she was built and tested without thinking. The docs no longer say Gemma 4 doesn't think unless asked; that was true on Ollama only.
 - **Fixed: a failed tidy blamed the answer instead of the agent.** When the agent for alerts gets no reply from its model, Home Assistant answers "Unable to get response.", and Lena read that as the model's memory list ("The answer wasn't a list of memory lines"). Now the log says the agent failed, names it and gives Home Assistant's reason.
 
 ## 2026.12.13

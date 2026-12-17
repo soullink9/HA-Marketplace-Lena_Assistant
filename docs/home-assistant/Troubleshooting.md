@@ -37,6 +37,10 @@ Add the Lena integration first (Settings → Devices & services → Add integrat
 - **She was set up but doesn't answer:** the model isn't on the llama.cpp server. Check her agent's model is spelled exactly as `curl http://<llama-server>:8080/v1/models` lists it.
 - **No pipeline was made:** Home Assistant had no speech-to-text or text-to-speech yet. Add Whisper and Piper (or others), then tick the box again; her agent is kept and the pipeline is added.
 
+## Her memory tidy fails with "Unable to get response"
+
+Home Assistant's log says "Lena didn't tidy her memory: Her model didn't answer: conversation agent (…) failed: Unable to get response." and Home Assistant's own conversation log says "Last content in chat log is not an AssistantContent". The model wrote no answer, almost always because llama-server lets it think first and the thinking used up the agent's maximum tokens (3000 by default) before the answer started: rewriting a long memory takes a lot of thinking. Start llama-server with `LLAMA_ARG_REASONING=off`, as [the example](../../llama-cpp/docker-compose.example.yml) does, recreate the container, and run **Lena: Tidy memory** to check. See [Raw generation speed](Performance-Tuning.md#2-raw-generation-speed) for how to tell whether it thinks.
+
 ## Her feelings don't change
 
 - Open **Configure** on the Lena integration and check her day, people, weather and sensors.

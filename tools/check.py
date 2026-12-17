@@ -519,6 +519,14 @@ check(
     f"{agent_ctx.group(1) if agent_ctx else None})",
 )
 
+# The llama.cpp example turns thinking off. llama-server turns it on for any model whose template can think (Gemma 4
+# can), Home Assistant's llama.cpp integration drops the thinking, and it counts against the agent's maximum tokens:
+# a long job like her memory tidy can spend them all thinking and leave Home Assistant no answer.
+check(
+    "LLAMA_ARG_REASONING=off" in [e.split("#")[0].strip() for e in compose["services"]["llama-server"]["environment"]],
+    "the llama.cpp example turns the model's thinking off (LLAMA_ARG_REASONING=off)",
+)
+
 
 # The reminder the integration sends last, and the copy the personality test sends. Both are plain
 # Python, so they're loaded and compared.
