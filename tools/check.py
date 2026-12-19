@@ -519,12 +519,14 @@ check(
     f"{agent_ctx.group(1) if agent_ctx else None})",
 )
 
-# The llama.cpp example turns thinking off. llama-server turns it on for any model whose template can think (Gemma 4
-# can), Home Assistant's llama.cpp integration drops the thinking, and it counts against the agent's maximum tokens:
-# a long job like her memory tidy can spend them all thinking and leave Home Assistant no answer.
+# Her writing agent has room to think and answer within her context window: llama-server lets Gemma 4 think, and
+# Home Assistant counts the thinking against the agent's maximum tokens (assistant.WRITER_MAX_TOKENS).
+writer_tokens = re.search(r"^WRITER_MAX_TOKENS = (\d+)", (LENA / "assistant.py").read_text(), re.M)
 check(
-    "LLAMA_ARG_REASONING=off" in [e.split("#")[0].strip() for e in compose["services"]["llama-server"]["environment"]],
-    "the llama.cpp example turns the model's thinking off (LLAMA_ARG_REASONING=off)",
+    writer_tokens is not None
+    and agent_ctx is not None
+    and 3000 < int(writer_tokens.group(1)) <= int(agent_ctx.group(1)) // 2,
+    "her writing agent's maximum tokens leave room to think (more than llama.cpp's 3000) within half her context window",
 )
 
 

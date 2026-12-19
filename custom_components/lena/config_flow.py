@@ -100,16 +100,20 @@ def _assistant_fields(hass: HomeAssistant, server: str | None, model: str | None
 
 async def _async_assistant(hass: HomeAssistant, settings: dict[str, Any]) -> dict[str, str]:
     """Sets up her voice assistant when the tick is on (assistant.py), and takes the tick out of
-    [settings] either way, so it's never saved. The form's errors, empty when it worked or wasn't asked.
+    [settings] either way, so it's never saved. With no agent chosen for alerts, her writing agent becomes
+    it, so tidying her memory and her alerts have room to think. The form's errors, empty when it worked
+    or wasn't asked.
     """
     if not settings.pop(CONF_ASSISTANT_SET_UP, False):
         return {}
     try:
-        await assistant.async_set_up(
+        result = await assistant.async_set_up(
             hass, settings.get(CONF_ASSISTANT_SERVER, ""), settings.get(CONF_ASSISTANT_MODEL, "")
         )
     except assistant.SetupError as error:
         return {"base": str(error)}
+    if not settings.get(CONF_ALERT_AGENT):
+        settings[CONF_ALERT_AGENT] = result.writer
     return {}
 
 

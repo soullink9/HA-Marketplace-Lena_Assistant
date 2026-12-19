@@ -1,6 +1,7 @@
 """Lena's integration in a real Home Assistant: setup, entities, her AI tools, the view, events."""
 
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.helpers import llm
@@ -412,6 +413,24 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     assert entry.options["bedrooms"] == ["bedroom"]
     assert "rooms" not in entry.options
     assert hass.states.get("select.lena_mood") is not None  # reloaded fine
+
+
+async def test_set_up_chooses_her_writing_agent(hass: HomeAssistant) -> None:
+    """Setting up her voice assistant chooses Lena writing for alerts and tidying when nothing is chosen there,
+    and leaves an agent someone chose alone.
+    """
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.lena import assistant, config_flow
+
+    made = assistant.SetupResult("conversation.lena", "Lena", "conversation.lena_writing")
+    with patch.object(assistant, "async_set_up", AsyncMock(return_value=made)):
+        empty: dict[str, Any] = {"set_up_assistant": True, "assistant_server": "x", "assistant_model": "m"}
+        assert await config_flow._async_assistant(hass, empty) == {}
+        assert empty["alert_agent"] == "conversation.lena_writing" and "set_up_assistant" not in empty
+        chosen: dict[str, Any] = {"set_up_assistant": True, "alert_agent": "conversation.mine"}
+        assert await config_flow._async_assistant(hass, chosen) == {}
+        assert chosen["alert_agent"] == "conversation.mine"
 
 
 async def test_config_flow_single(hass: HomeAssistant) -> None:
@@ -1132,6 +1151,19 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     assert await briefing() == ""  # that worry was mentioned here already
 
 
+def _stand_in_agents(server: MockConfigEntry) -> Any:
+    """Stands in for the conversation entities a loaded llama.cpp server would make: Lena's agent is
+    conversation.lena and her writing agent conversation.lena_writing.
+    """
+    from custom_components.lena import assistant
+
+    def entity(registry: Any, entry_id: str, subentry_id: str) -> str:
+        unique_id = server.subentries[subentry_id].unique_id
+        return "conversation.lena_writing" if unique_id == assistant.WRITER_UNIQUE_ID else "conversation.lena"
+
+    return entity
+
+
 async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
     """Setting up her voice assistant makes an agent marked as hers on the llama.cpp server (Device control
     then Lena, one line of instructions, Home Assistant's recommended settings) and a pipeline called Lena
@@ -1148,10 +1180,18 @@ async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
     await setup(hass)
     server = MockConfigEntry(domain="llama_cpp", title="llama.cpp", data={"base_url": "http://llama-server:8080/v1"})
     server.add_to_hass(hass)  # not loaded: its entity is stood in for below
-    with patch.object(assistant, "_agent_entity", return_value="conversation.lena"):
+    with patch.object(assistant, "_agent_entity", side_effect=_stand_in_agents(server)):
         result = await assistant.async_set_up(hass, server.entry_id, "gemma-4-12b-it-qat-q4_0")
         again = await assistant.async_set_up(hass, server.entry_id, "gemma-4-27b-it-qat-q4_0")
     assert result.agent == again.agent == "conversation.lena"
+    assert result.writer == again.writer == "conversation.lena_writing"
+    writers = [s for s in server.subentries.values() if s.unique_id == assistant.WRITER_UNIQUE_ID]
+    assert len(writers) == 1 and writers[0].title == "Lena writing"
+    writer = dict(writers[0].data)
+    # Nothing ticked (no house control), and room for a thinking model to think and then answer.
+    assert writer["llm_hass_api"] == [] and writer["recommended"] is False
+    assert writer["max_tokens"] == assistant.WRITER_MAX_TOKENS > 3000
+    assert writer["chat_model"] == "gemma-4-27b-it-qat-q4_0"
     mine = [s for s in server.subentries.values() if s.unique_id == assistant.AGENT_UNIQUE_ID]
     assert len(mine) == 1
     data = dict(mine[0].data)

@@ -256,7 +256,8 @@ async def test_tidy_agent_error(hass: HomeAssistant) -> None:
     before = core.memories()
     with pytest.raises(
         tidy.TidyError,
-        match=r"Her model didn't answer: conversation agent \(conversation.writer\) failed: Unable to get response\.",
+        match=r"Her model didn't answer: conversation agent \(conversation.writer\) failed: Unable to get response\. "
+        r"Usually its model spent all its maximum tokens thinking",
     ):
         await core.async_tidy_memory()
     assert core.memories() == before

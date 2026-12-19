@@ -506,7 +506,11 @@ class LenaCore:
                 # An agent that failed still answers, with its error as the speech ("Unable to get response."
                 # when the model wrote nothing): that's a failure to report, not a memory list to read.
                 if as_dict(as_dict(reply).get("response")).get("response_type") == "error":
-                    problems.append(f"{name} ({data['agent_id']}) failed: {_spoken(reply) or 'no reason given'}")
+                    problems.append(
+                        f"{name} ({data['agent_id']}) failed: {_spoken(reply) or 'no reason given'} Usually its model "
+                        "spent all its maximum tokens thinking: choose Lena writing under Configure → Write alerts "
+                        "in her words with, or raise that agent's Maximum tokens"
+                    )
                     continue
                 answer: Any = _spoken(reply)
             else:

@@ -2,6 +2,12 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+- **Her own writing agent, Lena writing.** Setting up her voice assistant now also makes a second llama.cpp agent on the same server, **Lena writing**: nothing ticked under Control Home Assistant, and **Maximum tokens** 16384 instead of the 3000 that **Recommended** gives. llama-server lets Gemma 4 think before it answers, and Home Assistant's llama.cpp integration counts the thinking against Maximum tokens and then drops it, so rewriting a long memory spent all 3000 thinking and left no answer ("Unable to get response"). Lena writing has room to think and then answer. Setup chooses it under **Write alerts in her words with** when nothing is chosen there; if you chose your own agent, pick Lena writing instead, or untick Recommended on yours and raise its Maximum tokens.
+- When the tidy's agent fails, the log now says how to fix it (choose Lena writing, or raise that agent's Maximum tokens).
+- The example llama.cpp setup no longer turns thinking off, and `tools/check.py` checks her writing agent's room instead. The docs say how to tell whether your server thinks and what it means for her agents ([Performance tuning](docs/home-assistant/Performance-Tuning.md#2-raw-generation-speed), [Troubleshooting](docs/home-assistant/Troubleshooting.md)).
+
 ## 2026.12.17
 
 Her memory tidy works on llama.cpp now and stops making up people. **Update the integration, and add `LLAMA_ARG_REASONING=off` to your llama-server** (then recreate its container); the app doesn't change.

@@ -1,5 +1,5 @@
-"""Setting up Lena's voice assistant for you: a llama.cpp conversation agent called "Lena" and an Assist
-pipeline that uses it.
+"""Setting up Lena's voice assistant for you: a llama.cpp conversation agent called "Lena", an Assist
+pipeline that uses it, and a second agent, "Lena writing", that tidies her memory and writes her alerts.
 
 Lena runs on llama.cpp's llama-server, through Home Assistant's own llama.cpp integration (an
 OpenAI-compatible connection to the server). Without this, an install needs a handful of settings typed
@@ -8,9 +8,10 @@ assistant" text ahead of who she is.
 
 It only runs when you tick "Set up Lena's voice assistant" (when adding her, or later under Configure),
 and it only writes what it made itself: a conversation agent marked as Lena's (its unique id) on the
-llama.cpp server you pick, and a pipeline called "Lena". Running it again puts those settings back. It
-never installs llama.cpp, downloads a model or changes any other agent or pipeline. Her agent ticks Home
-Assistant's own Assist ("Device control") and Lena side by side.
+llama.cpp server you pick, her writing agent beside it, and a pipeline called "Lena". Running it again puts
+those settings back. It never installs llama.cpp, downloads a model or changes any other agent or pipeline.
+Her agent ticks Home Assistant's own Assist ("Device control") and Lena side by side; her writing agent
+ticks nothing, so outside text in what it writes can't control the house (core.writing_agent).
 
 Her context window isn't an agent setting here: llama-server sets it for the model it serves
 (LLAMA_ARG_CTX_SIZE, see llama-cpp/docker-compose.example.yml).
@@ -23,7 +24,7 @@ from types import MappingProxyType
 from typing import Any
 
 from homeassistant.components import assist_pipeline
-from homeassistant.config_entries import ConfigSubentry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, llm
 
@@ -49,6 +50,20 @@ INSTRUCTIONS = "You are Lena. Who you are and how you talk follow below, after H
 # reads (llm_api.py).
 AGENT_APIS = [llm.LLM_API_ASSIST, DOMAIN]
 
+# Her writing agent: the agent for tidying her memory and writing her alerts, used when Configure → "Write
+# alerts in her words with" is empty (setup fills it in). It ticks nothing.
+WRITER_UNIQUE_ID = "lena_writer"
+WRITER_NAME = f"{NAME} writing"
+WRITER_INSTRUCTIONS = "You write for Lena, a household assistant. Do exactly what each request asks."
+
+# The most a writing agent's answer may take, thinking included. llama-server lets a model think whenever its
+# chat template can (Gemma 4 can) unless the server is started with thinking off, and that server may serve
+# more than Lena, so she can't turn it off. Home Assistant's llama.cpp integration counts the thinking against
+# its agent's maximum tokens (3000 when "Recommended" is on) and drops it, so rewriting a long memory could
+# spend all 3000 thinking and leave no answer ("Unable to get response"). This leaves room for the thinking
+# and a full memory list after it, within her context window (CONTEXT_WINDOW) with the request's own tokens.
+WRITER_MAX_TOKENS = 16384
+
 # Her character plus the house's devices and her context come to about 8,000 tokens before anyone says a
 # word; 32768 leaves room for that, Assist's tool results and a conversation. llama-server sets it
 # (LLAMA_ARG_CTX_SIZE in the compose example, which tools/check.py keeps equal to this).
@@ -63,18 +78,31 @@ AGENT_SETTINGS: dict[str, Any] = {
 }
 
 
+# Her writing agent's settings. "Recommended" off is the only way to set its maximum tokens; temperature and
+# top_p are Home Assistant's own recommended values for a llama.cpp agent.
+WRITER_SETTINGS: dict[str, Any] = {
+    "prompt": WRITER_INSTRUCTIONS,
+    "llm_hass_api": [],
+    "recommended": False,
+    "max_tokens": WRITER_MAX_TOKENS,
+    "temperature": 0.7,
+    "top_p": 1.0,
+}
+
+
 class SetupError(Exception):
     """Why setting up her assistant didn't work, in words for the form (a translation key)."""
 
 
 @dataclass
 class SetupResult:
-    """What setup made: the agent's entity, and the pipeline's name (None when Home Assistant had no
-    speech engines to build one with).
+    """What setup made: her agent's entity, the pipeline's name (None when Home Assistant had no speech
+    engines to build one with), and her writing agent's entity.
     """
 
     agent: str
     pipeline: str | None
+    writer: str
 
 
 def llama_cpp_servers(hass: HomeAssistant) -> list[tuple[str, str]]:
@@ -123,29 +151,38 @@ async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupRes
     if existing is not None:
         # Keep any other API someone ticked on her agent; Assist and Lena go back in their places.
         data["llm_hass_api"] = agent_apis(list(existing.data.get("llm_hass_api") or []))
+    agent = await _async_agent(hass, entry, AGENT_UNIQUE_ID, NAME, data)
+    writer = await _async_agent(hass, entry, WRITER_UNIQUE_ID, WRITER_NAME, {**WRITER_SETTINGS, "chat_model": model})
+    return SetupResult(agent, await _async_set_up_pipeline(hass, agent), writer)
+
+
+async def _async_agent(
+    hass: HomeAssistant, entry: ConfigEntry, unique_id: str, title: str, data: dict[str, Any]
+) -> str:
+    """Makes (or puts back) the agent marked [unique_id] on the llama.cpp server [entry], and returns its
+    conversation entity. Raises SetupError when the entity doesn't appear.
+    """
+    existing = next((s for s in entry.subentries.values() if s.unique_id == unique_id), None)
     if existing is None:
         subentry = ConfigSubentry(
             data=MappingProxyType(data),
             subentry_type="conversation",
-            title=NAME,
-            unique_id=AGENT_UNIQUE_ID,
+            title=title,
+            unique_id=unique_id,
         )
         hass.config_entries.async_add_subentry(entry, subentry)
         subentry_id = subentry.subentry_id
     else:
-        hass.config_entries.async_update_subentry(entry, existing, data=data, title=NAME)
+        hass.config_entries.async_update_subentry(entry, existing, data=data, title=title)
         subentry_id = existing.subentry_id
 
     # llama.cpp reloads itself when its agents change, and the agent's entity appears a moment later.
     registry = er.async_get(hass)
-    agent = None
     for _ in range(80):
         if agent := _agent_entity(registry, entry.entry_id, subentry_id):
-            break
+            return agent
         await asyncio.sleep(0.25)
-    if agent is None:
-        raise SetupError("no_agent")
-    return SetupResult(agent, await _async_set_up_pipeline(hass, agent))
+    raise SetupError("no_agent")
 
 
 async def _async_set_up_pipeline(hass: HomeAssistant, agent: str) -> str | None:

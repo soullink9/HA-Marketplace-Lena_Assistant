@@ -10,7 +10,7 @@
           "assistant_model": "Model"
         },
         "data_description": {
-          "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
+          "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), an Assist pipeline called Lena that uses it, and a second agent called Lena writing (nothing ticked, room to think) that tidies her memory and writes her alerts when no other agent is chosen for them. Running it again puts those settings back. It changes no other agent or pipeline.",
           "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
           "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling."
         }
@@ -63,7 +63,7 @@
           "mood_change_chance": "Once a mood has lasted long enough.",
           "moment_minutes": "How long a reaction, like being pleased or exasperated, lasts.",
           "alert_phones": "Phones with the Home Assistant companion app. Tapping the alert opens the Lena app, listening.",
-          "alert_agent": "A conversation agent with nothing ticked under Control Home Assistant, such as a second llama.cpp agent (her alerts and briefings hold outside text, like calendar invitations, so an agent that can control the house isn't used). Without an AI Task in Home Assistant, it also tidies her memory. Empty: alerts send the plain reason, and an AI Task, if you have one, writes her briefings and greetings.",
+          "alert_agent": "A conversation agent with nothing ticked under Control Home Assistant, such as Lena writing, which setting up her voice assistant makes (her alerts and briefings hold outside text, like calendar invitations, so an agent that can control the house isn't used). Without an AI Task in Home Assistant, it also tidies her memory. Empty: alerts send the plain reason, and an AI Task, if you have one, writes her briefings and greetings.",
           "alert_all_clear": "A second alert when the sensor clears, replacing the first.",
           "memory_tidy_days": "She combines lines about the same thing, makes vague ones clear and ticks off outdated ones, at bedtime, then tells you what changed (Lena: Undo memory tidy puts it back). 0 never.",
           "memory_tidy_task": "Only if Home Assistant has an AI Task entity (its llama.cpp integration has none). Without one, the agent chosen above for alerts tidies her memory. Empty: Home Assistant's default AI Task (Settings > System > General > AI suggestions).",
@@ -166,14 +166,14 @@
           },
           "voice_assistant": {
             "name": "Her voice assistant",
-            "description": "The llama.cpp agent and Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
+            "description": "The llama.cpp agents (Lena and Lena writing) and the Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
             "data": {
               "set_up_assistant": "Set up Lena's voice assistant",
               "assistant_server": "llama.cpp server",
               "assistant_model": "Model"
             },
             "data_description": {
-              "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), and an Assist pipeline called Lena that uses it. Running it again puts those settings back. It changes no other agent or pipeline.",
+              "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), an Assist pipeline called Lena that uses it, and a second agent called Lena writing (nothing ticked, room to think) that tidies her memory and writes her alerts when no other agent is chosen for them. Running it again puts those settings back. It changes no other agent or pipeline.",
               "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
               "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling."
             }
