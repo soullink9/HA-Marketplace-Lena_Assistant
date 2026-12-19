@@ -353,9 +353,10 @@ def update_fact(core: LenaCore, old: str, new: str) -> dict[str, Any]:
         )
     if match is None:
         raise AbilityError("Nothing like that is saved; save it as a new memory instead")
+    new = core.memory_text(new)  # too long is refused rather than cut off (brain.MEMORY_MAX)
     for item in core.memory:
         if item.get("status") != "completed" and item["summary"] == match:
-            item["summary"] = new[:300]
+            item["summary"] = new
             break
     core.memory_changed()
-    return {"was": match, "now": new[:300]}
+    return {"was": match, "now": new}

@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, llm
+from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
 from . import abilities, actions, brain, events, history
@@ -43,6 +43,21 @@ ADDS = llm.ToolAnnotations(destructive=False, open_world=False)
 SETS = llm.ToolAnnotations(destructive=False, idempotent=True, open_world=False)
 CHANGES = llm.ToolAnnotations(destructive=True, open_world=False)
 REMOVES = llm.ToolAnnotations(destructive=True, idempotent=True, open_world=False)
+
+
+def checked(tool: llm.Tool, tool_input: llm.ToolInput) -> dict[str, Any]:
+    """The model's arguments, run through the tool's own parameters, as Home Assistant's own tools do:
+    Home Assistant hands a tool what the model wrote without checking it against them, so without this a
+    range, a choice or a type in the schema is only advice (a negative or endless number of hours reached
+    the recorder). What fails comes back to the model as an error it can fix (probatio.Invalid, which Home
+    Assistant's chat log turns into one). Blank values (None, "") are left out, as Home Assistant does for
+    intent tools, and a key the tool doesn't have is dropped, so a model filling in an empty optional or
+    adding a stray key isn't refused for it.
+    """
+    given = {key: value for key, value in tool_input.tool_args.items() if not intent.is_blank_slot_value(value)}
+    result: dict[str, Any] = tool.parameters.extend({}, extra=probatio.REMOVE_EXTRA)(given)
+    return result
+
 
 CHARACTER = Path(__file__).with_name("character.md")
 
@@ -102,7 +117,7 @@ class RememberTool(llm.Tool):
         and tells her what was saved.
         """
         core = _core(hass)
-        args = tool_input.tool_args
+        args = checked(self, tool_input)
         user = llm_context.context.user_id if llm_context.context else None
         item = core.remember(
             args["fact"],
@@ -143,7 +158,7 @@ class ForgetTool(llm.Tool):
         closest few, so she asks which one instead of deleting the wrong memory for good. With nothing
         like it saved she says so, rather than claim to have forgotten something she never knew.
         """
-        removed, choices = _core(hass).forget(tool_input.tool_args["fact"])
+        removed, choices = _core(hass).forget(checked(self, tool_input)["fact"])
         if removed:
             return llm.ToolResult(data={"forgot": removed})
         if choices:
@@ -192,7 +207,8 @@ class FeelTool(llm.Tool):
         self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
     ) -> llm.ToolResult:
         """Sets the moment and reason; false if the moment isn't one of hers."""
-        ok = _core(hass).feel(tool_input.tool_args["moment"], tool_input.tool_args.get("reason", ""))
+        args = checked(self, tool_input)
+        ok = _core(hass).feel(args["moment"], args.get("reason", ""))
         return llm.ToolResult(data={"recorded": ok}, error=not ok)
 
 
@@ -233,7 +249,10 @@ class AddEventTool(llm.Tool):
     async def async_call(
         self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
     ) -> llm.ToolResult:
-        """Adds the event, or tells her what to fix (the error says how) so she can try once more."""
+        """Adds the event, or tells her what to fix (the error says how) so she can try once more. Its
+        arguments aren't run through checked(): events.add_event checks them itself, more kindly (a calendar's
+        name in any case, times it can read, an error saying what to change).
+        """
         args = tool_input.tool_args
         try:
             added = await events.add_event(
@@ -272,7 +291,7 @@ class _DisplayTool(llm.Tool):
         A miss is marked as an error, which Home Assistant hands the model along with the words.
         """
         try:
-            result = self.run(_core(hass), dict(tool_input.tool_args), llm_context.device_id)
+            result = self.run(_core(hass), checked(self, tool_input), llm_context.device_id)
             if isinstance(result, Awaitable):
                 result = await result
             return llm.ToolResult(data=result)
@@ -461,9 +480,10 @@ class HistoryTool(_DisplayTool):
             probatio.Optional(
                 "state", description="Optional. The state asked about: open, on, home, locked"
             ): cv.string,
+            # The same range as the lena.history action (checked() applies it).
             probatio.Optional(
-                "hours", description="Optional. How far back, in hours; today by default"
-            ): probatio.Coerce(float),
+                "hours", description="Optional. How far back, in hours (up to 720); today by default"
+            ): probatio.All(probatio.Coerce(float), probatio.Range(min=0.1, max=history.MAX_HOURS)),
         }
     )
 

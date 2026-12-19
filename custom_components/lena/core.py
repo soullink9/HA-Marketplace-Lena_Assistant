@@ -19,6 +19,7 @@ from homeassistant.components.conversation import ConversationEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -377,7 +378,8 @@ class LenaCore:
         """Adds a fact to her memory and returns the new item. Optionally: who it's [about] (a person or
         household member she knows; anyone else is left out rather than guessed), its [kind] (fact, plan,
         or hers: her own opinion or running joke), a [follow_up] day to come back to it (YYYY-MM-DD, from
-        today to a year ahead), and who told her ([by]).
+        today to a year ahead), and who told her ([by]). A fact longer than brain.MEMORY_MAX is refused
+        (memory_text), not cut short.
 
         With kind nickname it isn't a memory: [fact] is the house's own word for the device or room named
         in [about], saved as its alias in Home Assistant (around.add_nickname, which raises when it can't).
@@ -387,7 +389,7 @@ class LenaCore:
             return {"summary": f'"{fact.strip()}" now means {name}', "kind": brain.NICKNAME, "about": name}
         item: dict[str, Any] = {
             "uid": uuid.uuid4().hex,
-            "summary": fact.strip(),
+            "summary": self.memory_text(fact),
             "status": "needs_action",
             "added": dt_util.now().isoformat(),
         }
@@ -395,6 +397,21 @@ class LenaCore:
         self.memory.append(item)
         self.memory_changed()
         return item
+
+    @staticmethod
+    def memory_text(text: str) -> str:
+        """A memory's words, stripped. Every open memory goes into every prompt, so one longer than
+        brain.MEMORY_MAX is refused with a message saying so: the model (or the person editing her list)
+        says it shorter, instead of her keeping a line cut off mid-sentence.
+        """
+        text = (text or "").strip()
+        if len(text) > brain.MEMORY_MAX:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="memory_too_long",
+                translation_placeholders={"max": str(brain.MEMORY_MAX), "length": str(len(text))},
+            )
+        return text
 
     def memory_details(
         self, about: str | None, kind: str | None, follow_up: str | None, by: str | None

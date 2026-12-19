@@ -69,7 +69,7 @@ class LenaMemory(LenaEntity, TodoListEntity):
         for m in self._core.memory:
             if m["uid"] == item.uid:
                 if item.summary is not None:
-                    m["summary"] = item.summary
+                    m["summary"] = self._core.memory_text(item.summary)  # too long is refused
                 if item.status is not None:
                     m["status"] = str(item.status)
                 if isinstance(item.due, date):

@@ -17,7 +17,7 @@ from typing import Any
 import uuid
 
 MIN_ITEMS = 4  # fewer than this, there's nothing worth tidying
-MAX_TEXT = 300
+MAX_TEXT = 300  # the same as brain.MEMORY_MAX: a tidied line is a memory like any other
 MAX_RETIRED_SHARE = 0.5  # never retire more than half of what she remembers in one go
 
 

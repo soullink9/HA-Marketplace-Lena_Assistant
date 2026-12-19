@@ -1051,6 +1051,90 @@ async def test_update_fact(hass: HomeAssistant) -> None:
     assert "Sam works at the library." in core.memories()
 
 
+async def test_memory_too_long(hass: HomeAssistant) -> None:
+    """Every open memory is in every prompt, so one longer than brain.MEMORY_MAX is refused, whichever way it
+    comes in (her tools, the actions, the to-do list), and nothing is saved or cut off.
+    """
+    from homeassistant.exceptions import ServiceValidationError
+
+    from custom_components.lena import brain
+
+    await setup_with_assist(hass)
+    core = loaded_core(hass)
+    core.remember("Sam likes tea.")
+    longest = "x" * brain.MEMORY_MAX
+    too_long = longest + "x"
+    assert core.remember(f"  {longest}  ")["summary"] == longest  # the limit itself is fine, spaces aside
+    core.forget(longest)
+
+    api = await llm.async_get_api(hass, "lena", context())
+    with pytest.raises(ServiceValidationError) as raised:
+        await api.async_call_tool(llm.ToolInput(tool_name="remember_fact", tool_args={"fact": too_long}))
+    assert raised.value.translation_key == "memory_too_long"
+    with pytest.raises(ServiceValidationError):
+        await api.async_call_tool(
+            llm.ToolInput(tool_name="update_fact", tool_args={"old": "Sam likes tea.", "new": too_long})
+        )
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "remember", {"fact": too_long}, blocking=True, return_response=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "todo", "add_item", {"entity_id": "todo.lena_memory", "item": too_long}, blocking=True
+        )
+    uid = core.memory[0]["uid"]
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "todo", "update_item", {"entity_id": "todo.lena_memory", "item": uid, "rename": too_long}, blocking=True
+        )
+    assert core.memories() == ["Sam likes tea."]
+
+
+async def test_house_history_hours_checked(hass: HomeAssistant) -> None:
+    """Her history tool takes the same hours as the lena.history action: a model's negative or huge number is
+    refused before it reaches the recorder, as a time in the future or one Python can't hold.
+    """
+    import probatio
+
+    from custom_components.lena import history
+
+    await setup_with_assist(hass)
+    api = await llm.async_get_api(hass, "lena", context())
+    for hours in (-5, 0, history.MAX_HOURS + 1, 1e9, "inf"):
+        with pytest.raises(probatio.Invalid):
+            await api.async_call_tool(
+                llm.ToolInput(tool_name="house_history", tool_args={"question": "what_happened", "hours": hours})
+            )
+        with pytest.raises(probatio.Invalid):
+            await hass.services.async_call(
+                DOMAIN, "history", {"question": "what_happened", "hours": hours}, blocking=True, return_response=True
+            )
+
+
+async def test_tool_arguments_checked(hass: HomeAssistant) -> None:
+    """Home Assistant doesn't check a tool's arguments against its parameters, so her tools do: she can't set
+    a moment only the house sets (faking or clearing a worry), while a blank optional or a stray key from the
+    model is let through rather than refused.
+    """
+    import probatio
+
+    await setup_with_assist(hass)
+    api = await llm.async_get_api(hass, "lena", context())
+    with pytest.raises(probatio.Invalid):
+        await api.async_call_tool(
+            llm.ToolInput(tool_name="record_feeling", tool_args={"moment": "Worried", "reason": "Pretending."})
+        )
+    assert hass.states.get("select.lena_moment").state != "Worried"
+    result = await api.async_call_tool(
+        llm.ToolInput(
+            tool_name="remember_fact",
+            tool_args={"fact": "Sam likes tea.", "about": None, "follow_up": "", "confidence": "high"},
+        )
+    )
+    assert result.data == {"saved": "Sam likes tea."}
+    with pytest.raises(probatio.Invalid):
+        await api.async_call_tool(llm.ToolInput(tool_name="house_history", tool_args={"question": "everything"}))
+
+
 async def test_house_history(hass: HomeAssistant, freezer) -> None:
     """From the house's history: when the garage door last opened and for how long, and what happened
     today. The recorder's answer is stood in for, so this checks her reading of it.

@@ -487,6 +487,7 @@ def fade(f: Feelings, worries_left: int) -> Change:
 
 
 MEMORY_CHOICES = 3  # memories offered back when it isn't clear which one was meant
+MEMORY_MAX = 300  # characters of one memory: every open one is in every prompt, so a long one costs every turn
 
 
 def _memory_words(s: str) -> set[str]:

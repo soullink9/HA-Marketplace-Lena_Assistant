@@ -138,7 +138,9 @@ def register(hass: HomeAssistant) -> None:
             probatio.Required("question"): probatio.In(["last_change", "how_long", "what_happened"]),
             probatio.Optional("name"): cv.string,
             probatio.Optional("state"): cv.string,
-            probatio.Optional("hours"): probatio.All(probatio.Coerce(float), probatio.Range(min=0.1, max=24 * 30)),
+            probatio.Optional("hours"): probatio.All(
+                probatio.Coerce(float), probatio.Range(min=0.1, max=history.MAX_HOURS)
+            ),
         },
         lambda core, d: ask_history(hass, d),
         SupportsResponse.ONLY,

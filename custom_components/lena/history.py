@@ -32,6 +32,7 @@ NOTABLE_CLASSES = {
 }
 QUIET = {"unavailable", "unknown"}
 MAX_LINES = 40
+MAX_HOURS = 24 * 30  # how far back a question may look: her tool and the lena.history action both take this
 
 
 class HistoryError(ValueError):

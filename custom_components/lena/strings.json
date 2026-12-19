@@ -524,6 +524,9 @@
     "no_tidy_to_undo": {
       "message": "There's no tidy to undo."
     },
+    "memory_too_long": {
+      "message": "That's too long for one memory ({length} characters; at most {max}). Say it shorter, in one sentence."
+    },
     "nickname_missing": {
       "message": "Give a short nickname, like \"the big light\"."
     },
