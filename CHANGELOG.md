@@ -2,6 +2,18 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+She says her own lines as soon as you walk in, and knows what she just said. **Update the integration**; the app doesn't change.
+
+- **Speaking first comes at once.** She used to start writing the morning briefing, a welcome home or a worry only when the motion sensor saw you, and the model took most of a minute (more now that it thinks first), so you'd often left the room before she spoke. Now she writes what she'd say first on each display ahead, in the background: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When you walk in she says it at once. A line is used only while it's still about the same thing, and the morning briefing and late routines are written again after half an hour so the weather and time stay right. A display gets lines written ahead once it has asked (the first time someone comes in after updating) and keeps them while it asks at least weekly. See [Speaking first](docs/home-assistant/Integration.md#speaking-first).
+- **"Say that again" works after she speaks on her own.** What she said without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) was never part of a conversation, so asking her to repeat it found nothing. For half an hour, her context on that display now carries the last three things she said there, word for word.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.13)
+
 ## 2026.12.19
 
 Her memory tidy works on a llama-server that thinks, with nothing changed on the server. **Update the integration, then tick Configure → Set up Lena's voice assistant once** to make her new writing agent; the app doesn't change. This replaces 2026.12.17's advice to turn thinking off on llama-server: leave your server as your other uses need it.

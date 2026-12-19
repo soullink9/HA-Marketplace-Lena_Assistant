@@ -25,15 +25,21 @@ never twice within half an hour on the same display, and, except for worries, no
 not while Do not disturb is on (switch.lena_do_not_disturb) and no more than the day's number (Configure).
 What's been said is kept, so a restart of Home Assistant doesn't bring the morning briefing back, and the
 last few are on the Lena Spoke first sensor with why.
+
+Her lines are written by a model, which takes a while, so they're written ahead (Briefings.prepare_soon) and
+said the moment someone comes in. What she said goes into her context on that display for a while
+(Hub.note_said, brain.said_aloud), so "say that again" works.
 """
 
 import asyncio
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
@@ -54,126 +60,280 @@ _LOGGER = logging.getLogger(__name__)
 TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins", "yard waste", "compost")
 
 
+# Writing ahead: her lines are written by a model, which can take most of a minute (longer when it thinks
+# first), and someone coming in doesn't wait that long; they've often left again. So what she'd say first on a
+# display is written in the background before anyone comes in, and said the moment someone does. A line written
+# ahead is said only while it's still about the same thing (Plan.key); a few go stale with the clock too.
+PREPARE_MINUTES = 5  # how often she looks again at what she'd say first
+STALE_MINUTES = {"morning": 30, "heading_out": 60, "routine": 30}  # these mention the weather or the time
+ASKED_DAYS = 7  # only displays that asked lately (that watch a Speaking first sensor) get lines written ahead
+
+
+@dataclass
+class Plan:
+    """What she'd say first on a display right now, before it's written."""
+
+    kind: str  # worry, welcome, morning, heading_out, follow_up, routine, celebration, season, upkeep
+    key: str  # what it's about: a line written ahead is said only for the same kind and key
+    write: Callable[[], Coroutine[Any, Any, str]]
+    mark: Callable[[], None]  # remembers it as said, so it isn't said again
+    listen: bool = False  # said through the display's announcement, which then listens
+    celebrate: bool = False  # the script or scene chosen to celebrate with runs too
+
+
+@dataclass
+class Ready:
+    """A line being written, or written, ahead for one display."""
+
+    kind: str
+    key: str
+    at: datetime
+    task: asyncio.Task[str]
+
+    def usable(self, plan: Plan, now: datetime) -> bool:
+        """Whether this is still the line for [plan]: about the same thing, not failed, not stale."""
+        if (self.kind, self.key) != (plan.kind, plan.key):
+            return False
+        if not self.task.done():
+            return True
+        if self.task.cancelled() or self.task.exception() is not None:
+            return False
+        limit = STALE_MINUTES.get(self.kind)
+        return limit is None or now - self.at < timedelta(minutes=limit)
+
+
 class Briefings:
-    """What's been said first on each display, kept between restarts."""
+    """What's been said first on each display, kept between restarts, and what's written ahead."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """What she has said first on each display, loaded by async_load."""
         self.hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.briefings")
-        # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso}
+        # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso, "asked": iso}
         self._said: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
+        self._ready: dict[str, Ready] = {}  # device id -> the line written ahead for it
+        self._preparing: asyncio.Task[None] | None = None
+        self._again = False  # something changed while writing ahead: look again when done
 
     async def async_load(self) -> None:
         """Reads what she has said first on each display from its store."""
         self._said = (await self._store.async_load() or {}).get("displays", {})
 
+    @callback
+    def async_stop(self) -> None:
+        """Stops writing ahead (Lena is unloading)."""
+        if self._preparing:
+            self._preparing.cancel()
+        for ready in self._ready.values():
+            ready.task.cancel()
+        self._ready.clear()
+
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {"displays": self._said}, 5)
 
     async def something_to_say(self, core: LenaCore, device: dr.BaseDeviceEntry) -> str:
-        """What to say on [device] as someone comes in, or "" (most of the time). A follow-up asked with
-        listening is said through the display's announcement instead, so it can listen, and "" comes back.
+        """What to say on [device] as someone comes in, or "" (most of the time). Written ahead when it could
+        be ([prepare_soon]), else now. A follow-up asked with listening is said through the display's
+        announcement instead, so it can listen, and "" comes back.
         """
         async with self._lock:  # two sensors at once never both get the briefing
             now = dt_util.now()
             said = self._said.setdefault(device.id, {})
+            if said.get("asked", "")[:10] != now.date().isoformat():
+                said["asked"] = now.isoformat()  # this display watches a sensor: write ahead for it
+                self._save()
             reported = core.hub.reported.get(device.id) if core.hub else None
             busy = bool(reported and reported.phase not in (None, "idle"))
-            spoken = spoken_today(core, now)
-            around = core.around
-            today = now.date()
-
-            def may(kind: str) -> bool:
-                return brain.may_speak(
-                    kind,
-                    now,
-                    dt_util.parse_datetime(said.get("last") or ""),
-                    spoken["count"],
-                    int(core.opt(CONF_SPEAK_DAILY) or 0),
-                    core.quiet(device.id),
-                    busy,
-                    bool(core.presence.get("do_not_disturb")),
-                )
-
-            kind, text, listen = "", "", False
-            f = core.feelings
-            worry = (
-                f"{f.moment_reason}|{f.moment_since.isoformat() if f.moment_since else ''}"
-                if f.moment == "Worried"
-                else None
-            )
-            morning_start = core._wake_bed()[0]
-            morning = morning_start <= now.time() < datetime.strptime("12:00", "%H:%M").time()
-            welcome = [name for name, at in core.welcomes.items() if now - at < timedelta(minutes=WELCOME_MINUTES)]
-            if worry and said.get("worry") != worry and may("worry"):
-                kind, said["worry"] = "worry", worry
-                text = (
-                    await core._in_her_words("Worried", f.moment_reason)
-                    or f"Something needs attention: {f.moment_reason}"
-                )
-            elif welcome and may("welcome"):
-                kind = "welcome"
-                for name in welcome:
-                    core.welcomes.pop(name, None)
-                text = await welcome_home(core, device, welcome)
-            elif morning and said.get("morning") != now.date().isoformat() and may("morning"):
-                kind, said["morning"] = "morning", now.date().isoformat()
-                text = await morning_briefing(core, device)
-                if text and around.special_days() and around.said("celebration") != today.isoformat():
-                    around.note_said("celebration", today)  # the briefing greeted the day
-                    await around.celebrate()
-            elif (
-                morning
-                and core.speaks_first("heading_out")
-                and said.get("heading_out") != now.date().isoformat()
-                and device.area_id in (core.opt(CONF_ENTRANCES) or [])
-                and may("heading_out")
-            ):
-                said["heading_out"] = now.date().isoformat()  # looked at once a day, said or not
-                text = await heading_out(core)
-                kind = "heading_out" if text else ""
-            elif core.speaks_first("follow_up") and (item := follow_up_for(core, now)) and may("follow_up"):
-                kind, item["asked"] = "follow_up", now.isoformat()
-                core.memory_changed()
-                listen = bool(core.opt(CONF_FOLLOW_UP_LISTEN))
-                text = await follow_up(core, item)
-            elif core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
-                kind = "routine"
-                core.routines.mention(late[0])
-                text = await routine_late(core, late[1], late[2], now)
-            elif (
-                core.speaks_first("celebration")
-                and (special := around.special_days())
-                and around.said("celebration") != today.isoformat()
-                and may("celebration")
-            ):
-                kind = "celebration"
-                around.note_said("celebration", today)
-                text = await celebration(core, device, special)
-                await around.celebrate()
-            elif (
-                core.speaks_first("season")
-                and (season := around.season_today(today))
-                and around.said("season") != today.isoformat()
-                and may("season")
-            ):
-                kind = "season"
-                around.note_said("season", today)
-                text = await seasonal(core, season)
-            elif core.speaks_first("upkeep") and (low := around.upkeep_to_mention(today)) and may("upkeep"):
-                kind = "upkeep"
-                around.upkeep_mentioned(low, today)
-                text = await upkeep(core, low)
+            plan = self._plan(core, device, now, busy)
+            if plan is None:
+                return ""
+            plan.mark()
+            ready = self._ready.pop(device.id, None)
+            text = await ready.task if ready and ready.usable(plan, now) else await plan.write()
+            if plan.celebrate:
+                await core.around.celebrate()
             if text:
                 said["last"] = now.isoformat()
                 self._save()
-                note_spoken(core, now, kind, device.name_by_user or device.name or "", text)
-            if text and listen:
+                note_spoken(core, now, plan.kind, device.name_by_user or device.name or "", text)
+            self.prepare_soon(core)  # the next thing, if there is one
+            if text and plan.listen:
                 core.hub.send([device], "announce", {"message": text, "listen": True, "chime": False})
                 return ""
+            if text:
+                core.hub.note_said(device.id, text)
             return text
+
+    def _plan(
+        self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime, busy: bool, ahead: bool = False
+    ) -> Plan | None:
+        """What she'd say first on [device] now, in this order, the first that applies (see the top of this
+        file), or None. Changes nothing until the plan is marked. [ahead] when it's for writing ahead: the
+        display's half hour since it last spoke may be over by the time someone comes in, so it doesn't count.
+        """
+        said = self._said.get(device.id, {})
+        spoken = spoken_today(core, now)
+        around = core.around
+        today = now.date()
+        day = today.isoformat()
+
+        def may(kind: str) -> bool:
+            return brain.may_speak(
+                kind,
+                now,
+                None if ahead else dt_util.parse_datetime(said.get("last") or ""),
+                spoken["count"],
+                int(core.opt(CONF_SPEAK_DAILY) or 0),
+                core.quiet(device.id),
+                busy,
+                bool(core.presence.get("do_not_disturb")),
+            )
+
+        def remember(kind: str, value: str) -> Callable[[], None]:
+            def mark() -> None:
+                self._said.setdefault(device.id, {})[kind] = value
+
+            return mark
+
+        f = core.feelings
+        worry = (
+            f"{f.moment_reason}|{f.moment_since.isoformat() if f.moment_since else ''}"
+            if f.moment == "Worried"
+            else None
+        )
+        morning = core._wake_bed()[0] <= now.time() < datetime.strptime("12:00", "%H:%M").time()
+        welcome = [name for name, at in core.welcomes.items() if now - at < timedelta(minutes=WELCOME_MINUTES)]
+        if worry and said.get("worry") != worry and may("worry"):
+            reason = f.moment_reason
+
+            async def worried() -> str:
+                return await core._in_her_words("Worried", reason) or f"Something needs attention: {reason}"
+
+            return Plan("worry", worry, worried, remember("worry", worry))
+        if welcome and may("welcome"):
+
+            def welcomed() -> None:
+                for name in welcome:
+                    core.welcomes.pop(name, None)
+
+            return Plan("welcome", ", ".join(welcome), lambda: welcome_home(core, device, welcome), welcomed)
+        if morning and said.get("morning") != day and may("morning"):
+            # The briefing greets the day when it's special.
+            celebrate = bool(around.special_days()) and around.said("celebration") != day
+
+            def briefed() -> None:
+                self._said.setdefault(device.id, {})["morning"] = day
+                if celebrate:
+                    around.note_said("celebration", today)
+
+            return Plan("morning", day, lambda: morning_briefing(core, device), briefed, celebrate=celebrate)
+        if (
+            morning
+            and core.speaks_first("heading_out")
+            and said.get("heading_out") != day
+            and device.area_id in (core.opt(CONF_ENTRANCES) or [])
+            and may("heading_out")
+        ):
+            # Looked at once a day, said or not: on a dry day the line is "" and nothing is said.
+            return Plan("heading_out", day, lambda: heading_out(core), remember("heading_out", day))
+        if core.speaks_first("follow_up") and (item := follow_up_for(core, now)) and may("follow_up"):
+            asked = item
+
+            def followed() -> None:
+                asked["asked"] = now.isoformat()
+                core.memory_changed()
+
+            return Plan(
+                "follow_up",
+                str(item.get("uid") or item["summary"]),
+                lambda: follow_up(core, asked),
+                followed,
+                listen=bool(core.opt(CONF_FOLLOW_UP_LISTEN)),
+            )
+        if core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
+            name, words, groups = late
+            return Plan(
+                "routine",
+                name,
+                lambda: routine_late(core, words, groups, now),
+                lambda: core.routines.mention(name),
+            )
+        if (
+            core.speaks_first("celebration")
+            and (special := around.special_days())
+            and around.said("celebration") != day
+            and may("celebration")
+        ):
+            days = special
+            return Plan(
+                "celebration",
+                ", ".join(days),
+                lambda: celebration(core, device, days),
+                lambda: around.note_said("celebration", today),
+                celebrate=True,
+            )
+        if (
+            core.speaks_first("season")
+            and (season := around.season_today(today))
+            and around.said("season") != day
+            and may("season")
+        ):
+            what = season
+            return Plan(
+                "season", "; ".join(what), lambda: seasonal(core, what), lambda: around.note_said("season", today)
+            )
+        if core.speaks_first("upkeep") and (low := around.upkeep_to_mention(today)) and may("upkeep"):
+            running = low
+            return Plan(
+                "upkeep",
+                ", ".join(str(r.get("id")) for r in running),
+                lambda: upkeep(core, running),
+                lambda: around.upkeep_mentioned(running, today),
+            )
+        return None
+
+    @callback
+    def prepare_soon(self, core: LenaCore) -> None:
+        """Writes ahead, in the background, what she'd say first on each display that watches a Speaking
+        first sensor, so it's ready the moment someone comes in. Called every few minutes, and when
+        something to say comes up (a worry, someone home, her morning).
+        """
+        if self._preparing and not self._preparing.done():
+            self._again = True
+            return
+        self._preparing = self.hass.async_create_background_task(self._prepare(core), "Lena writing ahead")
+
+    async def _prepare(self, core: LenaCore) -> None:
+        """One display at a time, so her model isn't asked for them all at once."""
+        while True:
+            self._again = False
+            if not core.writes():
+                self._ready.clear()  # said plainly, a line takes no time to write
+                return
+            now = dt_util.now()
+            for device in displays(self.hass, core.entry.entry_id):
+                asked = dt_util.parse_datetime(self._said.get(device.id, {}).get("asked") or "")
+                if asked is None or now - asked > timedelta(days=ASKED_DAYS):
+                    continue
+                async with self._lock:
+                    plan = self._plan(core, device, dt_util.now(), busy=False, ahead=True)
+                    ready = self._ready.get(device.id)
+                    if plan is None:
+                        self._ready.pop(device.id, None)
+                        continue
+                    if ready and ready.usable(plan, dt_util.now()):
+                        continue
+                    ready = Ready(
+                        plan.kind,
+                        plan.key,
+                        dt_util.now(),
+                        self.hass.async_create_background_task(plan.write(), f"Lena writing ahead: {plan.kind}"),
+                    )
+                    self._ready[device.id] = ready
+                await asyncio.wait([ready.task])
+            if not self._again:
+                return
 
 
 WELCOME_MINUTES = 30  # a welcome home waits this long for a display to see them

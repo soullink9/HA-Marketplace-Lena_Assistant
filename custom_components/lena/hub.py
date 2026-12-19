@@ -27,8 +27,9 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
+from homeassistant.util import dt as dt_util
 
-from . import access
+from . import access, brain
 from .const import SIGNAL_AVAILABLE, SIGNAL_PHASE
 from .displays import display_id_of, displays
 from .runtime import loaded_core
@@ -91,6 +92,9 @@ class Hub:
         self.reported: dict[str, Reported] = {}
         self._quiet_timers: dict[str, CALLBACK_TYPE] = {}  # wall display -> its OFFLINE_SECONDS timer
         self._offline: set[str] = set()  # wall displays that stopped syncing
+        # What she said aloud on each display on her own lately (announcements, speaking first), for her
+        # context there (brain.said_aloud), so she can say it again.
+        self.said: dict[str, list[tuple[datetime, str]]] = {}
 
     @callback
     def async_stop(self) -> None:
@@ -154,7 +158,16 @@ class Hub:
             command = Command(self._seq, device.id, kind, data)
             self._queue.append(command)
             sent.append(command)
+            if kind == "announce" and data.get("message"):
+                self.note_said(device.id, str(data["message"]))
         return sent
+
+    @callback
+    def note_said(self, device_id: str, text: str) -> None:
+        """Remembers that she said [text] aloud on a display without being asked (brain.said_aloud)."""
+        said = self.said.setdefault(device_id, [])
+        said.append((dt_util.now(), text))
+        del said[: -brain.SAID_KEPT]
 
     async def collected(self, command: Command, timeout: float) -> bool:
         """Waits until the display has collected [command]; False if it didn't within [timeout] seconds."""

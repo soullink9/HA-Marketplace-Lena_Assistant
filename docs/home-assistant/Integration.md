@@ -158,6 +158,10 @@ Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. 
 
 The briefing is written in her words by the conversation agent chosen for alerts (Configure), or Home Assistant's AI Task, from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
+**Written ahead, said at once.** A model can take most of a minute to write a line (longer when it thinks first), so she writes what she'd say first on each display in the background, before anyone comes in: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When someone comes in she says it at once. A line is said only while it's still about the same thing; the morning briefing and a late routine are written again after half an hour, the heads-up by the door after an hour, so the weather and the time in them stay right. Only displays that asked in the last week get lines written ahead (one with a Speaking first sensor asks the first time someone comes in), and nothing is written ahead when nothing writes in her words.
+
+**"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
+
 **Check these when everyone leaves** (same section): doors, windows, the garage or locks that may be open while someone's home. When everyone's been out for 5 minutes and one is still open or unlocked, the alert phones get "Everyone's out and the garage door is open."
 
 ## Around the house

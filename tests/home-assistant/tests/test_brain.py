@@ -337,3 +337,14 @@ def test_describe() -> None:
     assert "Just now: Delighted." in text and "Why: Good news." in text and "Still with you: something." in text
     assert "Why:" not in brain.describe(f, catalog, with_reasons=False)
     assert brain._parse_iso(None) is None and brain._parse_iso("garbled") is None
+
+
+def test_said_aloud() -> None:
+    """What she said on her own lately, last three, quoted whole; nothing older than half an hour."""
+    now = datetime(2026, 12, 19, 8, 0)
+    said = [(now - timedelta(minutes=40), "old"), *((now - timedelta(minutes=m), f"line {m}") for m in (9, 5, 3, 1))]
+    text = brain.said_aloud(said, now)
+    assert "old" not in text and "line 9" not in text
+    assert "- At 7:55 AM: «line 5»" in text and "«line 1»" in text
+    assert brain.said_aloud([(now, "x" * 1200 + " «y»")], now).count("x") == brain.SAID_MAX
+    assert brain.said_aloud([(now - timedelta(minutes=31), "gone")], now) == ""

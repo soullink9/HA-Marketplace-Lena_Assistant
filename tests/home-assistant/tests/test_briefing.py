@@ -2,6 +2,7 @@
 nothing can write them, and the display's briefing address.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
@@ -234,3 +235,125 @@ async def test_briefing_address_before_setup(hass: HomeAssistant, hass_client) -
         assert (await client.post(path, json={"id": "x"})).status == 404
     assert (await client.get("/api/lena/context")).status == 404
     assert (await client.get("/api/lena/media")).status == 404
+
+
+async def test_written_ahead(hass: HomeAssistant, hass_client, freezer) -> None:
+    """What she'd say first is written before anyone comes in, for displays that watch a sensor, and said at
+    once; a line about something else, or a stale one, is written again.
+    """
+    core, device, _ = await _lena(hass, hass_client)
+    day = dt_util.start_of_local_day() + timedelta(days=1)
+    freezer.move_to(day + timedelta(hours=14))
+    asked = _written(core, "Welcome back, Alex!")
+    core.writes = lambda: True  # type: ignore[method-assign]
+    core.welcomes["Alex"] = dt_util.now()
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert asked == []  # this display never asked: nothing written ahead for it
+    core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
+    core._write_ahead()
+    core.briefings.prepare_soon(core)  # while writing: looks again when done
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 1 and "walked into the Hall" in asked[0]
+    assert await core.briefings.something_to_say(core, device) == "Welcome back, Alex!"
+    assert len(asked) == 1  # said the line written ahead
+    # A routine running late, written ahead, but it goes stale with the clock: written again.
+    groups = {
+        "weekday": {"usual": 14 * 60, "spread": 5, "days": 10},
+        "weekend": {"usual": 14 * 60, "spread": 5, "days": 4},
+    }
+    core.routines.to_mention = lambda now: ("sensor.coffee", "Coffee", groups)  # type: ignore[method-assign]
+    core.routines.mention = lambda entity_id: None  # type: ignore[method-assign]
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 2
+    core.briefings.prepare_soon(core)  # still fresh: not written again
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 2
+    freezer.move_to(day + timedelta(hours=15))
+    core.briefings._said[device.id]["last"] = None
+    assert await core.briefings.something_to_say(core, device) == "Welcome back, Alex!"
+    assert len(asked) == 3
+    # Nothing left to say: what was written ahead is dropped.
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert device.id in core.briefings._ready  # the next thing, written ahead right after
+    core.routines.to_mention = lambda now: None  # type: ignore[method-assign]
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert device.id not in core.briefings._ready
+    # Nothing can write in her words: plain lines need no writing ahead.
+    core.writes = lambda: False  # type: ignore[method-assign]
+    core.briefings._ready[device.id] = briefing.Ready(
+        "x", "y", dt_util.now(), hass.async_create_task(asyncio.sleep(0, ""))
+    )
+    assert core.briefings._ready
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert core.briefings._ready == {}
+
+
+async def test_said_while_still_writing(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Someone comes in while the line is still being written ahead: she waits for it rather than starting
+    over; one that failed is written again; unloading stops the writing.
+    """
+    core, device, _ = await _lena(hass, hass_client)
+    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    core.writes = lambda: True  # type: ignore[method-assign]
+    core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
+    go = asyncio.Event()
+    asked: list[str] = []
+
+    async def write(prompt: str, **kwargs: Any) -> str | None:
+        asked.append(prompt)
+        await go.wait()
+        return "Hi, Alex."
+
+    core.in_her_words = write  # type: ignore[method-assign]
+    core.welcomes["Alex"] = dt_util.now()
+    core.briefings.prepare_soon(core)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert len(asked) == 1
+    saying = hass.async_create_task(core.briefings.something_to_say(core, device))
+    await asyncio.sleep(0)
+    go.set()
+    assert await saying == "Hi, Alex."
+    assert len(asked) == 1
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    async def broken() -> str:
+        raise RuntimeError
+
+    failed = hass.async_create_task(broken())
+    await asyncio.wait([failed])
+    plan = briefing.Plan("welcome", "Alex", broken, lambda: None)
+    assert not briefing.Ready("welcome", "Alex", dt_util.now(), failed).usable(plan, dt_util.now())
+    go.clear()
+    core.welcomes["Sam"] = dt_util.now()
+    core.briefings.prepare_soon(core)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    writing = core.briefings._ready[device.id].task
+    assert await hass.config_entries.async_unload(core.entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert writing.cancelled()
+
+
+async def test_says_what_she_said(hass: HomeAssistant, hass_client, freezer) -> None:
+    """What she said on a display on her own (speaking first, an announcement) is in her context there for
+    a while, so she can say it again.
+    """
+    core, device, _ = await _lena(hass, hass_client)
+    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    _written(core, "Welcome home, Alex. The «heating» is on.")
+    core.welcomes["Alex"] = dt_util.now()
+    assert await core.briefings.something_to_say(core, device) == "Welcome home, Alex. The «heating» is on."
+    core.hub.send([device], "announce", {"message": "Dinner's ready", "listen": False, "chime": True})
+    core.hub.send([device], "announce", {"message": "", "media": "/doorbell.mp3"})  # a sound: nothing said
+    context = core.context(device_id=device.id)
+    assert "## What you just said here on your own" in context
+    assert "«Welcome home, Alex. The heating is on.»" in context
+    assert "«Dinner's ready»" in context
+    assert "What you just said" not in core.context(device_id="another")
+    freezer.move_to(dt_util.now() + timedelta(minutes=31))
+    assert "What you just said" not in core.context(device_id=device.id)

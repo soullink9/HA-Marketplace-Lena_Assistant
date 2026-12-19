@@ -149,7 +149,7 @@ Pick a motion sensor under Settings → Wall display → Screensaver → **Speak
 - **In the morning** (from her morning time in the integration's Configure until noon), once a day: a short greeting and briefing, the weather from your own weather station, today's calendar, trash or recycling if it's today, anything that needs attention.
 - **When something at home needs attention** that she hasn't mentioned on that display yet: once.
 
-Never more than once every half hour on the same display.
+Never more than once every half hour on the same display. She writes what she'd say ahead of time, so she says it as soon as you walk in, and if you ask "what did you say?" afterwards she knows.
 
 In the integration (Configure → Speaking first) she can also welcome you home, tell you to take an umbrella on a display by the door, ask how something went, or mention a habit that's late. Those are off until you tick them, and never in a bedroom at night or while **Do not disturb** is on. See [Speaking first](../home-assistant/Integration.md#speaking-first).
 

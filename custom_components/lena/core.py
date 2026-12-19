@@ -25,6 +25,7 @@ from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
     async_track_time_change,
+    async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -32,7 +33,7 @@ import yaml
 
 from . import brain, tidy
 from .around import AroundTheHouse
-from .briefing import Briefings
+from .briefing import PREPARE_MINUTES, Briefings
 from .const import (
     CONF_ALERT_AGENT,
     CONF_ALERT_ALL_CLEAR,
@@ -245,6 +246,7 @@ class LenaCore:
             async_track_time_change(hass, self._on_morning, hour=wake.hour, minute=wake.minute, second=wake.second),
             async_track_time_change(hass, self._on_bedtime, hour=bed.hour, minute=bed.minute, second=bed.second),
             async_track_time_change(hass, self._on_hour, minute=7, second=0),
+            async_track_time_interval(hass, self._write_ahead, timedelta(minutes=PREPARE_MINUTES)),
         ]
         if self.people:
             self._unsubs.append(async_track_state_change_event(hass, self.people, self._on_person))
@@ -264,6 +266,14 @@ class LenaCore:
         for cancel in self._timers.values():
             cancel()
         self._timers.clear()
+        self.briefings.async_stop()
+
+    @callback
+    def _write_ahead(self, now: datetime | None = None) -> None:
+        """Writes ahead what she'd say first on her displays (briefing.py), every few minutes and when
+        something to say comes up.
+        """
+        self.briefings.prepare_soon(self)
 
     # ---- Applying changes ------------------------------------------------------------------
 
@@ -289,6 +299,8 @@ class LenaCore:
             f.moment_reason = change.moment_reason if change.moment != brain.NOTHING else ""
             f.moment_since = now if change.moment != brain.NOTHING else None
             self._schedule_fade()
+            if change.moment == "Worried":
+                self._write_ahead()
         _LOGGER.debug("%s: mood %s, energy %s, moment %s", source, f.mood, f.energy, f.moment)
         self._changed()
 
@@ -618,6 +630,8 @@ class LenaCore:
                 text += "\n" + hers
             parts.append(text)
         parts += self.around.context(person, device_id, talking)
+        if device_id and (said := brain.said_aloud(self.hub.said.get(device_id, []), now)):
+            parts.append(said)
         return "\n\n".join(parts)
 
     # ---- Who and where ---------------------------------------------------------------------
@@ -717,6 +731,7 @@ class LenaCore:
         self.apply(
             brain.morning(self.feelings, self.catalog, special, self._weather(), self._rng, self._daylight()), "morning"
         )
+        self._write_ahead()  # the morning briefing
 
     @callback
     def _on_bedtime(self, now: datetime) -> None:
@@ -768,6 +783,7 @@ class LenaCore:
             self.apply(brain.arrived(self.catalog, new.name, away, float(self.opt(CONF_AWAY_HOURS))), "arrived")
             if away >= float(self.opt(CONF_AWAY_HOURS)) and self.speaks_first("welcome"):
                 self.welcomes[new.name] = dt_util.now()  # said by the first display that sees them (briefing.py)
+                self._write_ahead()
         self._check_empty_house()
 
     @callback
@@ -969,6 +985,10 @@ class LenaCore:
             "one or two short sentences, no greeting, no emoji. Reply with only the notification."
         )
         return await self.in_her_words(prompt, seconds=45, limit=300)
+
+    def writes(self) -> bool:
+        """Whether something writes in her words ([in_her_words]): an agent for alerts, or an AI Task."""
+        return self.writing_agent() is not None or has_ai_task(self.hass)
 
     def writing_agent(self) -> str | None:
         """The conversation agent chosen for alerts (Configure), only when it can't control the house.

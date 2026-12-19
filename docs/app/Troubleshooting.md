@@ -91,6 +91,12 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 - It needs the Lena integration, the display put in a room, and a sensor under Settings → Wall display → Screensaver → **Speaking first**. It only works while Lena is on screen as the home screen.
 - The morning briefing comes once a day, from her morning time (the integration's Configure) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
 
+## Speaking first comes late
+
+- The first time a display asks after the integration is updated (or after a week without asking), the line is written while you wait. From then on she writes it ahead, so it's ready when you come in.
+- She writes ahead only with an agent chosen under Configure → **Write alerts in her words with** (or an AI Task). If that agent is slow even in the background, see [Performance tuning](../home-assistant/Performance-Tuning.md).
+- The display looks at its sensor every 3 seconds while Lena is on screen, so allow a moment after the sensor turns on.
+
 ## No scheduled prompt notifications
 
 - **Settings → Apps → Lena → Notifications** must be allowed.
