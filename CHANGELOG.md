@@ -2,6 +2,15 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.19.4
+
+2026.12.19.3 again, now with its checks passing: its release stopped at the Python style check (two import blocks out of order and one test file not formatted), so it was never published. Nothing else changes. **Update the integration and the app** if you haven't got 2026.12.19.3 (nobody has: it wasn't published).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.19.3
 
 She starts speaking after her first sentence, setup catches a context window that's too small, writing ahead stops getting in your way, and she knows what's on in the room. **Update the integration and the app.** After updating the integration, tick Configure → **Set up Lena's voice assistant** once if you want setup to check her context window now; nothing else needs setting up.
