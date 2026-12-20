@@ -538,13 +538,11 @@ class LookTool(llm.Tool):
     integration = DOMAIN
     description = (
         "Look at the house's cameras right now and find out what they show: whether anyone or any pet is there "
-        "and what's happening. Leave out camera to look around the house: do that straight away, without asking "
-        "first, whenever someone asks whether anyone's in the house or where someone or a pet is. It stops at the "
-        "first camera that sees someone, busiest rooms first, and names the cameras not looked at yet; set every "
-        'to true only when they want every room described ("what\'s going on at home?"). Name one camera to '
-        'check one room ("is the dog in the kitchen?", "who\'s at the front door?"). Presence and motion sensors '
-        "only say something moved; this shows who or what is there. You get a description of a still picture "
-        "taken just now; you can't tell who a person is from it."
+        "and what's happening. Leave out camera to look at every camera at once: do that straight away, without "
+        "asking first, whenever someone asks whether anyone's in the house, where someone or a pet is, or what's "
+        'going on at home. Name one camera to check one room ("is the dog in the kitchen?", "who\'s at the front '
+        'door?"). Presence and motion sensors only say something moved; this shows who or what is there. You get '
+        "a description of a still picture taken just now; you can't tell who a person is from it."
     )
 
     def __init__(self, cameras: list[str]) -> None:
@@ -552,31 +550,26 @@ class LookTool(llm.Tool):
         self.parameters = probatio.Schema(
             {
                 probatio.Optional(
-                    "camera", description="Optional. One camera's exact name; leave out to look around the house"
+                    "camera", description="Optional. One camera's exact name; leave out to look at every camera"
                 ): probatio.In(cameras),
                 probatio.Optional(
                     "question", description="Optional. What they want to know, in a few words"
                 ): cv.string,
-                probatio.Optional(
-                    "every",
-                    description="Optional. true to look at every camera instead of stopping at the first that sees someone",
-                ): cv.boolean,
             }
         )
 
     async def async_call(
         self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
     ) -> llm.ToolResult:
-        """Looks at one camera, or around the house, or tells her why she couldn't (no picture, a model that
-        can't see pictures).
+        """Looks at one camera, or every camera, or tells her why she couldn't (no picture, a model that can't
+        see pictures).
         """
         args = checked(self, tool_input)
         found = _core(hass).seeing
         try:
             if camera := args.get("camera"):
                 return llm.ToolResult(data=await found.look(camera, args.get("question")))
-            every = bool(args.get("every"))
-            return llm.ToolResult(data=await found.look_everywhere(args.get("question"), every))
+            return llm.ToolResult(data=await found.look_everywhere(args.get("question")))
         except seeing.LookError as error:
             return llm.ToolResult(data={"looked": False, "error": str(error)}, error=True)
 

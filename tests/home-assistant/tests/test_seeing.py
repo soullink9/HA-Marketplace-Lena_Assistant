@@ -296,7 +296,9 @@ async def test_hooks_for_looking_after_the_house(
     assert await core.duties._looks_empty(den.id)
     assert seeing.OCCUPIED_QUESTION in aioclient_mock.mock_calls[0][2]["messages"][1]["content"][0]["text"]
     aioclient_mock.clear_requests()
-    aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": "Yes. A cat on the sofa."}}]})
+    aioclient_mock.post(
+        COMPLETIONS, json={"choices": [{"message": {"content": "People: no. Animals: yes. A cat on the sofa."}}]}
+    )
     assert not await core.duties._looks_empty(den.id)
     aioclient_mock.clear_requests()
     aioclient_mock.post(COMPLETIONS, status=500, json={"error": {"message": "Loading model"}})
@@ -428,24 +430,61 @@ async def test_busy_rooms_are_looked_at_first(hass: HomeAssistant, freezer) -> N
     assert core.seeing._busiest_first() == ["Den", "Attic", "Office"]
 
 
-async def test_look_around_stops_at_the_first_sighting(
-    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, picture
-) -> None:
-    """Looking around the house answers from the first camera that sees someone and names the rest; with
-    every, it looks at them all.
+async def test_look_around_looks_everywhere(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, picture) -> None:
+    """Looking around the house looks at every camera, whatever the first one sees, and each look asks
+    llama-server not to think first.
     """
+    from homeassistant.components import camera
+
     for name in ("Den", "Hall", "Porch"):
         hass.states.async_set(f"camera.{name.lower()}", "idle", {"friendly_name": name})
     await setup_with_assist(hass, dict(OPTIONS, look_cameras=["camera.den", "camera.hall", "camera.porch"]))
     _server(hass)
-    aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": "Yes. A person on the sofa."}}]})
-    with patch.object(seeing, "LOOK_TOGETHER", 1):
+
+    async def get(hass: HomeAssistant, entity_id: str, **kwargs: Any) -> camera.Image:
+        return camera.Image(content_type="image/jpeg", content=entity_id.encode())
+
+    answers = {
+        b"camera.den": "People: no. Animals: yes. A dog on the rug.",
+        b"camera.hall": "People: yes. Animals: no. A person by the door.",
+        b"camera.porch": "People: no. Animals: no. An empty porch.",
+    }
+
+    async def ask(hass: HomeAssistant, server: Any, model: str, kind: str, picture: bytes, question: str) -> str:
+        return answers[picture]
+
+    picture.side_effect = get
+    with patch.object(seeing, "_ask_llama_server", ask):
         result = await _call_look(hass, question="is anyone home?")
-    assert result.data["cameras"] == [{"camera": "Den", "sees": "«Yes. A person on the sofa.»"}]
-    assert result.data["not_looked_at_yet"] == ["Hall", "Porch"]
-    result = await _call_look(hass, every=True)
+    # Every camera, even after the first sighting: there may be people in more than one room.
     assert [each["camera"] for each in result.data["cameras"]] == ["Den", "Hall", "Porch"]
-    assert "not_looked_at_yet" not in result.data
-    assert (
-        seeing.someone_seen("«Yes, a cat»") and not seeing.someone_seen("«No one.»") and not seeing.someone_seen(None)
-    )
+    assert result.data["cameras"][1]["sees"] == "«People: yes. Animals: no. A person by the door.»"
+    picture.side_effect = None
+    aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": "People: no. Animals: no."}}]})
+    await _call_look(hass, camera="Den")
+    assert aioclient_mock.mock_calls[0][2]["reasoning_effort"] == "none"
+    assert seeing.someone_seen("«People: yes. Animals: no.»", "people")
+    assert not seeing.someone_seen("«People: no. Animals: yes.»", "people")
+    assert seeing.someone_seen("«People: no. Animals: yes.»", "either")
+    assert not seeing.someone_seen(None)
+
+
+async def test_cameras_rooms_by_name_and_chosen_presence_sensors(hass: HomeAssistant, freezer) -> None:
+    """A camera with no area is the room its name says ("G4 Instant - Kitchen High resolution channel"), and a
+    presence sensor chosen beside the camera detections still counts for its room, so the Kitchen camera is
+    looked at first when the Kitchen's presence sensor is on.
+    """
+    for name in ("Kitchen", "Backyard 2", "Back"):
+        ar.async_get(hass).async_create(name)
+    hass.states.async_set("camera.yard", "idle", {"friendly_name": "G4 Instant - Backyard 2 High resolution channel"})
+    hass.states.async_set("camera.kitchen", "idle", {"friendly_name": "G4 Instant - Kitchen High resolution channel"})
+    presence = _sensor(hass, "presence_kitchen", "Presence - Kitchen", "Kitchen", "off", device_class="occupancy")
+    await setup(hass, dict(OPTIONS, seeing=[presence], look_cameras=["camera.yard", "camera.kitchen"]))
+    core = loaded_core(hass)
+    assert core is not None
+    assert seeing.camera_area(hass, "camera.kitchen") == ar.async_get(hass).async_get_area_by_name("Kitchen").id
+    assert seeing.camera_area(hass, "camera.yard") == ar.async_get(hass).async_get_area_by_name("Backyard 2").id
+    assert seeing.camera_area(hass, "camera.nothing") is None
+    freezer.tick(timedelta(minutes=5))
+    hass.states.async_set(presence, "on", {"friendly_name": "Presence - Kitchen", "device_class": "occupancy"})
+    assert core.seeing._busiest_first()[0] == "G4 Instant - Kitchen High resolution channel"
