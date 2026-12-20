@@ -2,6 +2,21 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.20.6
+
+Looking around the house: every camera, the right rooms first, and much faster. **Update the integration.**
+
+- **She looks at every camera, every time.** There may be people in more than one room, so finding someone (or the dog) no longer ends the search. 2026.12.20.5 stopped at the first sighting, even a dog when you'd asked about people.
+- **Faster:** her looks ask llama-server not to think before describing a picture (for that request only; your server's own thinking setting stays as it is), and three cameras are looked at together.
+- **The right rooms first:** a camera with no area is matched to the room its name says ("G4 Instant - Kitchen High resolution channel" is the Kitchen's), and a presence sensor chosen under What the cameras see now counts for its room, so the Kitchen camera comes first while the Kitchen's presence sensor is on.
+- **Cameras over sensors:** she's told that presence and motion sensors can be wrong or late, and never to answer from them about a room she can look at.
+- Each camera's description now starts with whether it sees people and animals, so nothing has to guess from its wording.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.20.3)
+
 ## 2026.12.20.5
 
 She looks at every camera when you ask whether anyone's home, without being asked twice. **Update the integration.**
