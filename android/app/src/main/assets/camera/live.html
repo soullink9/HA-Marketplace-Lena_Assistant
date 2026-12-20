@@ -59,6 +59,14 @@
     if (video.getAttribute('src')) LenaCamera.failed('the stream could not be played');
   });
 
+  // A failure in words for the app's log. String() of a plain object gives "[object Object]", which says
+  // nothing; an Error or DOMException has a name and message, and anything else is written out.
+  function why(e) {
+    if (e && (e.message || e.name)) return [e.name !== 'Error' && e.name, e.message].filter(Boolean).join(': ');
+    if (typeof e === 'string') return e;
+    try { return JSON.stringify(e) || String(e); } catch (ignored) { return String(e); }
+  }
+
   // Starts WebRTC: an offer to receive video and sound, with Home Assistant's ICE servers ([config]).
   window.lenaStart = function (config, sound) {
     lenaStop();
@@ -91,9 +99,9 @@
       peer.createOffer()
         .then(function (offer) { return peer.setLocalDescription(offer); })
         .then(function () { LenaCamera.offer(peer.localDescription.sdp); })
-        .catch(function (e) { LenaCamera.failed(String(e)); });
+        .catch(function (e) { LenaCamera.failed(why(e)); });
     } catch (e) {
-      LenaCamera.failed(String(e));
+      LenaCamera.failed(why(e));
     }
   };
 
@@ -108,7 +116,7 @@
         early.forEach(function (candidate) { mine.addIceCandidate(candidate).catch(function () {}); });
         early = [];
       })
-      .catch(function (e) { LenaCamera.failed(String(e)); });
+      .catch(function (e) { LenaCamera.failed(why(e)); });
   };
   window.lenaCandidate = function (candidate) {
     if (!peer) return;
@@ -143,7 +151,7 @@
       video.src = URL.createObjectURL(source);
       video.play().catch(function () {});
     }).catch(function (e) {
-      if (mine === attempt) LenaCamera.failed('HLS: ' + (e && e.message || e));
+      if (mine === attempt) LenaCamera.failed('HLS: ' + why(e));
     });
   };
 
@@ -252,7 +260,7 @@
           setTimeout(look, Math.max(500, list.target * 500));
         });
       }).catch(function (e) {
-        if (mine === attempt) LenaCamera.failed('HLS: ' + (e && e.message || e));
+        if (mine === attempt) LenaCamera.failed('HLS: ' + why(e));
       });
     }
     look();

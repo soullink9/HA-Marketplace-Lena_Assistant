@@ -508,7 +508,7 @@ class SettingsActivity : ComponentActivity() {
             val problems by produceState<Int?>(null) {
                 value = withContext(Dispatchers.IO) {
                     val day = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
-                    Logs.read().count { it.level != Logs.Level.INFO && it.time > day }
+                    Logs.problems(Logs.read().filter { it.level != Logs.Level.FIXED && it.time > day }).size
                 }
             }
             Item(Icons.Outlined.BugReport, "Logs", when (problems) {
@@ -1729,7 +1729,7 @@ class SettingsActivity : ComponentActivity() {
         }
         Footnote("Started by mistake? “Hey Lena” is far less likely to be heard in ordinary talk or on TV than “Lena” on its own, and " +
             "Fewer false starts makes any of them stricter. She also ignores her name until she's been listening for a second, and when " +
-            "a voice check says nobody's speaking (music, a jingle, a clatter). Each start is in Settings → Software version → Logs with how sure she was.")
+            "a voice check says nobody's speaking (music, a jingle, a clatter). Each start is in Android's log (adb logcat) with how sure she was.")
         Footnote("Some phones don't let an app use the microphone from the screensaver; it then says so and you tap to talk.")
     }
 

@@ -169,13 +169,14 @@ object Connections {
     suspend fun ensure(c: Context, fresherThanMs: Long = 60_000): Unit = checking.withLock {
         if (SystemClock.elapsedRealtime() - lastGood < fresherThanMs) return@withLock
         if (!awaitNetwork(c)) {
-            Logs.w(TAG, "No network")
+            Logs.i(TAG, "No network") // the device's, not a problem of Lena's
             return@withLock
         }
         val house = HomeAssistant.from(c)
         val homeAssistant = house?.problem()
         report(Server.HOME_ASSISTANT, if (house == null) null else ServerStatus(homeAssistant, System.currentTimeMillis()))
-        if (homeAssistant != null) Logs.w(TAG, "Home Assistant: $homeAssistant")
+        // Not reaching it at all is already logged once, as an outage; anything else (a refused token) here.
+        if (homeAssistant != null && !Outage.active) Logs.w(TAG, homeAssistant)
         if (homeAssistant == null) lastGood = SystemClock.elapsedRealtime()
         // Which room this display is in, now and then (see Room).
         if (house != null && homeAssistant == null) Room.refresh(c)

@@ -68,7 +68,7 @@ The arrows move along the rows. On a Home Assistant dashboard, down and right go
 - **A button of its own.** Lena has a second entry in the TV's apps, **Talk to Lena**, which opens her listening. Put it on a button the remote lets you customize (on a Shield or Google TV, **Settings → Remotes & Accessories** or the remote maker's app; remotes with a programmable button, such as the Google TV Streamer's star button, have one) and choose **Talk to Lena**. It works from any app, not only Lena's home.
 - **Hold OK**, on Lena's screens.
 
-Either way she listens through **The TV's voice search**. Some remotes send their microphone button as "search", and then Lena takes it directly. To see what your remote's buttons send, press them and look in **Settings → Logs** for lines from **Remote**.
+Either way she listens through **The TV's voice search**. Some remotes send their microphone button as "search", and then Lena takes it directly. To see what your remote's buttons send, press them while `adb logcat -s Lena/Remote` runs: each says what it sent.
 
 ## What's different from a phone
 

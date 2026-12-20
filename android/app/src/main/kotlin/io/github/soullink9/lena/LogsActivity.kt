@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -40,9 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -66,8 +63,9 @@ import kotlinx.coroutines.withContext
 import java.util.Date
 
 /**
- * Settings → Software version → Logs: Lena's own log (problems first), and Android's log for her current run.
- * Copy or share what you see, for example to ask for help; nothing leaves the phone otherwise.
+ * Settings → Software version → Logs: the problems Lena logged, newest first, the same one repeated shown once
+ * with how often ([Logs.problems]). Copy or share what you see, for example to ask for help; nothing leaves
+ * the phone otherwise.
  */
 class LogsActivity : ComponentActivity() {
 
@@ -91,32 +89,21 @@ class LogsActivity : ComponentActivity() {
         setContent { LenaTheme { Screen() } }
     }
 
-    /** The three views: problems only, everything Lena logged, and Android's own log for this run. */
-    private enum class Tab(val label: String) { PROBLEMS("Problems"), ALL("Everything"), ANDROID("Android") }
-
-    /** The chosen view, newest first, with search, copy, share and clear in the top bar. */
+    /** The problems, newest first, with search, copy, share and clear in the top bar. */
     @Composable
     private fun Screen() {
-        var tab by remember { mutableStateOf(Tab.PROBLEMS) }
         var query by remember { mutableStateOf("") }
-        var entries by remember { mutableStateOf<List<Logs.Entry>?>(null) }
-        var android by remember { mutableStateOf<List<String>?>(null) }
+        var problems by remember { mutableStateOf<List<Logs.Problem>?>(null) }
         var refresh by remember { mutableIntStateOf(0) }
         var clearing by remember { mutableStateOf(false) }
 
-        LaunchedEffect(refresh, tab) {
-            if (tab == Tab.ANDROID) android = withContext(Dispatchers.IO) { Logs.android() }
-            else entries = withContext(Dispatchers.IO) { Logs.read() }
+        LaunchedEffect(refresh) {
+            problems = withContext(Dispatchers.IO) { Logs.problems(Logs.read()) }
         }
 
-        val shownEntries = entries.orEmpty()
-            .filter { tab != Tab.PROBLEMS || it.level != Logs.Level.INFO }
+        val shown = problems.orEmpty()
             .filter { query.isBlank() || it.message.contains(query, true) || it.tag.contains(query, true) }
-        val shownAndroid = android.orEmpty().filter { query.isBlank() || it.contains(query, true) }
-        val asText = {
-            if (tab == Tab.ANDROID) shownAndroid.joinToString("\n")
-            else shownEntries.joinToString("\n") { "${stamp(it.time)}  ${it.level.letter}  ${it.tag}: ${it.message}" }
-        }
+        val asText = { shown.joinToString("\n") { asLine(it) } }
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface,
@@ -137,50 +124,23 @@ class LogsActivity : ComponentActivity() {
                                 "Share logs",
                             ))
                         }) { Icon(Icons.Outlined.Share, "Share") }
-                        if (tab != Tab.ANDROID) IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.Delete, "Clear") }
+                        IconButton(onClick = { clearing = true }) { Icon(Icons.Outlined.Delete, "Clear") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 )
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Tab.entries.forEachIndexed { i, t ->
-                        SegmentedButton(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            shape = SegmentedButtonDefaults.itemShape(i, Tab.entries.size),
-                        ) { Text(t.label) }
-                    }
-                }
                 SearchField(query, "Search the log", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { query = it }
-                if (tab == Tab.ANDROID) {
-                    Footnote("Android's log for Lena's current run (an app can only see its own), newest first. Useful for crashes in the web pages.")
-                    if (android == null) Footnote("Loading…")
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                        itemsIndexed(shownAndroid) { _, line ->
-                            Text(line, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp,
-                                color = when {
-                                    Regex("^\\S+ \\S+ E/").containsMatchIn(line) -> MaterialTheme.colorScheme.error
-                                    Regex("^\\S+ \\S+ W/").containsMatchIn(line) -> Color(0xFFE0A030)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(vertical = 2.dp))
-                        }
-                    }
-                } else {
-                    when {
-                        entries == null -> Footnote("Loading…")
-                        shownEntries.isEmpty() -> Footnote(
-                            if (tab == Tab.PROBLEMS && query.isBlank()) "No problems logged. Everything has shows what she's been doing." else "Nothing matches."
-                        )
-                    }
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        itemsIndexed(shownEntries) { i, e -> EntryRow(e, first = i == 0, last = i == shownEntries.lastIndex) }
-                    }
+                when {
+                    problems == null -> Footnote("Loading…")
+                    shown.isEmpty() -> Footnote(if (query.isBlank()) "No problems logged." else "Nothing matches.")
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    itemsIndexed(shown) { i, p -> ProblemRow(p, first = i == 0, last = i == shown.lastIndex) }
                 }
             }
         }
@@ -200,13 +160,27 @@ class LogsActivity : ComponentActivity() {
         )
     }
 
-    /** One entry: tap to see all of it (stack traces fold away until then). */
+    /** How often a problem happened, and since when, or null if it happened once. */
+    private fun repeats(p: Logs.Problem): String? =
+        if (p.times == 1) null else "${p.times} times since ${stamp(p.first)}"
+
+    /** A problem as one line of copied or shared text. */
+    private fun asLine(p: Logs.Problem): String {
+        val often = repeats(p)?.let { " ($it)" } ?: ""
+        return "${stamp(p.last)}  ${p.level.letter}  ${p.tag}: ${p.message}$often"
+    }
+
+    /**
+     * One problem: tap to see all of it (where an unexpected one happened folds away until then). One that
+     * happened more than once says how often and since when; the time is the last.
+     */
     @Composable
-    private fun EntryRow(e: Logs.Entry, first: Boolean, last: Boolean) {
+    private fun ProblemRow(e: Logs.Problem, first: Boolean, last: Boolean) {
         var open by remember(e) { mutableStateOf(false) }
         val (icon, tint) = when (e.level) {
             Logs.Level.ERROR -> Icons.Outlined.ErrorOutline to MaterialTheme.colorScheme.error
             Logs.Level.WARN -> Icons.Outlined.WarningAmber to Color(0xFFE0A030)
+            Logs.Level.FIXED -> Icons.Outlined.CheckCircle to MaterialTheme.colorScheme.primary
             Logs.Level.INFO -> Icons.Outlined.Info to MaterialTheme.colorScheme.onSurfaceVariant
         }
         val shape = RoundedCornerShape(
@@ -222,10 +196,11 @@ class LogsActivity : ComponentActivity() {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(e.tag, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                    Text(stamp(e.time), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stamp(e.last), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val firstLine = e.message.substringBefore('\n')
                 Text(firstLine, style = MaterialTheme.typography.bodyMedium, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                repeats(e)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (open && e.message.contains('\n')) {
                     Text(e.message.substringAfter('\n'), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))

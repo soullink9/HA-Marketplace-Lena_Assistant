@@ -43,7 +43,7 @@ The slideshow asks the Lena integration for an album's photos and downloads each
 
 ## Logs
 
-Settings → Software version → Logs shows Lena's own log: problems, warnings and what she was doing (a request that failed and why, the wake word hearing her, an alert sent, a crash with where it happened). It's two small files in Lena's private storage, the oldest part dropped as it fills, and it only leaves the phone if you copy or share it. It records errors and events, never your messages, her answers, tokens or passwords, and anything shaped like a token is blanked out as a precaution. Clear it any time.
+Settings → Software version → Logs shows Lena's own log of problems (a request that failed and why, Home Assistant not answering, a crash with where it happened). What she was doing goes only to Android's own log on the device. It's two small files in Lena's private storage, the oldest part dropped as it fills, and it only leaves the phone if you copy or share it. It records problems, never your messages, her answers, tokens or passwords, and anything shaped like a token is blanked out as a precaution. Clear it any time.
 
 ## Updates
 

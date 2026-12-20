@@ -101,8 +101,8 @@ The app computes exactly the sound features Home Assistant's voice devices do: i
 **Against false starts**, she decides the way ESPHome does on Home Assistant's voice devices:
 
 - She can't be woken in the first second after she starts listening, while the sound features settle (that's when a false start is likeliest, for example as the wall display comes up after a restart), nor again until she's calmed down after the last time.
-- ESPHome's own **voice check** (a small model that tells speech from other sound) has to agree someone is speaking, so music, a TV jingle or a dropped pan can't wake her. What it turns away is noted in Settings → Software version → Logs.
-- Each time she wakes, Settings → Software version → Logs says how sure she was and what she needed, which helps when choosing the setting above.
+- ESPHome's own **voice check** (a small model that tells speech from other sound) has to agree someone is speaking, so music, a TV jingle or a dropped pan can't wake her. What it turns away is noted in Android's log (`adb logcat -s "Lena/Wake word"`).
+- Each time she wakes, Android's log (`adb logcat -s "Lena/Wake word"`) says how sure she was and what she needed, which helps when choosing the setting above.
 
 ### Timers and alarms
 
@@ -201,7 +201,9 @@ Links in her answers open in your normal browser. `intent:`, `file:` and other n
 
 ## Logs
 
-**Settings → Software version → Logs** shows what's been going on: **Problems** (warnings and errors), **Everything** (what she was doing too), and **Android** (Android's own log for Lena's current run, for crashes inside the dashboards' web pages). Tap an entry for the details, such as where a crash happened. Search, copy, share or clear it from the top bar. The Logs row in settings says how many problems there were in the last day.
+**Settings → Software version → Logs** shows the problems Lena ran into, newest first, each with its reason in words ("HTTP 502 Bad Gateway: the proxy in front of Home Assistant got no answer from it"). The same problem again and again is one entry that says how many times and since when. Only real problems are kept: something that fixed itself (a dropped connection tried again, a camera that played another way, a page Android closed to free memory) isn't one. When Home Assistant can't be reached for more than a minute, that's one entry ("Can't reach Home Assistant: …"), not one for every request that failed, and a green one says when it answers again and how many requests failed meanwhile; a shorter blip, such as a restart, isn't logged. Only something unexpected (a bug, a crash) keeps where it happened: tap it for the details. Search, copy, share or clear it from the top bar. The Logs row in settings says how many problems there were in the last day.
+
+What she was doing (the wake word hearing her, a remote's buttons, a camera trying another way) isn't kept there; it goes to Android's own log, under tags starting `Lena/`, which `adb logcat` shows.
 
 ## Updates
 

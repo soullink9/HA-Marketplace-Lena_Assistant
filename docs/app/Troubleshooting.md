@@ -53,7 +53,7 @@ Both happen only in dashboard mode: when Lena's wall display is the device's **h
 
 ## The wake word starts by mistake
 
-Open **Settings → Software version → Logs** and look for "Heard …": each says how sure she was and what she needed.
+Connect the device with `adb` and run `adb logcat -s "Lena/Wake word"`, then look for "Heard …": each says how sure she was and what she needed. (The app's own Logs screen keeps problems only.)
 
 - Switch to **Hey Lena** (Settings → Wake word). One word on its own, "Lena", is far easier to hear in ordinary talk and on TV.
 - Choose **Fewer false starts** under **How sure she must be**.

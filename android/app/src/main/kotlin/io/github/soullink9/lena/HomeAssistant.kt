@@ -115,7 +115,7 @@ class HomeAssistant(
             val code = try {
                 conn.responseCode
             } catch (e: IOException) {
-                Logs.w("Home Assistant", "$method ${path.substringBefore('?')}: couldn't connect", e)
+                if (!Outage.failed(e)) Logs.w("Home Assistant", "$method ${path.substringBefore('?')} failed", e)
                 throw e
             }
             if (code == 403) {
@@ -135,13 +135,37 @@ class HomeAssistant(
             }
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { String(it.readBytes()) } ?: ""
             if (code !in 200..299) {
-                Logs.w("Home Assistant", "$method ${path.substringBefore('?')}: HTTP $code ${text.take(200)}")
-                throw HaHttpException(code, runCatching { JSONObject(text).optString("message") }.getOrNull()?.ifBlank { null })
+                val failure = HaHttpException(code, said(text))
+                if (!Outage.failed(failure)) Logs.w("Home Assistant", "$method ${path.substringBefore('?')} failed", failure)
+                throw failure
             }
+            Outage.answered()
             text
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * The status of [conn]'s answer. Not reaching Home Assistant at all goes in the log as an [Outage];
+     * the caller says what else went wrong.
+     */
+    private fun answer(conn: HttpURLConnection): Int = try {
+        conn.responseCode
+    } catch (e: IOException) {
+        Outage.failed(e)
+        throw e
+    }
+
+    /**
+     * What Home Assistant said with an error, for the log: its JSON "message", or a short plain text. A
+     * proxy's HTML error page says nothing the status doesn't, so it's left out.
+     */
+    private fun said(text: String): String? {
+        runCatching { JSONObject(text).optString("message") }.getOrNull()?.ifBlank { null }?.let { return it.take(200) }
+        val plain = text.trim()
+        if (plain.isEmpty() || plain.startsWith("<") || plain.contains("<html", ignoreCase = true)) return null
+        return plain.lines().first().take(120)
     }
 
     /** A full address for a path Home Assistant gave (its own sounds and voices start with /api/). */
@@ -166,13 +190,15 @@ class HomeAssistant(
             conn.connectTimeout = 8_000
             conn.readTimeout = 30_000
             conn.setRequestProperty("Authorization", "Bearer $token")
-            val code = conn.responseCode
+            val code = answer(conn)
             if (code == 403) throw HaForbiddenException()
             if (code == 401) throw HaAuthException()
             if (code !in 200..299) {
-                Logs.w("Home Assistant", "GET ${path.substringBefore('?')}: HTTP $code")
-                throw HaHttpException(code, null)
+                val failure = HaHttpException(code, conn.errorStream?.use { said(String(it.readBytes())) })
+                if (!Outage.failed(failure)) Logs.w("Home Assistant", "GET ${path.substringBefore('?')} failed", failure)
+                throw failure
             }
+            Outage.answered()
             conn.inputStream.use { it.readBytes() }
         } finally {
             conn.disconnect()
@@ -194,13 +220,15 @@ class HomeAssistant(
             conn.connectTimeout = 8_000
             conn.readTimeout = readTimeoutMs
             conn.setRequestProperty("Authorization", "Bearer $token")
-            val code = conn.responseCode
+            val code = answer(conn)
             if (code == 403) throw HaForbiddenException()
             if (code == 401) throw HaAuthException()
             if (code !in 200..299) {
-                Logs.w("Home Assistant", "GET ${path.substringBefore('?')}: HTTP $code")
-                throw HaHttpException(code, null)
+                val failure = HaHttpException(code, null)
+                if (!Outage.failed(failure)) Logs.w("Home Assistant", "GET ${path.substringBefore('?')} failed", failure)
+                throw failure
             }
+            Outage.answered()
             return conn
         } catch (e: Exception) {
             conn.disconnect()
@@ -236,8 +264,9 @@ class HomeAssistant(
             if (code == 401) throw HaAuthException()
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { String(it.readBytes()) } ?: ""
             if (code !in 200..299) {
-                Logs.w("Home Assistant", "Speech-to-text ($engine): HTTP $code ${text.take(200)}")
-                throw HaHttpException(code, null)
+                val failure = HaHttpException(code, said(text))
+                if (!Outage.failed(failure)) Logs.w("Home Assistant", "Speech-to-text ($engine) failed", failure)
+                throw failure
             }
             val reply = JSONObject(text)
             if (reply.optString("result") != "success") "" else reply.optString("text")
@@ -468,7 +497,7 @@ class HomeAssistant(
     } catch (e: HaAuthException) {
         e.explained("Home Assistant didn't accept Lena's token.")
     } catch (e: IOException) {
-        "Couldn't reach Home Assistant (${e.message ?: e.javaClass.simpleName})."
+        "Couldn't reach Home Assistant: ${Logs.reason(e)}."
     }
 
     /**

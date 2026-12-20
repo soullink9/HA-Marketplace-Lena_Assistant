@@ -383,12 +383,18 @@ class DashboardActivity : ComponentActivity() {
             /**
              * A dashboard that didn't load goes in the log, by path only, and Lena's own "Can't reach Home
              * Assistant" shows instead of the web view's error page, until Home Assistant answers again
-             * ([WaitForHomeAssistant]). A load cut short by another one isn't a failure.
+             * ([WaitForHomeAssistant]). Not reaching Home Assistant at all (no name, no connection, no
+             * answer) is an [Outage], logged once however often the page is tried again. A load cut short by
+             * another one isn't a failure, and isn't logged.
              */
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                 if (!request.isForMainFrame) return
-                Logs.w("Dashboard", "Page didn't load: ${error.description} (${request.url.path})")
                 if (error.errorCode == WebViewClient.ERROR_UNKNOWN && error.description?.contains("ERR_ABORTED") == true) return
+                val unreachable = error.errorCode in setOf(
+                    WebViewClient.ERROR_HOST_LOOKUP, WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT,
+                )
+                if (unreachable || Outage.active) Outage.failed("the dashboard didn't load (${error.description})")
+                else Logs.w("Dashboard", "${request.url.path} didn't load: ${error.description}")
                 pageFailed(request, "The dashboard didn't load (${error.description}).")
             }
 
@@ -400,7 +406,8 @@ class DashboardActivity : ComponentActivity() {
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: android.webkit.WebResourceResponse) {
                 if (!request.isForMainFrame) return
                 val code = response.statusCode
-                Logs.w("Dashboard", "Page answered HTTP $code (${request.url.path})")
+                if (code in 502..504) Outage.failed("the dashboard answered ${Logs.http(code)}")
+                else Logs.w("Dashboard", "${request.url.path} answered ${Logs.http(code)}")
                 when {
                     code == 403 -> pageFailed(request, HaForbiddenException().message ?: "Home Assistant answered HTTP 403.")
                     code >= 500 -> pageFailed(request, "Home Assistant answered HTTP $code: it may be restarting.")
@@ -413,7 +420,8 @@ class DashboardActivity : ComponentActivity() {
              * that isn't showing it any more leaves that to the next one.
              */
             override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                Logs.w("Dashboard", if (detail.didCrash()) "The page crashed; starting it again" else "Android closed the page to free memory; starting it again")
+                if (detail.didCrash()) Logs.w("Dashboard", "The page crashed; starting it again")
+                else Logs.i("Dashboard", "Android closed the page to free memory; starting it again")
                 val showing = DashboardWeb.host === this@DashboardActivity
                 DashboardWeb.drop(view)
                 if (showing && !isFinishing && !isDestroyed) recreate()
@@ -424,12 +432,16 @@ class DashboardActivity : ComponentActivity() {
             /**
              * Home Assistant's own script errors go in Lena's log, which helps when a frontend update
              * breaks the header hiding. Errors from apps served through Home Assistant (their scripts
-             * load from under /api/) are theirs, not Lena's business, and stay out.
+             * load from under /api/) are theirs, not Lena's business, and stay out. So do errors that say
+             * nothing ("[object Object]", a bare "Uncaught (in promise)"), and all of them while Home
+             * Assistant can't be reached, when every script complains about the same thing.
              */
             override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                 val fromFrontend = m.sourceId().isNullOrBlank() || isFrontend(m.sourceId())
-                if (fromFrontend && m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
-                    Logs.w("Dashboard", "Home Assistant page: ${m.message()}")
+                val error = m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR
+                if (fromFrontend && error && !Outage.active && saysSomething(m.message())) {
+                    val where = m.sourceId()?.let { Uri.parse(it).path?.substringAfterLast('/') }?.ifBlank { null }
+                    Logs.w("Dashboard", "Home Assistant page: ${m.message()}" + (where?.let { " ($it:${m.lineNumber()})" } ?: ""))
                 }
                 return true
             }
@@ -545,6 +557,18 @@ class DashboardActivity : ComponentActivity() {
     }
 
     /** The page didn't load: remember where it was going, and show why instead of an error page. */
+    /**
+     * Whether a script error tells anything: not once the words every such error has ("Uncaught", "(in
+     * promise)", "Error") and the text of an object that was never turned into words ("[object Object]")
+     * are taken away.
+     */
+    private fun saysSomething(message: String?): Boolean {
+        val rest = (message ?: "")
+            .replace(Regex("\\[object \\w+\\]"), "")
+            .replace(Regex("(?i)uncaught|\\(in promise\\)|\\berror\\b|undefined|null"), "")
+        return rest.any { it.isLetterOrDigit() }
+    }
+
     private fun pageFailed(request: WebResourceRequest, why: String) {
         loadFailed = true
         loaded = false

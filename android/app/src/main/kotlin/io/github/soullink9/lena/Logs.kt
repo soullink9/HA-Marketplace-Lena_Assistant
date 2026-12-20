@@ -3,22 +3,36 @@ package io.github.soullink9.lena
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.text.DateFormat
+import java.util.Date
 import java.util.concurrent.Executors
+import javax.net.ssl.SSLException
 
 /**
- * Lena's own log: what went wrong, warnings, and what she was doing, kept in a small file in
- * the app's private storage (two files of at most 256 KB, the older dropped) and readable under
- * Settings → Software version → Logs. It records errors and events only: never messages, answers, tokens or
- * passwords. Everything also goes to Android's log under "Lena/…".
+ * Lena's log of problems: what went wrong and why, in words, kept in a small file in the app's private
+ * storage (two files of at most 256 KB, the older dropped) and readable under Settings → Software version →
+ * Logs. Only warnings and errors are kept there; what she was doing ([i]) goes to Android's log alone, so the
+ * file stays readable. An expected failure (a request that failed, Home Assistant down) is one line with
+ * its reason, without a stack trace; only something unexpected (a bug) keeps where it happened. While Home
+ * Assistant can't be reached at all, that's one entry ([Outage]), not one per request that failed. It never
+ * records messages, answers, tokens or passwords. Everything also goes to Android's log under "Lena/…".
  */
 object Logs {
     /**
      * How serious an entry is. The letter is how it's stored in the file; the priority is Android's, for
-     * its own log.
+     * its own log. [FIXED] closes a problem (Home Assistant answers again), so the log says it's over.
+     * Files from before 2026.12.20.2 may still hold [INFO] entries; they aren't shown.
      */
     enum class Level(val letter: Char, val priority: Int) {
-        INFO('I', Log.INFO), WARN('W', Log.WARN), ERROR('E', Log.ERROR);
+        INFO('I', Log.INFO), WARN('W', Log.WARN), ERROR('E', Log.ERROR), FIXED('F', Log.INFO);
 
         companion object {
             /** The level for a stored letter; anything unknown reads as info. */
@@ -38,12 +52,16 @@ object Logs {
         dir = File(c.filesDir, "logs").apply { mkdirs() }
     }
 
-    /** Something she did, for the Everything view. */
-    fun i(tag: String, message: String) = add(Level.INFO, tag, message, null)
-    /** Something that went wrong but was handled; shown under Problems. */
+    /** Something she did: Android's log only (adb logcat), never the file, which is for problems. */
+    fun i(tag: String, message: String) {
+        Log.println(Log.INFO, "Lena/$tag", message)
+    }
+    /** Something that went wrong but was handled. [error] adds its reason in words ([reason]). */
     fun w(tag: String, message: String, error: Throwable? = null) = add(Level.WARN, tag, message, error)
-    /** Something that failed; shown under Problems. */
+    /** Something that failed. [error] adds its reason in words ([reason]). */
     fun e(tag: String, message: String, error: Throwable? = null) = add(Level.ERROR, tag, message, error)
+    /** A problem that's over (Home Assistant answers again). */
+    fun fixed(tag: String, message: String) = add(Level.FIXED, tag, message, null)
 
     /** Lena is about to crash: written straight away, not queued, so it's saved before she goes. */
     fun crash(thread: String, error: Throwable) {
@@ -53,10 +71,12 @@ object Logs {
 
     /**
      * Writes to Android's log at once and to the file on a background thread, so logging never slows the
-     * screen down.
+     * screen down. A failure that only says Home Assistant can't be reached, while that's already logged as
+     * an [Outage], stays out of the file: it would be the same news again for every request.
      */
     private fun add(level: Level, tag: String, message: String, error: Throwable?) {
         Log.println(level.priority, "Lena/$tag", message + (error?.let { "\n" + Log.getStackTraceString(it) } ?: ""))
+        if (error != null && Outage.covers(error)) return
         val line = line(level, tag, message, error)
         writer.execute { runCatching { synchronized(this) { append(line) } } }
     }
@@ -67,11 +87,49 @@ object Logs {
      * anything is written.
      */
     private fun line(level: Level, tag: String, message: String, error: Throwable?): String {
-        val text = redact(message + (error?.let { "\n" + describe(it) } ?: ""))
+        val full = when {
+            error == null -> message
+            expected(error) -> "$message: ${reason(error)}"
+            else -> "$message: ${reason(error)}\n${describe(error)}"
+        }
+        val text = redact(full)
         return "${System.currentTimeMillis()}\t${level.letter}\t${tag.replace('\t', ' ')}\t${text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", " ")}\n"
     }
 
-    /** The exception and where it happened, without pages of framework frames. */
+    /**
+     * A failure that's part of life with a network and a server (anything that's an IOException: no
+     * connection, a timeout, an HTTP error, a refused token): its reason says it all, so no stack trace.
+     */
+    private fun expected(t: Throwable): Boolean = t is IOException
+
+    /** Why something failed, in words, for the log and for screens that show it. */
+    fun reason(t: Throwable): String = when (t) {
+        is HaAuthException -> t.message ?: "Home Assistant refused Lena's token"
+        is HaHttpException -> http(t.code) + (t.detail?.let { " ($it)" } ?: "")
+        is UnknownHostException -> "the address couldn't be looked up (no network, or the phone's DNS doesn't know it)"
+        is ConnectException -> "nothing answered at the address (Home Assistant or the proxy in front of it is down, or the address is wrong)"
+        is NoRouteToHostException -> "no route to the address (another network, or the VPN is off)"
+        is SocketTimeoutException ->
+            if (t.message?.contains("connect", ignoreCase = true) == true) "no answer while connecting"
+            else "no answer in time"
+        is SSLException -> "the secure connection failed (${t.message ?: "certificate or TLS problem"})"
+        is EOFException -> "the connection was cut off"
+        is SocketException -> "the connection was cut off (${t.message ?: "socket closed"})"
+        else -> t.message?.ifBlank { null }?.let { "${t.javaClass.simpleName}: $it" } ?: t.javaClass.simpleName
+    }
+
+    /** An HTTP status in words, with what it usually means when Home Assistant gives it. */
+    fun http(code: Int): String = when (code) {
+        400 -> "HTTP 400 Bad Request"
+        404 -> "HTTP 404 Not Found"
+        500 -> "HTTP 500 Internal Server Error: Home Assistant failed (its own log says why)"
+        502 -> "HTTP 502 Bad Gateway: the proxy in front of Home Assistant got no answer from it (restarting or down)"
+        503 -> "HTTP 503 Service Unavailable: Home Assistant is starting, or the proxy has nowhere to send it"
+        504 -> "HTTP 504 Gateway Timeout: Home Assistant didn't answer the proxy in time"
+        else -> "HTTP $code"
+    }
+
+    /** The exception and where it happened, without pages of framework frames: only for the unexpected. */
     private fun describe(t: Throwable): String {
         val out = StringBuilder()
         var e: Throwable? = t
@@ -105,7 +163,7 @@ object Logs {
         File(d, "lena.log").appendText(line)
     }
 
-    /** Everything kept, newest first. */
+    /** Every problem kept, newest first (info entries from older versions left out). */
     fun read(): List<Entry> {
         val d = dir ?: return emptyList()
         val lines = synchronized(this) {
@@ -115,10 +173,24 @@ object Logs {
             val parts = l.split('\t', limit = 4)
             if (parts.size < 4) return@mapNotNull null
             val time = parts[0].toLongOrNull() ?: return@mapNotNull null
+            val level = Level.of(parts[1].firstOrNull() ?: 'I')
+            if (level == Level.INFO) return@mapNotNull null
             val message = Regex("\\\\(\\\\|n)").replace(parts[3]) { if (it.value == "\\n") "\n" else "\\" }
-            Entry(time, Level.of(parts[1].firstOrNull() ?: 'I'), parts[2], message)
+            Entry(time, level, parts[2], message)
         }.reversed()
     }
+
+    /**
+     * The same problem logged again and again (a camera that's offline, a photo that won't load) is one
+     * [Problem] with how often and when first and last: entries with the same level, tag and message.
+     */
+    data class Problem(val level: Level, val tag: String, val message: String, val times: Int, val first: Long, val last: Long)
+
+    /** [entries] as problems, the most recent first. */
+    fun problems(entries: List<Entry>): List<Problem> =
+        entries.groupBy { Triple(it.level, it.tag, it.message) }
+            .map { (key, same) -> Problem(key.first, key.second, key.third, same.size, same.minOf { it.time }, same.maxOf { it.time }) }
+            .sortedByDescending { it.last }
 
     /** Deletes both files, for Clear in Settings → Software version → Logs. */
     fun clear() {
@@ -128,12 +200,90 @@ object Logs {
             File(d, "lena.1.log").delete()
         }
     }
+}
 
-    /** Android's own log for Lena's current run (an app can only read its own). */
-    fun android(): List<String> = runCatching {
-        val p = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "3000").redirectErrorStream(true).start()
-        p.inputStream.bufferedReader().readLines().also { p.waitFor() }
-    }.getOrDefault(emptyList()).reversed()
+/**
+ * Home Assistant not answering at all (the proxy says 502/503/504, nothing at the address, no network),
+ * logged once when it starts and once when it's over, instead of once for every request in between: a
+ * restart used to fill the log with the same failure from every screen. A blip it gets over within
+ * [GRACE_MS] (a restart, Wi-Fi coming back) isn't logged at all, since nothing needed fixing; the entry is
+ * only written on a failure after that. While it lasts, other entries whose error only says the same
+ * ([covers]) stay out of the log; the closing entry says how many requests failed.
+ */
+object Outage {
+    /** How long Home Assistant may not answer before it's a problem worth logging. */
+    private const val GRACE_MS = 60_000L
+
+    private var since = 0L
+    private var lastFailure = 0L
+    private var failures = 0
+    private var logged = false
+
+    /** Whether Home Assistant is known not to answer right now. */
+    val active: Boolean get() = synchronized(this) { since != 0L }
+
+    /** Whether [e] means Home Assistant couldn't be reached at all, rather than it refusing one request. */
+    fun unreachable(e: Throwable): Boolean = when (e) {
+        is HaHttpException -> e.code in 502..504
+        is UnknownHostException, is ConnectException, is NoRouteToHostException -> true
+        is SocketTimeoutException -> e.message?.contains("connect", ignoreCase = true) == true
+        else -> false
+    }
+
+    /**
+     * A request to Home Assistant failed with [e]. True when that's Home Assistant not answering: it's
+     * logged as an outage (once), and the caller logs nothing of its own. False for any other failure.
+     */
+    fun failed(e: Throwable): Boolean {
+        if (!unreachable(e)) return false
+        failed(Logs.reason(e))
+        return true
+    }
+
+    /** The same, with the reason in words (a dashboard page that didn't load). */
+    fun failed(why: String) {
+        val now = System.currentTimeMillis()
+        val log = synchronized(this) {
+            lastFailure = now
+            failures++
+            if (since == 0L) since = now
+            val due = !logged && now - since >= GRACE_MS
+            if (due) logged = true
+            due
+        }
+        if (log) Logs.w("Home Assistant", "Can't reach Home Assistant: $why")
+    }
+
+    /** Home Assistant answered a request: an outage, if there was one, is over and says so. */
+    fun answered() {
+        val (from, to, count) = synchronized(this) {
+            if (since == 0L) return
+            val wasLogged = logged
+            val outage = Triple(since, lastFailure, failures)
+            since = 0L
+            failures = 0
+            logged = false
+            if (!wasLogged) return // a blip, over before it was worth logging
+            outage
+        }
+        val clock = { t: Long -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t)) }
+        val span = if (to - from < 60_000) "at ${clock(from)}" else "from ${clock(from)} to at least ${clock(to)}"
+        Logs.fixed("Home Assistant", "Home Assistant answers again. It couldn't be reached $span; " +
+            "$count ${if (count == 1) "request" else "requests"} failed meanwhile and aren't listed one by one.")
+    }
+
+    /** Whether [e] (or what caused it) only says Home Assistant can't be reached, during an outage. */
+    fun covers(e: Throwable): Boolean {
+        if (!active) return false
+        var t: Throwable? = e
+        var depth = 0
+        while (t != null && depth < 4) {
+            if (unreachable(t)) return true
+            t = t.cause
+            depth++
+        }
+        return false
+    }
 }
 
 /**

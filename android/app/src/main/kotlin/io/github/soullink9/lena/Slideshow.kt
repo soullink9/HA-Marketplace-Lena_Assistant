@@ -141,7 +141,7 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
             val started = System.currentTimeMillis()
             val address = list[at % list.size]
             val photo = runCatching { load(context, ha, address) }
-                .onFailure { Logs.w("Slideshow", "Couldn't show a photo", it) }.getOrNull()
+                .onFailure { Logs.w("Slideshow", "Couldn't show ${photoName(address)} from ${slides.albumName.ifBlank { "the album" }}", it) }.getOrNull()
             at++
             if (photo != null) {
                 problem = null
@@ -286,6 +286,9 @@ private fun Overlay(now: Date, house: HouseNow?, locked: Boolean, listening: Lis
 }
 
 /** Downloads a photo from Home Assistant, decodes it at about screen size, the right way up, and finds its faces. */
+/** A photo's address for the log, without its query (which can hold a signature). */
+private fun photoName(address: String): String = address.substringBefore('?')
+
 private suspend fun load(context: Context, ha: HomeAssistant, path: String): Loaded = withContext(Dispatchers.IO) {
     val bytes = ha.bytes(path)
     val screen = context.resources.displayMetrics

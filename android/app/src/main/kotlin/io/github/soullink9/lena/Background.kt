@@ -118,7 +118,7 @@ class PromptWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             Notify.show(c, Notify.SCHEDULED, title, text)
             Result.success()
         } catch (e: HaAuthException) {
-            Logs.w("Scheduled prompts", "Couldn't run one through Assist: ${e.message}")
+            Logs.w("Scheduled prompts", "Couldn't run one through Assist", e)
             Notify.show(c, Notify.SCHEDULED, title, e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant."))
             Result.success()
         } catch (e: Exception) {

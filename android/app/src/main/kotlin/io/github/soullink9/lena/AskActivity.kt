@@ -716,7 +716,7 @@ class AskActivity : ComponentActivity() {
                     note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant.")
                     phase = Phase.IDLE
                 } catch (e: IllegalStateException) {
-                    Logs.w("Ask", e.message ?: "Couldn't ask", e)
+                    Logs.w("Ask", "Couldn't ask", e)
                     note = e.message
                     phase = Phase.IDLE
                 } catch (e: Exception) {

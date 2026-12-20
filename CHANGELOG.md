@@ -2,6 +2,22 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+The app's log keeps only real problems, in words, so it's worth reading. **Update the app.**
+
+- **One list: problems.** The Logs screen (Settings → Software version → Logs) no longer has the Everything and Android tabs. What she was doing (the wake word hearing her, a remote's buttons, a camera trying another way) goes only to Android's own log (`adb logcat`, tags starting `Lena/`).
+- **Home Assistant being down is one entry, not hundreds.** Every screen used to log each request that failed while Home Assistant restarted or the proxy in front of it answered 502 Bad Gateway, often twice ("GET …: HTTP 502" and then "Couldn't show a photo"), plus "Couldn't reach Home Assistant (HTTP 502)" from the connection check. Now, once Home Assistant hasn't answered for a minute, one "Can't reach Home Assistant" entry says why, and a green one says when it answers again and how many requests failed meanwhile. A shorter blip, such as a restart, isn't logged at all.
+- **The same problem again is one entry** with how many times and since when, and the "problems in the last day" count in settings counts problems, not repeats.
+- **Reasons in words.** "HTTP 502 Bad Gateway: the proxy in front of Home Assistant got no answer from it (restarting or down)" instead of "HTTP 502" and a proxy's HTML page; "nothing answered at the address" instead of a stack trace. Only something unexpected (a bug, a crash) keeps where it happened. A photo that won't show says which one.
+- **No more "[object Object]".** The camera player says what failed instead of an object it couldn't turn into words, and Home Assistant's dashboard script errors that say nothing are left out (also while Home Assistant can't be reached).
+- **Things that fix themselves aren't problems:** a camera that plays another way (only a camera with no live picture at all is logged, with every way's reason), the WebSocket ending when Home Assistant restarts, Android closing a dashboard page to free memory, the device having no network.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.20)
+- Lena Android App: Need to update
+
 ## 2026.12.20
 
 2026.12.19.3 again, now with its tests passing: 2026.12.19.4's release stopped at the Home Assistant tests, so it was never published either. Three tests moved to "tomorrow", which was the winter solstice when they ran, so she remarked on the day where the tests expected nothing; another could cross her morning while it waited three hours. The tests now pick a day with nothing special about it and a fixed time of day. Lena herself doesn't change. **Update the integration and the app** if you haven't got 2026.12.19.3 (nobody has: it wasn't published).

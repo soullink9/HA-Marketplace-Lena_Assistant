@@ -101,6 +101,8 @@ class CameraLive(
 
     /** The ways still to try for the camera now, after [way], in order. */
     private val waysLeft = ArrayDeque<Way>()
+    /** Why each way tried for this camera gave no picture, for the one log entry when none did. */
+    private val failedWays = mutableListOf<String>()
     private var timeout: Job? = null
     private var pictures: Job? = null
 
@@ -172,6 +174,7 @@ class CameraLive(
         val first = Cameras.liveWay(appContext, camera) ?: Way.WEBRTC
         waysLeft.clear()
         waysLeft.addAll(Way.entries.filter { it != first })
+        failedWays.clear()
         play(mine, first, if (first == Way.WEBRTC) "Starting" else "$first drew $camera's picture last time")
     }
 
@@ -252,8 +255,9 @@ class CameraLive(
 
     /**
      * The way being tried didn't give a picture: the next one left ([waysLeft]), and still pictures after the
-     * last. Each failure is logged with its reason, so a camera that shows no live picture can be traced in
-     * the app's log. When none worked, the camera's remembered way is forgotten: a way that worked once and
+     * last. Each failure goes to Android's log with its reason; another way working is no problem, so only
+     * a camera that got no live picture at all is a problem in the app's log, with every way's reason. When
+     * none worked, the camera's remembered way is forgotten: a way that worked once and
      * then failed (the camera was offline, Home Assistant restarted) mustn't keep the camera from the others.
      */
     private fun giveUp(mine: Int, why: String) {
@@ -262,7 +266,8 @@ class CameraLive(
         timeout?.cancel()
         subscription?.let { socket.unsubscribe(it) }
         subscription = null
-        Logs.w(TAG, "$way gave $camera no picture: $why")
+        Logs.i(TAG, "$way gave $camera no picture: $why")
+        failedWays.add("$way: $why")
         if (way == Way.PICTURES) stopPictures()
         val next = waysLeft.removeFirstOrNull()
         if (next != null) {
@@ -271,7 +276,8 @@ class CameraLive(
         }
         Cameras.forgetLiveWay(appContext, camera)
         if (pageReady) js("lenaStop()")
-        Logs.w(TAG, "No live picture for $camera; showing still pictures")
+        // While Home Assistant can't be reached, that one entry says why; no line per camera.
+        if (!Outage.active) Logs.w(TAG, "No live picture for $camera, showing still pictures. ${failedWays.joinToString("; ")}")
         onState(State.STILL)
     }
 
@@ -412,10 +418,10 @@ class CameraLive(
             failure(401)
         } catch (e: java.net.SocketTimeoutException) {
             // Connected, but no answer: Home Assistant's stream from the camera didn't start in time.
-            Logs.w(TAG, "HLS: Home Assistant didn't send ${path.substringAfterLast('/').substringBefore('?')} in time (${e.message})")
+            Logs.w(TAG, "HLS: Home Assistant didn't send ${path.substringAfterLast('/').substringBefore('?')} in time", e)
             failure(504)
         } catch (e: Exception) {
-            Logs.w(TAG, "HLS: couldn't reach Home Assistant: ${e.message}")
+            Logs.w(TAG, "HLS: couldn't get ${path.substringAfterLast('/').substringBefore('?')} from Home Assistant", e)
             failure(502)
         }
     }

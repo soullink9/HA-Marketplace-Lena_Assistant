@@ -89,7 +89,8 @@ class HaSocket private constructor(private val ws: MiniWebSocket) : Closeable {
                 }
             }
         } catch (e: Exception) {
-            if (!closed) Logs.w(TAG, "The WebSocket connection ended: ${e.message}")
+            // Home Assistant restarting ends it, and it's opened again; only failing to open it is a problem.
+            if (!closed) Logs.i(TAG, "The WebSocket connection ended: ${e.message}")
         }
         end()
     }
@@ -103,7 +104,7 @@ class HaSocket private constructor(private val ws: MiniWebSocket) : Closeable {
             runCatching { senderThread.execute { sendNow(JSONObject().put("type", "ping")) { id -> waiting[id] = pong } } }
             Thread.sleep(10_000)
             if (!pong.isCompleted) {
-                Logs.w(TAG, "Home Assistant didn't answer a ping; closing the connection")
+                Logs.i(TAG, "Home Assistant didn't answer a ping; closing the connection")
                 end()
             }
         }
