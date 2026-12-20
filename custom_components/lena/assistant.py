@@ -27,7 +27,6 @@ from types import MappingProxyType
 from typing import Any
 
 import aiohttp
-
 from homeassistant.components import assist_pipeline
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_API_KEY

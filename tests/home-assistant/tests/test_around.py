@@ -158,11 +158,25 @@ async def test_whats_on(hass: HomeAssistant) -> None:
     entities, areas = er.async_get(hass), ar.async_get(hass)
     lounge = areas.async_create("Lounge")
     players = {
-        "tv": ("playing", {"friendly_name": "Lounge TV", "media_series_title": "The Bear", "media_season": 2,
-                           "media_episode": 3, "media_title": "Sundae", "app_name": "Netflix"}),
-        "speaker": ("paused", {"friendly_name": "Lounge speaker", "media_title": "So What", "media_artist": "Miles Davis"}),
-        "speaker_ma": ("playing", {"friendly_name": "Lounge (Music Assistant)", "media_title": "So What",
-                                   "media_artist": "Miles Davis"}),
+        "tv": (
+            "playing",
+            {
+                "friendly_name": "Lounge TV",
+                "media_series_title": "The Bear",
+                "media_season": 2,
+                "media_episode": 3,
+                "media_title": "Sundae",
+                "app_name": "Netflix",
+            },
+        ),
+        "speaker": (
+            "paused",
+            {"friendly_name": "Lounge speaker", "media_title": "So What", "media_artist": "Miles Davis"},
+        ),
+        "speaker_ma": (
+            "playing",
+            {"friendly_name": "Lounge (Music Assistant)", "media_title": "So What", "media_artist": "Miles Davis"},
+        ),
         "radio": ("playing", {"friendly_name": "Radio", "app_name": "TuneIn"}),
         "hidden": ("playing", {"friendly_name": "Hidden", "media_title": "Secret"}),
         "off": ("off", {"friendly_name": "Old TV", "media_title": "Nothing"}),
