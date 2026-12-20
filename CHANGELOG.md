@@ -2,12 +2,17 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
-## [Unreleased]
+## 2026.12.20.4
 
 She can look at a camera with your own agent. **Update the integration.**
 
 - **Looking at a camera works with any llama.cpp agent that ticks Lena.** It only looked for the agents her setup makes, so with an agent you made yourself (one named after its model, say) `look_at_camera` answered "isn't set up on llama.cpp" and she told you her camera access wasn't set up. She now looks with her writing agent's server and model, else the agent that ticks Lena, else the one her setup made. When there's none, or a camera gives no picture, Home Assistant's log says so too.
 - **She can describe a person** when you ask: what they're wearing and doing. She still never guesses who it is or remarks on their looks.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.20.3)
 
 ## 2026.12.20.3
 
