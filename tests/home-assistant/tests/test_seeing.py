@@ -373,3 +373,79 @@ async def test_look_with_your_own_agent(hass: HomeAssistant, aioclient_mock: Aio
     result = await _call_look(hass, camera="Kitchen", question="describe the person")
     assert not result.error and "red jumper" in result.data["sees"]
     assert aioclient_mock.mock_calls[0][2]["model"] == "gemma-4-12b-it-qat-q4_0"
+
+
+async def test_look_everywhere(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, picture) -> None:
+    """Without a camera named she looks at every camera at once, each with its own answer, and her context
+    tells her to look before answering whether anyone's home. Only when no camera could be looked at is it an
+    error.
+    """
+    from homeassistant.components import camera
+
+    hass.states.async_set("camera.kitchen", "idle", {"friendly_name": "Kitchen"})
+    hass.states.async_set("camera.porch", "idle", {"friendly_name": "Porch"})
+    await setup_with_assist(hass, dict(OPTIONS, look_cameras=["camera.porch", "camera.kitchen"]))
+    _server(hass)
+    core = loaded_core(hass)
+    assert core is not None and seeing.CAN_LOOK in core.context()
+
+    async def get(hass: HomeAssistant, entity_id: str, **kwargs: Any) -> camera.Image:
+        if entity_id == "camera.porch":
+            raise HomeAssistantError("offline")
+        return camera.Image(content_type="image/jpeg", content=b"jpeg")
+
+    picture.side_effect = get
+    aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": "A person reading on the sofa."}}]})
+    result = await _call_look(hass, question="is anyone home?")
+    assert not result.error
+    assert result.data["cameras"] == [
+        {"camera": "Kitchen", "sees": "«A person reading on the sofa.»"},
+        {"camera": "Porch", "error": "The Porch camera didn't give a picture just now"},
+    ]
+    picture.side_effect = HomeAssistantError("all offline")
+    result = await _call_look(hass)
+    assert result.error and "didn't give a picture" in result.data["error"]
+
+
+async def test_busy_rooms_are_looked_at_first(hass: HomeAssistant, freezer) -> None:
+    """Cameras in rooms where her sensors say someone is come first, then rooms nothing can tell about, then
+    rooms that look empty.
+    """
+    registry = er.async_get(hass)
+    for name in ("Attic", "Den", "Office"):
+        entry = registry.async_get_or_create("camera", "unifiprotect", name, suggested_object_id=name.lower())
+        area = ar.async_get(hass).async_get_area_by_name(name) or ar.async_get(hass).async_create(name)
+        registry.async_update_entity(entry.entity_id, area_id=area.id)
+        hass.states.async_set(entry.entity_id, "idle", {"friendly_name": name})
+    _sensor(hass, "office_motion", "Office motion", "Office", "off", device_class="motion")
+    pet = _sensor(hass, "den_animal_detected", "Den Animal detected", "Den")
+    await setup(hass, dict(OPTIONS, seeing=[pet], look_cameras=["camera.attic", "camera.den", "camera.office"]))
+    core = loaded_core(hass)
+    assert core is not None
+    freezer.tick(timedelta(minutes=5))
+    assert core.seeing._busiest_first() == ["Attic", "Den", "Office"]  # nothing seen: Attic can't tell
+    hass.states.async_set(pet, "on", {"friendly_name": "Den Animal detected"})
+    assert core.seeing._busiest_first() == ["Den", "Attic", "Office"]
+
+
+async def test_look_around_stops_at_the_first_sighting(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, picture
+) -> None:
+    """Looking around the house answers from the first camera that sees someone and names the rest; with
+    every, it looks at them all.
+    """
+    for name in ("Den", "Hall", "Porch"):
+        hass.states.async_set(f"camera.{name.lower()}", "idle", {"friendly_name": name})
+    await setup_with_assist(hass, dict(OPTIONS, look_cameras=["camera.den", "camera.hall", "camera.porch"]))
+    _server(hass)
+    aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": "Yes. A person on the sofa."}}]})
+    with patch.object(seeing, "LOOK_TOGETHER", 1):
+        result = await _call_look(hass, question="is anyone home?")
+    assert result.data["cameras"] == [{"camera": "Den", "sees": "«Yes. A person on the sofa.»"}]
+    assert result.data["not_looked_at_yet"] == ["Hall", "Porch"]
+    result = await _call_look(hass, every=True)
+    assert [each["camera"] for each in result.data["cameras"]] == ["Den", "Hall", "Porch"]
+    assert "not_looked_at_yet" not in result.data
+    assert (
+        seeing.someone_seen("«Yes, a cat»") and not seeing.someone_seen("«No one.»") and not seeing.someone_seen(None)
+    )
