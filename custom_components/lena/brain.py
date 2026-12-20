@@ -1355,6 +1355,50 @@ def upkeep_due(
     return low
 
 
+# What's on: the media players in the room she's talking in, so "who's in this?" or "what song is this?"
+# needs no tool. Titles come from outside the house (a streaming service, a radio station), so they're quoted.
+
+
+def playing_line(players: list[dict[str, Any]]) -> str:
+    """What's playing (or paused) on the media players in the room she's speaking in, as a line of her
+    context, or "". Each player is its state's name, state and attributes: {"name", "state", "attributes"}.
+    """
+    shown: list[str] = []
+    for player in players:
+        what = _what_plays(player.get("attributes") or {})
+        if not what:
+            continue
+        if any(line.endswith(f": {what}") for line in shown):
+            continue  # the same thing through two players (Music Assistant's and the speaker's own)
+        state = "paused" if player.get("state") == "paused" else "playing"
+        shown.append(f"{outside(player.get('name'))} ({state}): {what}")
+    if not shown:
+        return ""
+    return "On in this room right now: " + "; ".join(shown) + ". Use it when they ask about what's on, not otherwise."
+
+
+def _what_plays(attributes: dict[str, Any]) -> str:
+    """One player's show, song or video in words: a series with its season and episode, a song with its
+    artist, else the title, and the app it's in.
+    """
+    title, series, artist = (attributes.get(k) for k in ("media_title", "media_series_title", "media_artist"))
+    if series:
+        what = outside(series)
+        if attributes.get("media_season") and attributes.get("media_episode"):
+            what += f" season {outside(attributes['media_season'])} episode {outside(attributes['media_episode'])}"
+        if title and title != series:
+            what += f", {outside(title)}"
+    elif title and artist:
+        what = f"{outside(title)} by {outside(artist)}"
+    elif title:
+        what = outside(title)
+    else:
+        what = ""
+    if app := attributes.get("app_name"):
+        what = f"{what} on {outside(app)}" if what else f"{outside(app)} open"
+    return what
+
+
 # The photo on the wall display, from Immich.
 
 

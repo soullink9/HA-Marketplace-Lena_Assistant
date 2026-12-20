@@ -149,6 +149,41 @@ async def test_music(hass: HomeAssistant) -> None:
     assert "on the Kitchen's speaker" in core.around.music(device.id)
 
 
+async def test_whats_on(hass: HomeAssistant) -> None:
+    """She knows what's playing in the room she's talking in, on players exposed to Assist, with outside titles
+    quoted, each thing once; nothing for another room or a player that's off.
+    """
+    assert await async_setup_component(hass, "homeassistant", {})
+    core = await _core(hass)
+    entities, areas = er.async_get(hass), ar.async_get(hass)
+    lounge = areas.async_create("Lounge")
+    players = {
+        "tv": ("playing", {"friendly_name": "Lounge TV", "media_series_title": "The Bear", "media_season": 2,
+                           "media_episode": 3, "media_title": "Sundae", "app_name": "Netflix"}),
+        "speaker": ("paused", {"friendly_name": "Lounge speaker", "media_title": "So What", "media_artist": "Miles Davis"}),
+        "speaker_ma": ("playing", {"friendly_name": "Lounge (Music Assistant)", "media_title": "So What",
+                                   "media_artist": "Miles Davis"}),
+        "radio": ("playing", {"friendly_name": "Radio", "app_name": "TuneIn"}),
+        "hidden": ("playing", {"friendly_name": "Hidden", "media_title": "Secret"}),
+        "off": ("off", {"friendly_name": "Old TV", "media_title": "Nothing"}),
+    }
+    for key, (state, attributes) in players.items():
+        entry = entities.async_get_or_create("media_player", "test", key, suggested_object_id=key)
+        entities.async_update_entity(entry.entity_id, area_id=lounge.id)
+        hass.states.async_set(entry.entity_id, state, attributes)
+        async_expose_entity(hass, "conversation", entry.entity_id, key != "hidden")
+    config = MockConfigEntry(domain="test")
+    config.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=config.entry_id, identifiers={("test", "t")})
+    dr.async_get(hass).async_update_device(device.id, area_id=lounge.id)
+    text = "\n".join(core.around.context(None, device.id, talking=False))
+    assert "«Lounge TV» (playing): «The Bear» season «2» episode «3», «Sundae» on «Netflix»" in text
+    assert "«So What» by «Miles Davis»" in text and text.count("Miles Davis") == 1  # once, from either player
+    assert "«Radio» (playing): «TuneIn» open" in text
+    assert "Secret" not in text and "Old TV" not in text
+    assert "On in this room" not in "\n".join(core.around.context(None, None, talking=False))
+
+
 async def test_shopping_list_at_the_shop(hass: HomeAssistant, freezer) -> None:
     """Arriving at a shop sends the open items to that person's phones, once in two hours."""
     hass.states.async_set("todo.groceries", "2", {"friendly_name": "Groceries"})

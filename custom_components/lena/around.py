@@ -155,6 +155,8 @@ class AroundTheHouse:
         lines.append(brain.NICKNAME_LINE)
         if line := self.music(device_id):
             lines.append(line)
+        if line := brain.playing_line(self.playing(device_id)):
+            lines.append(line)
         if (todo := self.core.opt(CONF_SHOPPING_LIST)) and (state := self.hass.states.get(todo)):
             lines.append(brain.shopping_line(state.name))
         if self.core.opt(CONF_UPKEEP) and (line := brain.upkeep_line(self.low())):
@@ -302,6 +304,22 @@ class AroundTheHouse:
         ):
             return brain.music_line(None)
         return ""
+
+    def playing(self, device_id: str | None) -> list[dict[str, Any]]:
+        """The media players in the room of the display she's talking through that are playing or paused,
+        and exposed to Assist (what you let her see), as {"name", "state", "attributes"}.
+        """
+        area_id, _ = self.core.area_of(device_id)
+        found = []
+        for speaker in speakers(self.hass, area_id):
+            state = self.hass.states.get(speaker["entity_id"])
+            if (
+                state is not None
+                and state.state in ("playing", "paused")
+                and async_should_expose(self.hass, "conversation", state.entity_id)
+            ):
+                found.append({"name": state.name, "state": state.state, "attributes": dict(state.attributes)})
+        return found
 
     # ---- The shopping list -------------------------------------------------------------------
 
