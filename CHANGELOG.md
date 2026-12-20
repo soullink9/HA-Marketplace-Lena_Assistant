@@ -2,6 +2,15 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.20
+
+2026.12.19.3 again, now with its tests passing: 2026.12.19.4's release stopped at the Home Assistant tests, so it was never published either. Three tests moved to "tomorrow", which was the winter solstice when they ran, so she remarked on the day where the tests expected nothing; another could cross her morning while it waited three hours. The tests now pick a day with nothing special about it and a fixed time of day. Lena herself doesn't change. **Update the integration and the app** if you haven't got 2026.12.19.3 (nobody has: it wasn't published).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.19.4
 
 2026.12.19.3 again, now with its checks passing: its release stopped at the Python style check (two import blocks out of order and one test file not formatted), so it was never published. Nothing else changes. **Update the integration and the app** if you haven't got 2026.12.19.3 (nobody has: it wasn't published).
