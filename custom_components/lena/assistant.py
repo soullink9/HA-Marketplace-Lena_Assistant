@@ -132,14 +132,25 @@ def lena_agent(hass: HomeAssistant) -> str | None:
 
 
 def vision_server(hass: HomeAssistant) -> tuple[ConfigEntry, str] | None:
-    """The llama.cpp server and model her agents use, as (server entry, model), for a look at a camera
-    (seeing.py): her writing agent's, else her agent's. None when neither was set up.
+    """The llama.cpp server and model to look at a camera with (seeing.py), as (server entry, model): her
+    writing agent's, else the agent that ticks Lena (her own, or one you made yourself, like an agent named
+    after its model), else the agent her setup made. None when no llama.cpp agent is hers.
     """
-    for unique_id in (WRITER_UNIQUE_ID, AGENT_UNIQUE_ID):
-        for entry in hass.config_entries.async_entries(LLAMA_CPP):
-            for subentry in entry.subentries.values():
-                if subentry.unique_id == unique_id:
-                    return entry, str(subentry.data.get("chat_model") or DEFAULT_MODEL)
+    agents = [
+        (entry, subentry)
+        for entry in hass.config_entries.async_entries(LLAMA_CPP)
+        for subentry in entry.subentries.values()
+        if subentry.subentry_type == "conversation"
+    ]
+    picks = (
+        lambda s: s.unique_id == WRITER_UNIQUE_ID,
+        lambda s: DOMAIN in (s.data.get("llm_hass_api") or []),
+        lambda s: s.unique_id == AGENT_UNIQUE_ID,
+    )
+    for pick in picks:
+        for entry, subentry in agents:
+            if pick(subentry):
+                return entry, str(subentry.data.get("chat_model") or DEFAULT_MODEL)
     return None
 
 

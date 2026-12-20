@@ -248,7 +248,7 @@ async def test_look_without_a_picture_or_a_server(hass: HomeAssistant, picture) 
     hass.states.async_set("camera.kitchen", "idle", {"friendly_name": "Kitchen"})
     await setup_with_assist(hass, dict(OPTIONS, look_cameras=["camera.kitchen", "camera.gone"]))
     result = await _call_look(hass, camera="Kitchen")
-    assert result.error and "isn't set up on llama.cpp" in result.data["error"]
+    assert result.error and "No llama.cpp agent ticks Lena" in result.data["error"]
     picture.side_effect = HomeAssistantError("no picture")
     result = await _call_look(hass, camera="Kitchen")
     assert result.error and "didn't give a picture" in result.data["error"]
@@ -333,3 +333,43 @@ async def test_no_cameras_no_sightings(hass: HomeAssistant) -> None:
     assert core is not None
     assert await core.seeing.sightings_since(dt_util.utcnow()) == []
     assert await core.seeing.looks_occupied("den") is False
+
+
+async def test_look_with_your_own_agent(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, picture) -> None:
+    """An agent you made yourself that ticks Lena (not one her setup made) is the one she looks with, on its
+    own server and model; an agent that doesn't tick her isn't.
+    """
+    hass.states.async_set("camera.kitchen", "idle", {"friendly_name": "Kitchen"})
+    await setup_with_assist(hass, dict(OPTIONS, look_cameras=["camera.kitchen"]))
+    other = MockConfigEntry(
+        domain="llama_cpp",
+        title="other",
+        data={"base_url": "http://elsewhere:8080/v1"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={"chat_model": "other-model", "llm_hass_api": ["assist"]},
+                subentry_type="conversation",
+                title="Not hers",
+                unique_id=None,
+            )
+        ],
+    )
+    other.add_to_hass(hass)
+    yours = MockConfigEntry(
+        domain="llama_cpp",
+        title="llama.cpp",
+        data={"base_url": "http://llama-server:8080/v1"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={"chat_model": "gemma-4-12b-it-qat-q4_0", "llm_hass_api": ["assist", "lena"]},
+                subentry_type="conversation",
+                title="gemma-4-12b-it-qat-q4_0",
+                unique_id=None,
+            )
+        ],
+    )
+    yours.add_to_hass(hass)
+    aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": "A person in a red jumper."}}]})
+    result = await _call_look(hass, camera="Kitchen", question="describe the person")
+    assert not result.error and "red jumper" in result.data["sees"]
+    assert aioclient_mock.mock_calls[0][2]["model"] == "gemma-4-12b-it-qat-q4_0"
