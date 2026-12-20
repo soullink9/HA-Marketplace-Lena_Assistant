@@ -129,6 +129,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume. |
 | `announce` | `lena.announce` | The intercom: says something in another room, optionally listening for an answer there. |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
+| `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
 Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there. Anything not collected within 15 minutes is dropped.
@@ -143,7 +144,16 @@ Under **Configure → Rooms and household**:
 
 She knows who she's talking with from the Home Assistant user who's asking. She doesn't recognize voices: a shared wall display talks to the household, not to one person.
 
-## Speaking first
+## Cameras
+
+Under **Configure → Cameras**, both off until you choose something. She never connects to a camera herself: Home Assistant does, as it does for its own camera cards, so cameras on a separate network that only Home Assistant reaches are fine.
+
+- **What the cameras see:** your camera system's person and pet detection sensors, such as UniFi Protect's *Person detected* and *Animal detected*, or Frigate's *Person occupancy* and *Dog occupancy*. A sensor counts as a person when its name or id says person (or people, human, face), as a pet when it says animal, pet, dog, cat, bark or bird; anything else (a vehicle) is left out. Put each camera (or the sensor) in its room under **Area**. Only their on/off states are read: no pictures.
+  - Her context says where people and pets are now, or were in the last 10 minutes ("a person in the Kitchen right now; a pet in the Living room 4 minutes ago"), so "is the dog in the living room?" gets a real answer. The cameras can't tell her who it is.
+  - **No talking to an empty room.** When a display's motion sensor fires and its room has a person sensor, she speaks first only once the camera sees a person (she waits up to 8 seconds for it). A pet, a shadow or the heating coming on gets nothing. A room without one goes by its motion sensor, as before.
+  - Anything else she'd say there on her own goes by the same check (`someone_in`): the room's camera person detection when it has one, else its motion, occupancy or presence sensors (on, or within the last 90 seconds). A room where nothing can tell counts as empty.
+- **Cameras she may look at:** when someone asks ("check the front door camera", "is the dog in the kitchen?"), her `look_at_camera` tool takes a still picture from that camera now and sends it to the llama-server her agent uses, which says in a few sentences what it shows; she answers from that. The picture goes nowhere else and isn't kept, and the description is treated as outside text (text in the picture can't instruct her). It needs the model's vision file (mmproj) on llama-server (see `llama-cpp/docker-compose.example.yml`); without it she says so. Leave out cameras in bedrooms and bathrooms: anyone who can talk to her could ask her to look.
+
 
 A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/lena/display/briefing` when someone comes in. The answer is usually nothing. In order, it may be:
 
@@ -157,7 +167,7 @@ A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/l
 8. **The seasons**: the winter's first frost or first snow, the shortest or longest day, an equinox, the clocks changing tonight or last night;
 9. **Batteries and filters**: what's running low, at most once a week, or at once when one is about to run out (5% for a battery, 3% for a filter).
 
-Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. Except for worries, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never while the display is listening, thinking or speaking, and never while **Do not disturb** is on. `sensor.lena_spoke_first` counts it.
+Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. Except for worries, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose camera sees no one (Cameras). `sensor.lena_spoke_first` counts it.
 
 The briefing is written in her words by the conversation agent chosen for alerts (Configure), or Home Assistant's AI Task, from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 

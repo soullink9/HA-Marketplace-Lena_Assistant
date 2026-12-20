@@ -60,6 +60,11 @@ CONF_ASSISTANT_SERVER = "assistant_server"
 CONF_ASSISTANT_MODEL = "assistant_model"
 CONF_ASSISTANT_SET_UP = "set_up_assistant"
 
+# Cameras (seeing.py): the camera systems' person and pet detection sensors she reads by room, and the cameras
+# she may look at when asked. Both empty (off) until chosen.
+CONF_SEEING = "seeing"
+CONF_LOOK_CAMERAS = "look_cameras"
+
 # The sections of Configure that group the newer settings. Each section's values are saved flat with
 # the rest (config_flow.py), so every setting is read the same way (LenaCore.opt).
 SECTIONS = {
@@ -70,6 +75,7 @@ SECTIONS = {
     "taking_over": (CONF_TAKE_OVER, CONF_DUTIES, CONF_COMFORT_COVERS, CONF_PET_LAMP, CONF_NEVER_TOUCH),
     "personality": (CONF_HERS_DAYS, CONF_CURIOUS),
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
+    "cameras": (CONF_SEEING, CONF_LOOK_CAMERAS),
     "access": (CONF_ACCESS_USERS,),
     "voice_assistant": (CONF_ASSISTANT_SET_UP, CONF_ASSISTANT_SERVER, CONF_ASSISTANT_MODEL),
 }

@@ -50,9 +50,10 @@ if [ -z "$harness" ]; then
 fi
 echo "Test harness pytest-homeassistant $harness"
 pip install -q "pytest-homeassistant==$harness"
-# Her tools are called through the conversation integration, and each display is an Assist satellite with
-# Home Assistant's timers: install what those load, at the versions this Home Assistant pins.
-reqs=$(python "$repo/tests/home-assistant/requirements.py" conversation assist_satellite intent)
+# Her tools are called through the conversation integration, each display is an Assist satellite with
+# Home Assistant's timers, and she looks through the camera integration: install what those load, at the
+# versions this Home Assistant pins.
+reqs=$(python "$repo/tests/home-assistant/requirements.py" conversation assist_satellite intent camera)
 echo "Installing: $reqs"
 # shellcheck disable=SC2086 # one word per requirement
 pip install -q $reqs

@@ -17,10 +17,10 @@ Assist's part (its rules and the device list), then hers:
 
 Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
 set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, when she takes over
-the household's daily habits (Configure > Taking over), taken_over_tasks and, when there's a calendar she may
-write to, add_calendar_event. None of their names is one of Assist's, so Home Assistant
-gives them to the model as they are, without a prefix. Timers are Assist's own tools, there for every Lena
-display (an Assist satellite with timers).
+the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
+to, add_calendar_event and, when there are cameras she may look at (Configure > Cameras), look_at_camera. None
+of their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
+Timers are Assist's own tools, there for every Lena display (an Assist satellite with timers).
 """
 
 from collections.abc import Awaitable
@@ -31,7 +31,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, events, history, takeover
+from . import abilities, actions, brain, events, history, seeing, takeover
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -527,6 +527,44 @@ class TakenOverTool(llm.Tool):
         return llm.ToolResult(data=result, error=result.get("done") is False)
 
 
+class LookTool(llm.Tool):
+    """look_at_camera: a still picture from one of the cameras she may look at (Configure > Cameras), described
+    by llama-server (seeing.py). The picture goes only to the llama-server her agent already uses.
+    """
+
+    name = "look_at_camera"
+    title = "Look at a camera"
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=False, open_world=False)
+    integration = DOMAIN
+    description = (
+        "Look at one of the house's cameras right now and find out what it shows: whether anyone or any pet is "
+        "there and what's happening. Use it when someone asks you to check a camera or look in a room (\"is the "
+        'dog in the kitchen?", "who\'s at the front door?"). You get a description of a still picture taken '
+        "just now; you can't tell who a person is from it."
+    )
+
+    def __init__(self, cameras: list[str]) -> None:
+        """Built per request with the cameras she may look at, so she can only name those."""
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("camera", description="The camera's exact name"): probatio.In(cameras),
+                probatio.Optional(
+                    "question", description="Optional. What they want to know, in a few words"
+                ): cv.string,
+            }
+        )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Looks, or tells her why she couldn't (no picture, a model that can't see pictures)."""
+        args = checked(self, tool_input)
+        try:
+            return llm.ToolResult(data=await _core(hass).seeing.look(args["camera"], args.get("question")))
+        except seeing.LookError as error:
+            return llm.ToolResult(data={"looked": False, "error": str(error)}, error=True)
+
+
 class LenaAPI(llm.API):
     """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
     character, her context and her own tools (see the top of this file for how the two fit together).
@@ -554,6 +592,8 @@ class LenaAPI(llm.API):
             tools.append(TakenOverTool())
         if moments:
             tools.append(FeelTool(moments))
+        if cameras := sorted(core.seeing.camera_names()):
+            tools.append(LookTool(cameras))
         calendars = sorted(events.writable_calendars(self.hass))
         if calendars:
             tools.append(AddEventTool(calendars))

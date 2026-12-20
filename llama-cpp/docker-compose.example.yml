@@ -27,6 +27,12 @@
 #     look for n_ctx.
 #   - Put the model file in ./models first, for example Gemma 4 12B QAT Q4_0
 #     from Hugging Face. Nothing is downloaded by the server itself.
+#   - Seeing pictures (Lena looking at a camera, Configure -> Cameras): the
+#     model also needs its vision file, mmproj, from the same Hugging Face page.
+#     Put both in a folder named like the model, and the name stays the same:
+#       ./models/gemma-4-12b-it-qat-q4_0/gemma-4-12b-it-qat-q4_0.gguf
+#       ./models/gemma-4-12b-it-qat-q4_0/mmproj-F16.gguf   (name starts with mmproj)
+#     /props?model=MODEL then shows "vision": true under modalities.
 #   - Thinking: llama-server lets a model think before answering whenever its
 #     chat template can (Gemma 4 can). That's fine for Lena: her writing agent
 #     (Lena writing) has room for it. An agent of your own that tidies her

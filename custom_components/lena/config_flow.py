@@ -52,6 +52,7 @@ from .const import (
     CONF_HOUSEHOLD,
     CONF_LEAVE_CHECKS,
     CONF_LOCAL_WEATHER,
+    CONF_LOOK_CAMERAS,
     CONF_MOMENT_MINUTES,
     CONF_MOOD_CHANGE_CHANCE,
     CONF_MOOD_HOLD_HOURS,
@@ -61,6 +62,7 @@ from .const import (
     CONF_PET_LAMP,
     CONF_ROUTINE_WATCH_DAYS,
     CONF_ROUTINES,
+    CONF_SEEING,
     CONF_SHOPPING_LIST,
     CONF_SHOPS,
     CONF_SPEAK,
@@ -386,6 +388,20 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         switch(CONF_UPKEEP): BooleanSelector(),
                         probatio.Optional(CONF_CELEBRATE, description=default(CONF_CELEBRATE)): EntitySelector(
                             EntitySelectorConfig(domain=["script", "scene"])
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+            # What she sees on the cameras (seeing.py): detection sensors by room, and cameras she may look at.
+            probatio.Required("cameras"): section(
+                probatio.Schema(
+                    {
+                        probatio.Optional(CONF_SEEING, description=default(CONF_SEEING)): EntitySelector(
+                            EntitySelectorConfig(domain="binary_sensor", multiple=True)
+                        ),
+                        probatio.Optional(CONF_LOOK_CAMERAS, description=default(CONF_LOOK_CAMERAS)): EntitySelector(
+                            EntitySelectorConfig(domain="camera", multiple=True)
                         ),
                     }
                 ),

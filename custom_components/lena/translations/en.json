@@ -173,6 +173,18 @@
               "celebrate_with": "A script or scene to run when she first greets a birthday or holiday, such as a light colour or a song."
             }
           },
+          "cameras": {
+            "name": "Cameras",
+            "description": "What she sees on your cameras. Both are off until you choose something. She never talks to a camera herself, and no picture is kept.",
+            "data": {
+              "seeing": "What the cameras see",
+              "look_cameras": "Cameras she may look at"
+            },
+            "data_description": {
+              "seeing": "Your camera system's person and pet detection sensors, like UniFi Protect's Person detected and Animal detected, or Frigate's Person occupancy and Dog occupancy. Put each camera in its room (Area). She knows where people and pets are, and she only speaks on her own in a room where a person is: a pet or an empty room keeps her quiet.",
+              "look_cameras": "When someone asks her to check one, a still picture from it goes to your llama-server, which says what it shows. Needs the model's vision file (mmproj) on the server. Leave out cameras in private rooms."
+            }
+          },
           "access": {
             "name": "Who may use Lena",
             "description": "Admins can always use Lena's web addresses, which give out her memory, who's home and the house's photos. Choose anyone else here.",

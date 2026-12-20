@@ -67,6 +67,7 @@ from .duties import Duties
 from .hub import Hub
 from .replies import as_dict, as_str
 from .routines import Routines
+from .seeing import Seeing
 from .takeover import TakeOver
 from .wake import Arbiter
 
@@ -155,6 +156,7 @@ class LenaCore:
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
+        self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         self.presence: dict[str, Any] = {"talks": {}, "spoken": {}, "do_not_disturb": False}
@@ -652,7 +654,10 @@ class LenaCore:
         for line in self.routines.late_lines(now):
             right_now += "\n" + line
         still = brain.afterglow_line(self.glows, now) if with_reasons else ""
-        parts = [right_now, brain.describe(self.feelings, self.catalog, with_reasons, still)]
+        parts = [right_now]
+        if seen := self.seeing.context():
+            parts.append(seen)
+        parts.append(brain.describe(self.feelings, self.catalog, with_reasons, still))
         if memory:
             present = list(dict.fromkeys(home + ([person] if person else [])))
             text = brain.remembered_items(self.memory, present, now.date())

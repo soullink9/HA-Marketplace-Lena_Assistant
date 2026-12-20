@@ -131,6 +131,18 @@ def lena_agent(hass: HomeAssistant) -> str | None:
     return None
 
 
+def vision_server(hass: HomeAssistant) -> tuple[ConfigEntry, str] | None:
+    """The llama.cpp server and model her agents use, as (server entry, model), for a look at a camera
+    (seeing.py): her writing agent's, else her agent's. None when neither was set up.
+    """
+    for unique_id in (WRITER_UNIQUE_ID, AGENT_UNIQUE_ID):
+        for entry in hass.config_entries.async_entries(LLAMA_CPP):
+            for subentry in entry.subentries.values():
+                if subentry.unique_id == unique_id:
+                    return entry, str(subentry.data.get("chat_model") or DEFAULT_MODEL)
+    return None
+
+
 def _agent_entity(registry: er.EntityRegistry, entry_id: str, subentry_id: str) -> str | None:
     """The conversation entity Home Assistant made for that agent, once it exists."""
     for entity in er.async_entries_for_config_entry(registry, entry_id):

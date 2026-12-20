@@ -23,6 +23,10 @@ this order, the first that applies:
 - The seasons: the first frost or snow of the winter, a solstice or equinox, the clocks changing.
 - Batteries and filters running low: at most once a week, or when one is about to run out.
 
+First, when the display's room has a camera that tells people apart (Configure > Cameras), the motion has to
+be a person: she waits a few seconds for the camera to see one, and a pet, a shadow or an empty room gets
+nothing (seeing.someone_there).
+
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there,
 never twice within half an hour on the same display, and, except for worries, not in a bedroom at night,
 not while Do not disturb is on (switch.lena_do_not_disturb) and no more than the day's number (Configure).
@@ -203,6 +207,10 @@ class Briefings:
         be ([prepare_soon]), else now. A follow-up asked with listening is said through the display's
         announcement instead, so it can listen, and "" comes back.
         """
+        # Motion isn't always a person: when the room's camera tells people apart, she waits a moment for it to
+        # see one, and says nothing to a pet or an empty room (seeing.py).
+        if not await core.seeing.someone_there(device.area_id):
+            return ""
         async with self._lock:  # two sensors at once never both get the briefing
             now = dt_util.now()
             said = self._said.setdefault(device.id, {})
@@ -472,14 +480,16 @@ def _area_name(core: LenaCore, device: dr.BaseDeviceEntry) -> str | None:
 
 async def while_out(core: LenaCore, since: datetime) -> list[str]:
     """What happened at home since [since], from the house's history (people coming and going, doors, locks,
-    alarms), for "while you were out". Nothing when the recorder can't say.
+    alarms) and what the cameras saw (seeing.py), for "while you were out". Nothing when the recorder can't say.
     """
     hours = max(0.1, (dt_util.utcnow() - since).total_seconds() / 3600)
+    # What the cameras saw (a person while the house was empty, how the dog's day went), when chosen.
+    seen = await core.seeing.sightings_since(since)
     try:
         answer = await history.what_happened(core.hass, min(hours, history.MAX_HOURS))
     except Exception:  # noqa: BLE001 - no recorder: a plain welcome
-        return []
-    return [str(line) for line in as_list(answer.get("happened"))][-WHILE_OUT_LINES:]
+        return seen
+    return [str(line) for line in as_list(answer.get("happened"))][-WHILE_OUT_LINES:] + seen
 
 
 async def welcome_home(core: LenaCore, device: dr.BaseDeviceEntry, names: list[str]) -> str:

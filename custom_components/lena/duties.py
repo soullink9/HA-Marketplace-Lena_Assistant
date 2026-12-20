@@ -462,9 +462,10 @@ class Duties:
 
     async def _looks_empty(self, area_id: str) -> bool:
         """The last check before she dims a room: whether it really looks empty. Her sensors already agree;
-        camera presence (seeing.py) can say otherwise.
+        camera presence (seeing.py) can say otherwise: a person or pet its cameras saw lately, or a look at the
+        room's camera when she may look at one.
         """
-        return True
+        return not await self.core.seeing.looks_occupied(area_id)
 
     async def tidy_rooms(self, now: datetime) -> list[str]:
         """Dims the lights of rooms that have been empty for half an hour, as a warning. Returns the areas."""
@@ -552,9 +553,10 @@ class Duties:
 
     async def _pet_home_alone(self) -> bool:
         """Whether a pet's at home with no one: a household member who isn't a person in Home Assistant
-        (Configure: Rooms and household) means a pet lives here; cameras (seeing.py) can tell better.
+        (Configure: Rooms and household) means a pet lives here, and so does a pet her cameras saw in the last
+        hours (seeing.py).
         """
-        return bool(self.core.household)
+        return bool(self.core.household) or self.core.seeing.pet_seen_lately()
 
     async def pet_lamp(self) -> list[str]:
         """At dusk, with everyone out and a pet home, turns on the chosen lamp. Returns its name."""

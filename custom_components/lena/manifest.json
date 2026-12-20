@@ -5,6 +5,7 @@
     "ai_task",
     "assist_pipeline",
     "calendar",
+    "camera",
     "conversation",
     "http",
     "llama_cpp",
