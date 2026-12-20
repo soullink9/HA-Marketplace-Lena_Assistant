@@ -27,7 +27,8 @@ What's been said is kept, so a restart of Home Assistant doesn't bring the morni
 last few are on the Lena Spoke first sensor with why.
 
 Her lines are written by a model, which takes a while, so they're written ahead (Briefings.prepare_soon) and
-said the moment someone comes in. What she said goes into her context on that display for a while
+said the moment someone comes in. Displays that would say the same thing share one line, and writing ahead
+stops while someone's talking to her (Briefings.hold), so her model answers them first. What she said goes into her context on that display for a while
 (Hub.note_said, brain.said_aloud), so "say that again" works.
 """
 
@@ -36,18 +37,21 @@ from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import access, brain
 from .const import CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
 from .displays import display_id_of, displays
+from .hub import OFFLINE_SECONDS
 from .replies import as_dict, as_list, as_str
 from .runtime import loaded_core
 
@@ -67,6 +71,7 @@ TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins"
 PREPARE_MINUTES = 5  # how often she looks again at what she'd say first
 STALE_MINUTES = {"morning": 30, "heading_out": 60, "routine": 30}  # these mention the weather or the time
 ASKED_DAYS = 7  # only displays that asked lately (that watch a Speaking first sensor) get lines written ahead
+TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits this long (again with every turn)
 
 
 @dataclass
@@ -79,6 +84,12 @@ class Plan:
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
     listen: bool = False  # said through the display's announcement, which then listens
     celebrate: bool = False  # the script or scene chosen to celebrate with runs too
+    room: str | None = None  # the display's area, for a line that names the room (welcome, morning, celebration)
+
+    @property
+    def same(self) -> tuple[str, str, str | None]:
+        """What makes two displays' lines the same line: what it's about, and the room when it names it."""
+        return (self.kind, self.key, self.room)
 
 
 @dataclass
@@ -89,10 +100,11 @@ class Ready:
     key: str
     at: datetime
     task: asyncio.Task[str]
+    room: str | None = None
 
     def usable(self, plan: Plan, now: datetime) -> bool:
         """Whether this is still the line for [plan]: about the same thing, not failed, not stale."""
-        if (self.kind, self.key) != (plan.kind, plan.key):
+        if (self.kind, self.key, self.room) != plan.same:
             return False
         if not self.task.done():
             return True
@@ -112,9 +124,12 @@ class Briefings:
         # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso, "asked": iso}
         self._said: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
-        self._ready: dict[str, Ready] = {}  # device id -> the line written ahead for it
+        self._ready: dict[str, Ready] = {}  # device id -> the line written ahead for it (shared when the same)
+        self._saying: set[asyncio.Task[str]] = set()  # lines a display is waiting for: never stopped
         self._preparing: asyncio.Task[None] | None = None
         self._again = False  # something changed while writing ahead: look again when done
+        self._talk_until: datetime | None = None  # someone's talking to her: writing ahead waits till then
+        self._after_talk: Callable[[], None] | None = None  # looks again once they're done
 
     async def async_load(self) -> None:
         """Reads what she has said first on each display from its store."""
@@ -128,6 +143,53 @@ class Briefings:
         for ready in self._ready.values():
             ready.task.cancel()
         self._ready.clear()
+        if self._after_talk:
+            self._after_talk()
+            self._after_talk = None
+
+    @callback
+    def hold(self, core: LenaCore) -> None:
+        """Someone started talking to her (a turn of her agent, or a display listening): a line being
+        written ahead is stopped, so her model answers them first instead of sharing itself with a line
+        nobody's waiting for yet, and nothing new is written ahead for TALK_SECONDS after the last turn.
+        What was stopped is written again after that. A line a display is already waiting for is kept.
+        """
+        self._talk_until = dt_util.now() + timedelta(seconds=TALK_SECONDS)
+        stopped = False
+        for device_id, ready in list(self._ready.items()):
+            if not ready.task.done() and ready.task not in self._saying:
+                ready.task.cancel()
+                del self._ready[device_id]
+                stopped = True
+        if self._preparing and not self._preparing.done():
+            self._preparing.cancel()
+            stopped = True
+        if stopped or self._after_talk:  # something stopped earlier still waits: wait from this turn
+            self._look_after_talk(core)
+
+    @callback
+    def _look_after_talk(self, core: LenaCore) -> None:
+        """Writes ahead again TALK_SECONDS from now (from the latest turn, when they keep talking)."""
+        if self._after_talk:
+            self._after_talk()
+
+        @callback
+        def again(now: datetime) -> None:
+            self._after_talk = None
+            self.prepare_soon(core)
+
+        self._after_talk = async_call_later(self.hass, TALK_SECONDS, again)
+
+    def talking(self, core: LenaCore, now: datetime) -> bool:
+        """Whether someone's talking to her: a turn of her agent within TALK_SECONDS, or a display that's
+        listening, thinking or answering.
+        """
+        if self._talk_until and now < self._talk_until:
+            return True
+        # A display that stopped syncing (OFFLINE_SECONDS) can't hold it up with a phase it never finished.
+        recent = time.time() - OFFLINE_SECONDS
+        reported = core.hub.reported.values() if core.hub else []
+        return any(r.phase not in (None, "idle") and r.seen >= recent for r in reported)
 
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {"displays": self._said}, 5)
@@ -150,7 +212,14 @@ class Briefings:
                 return ""
             plan.mark()
             ready = self._ready.pop(device.id, None)
-            text = await ready.task if ready and ready.usable(plan, now) else await plan.write()
+            if ready and ready.usable(plan, now):
+                self._saying.add(ready.task)  # hold() leaves it be: this display is waiting for it
+                try:
+                    text = await ready.task
+                finally:
+                    self._saying.discard(ready.task)
+            else:
+                text = await plan.write()
             if plan.celebrate:
                 await core.around.celebrate()
             if text:
@@ -217,7 +286,13 @@ class Briefings:
                 for name in welcome:
                     core.welcomes.pop(name, None)
 
-            return Plan("welcome", ", ".join(welcome), lambda: welcome_home(core, device, welcome), welcomed)
+            return Plan(
+                "welcome",
+                ", ".join(welcome),
+                lambda: welcome_home(core, device, welcome),
+                welcomed,
+                room=device.area_id,
+            )
         if morning and said.get("morning") != day and may("morning"):
             # The briefing greets the day when it's special.
             celebrate = bool(around.special_days()) and around.said("celebration") != day
@@ -227,7 +302,14 @@ class Briefings:
                 if celebrate:
                     around.note_said("celebration", today)
 
-            return Plan("morning", day, lambda: morning_briefing(core, device), briefed, celebrate=celebrate)
+            return Plan(
+                "morning",
+                day,
+                lambda: morning_briefing(core, device),
+                briefed,
+                celebrate=celebrate,
+                room=device.area_id,
+            )
         if (
             morning
             and core.speaks_first("heading_out")
@@ -272,6 +354,7 @@ class Briefings:
                 lambda: celebration(core, device, days),
                 lambda: around.note_said("celebration", today),
                 celebrate=True,
+                room=device.area_id,
             )
         if (
             core.speaks_first("season")
@@ -312,6 +395,9 @@ class Briefings:
                 self._ready.clear()  # said plainly, a line takes no time to write
                 return
             now = dt_util.now()
+            if self.talking(core, now):
+                self._look_after_talk(core)  # once they're done
+                return
             for device in displays(self.hass, core.entry.entry_id):
                 asked = dt_util.parse_datetime(self._said.get(device.id, {}).get("asked") or "")
                 if asked is None or now - asked > timedelta(days=ASKED_DAYS):
@@ -324,11 +410,20 @@ class Briefings:
                         continue
                     if ready and ready.usable(plan, dt_util.now()):
                         continue
+                    # Another display that would say the same thing already has it: one line for both.
+                    shared = next(
+                        (r for r in self._ready.values() if r.usable(plan, dt_util.now())),
+                        None,
+                    )
+                    if shared is not None:
+                        self._ready[device.id] = shared
+                        continue
                     ready = Ready(
                         plan.kind,
                         plan.key,
                         dt_util.now(),
                         self.hass.async_create_background_task(plan.write(), f"Lena writing ahead: {plan.kind}"),
+                        plan.room,
                     )
                     self._ready[device.id] = ready
                 await asyncio.wait([ready.task])

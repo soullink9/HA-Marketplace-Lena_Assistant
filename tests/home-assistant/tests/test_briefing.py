@@ -10,7 +10,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import async_mock_service
+from pytest_homeassistant.common import async_fire_time_changed, async_mock_service
 
 from custom_components.lena import briefing
 from custom_components.lena.core import LenaCore
@@ -357,3 +357,97 @@ async def test_says_what_she_said(hass: HomeAssistant, hass_client, freezer) -> 
     assert "What you just said" not in core.context(device_id="another")
     freezer.move_to(dt_util.now() + timedelta(minutes=31))
     assert "What you just said" not in core.context(device_id=device.id)
+
+
+async def test_one_line_for_displays_that_say_the_same(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Displays that would say the same thing share one line written ahead; a line that names the room is
+    written for each room.
+    """
+    core, hall, client = await _lena(hass, hass_client)
+    kitchen = dr.async_get(hass).async_get(await _display(hass, client, "kitchen-tab", "Kitchen tablet", "Kitchen"))
+    hall_too = dr.async_get(hass).async_get(await _display(hass, client, "hall-tv", "Hall TV", "Hall"))
+    assert kitchen is not None and hall_too is not None
+    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    asked = _written(core, "Welcome back, Alex!")
+    core.writes = lambda: True  # type: ignore[method-assign]
+    for device in (hall, kitchen, hall_too):
+        core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
+    core.welcomes["Alex"] = dt_util.now()
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    # A welcome names the room: one for the hall (both its displays), one for the kitchen.
+    assert len(asked) == 2
+    ready = core.briefings._ready
+    assert ready[hall.id].task is ready[hall_too.id].task is not ready[kitchen.id].task
+    assert await core.briefings.something_to_say(core, hall_too) == "Welcome back, Alex!"
+    assert len(asked) == 2
+    # A line that doesn't name the room is one for every display.
+    core.briefings._ready.clear()
+    core.presence["spoken"]["count"] = 0  # within the day's number
+    groups = {
+        "weekday": {"usual": 14 * 60, "spread": 5, "days": 10},
+        "weekend": {"usual": 14 * 60, "spread": 5, "days": 4},
+    }
+    core.routines.to_mention = lambda now: ("sensor.coffee", "Coffee", groups)  # type: ignore[method-assign]
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 3
+    assert len({id(r.task) for r in core.briefings._ready.values()}) == 1
+
+
+async def test_holds_off_while_someone_talks(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Someone talking to her stops a line being written ahead, so her model answers them first; nothing is
+    written ahead until they're done, then it's written again. A line a display is already waiting for is
+    kept.
+    """
+    core, device, _ = await _lena(hass, hass_client)
+    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    core.writes = lambda: True  # type: ignore[method-assign]
+    core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
+    go = asyncio.Event()
+    asked: list[str] = []
+
+    async def write(prompt: str, **kwargs: Any) -> str | None:
+        asked.append(prompt)
+        await go.wait()
+        return "Hi, Alex."
+
+    core.in_her_words = write  # type: ignore[method-assign]
+    core.welcomes["Alex"] = dt_util.now()
+    core.briefings.prepare_soon(core)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    writing = core.briefings._ready[device.id].task
+    # A display starts listening (it says so in its sync): the line being written is stopped.
+    core.hub.report(device.id, [], 40, phase="listening")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert writing.cancelled() and device.id not in core.briefings._ready
+    # While it's listening, or within half a minute of a turn, nothing is written ahead.
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 1
+    core.hub.reported[device.id].phase = "idle"
+    core.briefings.hold(core)  # a turn of her agent
+    core.briefings.prepare_soon(core)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 1
+    # Once they're done, it's written again.
+    go.set()
+    freezer.tick(timedelta(seconds=briefing.TALK_SECONDS + 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 2 and core.briefings._ready[device.id].task.result() == "Hi, Alex."
+    # A line a display is waiting for isn't stopped by someone talking elsewhere.
+    go.clear()
+    core.briefings._ready.clear()
+    core.welcomes["Sam"] = dt_util.now()
+    freezer.tick(timedelta(seconds=briefing.TALK_SECONDS + 1))
+    core.briefings.prepare_soon(core)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    saying = hass.async_create_task(core.briefings.something_to_say(core, device))
+    await asyncio.sleep(0)
+    core.briefings.hold(core)
+    go.set()
+    assert await saying == "Hi, Alex."
+    assert await hass.config_entries.async_unload(core.entry.entry_id)  # stops the look after the talk too

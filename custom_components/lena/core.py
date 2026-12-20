@@ -21,7 +21,7 @@ from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVA
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, issue_registry as ir
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -60,6 +60,7 @@ from .const import (
     CONF_WORRIES,
     DOMAIN,
     OPEN_LENA,
+    SIGNAL_PHASE,
     SIGNAL_UPDATED,
 )
 from .hub import Hub
@@ -248,6 +249,7 @@ class LenaCore:
             async_track_time_change(hass, self._on_bedtime, hour=bed.hour, minute=bed.minute, second=bed.second),
             async_track_time_change(hass, self._on_hour, minute=7, second=0),
             async_track_time_interval(hass, self._write_ahead, timedelta(minutes=PREPARE_MINUTES)),
+            async_dispatcher_connect(hass, SIGNAL_PHASE, self._on_phase),
         ]
         if self.people:
             self._unsubs.append(async_track_state_change_event(hass, self.people, self._on_person))
@@ -275,6 +277,12 @@ class LenaCore:
         something to say comes up.
         """
         self.briefings.prepare_soon(self)
+
+    @callback
+    def _on_phase(self, device_id: str, phase: str) -> None:
+        """A display started listening: someone's talking to her, so writing ahead holds off (Briefings.hold)."""
+        if phase == "listening":
+            self.briefings.hold(self)
 
     # ---- Applying changes ------------------------------------------------------------------
 

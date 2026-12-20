@@ -525,6 +525,8 @@ class LenaAPI(llm.API):
         user = llm_context.context.user_id if llm_context.context else None
         person = core.person_for(user_id=user) if user else None
         core.talked(person)
+        # Someone's talking to her: her model answers them before writing anything ahead (briefing.py).
+        core.briefings.hold(core)
         context = core.context(person=person, device_id=llm_context.device_id, talking=True)
         # Her character right after the line saying it's her; the reminder last: it only works there (see
         # HOUSE_REMINDER in brain.py).
