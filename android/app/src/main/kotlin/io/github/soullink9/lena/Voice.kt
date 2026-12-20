@@ -17,8 +17,12 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -539,6 +543,15 @@ interface Mouth {
     var tone: VoiceTone
     /** Speaks the text and returns when she's finished (or was stopped). */
     suspend fun say(text: String)
+    /**
+     * Speaks a reply that's still being written: each piece ([Sentences]) as it comes, in order, returning
+     * once [pieces] is closed and all of it is said. A voice that can't start before the end waits for it.
+     */
+    suspend fun sayAsWritten(pieces: ReceiveChannel<String>) {
+        val all = StringBuilder()
+        for (piece in pieces) all.append(piece).append(' ')
+        say(all.toString().trim())
+    }
     /** Stops speaking now. */
     fun stop()
     /** Frees the player or speech engine. */
@@ -627,6 +640,20 @@ class HaMouth(private val context: Context, private val ha: HomeAssistant, priva
         }
     }
 
+    /**
+     * Speaks each piece as it's written: a piece starts turning into audio the moment it arrives, while
+     * the one before is still playing, so she speaks without waiting for the rest of her reply.
+     */
+    override suspend fun sayAsWritten(pieces: ReceiveChannel<String>) = coroutineScope {
+        val engine = engine()
+        val audio = Channel<Deferred<ByteArray>>(Channel.UNLIMITED)
+        launch {
+            for (piece in pieces) audio.send(async { ha.speech(engine, piece) })
+            audio.close()
+        }
+        for (next in audio) play(next.await())
+    }
+
     /** Stops the current piece; say() then ends. */
     override fun stop() {
         runCatching { player?.stop() }
@@ -653,36 +680,48 @@ class PhoneMouth(context: Context) : Mouth {
     /** Speaks with the phone's engine at her tone's speed and pitch, waiting for the utterance to finish. */
     override suspend fun say(text: String) {
         if (!ready.await()) return
+        for (part in pieces(text)) speakPiece(part)
+    }
+
+    /** Speaks each piece as it's written, in order. */
+    override suspend fun sayAsWritten(pieces: ReceiveChannel<String>) {
+        if (!ready.await()) {
+            pieces.consumeEach { } // nothing to speak with: let the reply finish
+            return
+        }
+        for (piece in pieces) speakPiece(piece)
+    }
+
+    /** One piece, at her tone's speed and pitch, returning when it's been said (or skipped on an error). */
+    private suspend fun speakPiece(part: String) {
         tts.setSpeechRate(tone.speed)
         tts.setPitch(tone.pitch)
-        for (part in pieces(text)) {
-            suspendCancellableCoroutine { cont ->
-                val id = UUID.randomUUID().toString()
-                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    /** Nothing to do when an utterance starts. */
-                    override fun onStart(utteranceId: String?) {}
+        suspendCancellableCoroutine { cont ->
+            val id = UUID.randomUUID().toString()
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                /** Nothing to do when an utterance starts. */
+                override fun onStart(utteranceId: String?) {}
 
-                    /** Finished: say() moves on to the next piece. */
-                    override fun onDone(utteranceId: String?) {
-                        if (cont.isActive) cont.resume(Unit)
-                    }
+                /** Finished: say() moves on to the next piece. */
+                override fun onDone(utteranceId: String?) {
+                    if (cont.isActive) cont.resume(Unit)
+                }
 
-                    /** Older engines report failures here; a failed piece is skipped rather than stopping her. */
-                    // Android's older form, which older speech engines still call: kept on purpose.
-                    @Suppress("OVERRIDE_DEPRECATION")
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        if (cont.isActive) cont.resume(Unit)
-                    }
+                /** Older engines report failures here; a failed piece is skipped rather than stopping her. */
+                // Android's older form, which older speech engines still call: kept on purpose.
+                @Suppress("OVERRIDE_DEPRECATION")
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (cont.isActive) cont.resume(Unit)
+                }
 
-                    /** The same, with the engine's error code. */
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        if (cont.isActive) cont.resume(Unit)
-                    }
-                })
-                tts.speak(part, TextToSpeech.QUEUE_FLUSH, null, id)
-                cont.invokeOnCancellation { tts.stop() }
-            }
+                /** The same, with the engine's error code. */
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            })
+            tts.speak(part, TextToSpeech.QUEUE_FLUSH, null, id)
+            cont.invokeOnCancellation { tts.stop() }
         }
     }
 

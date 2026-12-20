@@ -123,7 +123,10 @@ import androidx.glance.appwidget.updateAll
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -531,20 +534,20 @@ class AskActivity : ComponentActivity() {
         }
 
         /**
-         * Reads the answer aloud, then listens again or (on a wall screen) closes after a moment. If your
-         * Home Assistant's voice fails, the phone's voice takes over for the rest of the sheet. With the wake word on,
+         * Speaks with [voice] ([speak] says what), then listens again or (on a wall screen) closes after a
+         * moment, by her whole [answer]: while she speaks a reply that's still being written ([askSpeaking])
+         * it isn't finished yet, so it's waited for before deciding. If your Home Assistant's voice fails, the
+         * phone's voice says the whole answer and takes over for the rest of the sheet. With the wake word on,
          * "stop" ([StopWord]) stops her mid-sentence.
          */
-        fun speakThenMaybeListen(answer: String, listenAfter: Boolean? = null) {
-            val voice = mouth ?: newMouth().also { mouth = it }
-            val plain = Markdown.plain(answer)
-            if (voice == null || plain.isBlank()) {
-                if (plain.isNotBlank() && (listenAfter ?: listenAgainAfter(plain))) listen(true) else {
-                    phase = Phase.IDLE
-                    // Not read aloud: time to read it first.
-                    closeAfter((4_000L + plain.length * 50L).coerceAtMost(30_000L))
-                }
-                return
+        fun speakThen(voice: Mouth, answer: Deferred<String>, listenAfter: Boolean?, speak: suspend (Mouth) -> Unit) {
+            // Her whole answer, or "" if asking failed (send() then says why).
+            suspend fun whole(): String = try {
+                Markdown.plain(answer.await())
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                ""
             }
             phase = Phase.SPEAKING
             val tone = if (Prefs.moodVoice(this@AskActivity)) VoiceTone.of(feelings) else VoiceTone()
@@ -562,7 +565,7 @@ class AskActivity : ComponentActivity() {
             job = scope.launch {
                 stopWord?.start()
                 try {
-                    withSpeechFocus(this@AskActivity) { voice.say(plain) }
+                    withSpeechFocus(this@AskActivity) { speak(voice) }
                 } catch (c: CancellationException) {
                     stopWord?.stop()
                     throw c
@@ -571,13 +574,17 @@ class AskActivity : ComponentActivity() {
                     // off): use the phone's.
                     val fallback = voice is HaMouth || voice is HaSpeakerMouth
                     Logs.w("Voice", "Couldn't speak with ${if (fallback) "${if (voice is HaMouth) "Home Assistant's voice" else "the Home Assistant speaker"}; trying the phone's" else "the phone's voice"}", e)
-                    if (fallback) runCatching {
-                        val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.tone = tone }
-                        withSpeechFocus(this@AskActivity) { phone.say(plain) }
+                    if (fallback) {
+                        val plain = whole()
+                        runCatching {
+                            val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.tone = tone }
+                            withSpeechFocus(this@AskActivity) { phone.say(plain) }
+                        }
                     }
                 }
                 stopWord?.stop()
-                if (listenAfter ?: listenAgainAfter(plain)) listen(true) else {
+                val plain = whole()
+                if (plain.isNotBlank() && (listenAfter ?: listenAgainAfter(plain))) listen(true) else {
                     phase = Phase.IDLE
                     closeAfter(5_000)
                 }
@@ -585,10 +592,70 @@ class AskActivity : ComponentActivity() {
         }
 
         /**
+         * Reads the answer aloud, then listens again or (on a wall screen) closes after a moment. If your
+         * Home Assistant's voice fails, the phone's voice takes over for the rest of the sheet. With the wake word on,
+         * "stop" ([StopWord]) stops her mid-sentence.
+         */
+        fun speakThenMaybeListen(answer: String, listenAfter: Boolean? = null) {
+            val voice = mouth ?: newMouth().also { mouth = it }
+            val plain = Markdown.plain(answer)
+            if (voice == null || plain.isBlank()) {
+                if (plain.isNotBlank() && (listenAfter ?: listenAgainAfter(plain))) listen(true) else {
+                    phase = Phase.IDLE
+                    // Not read aloud: time to read it first.
+                    closeAfter((4_000L + plain.length * 50L).coerceAtMost(30_000L))
+                }
+                return
+            }
+            speakThen(voice, CompletableDeferred(answer), listenAfter) { it.say(plain) }
+        }
+
+        /**
          * Asks Home Assistant's Assist (her agent) and returns its answer. It continues the ongoing Assist
          * conversation, except from the lock screen.
          */
         suspend fun askAssist(question: String): String = AssistChat.ask(this@AskActivity, question, conversation = ongoing)
+
+        /**
+         * Asks Assist about a spoken [turn] and speaks her answer while it's still being written
+         * ([AssistChat.askStreaming]): the sheet shows it as it comes, and she starts speaking once her first
+         * sentence is done ([Sentences]) instead of after the whole reply. Returns her answer, and whether
+         * it's already being spoken; when it isn't (a short answer, an agent that doesn't stream, speaking
+         * off), send() speaks it as before.
+         */
+        suspend fun askSpeaking(turn: Turn): Pair<String, Boolean> {
+            val voice = mouth ?: newMouth().also { mouth = it }
+            if (voice == null) return askAssist(turn.question) to false
+            val pieces = Channel<String>(Channel.UNLIMITED)
+            val whole = CompletableDeferred<String>()
+            var started = false
+            val sentences = Sentences { piece ->
+                val plain = Markdown.plain(piece)
+                if (plain.isNotBlank()) {
+                    pieces.trySend(plain)
+                    if (!started) {
+                        started = true
+                        speakThen(voice, whole, null) { it.sayAsWritten(pieces) }
+                    }
+                }
+            }
+            val written = StringBuilder()
+            try {
+                val answer = AssistChat.askStreaming(this@AskActivity, turn.question, conversation = ongoing) { text ->
+                    written.append(text)
+                    turn.answer = written.toString()
+                    sentences.add(text)
+                }
+                if (started) sentences.finish()
+                whole.complete(answer)
+                return answer to started
+            } catch (e: Exception) {
+                whole.complete("") // she stops after what she's said; send() says what went wrong
+                throw e
+            } finally {
+                pieces.close()
+            }
+        }
 
         /**
          * Sends a question to her through Assist, then speaks the answer if you spoke. Timers and alarms are hers ([Commands]) and never leave the device. Errors
@@ -614,6 +681,7 @@ class AskActivity : ComponentActivity() {
             phase = Phase.THINKING
             job?.cancel()
             job = scope.launch {
+                var alreadySpeaking = false // her answer is being spoken as it's written (askSpeaking)
                 try {
                     // Her own timers and alarms ("set a 10 minute timer") are answered here, at once and
                     // without a connection; everything else goes to Assist.
@@ -624,7 +692,13 @@ class AskActivity : ComponentActivity() {
                         // Joins the check started when the sheet opened (or makes one if that was a while ago).
                         Connections.ensure(this@AskActivity)
                         working = true
-                        turn.answer = askAssist(turn.question)
+                        if (spoken) {
+                            val (answer, speaking) = askSpeaking(turn)
+                            turn.answer = answer
+                            alreadySpeaking = speaking
+                        } else {
+                            turn.answer = askAssist(turn.question)
+                        }
                     }
                     turn.done = true
                     working = false
@@ -635,7 +709,7 @@ class AskActivity : ComponentActivity() {
                         feelings = runCatching { house.feelings() }.getOrNull() ?: feelings
                         if (Prefs.widgetMood(this@AskActivity)) runCatching { LenaWidget().updateAll(this@AskActivity) }
                     }
-                    if (spoken) speakThenMaybeListen(turn.answer) else phase = Phase.IDLE
+                    if (!spoken) phase = Phase.IDLE else if (!alreadySpeaking) speakThenMaybeListen(turn.answer)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: HaAuthException) {

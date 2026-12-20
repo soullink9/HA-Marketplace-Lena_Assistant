@@ -21,7 +21,8 @@ import java.util.concurrent.Executors
  * one thread sends every message ([sender]), giving each its ID as it goes out, because Home Assistant
  * refuses a message whose ID isn't higher than the last one it got ("Identifier values have to increase")
  * and drops the connection; another pings every 30 seconds, so a connection that died quietly is noticed and [onClosed] is told.
- * It's opened when camera mode opens and closed when it closes ([CameraActivity]).
+ * It's opened when camera mode opens and closed when it closes ([CameraActivity]), and for each spoken
+ * question, to hear her answer as it's written ([AssistChat.askStreaming]).
  */
 class HaSocket private constructor(private val ws: MiniWebSocket) : Closeable {
 
@@ -83,7 +84,7 @@ class HaSocket private constructor(private val ws: MiniWebSocket) : Closeable {
                     "result", "pong" -> waiting.remove(id)?.complete(message)
                     "event" -> listeners[id]?.let { listener ->
                         runCatching { listener(message.optJSONObject("event") ?: JSONObject()) }
-                            .onFailure { Logs.w(TAG, "A camera mode event couldn't be handled", it) }
+                            .onFailure { Logs.w(TAG, "A Home Assistant event couldn't be handled", it) }
                     }
                 }
             }

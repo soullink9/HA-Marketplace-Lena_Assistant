@@ -86,6 +86,14 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 - Replies play at media volume. With **Adjust her volume** on, she's quieter before 8 AM and after 10 PM, but never below **Her quietest** (just under it); raise that if it's too quiet, or turn Adjust her volume off.
 - With **Speak through** set to a Home Assistant speaker, she speaks there instead of on the tablet. Check the speaker is on and the chosen voice works in Home Assistant (Developer tools → Actions → `tts.speak`).
 
+## She waits for her whole reply before speaking
+
+She should start speaking once her first sentence is written. If she still speaks only at the end:
+
+- The app's log (Settings → Logs) says "Couldn't open Home Assistant's WebSocket" when the connection that hears her answer as it's written couldn't be made; check that your reverse proxy passes WebSockets through to `/api/websocket` (camera mode needs the same).
+- Home Assistant's llama.cpp integration streams only when the server was added with streaming, which it checks by itself when you add the server. If the server was down or answering oddly then, delete the llama.cpp server in Home Assistant and add it again, then tick Configure → **Set up Lena's voice assistant** in Lena once to make her agents again.
+- A short answer ("Done.") is one sentence anyway, so it's spoken when it's finished.
+
 ## Speaking first doesn't say anything
 
 - It needs the Lena integration, the display put in a room, and a sensor under Settings → Wall display → Screensaver → **Speaking first**. It only works while Lena is on screen as the home screen.

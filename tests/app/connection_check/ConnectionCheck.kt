@@ -5,6 +5,7 @@ import io.github.soullink9.lena.HaAuthException
 import io.github.soullink9.lena.HaForbiddenException
 import io.github.soullink9.lena.HaHttpException
 import io.github.soullink9.lena.Retry
+import io.github.soullink9.lena.Sentences
 import io.github.soullink9.lena.explained
 import java.io.EOFException
 import java.io.IOException
@@ -49,10 +50,32 @@ fun main() {
     check(HaAuthException().explained("token turned down") == "token turned down", "a turned-down token says so")
     check(HaForbiddenException().explained("token turned down").contains("ip_bans.yaml"), "a 403 says it's not the token, and how to lift a ban")
 
+    // Her answer, cut into sentences to speak while it's still being written (Sentences.kt).
+    fun cut(vararg written: String): List<String> {
+        val pieces = mutableListOf<String>()
+        val sentences = Sentences { pieces += it }
+        written.forEach { sentences.add(it) }
+        sentences.finish()
+        return pieces
+    }
+    val streamed = cut("Turn", "ing on the kitchen li", "ght now. It's 2.5 degrees colder", " than yesterday, so dress warm! Anything else?")
+    check(
+        streamed == listOf("Turning on the kitchen light now.", "It's 2.5 degrees colder than yesterday, so dress warm!", "Anything else?"),
+        "a sentence goes as soon as it ends, however the text comes in, and a number's full stop doesn't end one ($streamed)",
+    )
+    check(cut("Okay. ", "The front door is locked now.") == listOf("Okay. The front door is locked now."), "a tiny sentence waits for the next one")
+    check(cut("First line\nSecond") == listOf("First line", "Second"), "a line break ends a piece")
+    check(cut("See https://example.com/a.b for more") == listOf("See https://example.com/a.b for more"), "a web address isn't cut")
+    check(cut("", "   ") == emptyList<String>(), "nothing written, nothing said")
+    var first: String? = null
+    val early = Sentences { if (first == null) first = it }
+    early.add("The garage door is closed and locked. ")
+    check(first == "The garage door is closed and locked." && early.started, "the first sentence goes before the reply is finished")
+
     println()
     if (failures > 0) {
         println("$failures check(s) failed.")
         kotlin.system.exitProcess(1)
     }
-    println("Lena tries again exactly when she should.")
+    println("Lena tries again exactly when she should, and speaks her answer sentence by sentence.")
 }

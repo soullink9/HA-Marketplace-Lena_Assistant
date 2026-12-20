@@ -1,16 +1,30 @@
 package io.github.soullink9.lena
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import java.io.IOException
 
 /**
  * Asking Home Assistant's Assist, for everything that asks her: the sheet, quick prompts and scheduled
  * prompts. Each question says which display it's from ([Room]), so Assist knows the room, and goes to her
  * agent: the one chosen in Settings, else the one the Lena integration's setup made ([HomeAssistant.lenaAgent]).
+ *
+ * A spoken question goes through [askStreaming], which hears her answer as it's written, so she can start
+ * speaking after her first sentence; everything else through [ask], which waits for the whole answer.
  */
 object AssistChat {
+
+    private const val TAG = "Assist"
+
+    /** How long Home Assistant may take over one answer (its own limit for a pipeline run is 5 minutes). */
+    private const val ANSWER_SECONDS = 300
 
     private val said = MutableStateFlow<String?>(null)
 
@@ -34,6 +48,100 @@ object AssistChat {
             if (reply.speech.isNotBlank()) said.value = reply.speech
         }
         return reply.speech.ifBlank { "(Lena didn't say anything.)" }
+    }
+
+    /**
+     * Asks Assist like [ask], and passes each piece of her answer to [onText] as her agent writes it. It runs
+     * Home Assistant's Assist pipeline for just the conversation part (assist_pipeline/run, from intent to
+     * intent) over its WebSocket API, with her agent as the pipeline (Home Assistant runs a conversation
+     * entity given there as a pipeline of its own), the conversation and this display's device; the pipeline
+     * reports the agent's reply as it streams ("intent-progress" events). Only what she says counts (the
+     * assistant's text, not tool calls or their results), the same text Home Assistant's own voice
+     * satellites speak as it streams. An agent that doesn't stream (a llama.cpp server added without
+     * streaming) gives nothing until the end; [onText] then never runs and the whole answer is returned as
+     * with [ask].
+     *
+     * When the WebSocket can't be opened or Home Assistant turns the run down before starting it, nothing
+     * reached her agent, so the question goes through [ask] instead and [onText] isn't called. Throws as
+     * [ask] does once the run has started.
+     */
+    suspend fun askStreaming(
+        c: Context,
+        question: String,
+        conversation: Boolean = true,
+        onText: (String) -> Unit,
+    ): String {
+        val ha = HomeAssistant.from(c)
+            ?: throw IllegalStateException("Set up Home Assistant in Settings → Connections to talk to Lena.")
+        val agent = Prefs.assistAgent(c) ?: runCatching { ha.lenaAgent() }.getOrNull()
+        val socket = try {
+            withContext(Dispatchers.IO) { HaSocket.open(c) }
+        } catch (e: HaAuthException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(TAG, "Couldn't open Home Assistant's WebSocket to hear her answer as it's written; waiting for all of it instead", e)
+            return ask(c, question, conversation)
+        }
+        socket.use {
+            val events = Channel<JSONObject>(Channel.UNLIMITED)
+            socket.onClosed = { events.close(IOException("The connection to Home Assistant ended")) }
+            val run = JSONObject()
+                .put("type", "assist_pipeline/run")
+                .put("start_stage", "intent")
+                .put("end_stage", "intent")
+                .put("input", JSONObject().put("text", question))
+                .put("timeout", ANSWER_SECONDS)
+            if (agent != null) run.put("pipeline", agent)
+            if (conversation) Prefs.assistConversation(c)?.let { run.put("conversation_id", it) }
+            Room.info(c).value?.deviceId?.let { run.put("device_id", it) }
+            try {
+                socket.subscribe(run) { event -> events.trySend(event) }
+            } catch (e: IOException) {
+                // Turned down before it ran (an agent Home Assistant doesn't know as a pipeline): nothing was asked.
+                Logs.w(TAG, "Home Assistant didn't start a pipeline run for her answer; waiting for all of it instead", e)
+                return ask(c, question, conversation)
+            }
+            val reply = withTimeout((ANSWER_SECONDS + 10) * 1_000L) { follow(events, onText) }
+            if (conversation) {
+                Prefs.setAssistConversation(c, reply.conversationId)
+                if (reply.speech.isNotBlank()) said.value = reply.speech
+            }
+            return reply.speech.ifBlank { "(Lena didn't say anything.)" }
+        }
+    }
+
+    /**
+     * Follows one pipeline run's events to its end: her text as it's written goes to [onText], and the run's
+     * result (her whole answer and the conversation) is returned. An error event throws.
+     */
+    private suspend fun follow(events: Channel<JSONObject>, onText: (String) -> Unit): AssistReply {
+        var role: String? = null
+        var reply: AssistReply? = null
+        for (event in events) {
+            val data = event.optJSONObject("data") ?: JSONObject()
+            when (event.optString("type")) {
+                "intent-progress" -> {
+                    val delta = data.optJSONObject("chat_log_delta") ?: continue
+                    delta.optString("role").ifBlank { null }?.let { role = it }
+                    val text = if (delta.isNull("content")) "" else delta.optString("content")
+                    if (role == "assistant" && text.isNotEmpty()) onText(text)
+                }
+                "intent-end" -> {
+                    val output = data.optJSONObject("intent_output") ?: JSONObject()
+                    val speech = output.optJSONObject("response")
+                        ?.optJSONObject("speech")
+                        ?.optJSONObject("plain")
+                        ?.optString("speech")
+                        .orEmpty()
+                    val conversation = output.optString("conversation_id")
+                        .takeIf { it.isNotBlank() && !output.isNull("conversation_id") }
+                    reply = AssistReply(speech, conversation)
+                }
+                "error" -> throw IOException("Assist: ${data.optString("message").ifBlank { data.optString("code") }}")
+                "run-end" -> break
+            }
+        }
+        return reply ?: throw IOException("Assist ended without an answer")
     }
 
     /** Starts a new Assist conversation: the next question doesn't carry the earlier ones. */
