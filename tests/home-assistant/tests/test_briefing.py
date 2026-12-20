@@ -16,7 +16,7 @@ from custom_components.lena import briefing
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
-from .test_lena import OPTIONS, _display, setup
+from .test_lena import OPTIONS, _display, ordinary_day, setup
 
 ALL_KINDS = ["welcome", "heading_out", "follow_up", "routine", "celebration", "season", "upkeep"]
 
@@ -48,7 +48,7 @@ def _written(core: LenaCore, words: str | None) -> list[str]:
 async def test_welcome_home(hass: HomeAssistant, hass_client, freezer) -> None:
     """Someone back after a while is welcomed in the room they walked into, once."""
     core, device, _ = await _lena(hass, hass_client)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=14))
     asked = _written(core, None)
     core.welcomes["Alex"] = dt_util.now()
     assert await core.briefings.something_to_say(core, device) == "Welcome home, Alex."
@@ -73,7 +73,7 @@ async def test_heading_out(hass: HomeAssistant, hass_client, freezer) -> None:
         response={"weather.home": {"forecast": [{"condition": "rainy", "precipitation_probability": 80}]}},
         supports_response=SupportsResponse.ONLY,
     )
-    day = dt_util.start_of_local_day() + timedelta(days=1)
+    day = ordinary_day(hass)
     freezer.move_to(day + timedelta(hours=7))
     _written(core, None)
     core.briefings._said[device.id] = {"morning": day.date().isoformat()}
@@ -95,7 +95,7 @@ async def test_heading_out(hass: HomeAssistant, hass_client, freezer) -> None:
 async def test_follow_up_listens(hass: HomeAssistant, hass_client, freezer) -> None:
     """A due follow-up for the one person home is asked through the display's announcement, listening."""
     core, device, _ = await _lena(hass, hass_client, follow_up_listen=True)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=15))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=15))
     hass.states.async_set("person.sam", "not_home", {"friendly_name": "Sam"})
     today = dt_util.now().date().isoformat()
     core.memory.append({"uid": "1", "summary": "The vet is today.", "follow_up": today, "by": "Alex"})
@@ -114,7 +114,7 @@ async def test_follow_up_listens(hass: HomeAssistant, hass_client, freezer) -> N
 async def test_routine_late(hass: HomeAssistant, hass_client, freezer) -> None:
     """A habit that hasn't happened yet today is mentioned lightly."""
     core, device, _ = await _lena(hass, hass_client)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=15))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=15))
     groups = {
         "weekday": {"usual": 14 * 60, "spread": 5, "days": 10},
         "weekend": {"usual": 14 * 60, "spread": 5, "days": 4},
@@ -159,7 +159,7 @@ async def test_morning_briefing_facts(hass: HomeAssistant, hass_client, freezer)
     all day), trash, special days and a worry.
     """
     core, device, _ = await _lena(hass, hass_client)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=7))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=7))
     hass.states.async_set("weather.home", "partlycloudy", {"temperature": 41, "temperature_unit": "°F"})
     hass.states.async_set("calendar.family", "off")
     hass.states.async_set("sensor.recycling", "Tonight", {"friendly_name": "Recycling", "unit_of_measurement": "bins"})
@@ -242,7 +242,7 @@ async def test_written_ahead(hass: HomeAssistant, hass_client, freezer) -> None:
     once; a line about something else, or a stale one, is written again.
     """
     core, device, _ = await _lena(hass, hass_client)
-    day = dt_util.start_of_local_day() + timedelta(days=1)
+    day = ordinary_day(hass)
     freezer.move_to(day + timedelta(hours=14))
     asked = _written(core, "Welcome back, Alex!")
     core.writes = lambda: True  # type: ignore[method-assign]
@@ -297,7 +297,7 @@ async def test_said_while_still_writing(hass: HomeAssistant, hass_client, freeze
     over; one that failed is written again; unloading stops the writing.
     """
     core, device, _ = await _lena(hass, hass_client)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=14))
     core.writes = lambda: True  # type: ignore[method-assign]
     core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
     go = asyncio.Event()
@@ -344,7 +344,7 @@ async def test_says_what_she_said(hass: HomeAssistant, hass_client, freezer) -> 
     a while, so she can say it again.
     """
     core, device, _ = await _lena(hass, hass_client)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=14))
     _written(core, "Welcome home, Alex. The «heating» is on.")
     core.welcomes["Alex"] = dt_util.now()
     assert await core.briefings.something_to_say(core, device) == "Welcome home, Alex. The «heating» is on."
@@ -367,7 +367,7 @@ async def test_one_line_for_displays_that_say_the_same(hass: HomeAssistant, hass
     kitchen = dr.async_get(hass).async_get(await _display(hass, client, "kitchen-tab", "Kitchen tablet", "Kitchen"))
     hall_too = dr.async_get(hass).async_get(await _display(hass, client, "hall-tv", "Hall TV", "Hall"))
     assert kitchen is not None and hall_too is not None
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=14))
     asked = _written(core, "Welcome back, Alex!")
     core.writes = lambda: True  # type: ignore[method-assign]
     for device in (hall, kitchen, hall_too):
@@ -401,7 +401,7 @@ async def test_holds_off_while_someone_talks(hass: HomeAssistant, hass_client, f
     kept.
     """
     core, device, _ = await _lena(hass, hass_client)
-    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, hours=14))
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=14))
     core.writes = lambda: True  # type: ignore[method-assign]
     core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
     go = asyncio.Event()

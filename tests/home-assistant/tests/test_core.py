@@ -17,7 +17,7 @@ from custom_components.lena.const import DOMAIN
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
-from .test_lena import OPTIONS, setup
+from .test_lena import OPTIONS, ordinary_day, setup
 
 
 async def _core(hass: HomeAssistant, **options: Any) -> tuple[MockConfigEntry, LenaCore]:
@@ -31,6 +31,8 @@ async def test_everyone_out(hass: HomeAssistant, freezer) -> None:
     """Everyone out: after a few minutes the phones hear what was left open or unlocked; after the set hours
     she misses them. Someone back stops both.
     """
+    # Midday, so the hours that pass don't reach her morning or her bedtime (each sets her mood its own way).
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=12))
     hass.states.async_set("binary_sensor.back_door", "on", {"friendly_name": "Back door", "device_class": "door"})
     hass.states.async_set("lock.front", "unlocked", {"friendly_name": "Front lock"})
     hass.states.async_set("cover.garage", "closed", {"friendly_name": "Garage"})

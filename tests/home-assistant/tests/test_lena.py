@@ -1,6 +1,6 @@
 """Lena's integration in a real Home Assistant: setup, entities, her AI tools, the view, events."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant, SupportsResponse
@@ -10,7 +10,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.lena import llm_api
+from custom_components.lena import brain, llm_api
 from custom_components.lena.const import DOMAIN, SECTIONS
 from custom_components.lena.runtime import loaded_core
 
@@ -27,6 +27,18 @@ OPTIONS = {
     "mood_change_chance": 100,
     "moment_minutes": 20,
 }
+
+
+def ordinary_day(hass: HomeAssistant) -> datetime:
+    """The start of the first day from tomorrow on with nothing special about it: no holiday she knows, no
+    equinox or solstice, no clocks changing. Tests that move to "tomorrow" would otherwise get a remark on the
+    day they weren't written for whenever the real tomorrow is one (the winter solstice, say).
+    """
+    tz = dt_util.get_default_time_zone()
+    day = dt_util.start_of_local_day() + timedelta(days=1)
+    while brain.holidays(day.date(), hass.config.country) or brain.season_days(day.date(), tz):
+        day += timedelta(days=1)
+    return day
 
 
 async def setup(hass: HomeAssistant, options=None) -> MockConfigEntry:
@@ -1217,7 +1229,7 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
 
     core.briefings._said.clear()
     # The house's own clock (tests run in Home Assistant's test time zone, not UTC).
-    day = dt_util.start_of_local_day() + timedelta(days=1)
+    day = ordinary_day(hass)
     freezer.move_to(day + timedelta(hours=7, minutes=15))
     first = await briefing()
     assert (
