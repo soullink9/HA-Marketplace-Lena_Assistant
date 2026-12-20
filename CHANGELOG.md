@@ -2,6 +2,20 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.20.5
+
+She looks at every camera when you ask whether anyone's home, without being asked twice. **Update the integration.**
+
+- **"Can you see anyone in the house?" gets a look around the house.** She used to answer from a presence sensor and say she couldn't see, then look in one room, then offer to check the rest and wait. `look_at_camera` without a camera named now looks around the house, two cameras at a time, and her context tells her to look first, without asking.
+- **A shorter wait:** each picture takes a while, so she answers as soon as a camera sees a person or an animal, and says which cameras she hasn't looked at yet (ask and she looks at those too). "What's going on at home?" still looks at every camera.
+- **Busiest rooms first:** rooms where a camera's detection or the room's presence and motion sensors say someone is are looked at first, then rooms nothing can tell about, then rooms that look empty.
+- A camera that gives no picture doesn't spoil the rest: she hears what the others show and which one couldn't be looked at.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.20.3)
+
 ## 2026.12.20.4
 
 She can look at a camera with your own agent. **Update the integration.**
