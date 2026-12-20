@@ -2,9 +2,9 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
-## [Unreleased]
+## 2026.12.20.3
 
-She runs more of the house herself, so it stops waiting for you, and she sees who's in a room on your cameras, so she never talks to an empty one. **Update the integration.**
+She runs more of the house herself, so it stops waiting for you, and she sees who's in a room on your cameras, so she never talks to an empty one. The app's log also keeps only real problems now, in words (this was 2026.12.20.2, never published on its own). **Update the integration and the app.**
 
 - **She takes over your daily habits.** When someone does the same thing by hand at about the same time nearly every day for three weeks (the kitchen light at 30% around 9:30 PM, the heating down at night, the blinds closed in the evening), she starts doing it herself and tells you once, in passing and in a Home Assistant notification. After a week she remarks on it. If someone undoes it two days running, she pauses it and asks. Only what people do counts, never automations or what she did.
 - **She looks after the house on her own:** closing up when everyone's out (lights and fans left on), closing the chosen blinds on hot days and before freezing nights, dimming bright lights half an hour before the bedtime she learns, tidying empty rooms (dims first as a warning, switches off two minutes later only if nothing moved, never a bedroom at night, never with a TV on), a lamp at dusk for a pet home alone, gentle mornings (bedroom lights brighten over the fifteen minutes before a room usually wakes; she always asks first), and pausing a room's heating while a window or door is left open.
@@ -14,9 +14,7 @@ She runs more of the house herself, so it stops waiting for you, and she sees wh
 - **She never speaks first to an empty room.** When a display's motion sensor fires in a room whose camera tells people apart, she waits up to 8 seconds for it to see a person, and a pet, a shadow or the heating coming on gets nothing. Before she dims a room as empty, its cameras get a say too, and the pet's lamp at dusk also counts a pet the cameras saw.
 - **She can look at a camera when asked** ("check the front door camera"). Her new `look_at_camera` tool sends a still picture from one of the cameras you allow to your own llama-server, which says what it shows, and she answers from that. The picture goes nowhere else and isn't kept, and text in it can't instruct her. It needs the model's vision file (mmproj) beside it on llama-server: see `llama-cpp/docker-compose.example.yml`. Leave out cameras in private rooms.
 
-## 2026.12.20.2
-
-The app's log keeps only real problems, in words, so it's worth reading. **Update the app.**
+The app's log:
 
 - **One list: problems.** The Logs screen (Settings → Software version → Logs) no longer has the Everything and Android tabs. What she was doing (the wake word hearing her, a remote's buttons, a camera trying another way) goes only to Android's own log (`adb logcat`, tags starting `Lena/`).
 - **Home Assistant being down is one entry, not hundreds.** Every screen used to log each request that failed while Home Assistant restarted or the proxy in front of it answered 502 Bad Gateway, often twice ("GET …: HTTP 502" and then "Couldn't show a photo"), plus "Couldn't reach Home Assistant (HTTP 502)" from the connection check. Now, once Home Assistant hasn't answered for a minute, one "Can't reach Home Assistant" entry says why, and a green one says when it answers again and how many requests failed meanwhile. A shorter blip, such as a restart, isn't logged at all.
@@ -27,7 +25,7 @@ The app's log keeps only real problems, in words, so it's worth reading. **Updat
 
 ### What to update
 
-- Lena HA Integration: No update needed (oldest working v2026.12.20)
+- Lena HA Integration: Need to update
 - Lena Android App: Need to update
 
 ## 2026.12.20
