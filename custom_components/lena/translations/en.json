@@ -21,7 +21,8 @@
     },
     "error": {
       "no_llama_cpp": "That llama.cpp server isn't set up in Home Assistant any more.",
-      "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again."
+      "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again.",
+      "small_context": "llama-server gives this model less than 32768 tokens of context, so her prompt would be cut without any error. Set LLAMA_ARG_CTX_SIZE (or --ctx-size) to at least 32768, restart llama-server, then try again. If your GPU can't fit that, it shrinks the size on its own: check with its /props page (n_ctx)."
     }
   },
   "options": {
@@ -183,7 +184,8 @@
     },
     "error": {
       "no_llama_cpp": "That llama.cpp server isn't set up in Home Assistant any more.",
-      "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again."
+      "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again.",
+      "small_context": "llama-server gives this model less than 32768 tokens of context, so her prompt would be cut without any error. Set LLAMA_ARG_CTX_SIZE (or --ctx-size) to at least 32768, restart llama-server, then try again. If your GPU can't fit that, it shrinks the size on its own: check with its /props page (n_ctx)."
     }
   },
   "entity": {

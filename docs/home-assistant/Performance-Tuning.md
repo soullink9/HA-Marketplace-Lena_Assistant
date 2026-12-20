@@ -11,7 +11,7 @@ curl -H "Authorization: Bearer $LLAMA_API_KEY" http://<llama-server>:8080/props?
 ```
 
 - `n_ctx` is the context window she really got. It must be at least **32768**: her character, the house and a conversation come to about 8,000 tokens before anyone speaks, and tool results add more. More is fine (Gemma 4 goes up to 262144) if your GPU has the memory.
-- Set it yourself with `LLAMA_ARG_CTX_SIZE` (see [the example](../../llama-cpp/docker-compose.example.yml)). Left out, llama-server asks for the model's whole trained length and then quietly shrinks it until it fits your GPU memory, as low as 4096, which cuts her prompt without an error.
+- Set it yourself with `LLAMA_ARG_CTX_SIZE` (see [the example](../../llama-cpp/docker-compose.example.yml)). Left out, llama-server asks for the model's whole trained length and then quietly shrinks it until it fits your GPU memory, as low as 4096, which cuts her prompt without an error. Setting up her voice assistant asks llama-server the same question and stops with an error when it's less than 32768.
 - `LLAMA_ARG_N_GPU_LAYERS=99` puts the whole model on the GPU. The container log says how many layers were offloaded when the model loads; anything left on the CPU slows everything down. Lower the context, choose a smaller quantization, or stop other things using the GPU (speech-to-text, for example).
 
 ## 2. Raw generation speed

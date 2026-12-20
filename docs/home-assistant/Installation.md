@@ -48,7 +48,7 @@ Leave **Set up Lena's voice assistant** ticked, pick your llama.cpp server and t
 - **A second agent called Lena writing**, with nothing ticked under Control Home Assistant and **Maximum tokens** 16384 (Recommended off; Home Assistant's own temperature, 0.7), so a model that thinks first has room to answer after it. It tidies her memory and writes her alerts, briefings and greetings, and setup chooses it under Configure → **Write alerts in her words with** when nothing is chosen there.
 - **An Assist pipeline called Lena** that uses that agent, with your default pipeline's speech-to-text and text-to-speech, and **Prefer handling commands locally** off, so every answer is hers, in her voice.
 
-It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without a llama.cpp server in Home Assistant the box isn't shown: add llama.cpp first, then use Configure → **Her voice assistant**.
+It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without a llama.cpp server in Home Assistant the box isn't shown: add llama.cpp first, then use Configure → **Her voice assistant**. Before making anything, setup asks llama-server what context window it gives the model, and stops with an error if it's less than 32768: llama-server shrinks it on its own when the GPU can't fit what it was given, and her prompt would then be cut without any error (the first request loads the model, so Submit can take a minute).
 
 It also creates a **Lena** device with:
 

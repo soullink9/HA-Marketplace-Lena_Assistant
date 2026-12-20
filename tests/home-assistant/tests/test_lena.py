@@ -8,6 +8,7 @@ from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.lena import llm_api
 from custom_components.lena.const import DOMAIN, SECTIONS
@@ -1248,7 +1249,10 @@ def _stand_in_agents(server: MockConfigEntry) -> Any:
     return entity
 
 
-async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
+PROPS = "http://llama-server:8080/props"
+
+
+async def test_set_up_her_assistant(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """Setting up her voice assistant makes an agent marked as hers on the llama.cpp server (Device control
     then Lena, one line of instructions, Home Assistant's recommended settings) and a pipeline called Lena
     with local handling off; running it again changes the same agent rather than making a second.
@@ -1262,11 +1266,17 @@ async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
 
     assert await async_setup_component(hass, "assist_pipeline", {})
     await setup(hass)
-    server = MockConfigEntry(domain="llama_cpp", title="llama.cpp", data={"base_url": "http://llama-server:8080/v1"})
+    server = MockConfigEntry(
+        domain="llama_cpp", title="llama.cpp", data={"base_url": "http://llama-server:8080/v1", "api_key": "secret"}
+    )
     server.add_to_hass(hass)  # not loaded: its entity is stood in for below
+    aioclient_mock.get(PROPS, json={"default_generation_settings": {"n_ctx": 32768}})
     with patch.object(assistant, "_agent_entity", side_effect=_stand_in_agents(server)):
         result = await assistant.async_set_up(hass, server.entry_id, "gemma-4-12b-it-qat-q4_0")
         again = await assistant.async_set_up(hass, server.entry_id, "gemma-4-27b-it-qat-q4_0")
+    # It asked llama-server for the model's context size, with the server's API key.
+    assert aioclient_mock.mock_calls[0][1].query["model"] == "gemma-4-12b-it-qat-q4_0"
+    assert aioclient_mock.mock_calls[0][3]["Authorization"] == "Bearer secret"
     assert result.agent == again.agent == "conversation.lena"
     assert result.writer == again.writer == "conversation.lena_writing"
     writers = [s for s in server.subentries.values() if s.unique_id == assistant.WRITER_UNIQUE_ID]
@@ -1287,6 +1297,44 @@ async def test_set_up_her_assistant(hass: HomeAssistant) -> None:
 
     with pytest.raises(assistant.SetupError):
         await assistant.async_set_up(hass, "not-a-llama-cpp-server", "gemma-4-12b-it-qat-q4_0")
+
+
+@pytest.mark.parametrize(
+    ("answer", "made"),
+    [
+        ({"json": {"default_generation_settings": {"n_ctx": 4096}}}, False),  # shrunk to fit the GPU
+        ({"status": 404}, True),  # not a llama-server: nothing to point at
+        ({"exc": TimeoutError()}, True),  # can't be reached right now
+        ({"json": {"default_generation_settings": {}}}, True),  # doesn't say
+        ({"text": "not json"}, True),
+    ],
+)
+async def test_set_up_checks_context_size(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, answer: dict[str, Any], made: bool
+) -> None:
+    """Setup stops with a clear error when llama-server gives the model less than her context window, since
+    llama-server shrinks it quietly and her prompt would be cut with no error; when the server doesn't say,
+    setup goes on.
+    """
+    from unittest.mock import patch
+
+    from homeassistant.setup import async_setup_component
+
+    from custom_components.lena import assistant
+
+    assert await async_setup_component(hass, "assist_pipeline", {})
+    await setup(hass)
+    server = MockConfigEntry(domain="llama_cpp", title="llama.cpp", data={"base_url": "http://llama-server:8080/v1/"})
+    server.add_to_hass(hass)
+    aioclient_mock.get(PROPS, **answer)
+    with patch.object(assistant, "_agent_entity", side_effect=_stand_in_agents(server)):
+        if made:
+            assert (await assistant.async_set_up(hass, server.entry_id, "")).agent == "conversation.lena"
+            assert "Authorization" not in (aioclient_mock.mock_calls[0][3] or {})
+        else:
+            with pytest.raises(assistant.SetupError, match="small_context"):
+                await assistant.async_set_up(hass, server.entry_id, "")
+            assert not server.subentries  # nothing made
 
 
 async def test_agent_with_assist_and_lena(hass: HomeAssistant) -> None:

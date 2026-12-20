@@ -5,6 +5,7 @@ Everything in this repository (the Android app and the Home Assistant integratio
 ## [Unreleased]
 
 - **Her tools check what the model sends them.** Home Assistant passes a tool whatever the model wrote without checking it against the tool's own settings, so the limits in hers were only advice. Now each of her tools checks its arguments first, as Home Assistant's own tools do, and a mistake goes back to the model to fix. That means she can no longer set Worried or Relieved herself with `record_feeling` (only the house sets those, so she can't fake or clear a worry), and `house_history` takes 0.1 to 720 hours like the `lena.history` action instead of passing a negative or endless number to the recorder. An empty optional or an extra key from the model is still fine.
+- **Setup checks her context window.** llama-server quietly shrinks the context it gives a model when the GPU can't fit what it was given (as low as 4096), and then her prompt is cut without any error. Setting up her voice assistant now asks llama-server what it really gives the model and stops with a clear error when it's less than 32768. When the server doesn't say, setup goes on as before.
 - **One memory is at most 300 characters.** Every open memory is in every prompt, so a longer one (from her tools, the actions or the Lena Memory list) is refused with a note to say it shorter, instead of being saved whole or, for `update_fact`, cut off mid-sentence. Her memory tidy already used the same limit.
 
 ## 2026.12.19.2

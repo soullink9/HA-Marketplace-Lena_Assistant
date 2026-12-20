@@ -14,7 +14,10 @@ Her agent ticks Home Assistant's own Assist ("Device control") and Lena side by 
 ticks nothing, so outside text in what it writes can't control the house (core.writing_agent).
 
 Her context window isn't an agent setting here: llama-server sets it for the model it serves
-(LLAMA_ARG_CTX_SIZE, see llama-cpp/docker-compose.example.yml).
+(LLAMA_ARG_CTX_SIZE, see llama-cpp/docker-compose.example.yml). When llama-server can't fit the size it was
+given, it shrinks it quietly, as low as 4096, and her prompt is then cut with no error anywhere, so setup asks
+llama-server what it gives the model (context_size) and stops with a clear error when it's less than
+CONTEXT_WINDOW.
 """
 
 import asyncio
@@ -23,10 +26,14 @@ import logging
 from types import MappingProxyType
 from typing import Any
 
+import aiohttp
+
 from homeassistant.components import assist_pipeline
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, llm
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import DOMAIN, NAME
 
@@ -68,6 +75,9 @@ WRITER_MAX_TOKENS = 16384
 # word; 32768 leaves room for that, Assist's tool results and a conversation. llama-server sets it
 # (LLAMA_ARG_CTX_SIZE in the compose example, which tools/check.py keeps equal to this).
 CONTEXT_WINDOW = 32768
+
+# How long setup waits for llama-server to say its context size: in router mode, asking loads the model first.
+PROPS_TIMEOUT = 120
 
 # The llama.cpp agent's settings, under the names its own options use (homeassistant.components.llama_cpp).
 # "Recommended" leaves sampling to Home Assistant's own recommended values for the agent.
@@ -146,6 +156,15 @@ async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupRes
     if entry is None or entry.domain != LLAMA_CPP:
         raise SetupError("no_llama_cpp")
     model = model.strip() or DEFAULT_MODEL
+    size = await async_context_size(hass, entry, model)
+    if size is not None and size < CONTEXT_WINDOW:
+        _LOGGER.warning(
+            "llama-server gives %s a context of %s tokens; Lena needs at least %s (LLAMA_ARG_CTX_SIZE)",
+            model,
+            size,
+            CONTEXT_WINDOW,
+        )
+        raise SetupError("small_context")
     existing = next((s for s in entry.subentries.values() if s.unique_id == AGENT_UNIQUE_ID), None)
     data = {**AGENT_SETTINGS, "chat_model": model}
     if existing is not None:
@@ -154,6 +173,36 @@ async def async_set_up(hass: HomeAssistant, server: str, model: str) -> SetupRes
     agent = await _async_agent(hass, entry, AGENT_UNIQUE_ID, NAME, data)
     writer = await _async_agent(hass, entry, WRITER_UNIQUE_ID, WRITER_NAME, {**WRITER_SETTINGS, "chat_model": model})
     return SetupResult(agent, await _async_set_up_pipeline(hass, agent), writer)
+
+
+async def async_context_size(hass: HomeAssistant, entry: ConfigEntry, model: str) -> int | None:
+    """The context window llama-server gives [model] (its /props, n_ctx), through the llama.cpp server
+    [entry]'s address and API key. In router mode, asking loads the model if it isn't loaded yet, which can
+    take a while. None when the server doesn't say (not a llama-server, an older one, or it can't be
+    reached right now): setup then goes on, since there's nothing wrong it can point at.
+    """
+    base = str(entry.data.get("base_url") or "").rstrip("/").removesuffix("/v1")
+    if not base:
+        return None
+    key = entry.data.get(CONF_API_KEY)
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    try:
+        async with async_get_clientsession(hass).get(
+            f"{base}/props",
+            params={"model": model},
+            headers=headers,
+            timeout=aiohttp.ClientTimeout(total=PROPS_TIMEOUT),
+        ) as response:
+            if response.status != 200:
+                _LOGGER.debug("llama-server's /props answered %s; its context size is unknown", response.status)
+                return None
+            props = await response.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as error:
+        _LOGGER.debug("Couldn't ask llama-server for its context size: %s", error)
+        return None
+    settings = props.get("default_generation_settings") if isinstance(props, dict) else None
+    size = settings.get("n_ctx") if isinstance(settings, dict) else None
+    return size if isinstance(size, int) and size > 0 else None
 
 
 async def _async_agent(
