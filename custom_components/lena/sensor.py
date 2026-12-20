@@ -5,6 +5,9 @@
   follow_up, routine) and what she said. For tuning Configure > Speaking first.
 - Lena Routines (sensor.lena_routines): how many of the habits she watches are regular, with what she
   believes about each ("around 7:05 AM on weekdays"), so a wrong guess can be spotted.
+- Lena Taken over (sensor.lena_taken_over): how many of the household's daily habits she does herself now,
+  with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), paused ones and
+  (when she asks first) ones she's offered marked.
 """
 
 from typing import Any
@@ -25,9 +28,9 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Her two sensors."""
+    """Her three sensors."""
     core = entry.runtime_data
-    async_add_entities([SpokeFirstSensor(core), RoutinesSensor(core)])
+    async_add_entities([SpokeFirstSensor(core), RoutinesSensor(core), TakenOverSensor(core)])
 
 
 class _LenaSensor(LenaEntity, SensorEntity):
@@ -73,3 +76,21 @@ class RoutinesSensor(_LenaSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         """What she believes about each one."""
         return self._core.routines.describe()
+
+
+class TakenOverSensor(_LenaSensor):
+    """sensor.lena_taken_over."""
+
+    _attr_translation_key = "taken_over"
+    _attr_unique_id = "lena_taken_over"
+
+    @property
+    def native_value(self) -> int:
+        """How many she does herself now."""
+        takeover = self._core.takeover
+        return sum(1 for key in takeover.tasks if takeover.active(key))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Each one and when, then what she looks after on her own (duties.py) and whether she does."""
+        return {**self._core.takeover.describe(), **self._core.duties.describe()}

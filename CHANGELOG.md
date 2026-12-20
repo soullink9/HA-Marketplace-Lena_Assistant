@@ -2,6 +2,15 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+She runs more of the house herself, so it stops waiting for you. **Update the integration.**
+
+- **She takes over your daily habits.** When someone does the same thing by hand at about the same time nearly every day for three weeks (the kitchen light at 30% around 9:30 PM, the heating down at night, the blinds closed in the evening), she starts doing it herself and tells you once, in passing and in a Home Assistant notification. After a week she remarks on it. If someone undoes it two days running, she pauses it and asks. Only what people do counts, never automations or what she did.
+- **She looks after the house on her own:** closing up when everyone's out (lights and fans left on), closing the chosen blinds on hot days and before freezing nights, dimming bright lights half an hour before the bedtime she learns, tidying empty rooms (dims first as a warning, switches off two minutes later only if nothing moved, never a bedroom at night, never with a TV on), a lamp at dusk for a pet home alone, gentle mornings (bedroom lights brighten over the fifteen minutes before a room usually wakes; she always asks first), and pausing a room's heating while a window or door is left open.
+- **Configure → Taking over:** How (Just do it, and tell us after; Ask first; Off), What she looks after, the blinds and the pet's lamp, and Never touch these. Locks, alarms, valves, cameras, doors and gates are never touched. "Stop doing the kitchen light" or "stop closing up" hands one back (her new `taken_over_tasks` tool), and the new **Lena Taken over** sensor shows everything she does.
+- **While you were out:** her welcome home mentions anything worth a word from the house's history while you were away (someone coming or going, a door, a delivery).
+
 ## 2026.12.20.2
 
 The app's log keeps only real problems, in words, so it's worth reading. **Update the app.**

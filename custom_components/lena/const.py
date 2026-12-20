@@ -38,6 +38,12 @@ CONF_WAKE_WINDOW = "wake_window"
 # Routines (Configure > Routines).
 CONF_ROUTINES = "routines"
 CONF_ROUTINE_WATCH_DAYS = "routine_watch_days"
+# Taking over the household's daily adjustments (Configure > Taking over).
+CONF_TAKE_OVER = "take_over"
+CONF_NEVER_TOUCH = "never_touch"
+CONF_DUTIES = "duties"
+CONF_COMFORT_COVERS = "comfort_covers"
+CONF_PET_LAMP = "pet_lamp"
 # Her own opinions, and her curiosity (Configure > Personality).
 CONF_HERS_DAYS = "hers_days"
 CONF_CURIOUS = "curious"
@@ -61,6 +67,7 @@ SECTIONS = {
     "speaking_first": (CONF_SPEAK, CONF_SPEAK_DAILY, CONF_FOLLOW_UP_LISTEN, CONF_LEAVE_CHECKS),
     "wake_word": (CONF_WAKE_ONE, CONF_WAKE_WINDOW),
     "routines": (CONF_ROUTINES, CONF_ROUTINE_WATCH_DAYS),
+    "taking_over": (CONF_TAKE_OVER, CONF_DUTIES, CONF_COMFORT_COVERS, CONF_PET_LAMP, CONF_NEVER_TOUCH),
     "personality": (CONF_HERS_DAYS, CONF_CURIOUS),
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
     "access": (CONF_ACCESS_USERS,),

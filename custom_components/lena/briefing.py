@@ -6,7 +6,8 @@ this order, the first that applies:
 
 - When she's worried about something at home that she hasn't mentioned on that display yet: once.
 - Welcome home (Configure > Speaking first): someone she missed just got home; the first display that
-  sees someone within half an hour says it.
+  sees someone within half an hour says it, with a word on anything worth it that happened while they were
+  out (from the house's history: someone coming or going, a door, a delivery).
 - In the morning (from her morning time in Configure until noon), once a day per display: a short
   greeting and briefing (the weather, from your own weather sensors first, today's calendar, trash or
   recycling day, anything that needs attention).
@@ -14,6 +15,8 @@ this order, the first that applies:
   to rain or snow today: once a day.
 - A follow-up: something she was told to come back to ("the vet on Thursday") is due, and the person who
   told her is the only one home. With "Ask and listen" on, she asks and listens for the answer.
+- Something she's just taken over from the household's daily habits (takeover.py): once, to tell them; or,
+  when she asks first (Configure > Taking over), to offer, and she listens for the answer.
 - A routine that's late today (routines.py).
 - Birthdays and holidays (around.py): the first display to see someone that day, unless the morning briefing
   already said it, and the script or scene chosen to celebrate with runs.
@@ -48,7 +51,7 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import access, brain
+from . import access, brain, history
 from .const import CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
 from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
@@ -61,6 +64,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+WHILE_OUT_LINES = 8  # the latest things that happened while someone was out, for the welcome
 TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins", "yard waste", "compost")
 
 
@@ -78,7 +82,7 @@ TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits th
 class Plan:
     """What she'd say first on a display right now, before it's written."""
 
-    kind: str  # worry, welcome, morning, heading_out, follow_up, routine, celebration, season, upkeep
+    kind: str  # worry, welcome, morning, heading_out, follow_up, took_over, routine, celebration, season, upkeep
     key: str  # what it's about: a line written ahead is said only for the same kind and key
     write: Callable[[], Coroutine[Any, Any, str]]
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
@@ -285,6 +289,7 @@ class Briefings:
             def welcomed() -> None:
                 for name in welcome:
                     core.welcomes.pop(name, None)
+                    core.away_since.pop(name, None)
 
             return Plan(
                 "welcome",
@@ -333,6 +338,8 @@ class Briefings:
                 followed,
                 listen=bool(core.opt(CONF_FOLLOW_UP_LISTEN)),
             )
+        if core.takeover.on and may("took_over") and (plan := taking_over(core, now)):
+            return plan
         if core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
             name, words, groups = late
             return Plan(
@@ -463,14 +470,36 @@ def _area_name(core: LenaCore, device: dr.BaseDeviceEntry) -> str | None:
     return area.name if area else None
 
 
+async def while_out(core: LenaCore, since: datetime) -> list[str]:
+    """What happened at home since [since], from the house's history (people coming and going, doors, locks,
+    alarms), for "while you were out". Nothing when the recorder can't say.
+    """
+    hours = max(0.1, (dt_util.utcnow() - since).total_seconds() / 3600)
+    try:
+        answer = await history.what_happened(core.hass, min(hours, history.MAX_HOURS))
+    except Exception:  # noqa: BLE001 - no recorder: a plain welcome
+        return []
+    return [str(line) for line in as_list(answer.get("happened"))][-WHILE_OUT_LINES:]
+
+
 async def welcome_home(core: LenaCore, device: dr.BaseDeviceEntry, names: list[str]) -> str:
-    """A short welcome home, in her words."""
+    """A short welcome home, in her words, with a word on what happened while they were out."""
     who = " and ".join(names)
     room = _area_name(core, device)
+    left = [core.away_since[n] for n in names if n in core.away_since]
+    happened = await while_out(core, min(left)) if left else []
+    recap = (
+        " While they were out, at home: " + "; ".join(brain.outside(line) for line in happened) + ". If any of it is "
+        "worth a word (a delivery, someone coming or going, a door left open), mention it briefly; skip the rest."
+        if happened
+        else ""
+    )
     prompt = (
         f"{who} just got home after a while away"
         + (f" and walked into the {room}" if room else "")
-        + ". Welcome them home in one or two short spoken sentences, warmly, in your own voice. No emoji, "
+        + "."
+        + recap
+        + " Welcome them home in one or two short spoken sentences, warmly, in your own voice. No emoji, "
         "nothing made up. Reply with only what you'd say."
     )
     return await core.in_her_words(prompt, task_name="Lena's welcome home") or f"Welcome home, {who}."
@@ -538,6 +567,104 @@ async def routine_late(core: LenaCore, name: str, groups: dict[str, Any], now: d
         "sentence, in your own voice: noticing, not nagging. Reply with only what you'd say."
     )
     return await core.in_her_words(prompt, task_name="Lena noticing") or line
+
+
+def taking_over(core: LenaCore, now: datetime) -> Plan | None:
+    """What she'd say first about running the house, the first that applies: a habit she's just taken over
+    (or, asking first, offers to), what she did on her own and hasn't told anyone (duties.py), something else
+    she could look after (asking first), or a habit she's now done for a week.
+    """
+    takeover, duties = core.takeover, core.duties
+    if keys := takeover.to_tell() or takeover.to_offer():
+        offer = takeover.waiting(keys[0])
+        return Plan(
+            "took_over",
+            ",".join(keys),
+            lambda: took_over(core, keys, offer),
+            lambda: takeover.told(keys),
+            listen=offer,  # she asks, and listens for the answer
+        )
+    if did := duties.to_tell():
+        return Plan(
+            "took_over",
+            "did:" + did[-1]["at"],
+            lambda: did_on_her_own(core, did),
+            lambda: duties.tell_done(did),
+        )
+    if names := duties.to_offer():
+        return Plan(
+            "took_over",
+            "offer:" + ",".join(names),
+            lambda: offer_duties(core, names),
+            lambda: duties.offer_made(names),
+            listen=True,
+        )
+    if week := takeover.to_notice(now):
+        return Plan(
+            "took_over",
+            "week:" + ",".join(week),
+            lambda: a_week_on(core, week),
+            lambda: takeover.noticed(week),
+        )
+    return None
+
+
+async def did_on_her_own(core: LenaCore, did: list[dict[str, Any]]) -> str:
+    """Telling them what she did on her own while they weren't looking, in her words."""
+    what = "; ".join(str(d["what"]) for d in did)
+    prompt = (
+        f"While looking after the house, on your own: {brain.outside(what)}. Someone just came in. Tell them in one "
+        "or two short spoken sentences, in your own voice, lightly, as someone who keeps the house. Reply with only "
+        "what you'd say."
+    )
+    return await core.in_her_words(prompt, task_name="Lena telling") or f"Just so you know: {what}."
+
+
+async def offer_duties(core: LenaCore, names: list[str]) -> str:
+    """Asking first: offering to look after more of the house, in her words."""
+    from .duties import DUTIES  # duties.py loads this module
+
+    what = brain.joined([DUTIES[n] for n in names])
+    prompt = (
+        f"You could look after this for the household: {brain.outside(what)}. Someone just came in. Offer it in one or "
+        "two short spoken sentences, in your own voice, and ask whether they'd like that. Reply with only what you'd say."
+    )
+    return await core.in_her_words(prompt, task_name="Lena offering") or f"Would you like me to take care of {what}?"
+
+
+async def a_week_on(core: LenaCore, keys: list[str]) -> str:
+    """A week of doing something for them: remarking on it, in her words."""
+    what = brain.joined([core.takeover.words(k) for k in keys])
+    prompt = (
+        f"For a week now you've done this for the household every day: {brain.outside(what)}. Someone just came in. "
+        "Mention it in one short spoken sentence, in your own voice, warmly, as someone who's been looking after it "
+        "(hoping it's helped). Reply with only what you'd say."
+    )
+    return (
+        await core.in_her_words(prompt, task_name="Lena noticing")
+        or f"I've been taking care of that for a week now: {what}."
+    )
+
+
+async def took_over(core: LenaCore, keys: list[str], offer: bool = False) -> str:
+    """Telling them she's taken something off their hands, or (asking first) offering to, in her words."""
+    tasks = "; ".join(f"{core.takeover.words(k)} {brain.task_when(core.takeover.tasks[k]['groups'])}" for k in keys)
+    if offer:
+        prompt = (
+            f"You noticed the household doing this by hand nearly every day: {brain.outside(tasks)}. Someone just "
+            "came in. Offer to do it for them from now on, in one or two short spoken sentences, in your own voice, "
+            "as someone who noticed, and ask. Reply with only what you'd say."
+        )
+        fallback = f"I noticed you always {tasks}. Want me to just do that for you from now on?"
+        return await core.in_her_words(prompt, task_name="Lena offering") or fallback
+    prompt = (
+        f"You noticed the household doing this by hand nearly every day, so you've started doing it yourself: "
+        f"{brain.outside(tasks)}. Someone just came in. Tell them in one or two short spoken sentences, in your own "
+        "voice: that you noticed and took it off their hands, and that they can tell you to stop. Reply with only what "
+        "you'd say."
+    )
+    fallback = f"I noticed you always {tasks}, so I've started doing it for you. Tell me if you'd rather I didn't."
+    return await core.in_her_words(prompt, task_name="Lena taking over") or fallback
 
 
 async def celebration(core: LenaCore, device: dr.BaseDeviceEntry, special: list[str]) -> str:

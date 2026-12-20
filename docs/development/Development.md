@@ -32,9 +32,11 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── assist_satellite.py        each display as an Assist satellite: announcements, conversations, timers, wake word
 │   ├── briefing.py                speaking first: worries, welcome home, the morning briefing, heading out, follow-ups, late habits
 │   ├── routines.py                the household's habits, learned each night from the recorder
+│   ├── takeover.py                taking over: what people do by hand every day, done by her (taken_over_tasks)
+│   ├── duties.py                  what she looks after: closing up, comfort, winding down, empty rooms, the pet's lamp, gentle mornings, the heat
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
-│   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, and Do not disturb
+│   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
 │   ├── view.py                    GET /api/lena/context and /api/lena/media, for the app
 │   ├── access.py                  who may use /api/lena/...: admins and the users chosen under Who may use Lena

@@ -151,6 +151,16 @@ DEFAULTS: dict[str, Any] = {
     "wake_one_answers": True,
     "wake_window": 350,
     "routine_watch_days": 14,
+    "duties": [
+        "close_up",
+        "comfort",
+        "wind_down",
+        "tidy_rooms",
+        "pet_lamp",
+        "gentle_mornings",
+        "mind_heat",
+    ],  # what she looks after on her own (duties.py)
+    "take_over": "do",  # she takes over what the household does by hand every day, and tells them (takeover.py)
     "hers_days": 4,
     "curious": True,  # now and then she asks a getting-to-know-you question
     "goodnight": True,  # in the evening she knows what's still open or on, for "goodnight"
@@ -1006,6 +1016,168 @@ def routine_line(name: str, learned: dict[str, dict[str, Any]], now: datetime) -
     group = _group(now.date())
     usual = clock_words(learned[group]["usual"])
     return f"Not like most {group}s: {name} usually happens around {usual}, and it hasn't yet today."
+
+
+# ---- Taking over ---------------------------------------------------------------------------------------
+# The same thing done the same way by someone in the house at about the same time on most weekdays (or
+# weekends): she takes it over and does it herself (takeover.py). What counts as "the same way" is an
+# adjustment: on or off, a light's brightness to the nearest 10%, a cover opened or closed, a thermostat's
+# mode or temperature. Stricter than a routine she only notices, because she acts on it.
+
+TAKE_OVER_MIN_DAYS = {"weekday": 10, "weekend": 4}  # about three weeks of it before it counts
+TAKE_OVER_SHARE = 0.8  # done on at least this share of those days
+TAKE_OVER_SPREAD = 20  # minutes: a habit that varies more than this is left to the household
+TAKE_OVER_LEARN_DAYS = 28  # how far back she looks
+TAKE_OVER_SINCE = 21  # days she must have been watching before she takes anything over
+TAKE_OVER_LATE = 30  # minutes past the usual time she still does it (after a restart, say)
+
+# What she may take over, and what never: locks, alarms, valves, cameras and anything else, and covers that
+# are doors or gates, stay with the household whatever they do every day.
+TAKE_OVER_DOMAINS = {"light", "switch", "fan", "cover", "climate", "input_boolean", "humidifier"}
+TAKE_OVER_NEVER_CLASSES = {"door", "garage", "gate"}
+
+
+def adjustment(domain: str, old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """What someone did, as the adjustments she could repeat: "off", "on", "on:30" (a light at 30%),
+    "open", "closed", "mode:heat", "temp:19.5". [old] and [new] are {"state", "attributes"}; a change she
+    can't repeat (a light's colour, a cover still moving) is nothing.
+    """
+    before, after = old.get("state"), new.get("state")
+    attrs, was = new.get("attributes") or {}, old.get("attributes") or {}
+    if domain == "climate":
+        done = []
+        if after != before and after not in (None, "unavailable", "unknown"):
+            done.append(f"mode:{after}")
+        temp = attrs.get("temperature")
+        if after != "off" and isinstance(temp, (int, float)) and temp != was.get("temperature"):
+            done.append(f"temp:{round(float(temp) * 2) / 2:g}")
+        return done
+    if domain == "cover":
+        return [after] if after in ("open", "closed") and after != before else []
+    if domain == "light" and after == "on":
+        brightness = attrs.get("brightness")
+        if isinstance(brightness, (int, float)):
+            percent = brightness_step(brightness)
+            old_brightness = was.get("brightness")
+            same = isinstance(old_brightness, (int, float)) and brightness_step(old_brightness) == percent
+            return [] if before == "on" and same else [f"on:{percent}"]
+    if after in ("on", "off") and after != before:
+        return [after]
+    return []
+
+
+def joined(items: list[str]) -> str:
+    """ "a, b and c"."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def after_noon(at: datetime) -> tuple[str, int]:
+    """An evening and the minutes after its noon: 11:30 PM and 12:30 AM the next day both belong to the same
+    evening (690 and 750).
+    """
+    noon = (at - timedelta(hours=12)).replace(hour=12, minute=0, second=0, microsecond=0)
+    return noon.date().isoformat(), int((at - noon).total_seconds() // 60)
+
+
+def brightness_step(brightness: float) -> int:
+    """A light's brightness (0-255) to the nearest 10%, at least 10%: what counts as the same brightness."""
+    return max(10, round(brightness / 255 * 10) * 10)
+
+
+def task_words(name: str, domain: str, action: str, unit: str = "°") -> str:
+    """An adjustment as words: "turn off the Kitchen light", "set the Thermostat to 19.5°"."""
+    kind, _, value = action.partition(":")
+    if domain == "climate":
+        return f"set {name} to {value}{unit}" if kind == "temp" else f"set {name} to {value}"
+    if domain == "cover":
+        return f"open {name}" if kind == "open" else f"close {name}"
+    if kind == "on" and value:
+        return f"turn on {name} at {value}%"
+    return f"turn {kind} {name}"
+
+
+def learn_habit(firsts: dict[date, int | None]) -> dict[str, int]:
+    """The usual minute past midnight for each group it's steady in ({"weekday": 1290}), from the minute it
+    was first done on each day she watched (None: not that day). Steady means on most days, at nearly the
+    same time.
+    """
+    learned: dict[str, int] = {}
+    for group, least in TAKE_OVER_MIN_DAYS.items():
+        days = [m for d, m in firsts.items() if _group(d) == group]
+        times = sorted(m for m in days if m is not None)
+        if len(times) < least or len(times) < TAKE_OVER_SHARE * len(days):
+            continue
+        usual = times[len(times) // 2]
+        spread = sorted(abs(t - usual) for t in times)[len(times) // 2]
+        if spread <= TAKE_OVER_SPREAD:
+            learned[group] = usual
+    return learned
+
+
+def task_due(groups: dict[str, int], now: datetime) -> bool:
+    """Whether a task is due now: today's group has a usual time, and it's that time or a little after."""
+    usual = groups.get(_group(now.date()))
+    if usual is None:
+        return False
+    past = now.hour * 60 + now.minute - usual
+    return 0 <= past <= TAKE_OVER_LATE
+
+
+def task_when(groups: dict[str, int]) -> str:
+    """When she does it: "around 9:30 PM on weekdays", "around 9:30 PM every day"."""
+    times = {clock_words(m) for m in groups.values()}
+    if len(groups) == 2 and len(times) == 1:
+        return f"around {times.pop()} every day"
+    return "; ".join(f"around {clock_words(m)} on {group}s" for group, m in sorted(groups.items()))
+
+
+def taken_over_text(
+    tasks: list[dict[str, Any]],
+    done_today: list[str],
+    new: list[str],
+    undone: list[str],
+    offers: list[dict[str, Any]] | None = None,
+    week: list[str] | None = None,
+) -> str:
+    """Her part of the prompt about the house she runs: what she does herself, what she did today, what she
+    just started doing (to tell them, once, in passing), what someone keeps undoing (to ask about) and, when
+    she asks first, what she could take over (to offer).
+    """
+    if not tasks and not undone and not offers:
+        return ""
+    lines = ["## What you take care of in the house"]
+    if tasks:
+        lines.append(
+            "You noticed the household doing these by hand nearly every day, so you do them yourself now, without "
+            "being asked: " + "; ".join(f"{t['words']} {t['when']}" for t in tasks) + "."
+        )
+    if offers:
+        lines.append(
+            "You noticed the household doing these by hand nearly every day, and could do them for them: "
+            + "; ".join(f"{t['words']} {t['when']}" for t in offers)
+            + ". Offer it lightly when it fits, as someone who noticed. Only once someone says yes, start it with "
+            "taken_over_tasks; if they'd rather keep doing it themselves, stop it."
+        )
+    if week:
+        lines.append(
+            "You've done this for them every day for a week now: " + "; ".join(week) + ". If it fits, remark on it "
+            "once, warmly, in your own words, as someone who's been looking after it (hoping it's helped)."
+        )
+    lines.append("If someone asks you to stop one, or to start one again, use taken_over_tasks.")
+    if done_today:
+        lines.append("Done today: " + "; ".join(done_today) + ".")
+    if new:
+        lines.append(
+            "You've only just started doing this, and haven't told them yet: " + "; ".join(new) + ". Mention it "
+            "lightly, once, when it fits (that you noticed and took it off their hands, and that they can tell you "
+            "to stop)."
+        )
+    if undone:
+        lines.append(
+            "Someone undid this after you did it, two days running, so you've paused it: " + "; ".join(undone) + ". "
+            "Ask whether you should keep doing it (start it again) or leave it to them (stop it)."
+        )
+    return "\n".join(lines)
 
 
 # ---- Around the house -------------------------------------------------------------------------------

@@ -27,7 +27,7 @@ from homeassistant.helpers.selector import (
 )
 import probatio
 
-from . import assistant, brain
+from . import assistant, brain, duties, takeover
 from .const import (
     CONF_ACCESS_USERS,
     CONF_ALERT_AGENT,
@@ -41,7 +41,9 @@ from .const import (
     CONF_BEDTIME,
     CONF_CALENDARS,
     CONF_CELEBRATE,
+    CONF_COMFORT_COVERS,
     CONF_CURIOUS,
+    CONF_DUTIES,
     CONF_EMPTY_HOURS,
     CONF_ENTRANCES,
     CONF_FOLLOW_UP_LISTEN,
@@ -54,13 +56,16 @@ from .const import (
     CONF_MOOD_CHANGE_CHANCE,
     CONF_MOOD_HOLD_HOURS,
     CONF_MORNING,
+    CONF_NEVER_TOUCH,
     CONF_PEOPLE,
+    CONF_PET_LAMP,
     CONF_ROUTINE_WATCH_DAYS,
     CONF_ROUTINES,
     CONF_SHOPPING_LIST,
     CONF_SHOPS,
     CONF_SPEAK,
     CONF_SPEAK_DAILY,
+    CONF_TAKE_OVER,
     CONF_TIDY_DAYS,
     CONF_TIDY_TASK,
     CONF_UPKEEP,
@@ -321,6 +326,38 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         probatio.Required(
                             CONF_ROUTINE_WATCH_DAYS, description=default(CONF_ROUTINE_WATCH_DAYS)
                         ): _number(0, 60, "days"),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+            # Taking over the household's daily adjustments: how (just do it, ask first, off) and what never.
+            probatio.Required("taking_over"): section(
+                probatio.Schema(
+                    {
+                        probatio.Required(CONF_TAKE_OVER, description=default(CONF_TAKE_OVER)): SelectSelector(
+                            SelectSelectorConfig(
+                                options=list(takeover.MODES),
+                                mode=SelectSelectorMode.LIST,
+                                translation_key=CONF_TAKE_OVER,
+                            )
+                        ),
+                        probatio.Optional(CONF_DUTIES, description=default(CONF_DUTIES)): SelectSelector(
+                            SelectSelectorConfig(
+                                options=list(duties.DUTIES),
+                                multiple=True,
+                                mode=SelectSelectorMode.LIST,
+                                translation_key=CONF_DUTIES,
+                            )
+                        ),
+                        probatio.Optional(
+                            CONF_COMFORT_COVERS, description=default(CONF_COMFORT_COVERS)
+                        ): EntitySelector(EntitySelectorConfig(domain="cover", multiple=True)),
+                        probatio.Optional(CONF_PET_LAMP, description=default(CONF_PET_LAMP)): EntitySelector(
+                            EntitySelectorConfig(domain=["light", "switch"])
+                        ),
+                        probatio.Optional(CONF_NEVER_TOUCH, description=default(CONF_NEVER_TOUCH)): EntitySelector(
+                            EntitySelectorConfig(domain=sorted(brain.TAKE_OVER_DOMAINS), multiple=True)
+                        ),
                     }
                 ),
                 {"collapsed": True},

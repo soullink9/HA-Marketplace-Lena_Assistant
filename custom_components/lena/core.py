@@ -63,9 +63,11 @@ from .const import (
     SIGNAL_PHASE,
     SIGNAL_UPDATED,
 )
+from .duties import Duties
 from .hub import Hub
 from .replies import as_dict, as_str
 from .routines import Routines
+from .takeover import TakeOver
 from .wake import Arbiter
 
 _LOGGER = logging.getLogger(__name__)
@@ -149,12 +151,15 @@ class LenaCore:
         self.hub = Hub(hass, entry.entry_id)  # the displays' commands and reports
         self.briefings = Briefings(hass)  # what she's said first on each display
         self.routines = Routines(hass, self)  # the habits she's learned
+        self.takeover = TakeOver(hass, self)  # what she's taken over from the household's daily habits
+        self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         self.presence: dict[str, Any] = {"talks": {}, "spoken": {}, "do_not_disturb": False}
         self.welcomes: dict[str, datetime] = {}  # people who just came home, to welcome (briefing.py)
+        self.away_since: dict[str, datetime] = {}  # when they left, for "while you were out"
         self.tidied: datetime | None = None  # when she last tidied her memory
         self.memory_backup: dict[str, Any] | None = None  # {"at", "items"}: the list before her last tidy
         self._rng = random.Random()
@@ -654,6 +659,10 @@ class LenaCore:
             if hers := brain.hers_line(self.todays_hers()):
                 text += "\n" + hers
             parts.append(text)
+        if taken := self.takeover.context(talking, now):
+            parts.append(taken)
+        if looked_after := self.duties.context(talking):
+            parts.append(looked_after)
         parts += self.around.context(person, device_id, talking)
         if device_id and (said := brain.said_aloud(self.hub.said.get(device_id, []), now)):
             parts.append(said)
@@ -808,6 +817,7 @@ class LenaCore:
             self.apply(brain.arrived(self.catalog, new.name, away, float(self.opt(CONF_AWAY_HOURS))), "arrived")
             if away >= float(self.opt(CONF_AWAY_HOURS)) and self.speaks_first("welcome"):
                 self.welcomes[new.name] = dt_util.now()  # said by the first display that sees them (briefing.py)
+                self.away_since[new.name] = old.last_changed  # what happened since, for the welcome
                 self._write_ahead()
         self._check_empty_house()
 

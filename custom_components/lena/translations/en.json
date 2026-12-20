@@ -125,6 +125,24 @@
               "routine_watch_days": "After you choose something, she only learns for this long before she mentions anything."
             }
           },
+          "taking_over": {
+            "name": "Taking over",
+            "description": "She runs more of the house herself: the habits she sees you keep by hand every day (dimming a light at the same time, three weeks running), and the things she looks after on her own. She tells you after, or asks first.",
+            "data": {
+              "take_over": "How",
+              "duties": "What she looks after",
+              "comfort_covers": "Blinds for hot days and cold nights",
+              "pet_lamp": "Lamp for a pet home alone",
+              "never_touch": "Never touch these"
+            },
+            "data_description": {
+              "take_over": "Locks, alarms, valves, cameras, doors and gates are never taken over. What she does is on the Lena Taken over sensor; tell her \"stop doing that\" to have one back.",
+              "duties": "Each one follows How. Gentle mornings always asks first, since it's someone's bedroom. Tidying empty rooms only works in rooms with a motion, occupancy or presence sensor, and dims first as a warning.",
+              "comfort_covers": "Closed by 11 AM when today's forecast is hot (29 °C / 84 °F or more), and at sunset before a freezing night. Uses the weather entity chosen above.",
+              "pet_lamp": "Turned on at dusk when everyone's out and a pet is home (a household member under Rooms and household).",
+              "never_touch": "Lights, switches, fans, covers, thermostats and humidifiers she must leave to you, whatever you do with them every day."
+            }
+          },
           "personality": {
             "name": "Personality",
             "description": "Her own opinions and running jokes (memories she saved as hers), and her curiosity.",
@@ -211,6 +229,9 @@
       },
       "routines": {
         "name": "Routines"
+      },
+      "taken_over": {
+        "name": "Taken over"
       }
     },
     "switch": {
@@ -507,6 +528,24 @@
         "celebration": "Birthdays and holidays (Merry Christmas)",
         "season": "The seasons (first frost, first snow, the shortest day, the clocks changing)",
         "upkeep": "Batteries and filters running low (at most once a week)"
+      }
+    },
+    "take_over": {
+      "options": {
+        "do": "Just do it, and tell us after",
+        "ask": "Ask first, and only start after a yes",
+        "off": "Off"
+      }
+    },
+    "duties": {
+      "options": {
+        "close_up": "Closing up when everyone leaves (lights and fans left on)",
+        "comfort": "Comfort: blinds on hot days and before freezing nights",
+        "wind_down": "Winding down: dimming bright lights before bedtime",
+        "tidy_rooms": "Tidying empty rooms: lights off after half an hour with no one",
+        "pet_lamp": "A lamp at dusk for a pet home alone",
+        "gentle_mornings": "Gentle mornings: bedroom lights brighten before you usually get up (always asks first)",
+        "mind_heat": "Minding the heat: pausing it while a window or door is open"
       }
     }
   },

@@ -27,7 +27,7 @@ Lena is a Jarvis-style assistant that lives in Home Assistant as its voice assis
 - **Nothing leaves your network.** No cloud model, no analytics, no third-party apps holding your data.
 - **Set up in the UI.** Setup and settings are done entirely in the UI, with no YAML, API keys or extra packages. One tick-box makes her conversation agent and her voice assistant.
 
-Everything she is appears in Home Assistant as one device, **Lena**: her Mood, Energy and Moment, her Memory list, Do not disturb, and her Spoke first and Routines sensors, plus one device for each display running the app. She's a hobby project: she controls what you expose to Assist, so expose only what you'd let a guest with a phone switch.
+Everything she is appears in Home Assistant as one device, **Lena**: her Mood, Energy and Moment, her Memory list, Do not disturb, and her Spoke first, Routines and Taken over sensors, plus one device for each display running the app. She's a hobby project: she controls what you expose to Assist, so expose only what you'd let a guest with a phone switch.
 
 ## Install
 

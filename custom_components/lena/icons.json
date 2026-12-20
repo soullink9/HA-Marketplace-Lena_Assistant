@@ -17,6 +17,9 @@
       },
       "routines": {
         "default": "mdi:calendar-clock"
+      },
+      "taken_over": {
+        "default": "mdi:home-heart"
       }
     },
     "switch": {

@@ -16,8 +16,9 @@ Assist's part (its rules and the device list), then hers:
    comes after Assist's, so the reminder is the last thing the model reads before the conversation.
 
 Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
-set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce and, when there's a
-calendar she may write to, add_calendar_event. None of their names is one of Assist's, so Home Assistant
+set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, when she takes over
+the household's daily habits (Configure > Taking over), taken_over_tasks and, when there's a calendar she may
+write to, add_calendar_event. None of their names is one of Assist's, so Home Assistant
 gives them to the model as they are, without a prefix. Timers are Assist's own tools, there for every Lena
 display (an Assist satellite with timers).
 """
@@ -30,7 +31,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, events, history
+from . import abilities, actions, brain, events, history, takeover
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -492,6 +493,40 @@ class HistoryTool(_DisplayTool):
         return actions.ask_history(core.hass, args)
 
 
+class TakenOverTool(llm.Tool):
+    """taken_over_tasks: what she does herself from the household's daily habits (takeover.py)."""
+
+    name = "taken_over_tasks"
+    title = "The tasks you've taken over"
+    annotations = CHANGES
+    integration = DOMAIN
+    description = (
+        "The things you do yourself: habits the household did by hand every day (dimming a light, the heating at "
+        "night), and what you look after on your own (closing up when everyone leaves, the blinds on hot days, "
+        "dimming before bedtime, empty rooms, a lamp for the pet, gentle mornings, the heating while a window's "
+        "open). list: what you take care of. start: someone said yes to your offer, or wants one back on. stop: "
+        'someone wants to do it themselves ("stop doing the kitchen light", "stop closing up", or "no thanks" to '
+        "your offer)."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("action", description="list, start or stop"): probatio.In(["list", "start", "stop"]),
+            probatio.Optional(
+                "name",
+                description="Which one (for start and stop): the thing's name (kitchen light) or what it is (closing up)",
+            ): cv.string,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Lists, starts or stops; a name that matches nothing comes back as an error with the list."""
+        args = checked(self, tool_input)
+        result = takeover.tool(_core(hass), args["action"], args.get("name"))
+        return llm.ToolResult(data=result, error=result.get("done") is False)
+
+
 class LenaAPI(llm.API):
     """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
     character, her context and her own tools (see the top of this file for how the two fit together).
@@ -515,6 +550,8 @@ class LenaAPI(llm.API):
             SetVolumeTool(),
             AnnounceTool(),
         ]
+        if core.takeover.on:
+            tools.append(TakenOverTool())
         if moments:
             tools.append(FeelTool(moments))
         calendars = sorted(events.writable_calendars(self.hass))

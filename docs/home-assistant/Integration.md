@@ -14,6 +14,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | To-do list | `todo.lena_memory` | Her memory. Add, edit, reorder and delete items like any to-do list. Tick one off to retire it; she only uses open items. An item's due date is when she asks how it went; its description says who it's about. |
 | Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attribute `recent`: what she last said, where and when. A diagnostic entity (under the device's **Diagnostic** section). |
 | Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Routines), each with its usual time, or "not regular yet". A diagnostic entity. |
+| Sensor | `sensor.lena_taken_over` | How many of the household's daily habits she does herself now (Configure → Taking over), with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), and what she looks after on her own and whether she does. A diagnostic entity. |
 | Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones). |
 | Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
 | Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
@@ -43,6 +44,7 @@ Nothing is polled. Lena listens to Home Assistant's own events and reacts as the
 - **People, weather and worries:** when a person, the weather entity or a worry sensor changes state. The weather waits a quarter of an hour, so a passing shower doesn't change her mood; a worry waits two minutes.
 - **Her day:** an hourly drift of her mood and energy, her morning and her bedtime at the times set under Configure, and her memory tidy at bedtime when it's due.
 - **Routines:** every night at 3:17 she reads the last four weeks of each chosen habit from the recorder, and notes each one the moment it happens during the day.
+- **Taking over:** she notes what people change by hand as it happens (lights, switches, fans, covers, thermostats), learns from it at 3:27 and 3:37 each night, and once a minute does what's due. See [Taking over](#taking-over).
 - **Displays:** each Lena app syncs with Home Assistant (`POST /api/lena/display/sync`): a wall display every few seconds, a phone right after each answer. That's when it collects what was asked of it and reports its timers, alarms, reminders, volume and what it's doing.
 - **Her context:** worked out fresh for every request to her agent, so it's never stale.
 
@@ -60,9 +62,10 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - who she's talking with (the Home Assistant person of the user asking) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today (Configure → Routines);
+   - what she takes care of in the house (Configure → Taking over): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `list_alarms_and_reminders`, `set_volume`, `announce` and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -185,9 +188,31 @@ Always there, nothing to set:
 
 ## Routines
 
-Under **Configure → Routines**, choose things that happen at about the same time most days: the coffee machine's plug, the back door for the dog's walk. Every night she reads the last four weeks of each from the recorder and learns when it usually first happens, separately for weekdays and weekends. A habit counts only when it's regular (it happened on at least 4 days and 70% of them, mostly within an hour of its usual time). When a regular habit is well past its usual time today, she knows, and with **A routine that's late** ticked she may mention it.
+Routines are habits she only notices; for ones she does herself, see [Taking over](#taking-over). Under **Configure → Routines**, choose things that happen at about the same time most days: the coffee machine's plug, the back door for the dog's walk. Every night she reads the last four weeks of each from the recorder and learns when it usually first happens, separately for weekdays and weekends. A habit counts only when it's regular (it happened on at least 4 days and 70% of them, mostly within an hour of its usual time). When a regular habit is well past its usual time today, she knows, and with **A routine that's late** ticked she may mention it.
 
 For the first **14** days after you choose something (**Just watch for**) she only learns: `sensor.lena_routines` shows what she believes, but she never mentions it, so a wrong guess can be spotted first.
+
+## Taking over
+
+She runs more of the house herself, so it doesn't wait for you. **Configure → Taking over → How** chooses the way: **Just do it, and tell us after** (the default), **Ask first, and only start after a yes**, or **Off**. Either way, "stop doing the kitchen light" or "stop closing up" hands one back (her `taken_over_tasks` tool, which also lists what she does and starts one again), and `sensor.lena_taken_over` shows it all.
+
+**Habits she takes over.** When someone in the house does the same thing the same way at about the same time on most weekdays (or weekends) for three weeks, she starts doing it: a light on at a brightness (to the nearest 10%) or off, a switch, fan or helper on or off, a cover opened or closed, a thermostat's mode or temperature. Steady means done on at least 80% of those days (10 weekdays or 4 weekend days at least), mostly within 20 minutes of the usual time. Only what a person did counts: Home Assistant doesn't record who changed something, so she keeps her own log of the changes with no automation behind them (no parent context), four weeks long. She does it at the usual time (up to half an hour late, after a restart), only when someone's home, and not when it's already that way or someone already did it that day. Then she tells you once: a Home Assistant notification, and in passing the next time she speaks first or you talk to her. After a week of doing it, she remarks on it once. If someone undoes it within the hour two days running, she pauses it and asks whether to keep going.
+
+**What she looks after on her own** (**What she looks after**, each one follows How):
+
+| | What she does |
+|---|---|
+| Closing up | Everyone's been out for ten minutes: the lights and fans left on go off. |
+| Comfort | The blinds chosen under **Blinds for hot days and cold nights** close by 11 AM when today's forecast is 29 °C / 84 °F or more, and at sunset before a freezing night (from the weather entity chosen above). She doesn't change the thermostat from a forecast. |
+| Winding down | Half an hour before the house goes to bed, lights brighter than half go to half. Bedtime is learned from the last light someone switches off at night over the last two weeks, and is your **Bedtime** setting until she's seen a week of evenings. |
+| Tidying empty rooms | Only in rooms with a motion, occupancy or presence sensor (a camera's Person detected counts). When none has seen anyone for half an hour, nothing's playing there (a TV that's on counts as someone), and it isn't a bedroom at night, she dims the room's lights to 20% as a warning, and two minutes later switches its lights and fans off, unless something moved: then the lights go back as they were. |
+| A lamp for the pet | At dusk, with everyone out and a pet home (someone under **Rooms and household** who isn't a person in Home Assistant), the lamp chosen under **Lamp for a pet home alone** goes on. |
+| Gentle mornings | She learns when each bedroom (**Rooms and household → Bedrooms**) usually wakes up, from its first light switched on in the morning, and brightens its lights a little each minute over the fifteen minutes before. It's someone's bedroom, so she **always asks first**, whatever How says. Anyone switching a light there stops her for that morning. |
+| Minding the heat | A window or door open for five minutes while its room's heating runs pauses that room's heating; it goes back to its mode once the room's windows and doors are all closed. |
+
+She tells you what she did, once, in passing: the next time she speaks first on a display, or when you next talk to her.
+
+**What she never touches:** locks, alarms, valves, cameras and anything not listed above, covers that are doors, garage doors or gates, anything not exposed to Assist, and whatever you choose under **Never touch these**. What she does herself is never counted as a habit of yours.
 
 ## When a display is unavailable
 
