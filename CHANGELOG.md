@@ -11,6 +11,7 @@ The app is readied for Google Play, though it isn't there yet. Alarms and timers
 - **The ringing** tells Android 14 and later what it is: an alarm, rather than media playing.
 - **Easier with a screen reader or a remote.** A switch in Settings is one stop rather than two and says that it's a switch, choices say which is selected, section titles are headings, her picture says what it does where it's a button, and the sheet's parts are read one by one.
 - **Report this reply**, beside **Copy** once she's answered, is for something offensive or harmful she said. It shows what the report would say, to change or cut, then opens a GitHub issue filled in with it. Issues are public, and nothing is posted until you submit it there.
+- On Gitea, the Android SDK's downloads are checked before they're installed. Google's installer took a download that was cut off for a whole one, and stopped with an error that didn't say so.
 - Every build also makes the app bundle Google Play takes, checks that its native code works with 16 KB memory pages, and runs all of Android's lint checks. What's left before publishing, and the answers for Play Console, are in [Publishing on Google Play](docs/development/Google-Play.md).
 
 ## 2026.12.21
