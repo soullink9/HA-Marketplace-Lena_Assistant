@@ -2,6 +2,17 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.20.8
+
+The tests run again. **Nothing to update.**
+
+- The Home Assistant tests errored on every test because habluetooth 10.0 (out 2026-12-20) dropped something Home Assistant's test harness patches. A dependency of Home Assistant asks for any habluetooth from 4.0, so the test setup took the newest. The test and startup scripts now install with Home Assistant's own pinned versions (its `package_constraints.txt`), as Home Assistant itself does, so a new release of a library it hasn't moved to can't break them. Nothing in Lena changed: 2026.12.20.7 works as released.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.20.7)
+- Lena Android App: No update needed (oldest working v2026.12.20.3)
+
 ## 2026.12.20.7
 
 She knows what's on the TV, and reacts to it. **Update the integration.**
