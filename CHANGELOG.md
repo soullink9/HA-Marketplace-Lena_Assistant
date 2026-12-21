@@ -2,9 +2,9 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
-## [Unreleased]
+## 2026.12.21.2
 
-The app is readied for Google Play, though it isn't there yet. Alarms and timers ring as they did.
+The app is readied for Google Play, though it isn't there yet. Alarms and timers ring as they did. **Update the app.**
 
 - **About, in Settings,** now has her **Privacy policy**, the **Licenses** of what she's built with, and her **Source code**. On a TV with no browser, it shows the address instead.
 - **Timers and alarms say when they can't ring.** Android allows them by itself, but where someone has turned that off, a timer or alarm was set and never rang. Now she says so instead, Settings → **Alarms and timers** opens Android's setting for it, and what was set rings again once it's allowed. The same page says when the ringing screen isn't allowed over the lock screen.
@@ -13,6 +13,11 @@ The app is readied for Google Play, though it isn't there yet. Alarms and timers
 - **Report this reply**, beside **Copy** once she's answered, is for something offensive or harmful she said. It shows what the report would say, to change or cut, then opens a GitHub issue filled in with it. Issues are public, and nothing is posted until you submit it there.
 - On Gitea, the Android SDK's downloads are checked before they're installed. Google's installer took a download that was cut off for a whole one, and stopped with an error that didn't say so.
 - Every build also makes the app bundle Google Play takes, checks that its native code works with 16 KB memory pages, and runs all of Android's lint checks. What's left before publishing, and the answers for Play Console, are in [Publishing on Google Play](docs/development/Google-Play.md).
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.21)
+- Lena Android App: Need to update
 
 ## 2026.12.21
 
