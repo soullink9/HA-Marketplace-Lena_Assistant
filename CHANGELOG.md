@@ -2,6 +2,21 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+She knows what's on the TV, and reacts to it. **Update the integration.**
+
+- **Talk about what's on.** On a display, she already knew what was playing in that room. Now she can chat about the show or film like someone watching with you (without spoiling what's still to come), knows a film from a show, sees the channel, and knows how long is left ("how long until it's over?").
+- **Lights for a film** (new under Configure → Taking over → What she looks after): when a film starts, the lights on in that room that are brighter than 20% dim to 20%, and go back as they were when it ends (a pause isn't the end). A light someone changes meanwhile is left as they set it.
+- **Pausing for a call** (also new there): when someone home answers or makes a call on an Android phone, what's playing in the rooms someone may be in pauses, and plays again once the call's over, unless someone stopped it. It needs the Home Assistant app's **Phone state** sensor switched on (Settings → Companion app → Manage sensors); iPhones don't report calls.
+- Both follow How (Just do it, Ask first, Off), she tells you after like her other duties, and "stop the lights for a film" or "stop pausing for a call" hands one back. If you'd saved your own choice of what she looks after, the two new ones are added to it; untick them there if you don't want them.
+- **She doesn't speak first over a film, a show or TV** playing in a display's room (music doesn't stop her). Worries still come through.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.20.3)
+
 ## 2026.12.20.6
 
 Looking around the house: every camera, the right rooms first, and much faster. **Update the integration.**

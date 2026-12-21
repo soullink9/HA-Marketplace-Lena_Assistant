@@ -159,6 +159,8 @@ DEFAULTS: dict[str, Any] = {
         "pet_lamp",
         "gentle_mornings",
         "mind_heat",
+        "movie_lights",
+        "pause_for_calls",
     ],  # what she looks after on her own (duties.py)
     "take_over": "do",  # she takes over what the household does by hand every day, and tells them (takeover.py)
     "hers_days": 4,
@@ -1528,30 +1530,44 @@ def upkeep_due(
 
 
 # What's on: the media players in the room she's talking in, so "who's in this?" or "what song is this?"
-# needs no tool. Titles come from outside the house (a streaming service, a radio station), so they're quoted.
+# needs no tool, and she can talk about the show like someone watching it with them. Titles come from outside
+# the house (a streaming service, a radio station), so they're quoted.
+
+MOVIE_MINUTES = 70  # a video this long, with no type to say otherwise, is taken for a movie
 
 
-def playing_line(players: list[dict[str, Any]]) -> str:
+def playing_line(players: list[dict[str, Any]], now: datetime | None = None) -> str:
     """What's playing (or paused) on the media players in the room she's speaking in, as a line of her
     context, or "". Each player is its state's name, state and attributes: {"name", "state", "attributes"}.
+    With [now], how long is left, when the player says where it is.
     """
     shown: list[str] = []
     for player in players:
-        what = _what_plays(player.get("attributes") or {})
+        attributes = player.get("attributes") or {}
+        what = _what_plays(attributes)
         if not what:
             continue
-        if any(line.endswith(f": {what}") for line in shown):
+        if any(f": {what}" in line for line in shown):
             continue  # the same thing through two players (Music Assistant's and the speaker's own)
         state = "paused" if player.get("state") == "paused" else "playing"
-        shown.append(f"{outside(player.get('name'))} ({state}): {what}")
+        line = f"{outside(player.get('name'))} ({state}): {what}"
+        if now is not None and (left := time_left(attributes, state == "playing", now)):
+            line += f" ({left} left)"
+        shown.append(line)
     if not shown:
         return ""
-    return "On in this room right now: " + "; ".join(shown) + ". Use it when they ask about what's on, not otherwise."
+    return (
+        "On in this room right now: "
+        + "; ".join(shown)
+        + ". Use it when they ask about what's on or want to talk about it: you can chat about the show, film or"
+        " song like someone watching or listening with them (what you know of it, the people in it, what you"
+        " make of it), but don't bring it up out of nowhere, and never spoil what's still to come."
+    )
 
 
 def _what_plays(attributes: dict[str, Any]) -> str:
     """One player's show, song or video in words: a series with its season and episode, a song with its
-    artist, else the title, and the app it's in.
+    artist, else the title (a film, with "the film"), and the app or channel it's on.
     """
     title, series, artist = (attributes.get(k) for k in ("media_title", "media_series_title", "media_artist"))
     if series:
@@ -1563,12 +1579,62 @@ def _what_plays(attributes: dict[str, Any]) -> str:
     elif title and artist:
         what = f"{outside(title)} by {outside(artist)}"
     elif title:
-        what = outside(title)
+        what = ("the film " if is_movie(attributes) else "") + outside(title)
     else:
         what = ""
+    if channel := attributes.get("media_channel"):
+        what = f"{what} on {outside(channel)}" if what else f"{outside(channel)} on"
     if app := attributes.get("app_name"):
         what = f"{what} on {outside(app)}" if what else f"{outside(app)} open"
     return what
+
+
+def is_movie(attributes: dict[str, Any]) -> bool:
+    """Whether a player's playing a film: its content type says movie, or it's a video (or has no type) of
+    MOVIE_MINUTES or more that isn't an episode of a series.
+    """
+    kind = str(attributes.get("media_content_type") or "").casefold()
+    if kind == "movie":
+        return True
+    if kind not in ("", "video") or attributes.get("media_series_title"):
+        return False
+    duration = attributes.get("media_duration")
+    return isinstance(duration, (int, float)) and duration >= MOVIE_MINUTES * 60
+
+
+def is_watching(attributes: dict[str, Any]) -> bool:
+    """Whether a playing player shows something people sit and watch: a film, an episode of a series, a
+    TV channel or a video. Music and podcasts aren't.
+    """
+    kind = str(attributes.get("media_content_type") or "").casefold()
+    return (
+        is_movie(attributes)
+        or bool(attributes.get("media_series_title"))
+        or kind in ("tvshow", "episode", "season", "channel", "video")
+    )
+
+
+def time_left(attributes: dict[str, Any], playing: bool, now: datetime) -> str:
+    """How long is left of what a player plays ("1 h 12 min", "8 min"), or "" when it doesn't say. A
+    playing player's position is from when it last reported (media_position_updated_at), so the time since
+    is taken off.
+    """
+    duration, position = attributes.get("media_duration"), attributes.get("media_position")
+    if not isinstance(duration, (int, float)) or not isinstance(position, (int, float)) or duration <= 0:
+        return ""
+    updated = attributes.get("media_position_updated_at")
+    if playing and isinstance(updated, str):
+        try:
+            updated = datetime.fromisoformat(updated)
+        except ValueError:
+            updated = None
+    if playing and isinstance(updated, datetime):
+        position += max(0.0, (now - updated).total_seconds())
+    minutes = round((duration - position) / 60)
+    if minutes < 1:
+        return ""
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min" if hours else f"{minutes} min"
 
 
 # The photo on the wall display, from Immich.

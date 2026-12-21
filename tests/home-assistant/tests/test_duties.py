@@ -7,12 +7,14 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
+from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import Context, HomeAssistant, SupportsResponse
-from homeassistant.helpers import area_registry as ar, entity_registry as er
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import async_fire_time_changed, async_mock_service
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
-from custom_components.lena import briefing, duties, takeover
+from custom_components.lena import async_migrate_entry, briefing, duties, takeover
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
@@ -338,3 +340,164 @@ async def test_welcome_says_what_happened(hass: HomeAssistant, freezer) -> None:
 
     with patch("custom_components.lena.history.what_happened", broken):
         assert await briefing.while_out(core, dt_util.utcnow()) == []
+
+
+async def test_movie_lights(hass: HomeAssistant, freezer) -> None:
+    """A film starts: the room's bright lights dim to 20%; when it ends they go back, except one someone
+    changed meanwhile. A show, a pause or another room's player do nothing.
+    """
+    core = await _lena(hass, freezer)
+    _place(hass, "media_player.tv", "Lounge", "idle", friendly_name="Lounge TV")
+    _place(hass, "light.ceiling", "Lounge", "on", friendly_name="Ceiling", brightness=230)
+    _place(hass, "light.lamp", "Lounge", "on", friendly_name="Lamp", brightness=180)
+    _place(hass, "light.glow", "Lounge", "on", friendly_name="Glow", brightness=30)  # already dim
+    _place(hass, "light.kitchen", "Kitchen", "on", brightness=230)
+    turned_on = async_mock_service(hass, "light", "turn_on")
+    film = {"friendly_name": "Lounge TV", "media_content_type": "movie", "media_title": "Heat"}
+
+    show = {"friendly_name": "Lounge TV", "media_series_title": "The Bear", "media_title": "Sundae"}
+    hass.states.async_set("media_player.tv", "playing", show)
+    await hass.async_block_till_done()
+    assert turned_on == []
+    hass.states.async_set("media_player.tv", "playing", film)
+    await hass.async_block_till_done()
+    assert sorted(c.data["entity_id"] for c in turned_on) == ["light.ceiling", "light.lamp"]
+    assert all(c.data["brightness_pct"] == 20 for c in turned_on)
+    assert "the film «Heat» started on Lounge TV, so you dimmed Ceiling and Lamp" in core.context()
+    # The film's position moving on, and a pause for snacks, change nothing.
+    hass.states.async_set("media_player.tv", "playing", dict(film, media_position=60))
+    hass.states.async_set("media_player.tv", "paused", film)
+    hass.states.async_set("media_player.tv", "playing", film)
+    await hass.async_block_till_done()
+    assert len(turned_on) == 2
+    # Someone turns the lamp up for a moment: it's theirs now.
+    hass.states.async_set("light.lamp", "on", {"brightness": 120}, context=PERSON)
+    await hass.async_block_till_done()
+    hass.states.async_set("media_player.tv", "idle", {"friendly_name": "Lounge TV"})
+    await hass.async_block_till_done()
+    assert [c.data for c in turned_on[2:]] == [{"entity_id": "light.ceiling", "brightness": 230}]
+    assert core.duties.movie == {}
+    assert await core.duties.movie_ended("media_player.tv") == []
+
+
+async def test_movie_lights_nothing_to_dim(hass: HomeAssistant, freezer) -> None:
+    """A long video counts as a film; with no bright light on (or one switched off since) nothing's said or
+    put back.
+    """
+    core = await _lena(hass, freezer)
+    _place(hass, "media_player.tv", "Lounge", "idle", friendly_name="Lounge TV")
+    _place(hass, "light.glow", "Lounge", "on", friendly_name="Glow", brightness=30)
+    _place(hass, "light.switch_only", "Lounge", "on")
+    async_mock_service(hass, "light", "turn_on")
+    assert await core.duties.movie_started("media_player.tv") == []
+    _place(hass, "light.ceiling", "Lounge", "on", friendly_name="Ceiling", brightness=230)
+    hass.states.async_set("media_player.tv", "playing", {"media_content_type": "video", "media_duration": 7200})
+    await hass.async_block_till_done()
+    assert "light.ceiling" in core.duties.movie[_area(hass, "Lounge")]["lights"]
+    hass.states.async_set("light.ceiling", "off")  # switched off by an automation: not theirs, but off
+    hass.states.async_set("media_player.tv", "off")
+    await hass.async_block_till_done()
+    assert core.duties.movie == {}
+
+
+async def _phone(hass: HomeAssistant, state: str = "idle") -> None:
+    """Alex's phone: the companion app's device with a tracker (Alex's) and a Phone state sensor."""
+    config = MockConfigEntry(domain="mobile_app")
+    config.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=config.entry_id, identifiers={("app", "pixel")})
+    entities = er.async_get(hass)
+    for domain, key in (("device_tracker", "pixel"), ("sensor", "pixel_phone_state")):
+        entities.async_get_or_create(
+            domain, "mobile_app", key, suggested_object_id=key, device_id=device.id, config_entry=config
+        )
+    hass.states.async_set("sensor.pixel_phone_state", state)
+    hass.states.async_set("person.alex", "home", {"friendly_name": "Alex", "device_trackers": ["device_tracker.pixel"]})
+
+
+def _player(hass: HomeAssistant, entity_id: str, area: str | None, state: str, **attrs: Any) -> None:
+    """A media player that can pause, exposed to Assist."""
+    _place(hass, entity_id, area, state, supported_features=MediaPlayerEntityFeature.PAUSE, **attrs)
+    async_expose_entity(hass, "conversation", entity_id, True)
+
+
+async def test_pause_for_calls(hass: HomeAssistant, freezer) -> None:
+    """Alex takes a call at home: what's playing where someone may be pauses, and plays again after; a room
+    that's known empty, a player that can't pause, one never to touch and one someone stopped are left be.
+    """
+    core = await _lena(hass, freezer, never_touch=["media_player.kids"])
+    await _phone(hass)
+    _player(hass, "media_player.tv", "Lounge", "playing", friendly_name="Lounge TV")
+    _player(hass, "media_player.speaker", "Kitchen", "playing", friendly_name="Kitchen speaker")
+    _player(hass, "media_player.kids", "Playroom", "playing")
+    _player(hass, "media_player.garage", "Garage", "playing")
+    _place(hass, "binary_sensor.garage_motion", "Garage", "off", device_class="motion")
+    _place(hass, "media_player.radio", None, "playing")  # can't pause
+    async_expose_entity(hass, "conversation", "media_player.radio", True)
+    paused = async_mock_service(hass, "media_player", "media_pause")
+    played = async_mock_service(hass, "media_player", "media_play")
+    assert core.duties.useful("pause_for_calls")
+    freezer.tick(timedelta(minutes=5))  # the garage's motion was a while ago
+
+    hass.states.async_set("sensor.pixel_phone_state", "ringing")
+    await hass.async_block_till_done()
+    assert paused == []  # only once it's answered
+    hass.states.async_set("sensor.pixel_phone_state", "offhook")
+    await hass.async_block_till_done()
+    assert sorted(c.data["entity_id"] for c in paused) == ["media_player.speaker", "media_player.tv"]
+    assert "Alex took a phone call, so you paused" in core.context()
+    assert await core.duties.call_started("sensor.pixel_phone_state") == []  # already paused for it
+    # The players say they paused, as her; then someone stops the kitchen speaker.
+    mine = Context()
+    core.takeover._mine.append(mine.id)
+    hass.states.async_set("media_player.tv", "paused", {"supported_features": 1}, context=mine)
+    hass.states.async_set("media_player.speaker", "idle", {"supported_features": 1}, context=PERSON)
+    hass.states.async_set("sensor.pixel_phone_state", "idle")
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in played] == ["media_player.tv"]
+    assert core.duties.paused_for_call == {}
+    assert await core.duties.call_ended("sensor.pixel_phone_state") == []
+
+
+async def test_pause_for_calls_away_or_two_calls(hass: HomeAssistant, freezer) -> None:
+    """Nothing pauses for a call taken away from home; with two calls, it plays again after the last."""
+    core = await _lena(hass, freezer)
+    await _phone(hass)
+    hass.states.async_set("person.alex", "not_home", {"device_trackers": ["device_tracker.pixel"]})
+    _player(hass, "media_player.tv", "Lounge", "playing")
+    paused = async_mock_service(hass, "media_player", "media_pause")
+    played = async_mock_service(hass, "media_player", "media_play")
+    hass.states.async_set("sensor.pixel_phone_state", "offhook")
+    await hass.async_block_till_done()
+    assert paused == []
+    # A phone with no owner found counts when anyone's home (Sam is).
+    hass.states.async_set("sensor.ipad_phone_state", "idle")
+    hass.states.async_set("sensor.ipad_phone_state", "offhook")
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in paused] == ["media_player.tv"]
+    mine = Context()
+    core.takeover._mine.append(mine.id)
+    hass.states.async_set("media_player.tv", "paused", {"supported_features": 1}, context=mine)
+    hass.states.async_set("person.alex", "home", {"device_trackers": ["device_tracker.pixel"]})
+    hass.states.async_set("sensor.pixel_phone_state", "idle")
+    hass.states.async_set("sensor.pixel_phone_state", "offhook")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.ipad_phone_state", "idle")  # the iPad's done, the Pixel's still on a call
+    await hass.async_block_till_done()
+    assert played == []
+    hass.states.async_set("sensor.pixel_phone_state", "idle")
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in played] == ["media_player.tv"]
+
+
+async def test_new_duties_added_to_saved_choice(hass: HomeAssistant) -> None:
+    """An entry saved before lights for a film and pausing for a call has them added to what she looks after;
+    one from a newer Lena isn't loaded.
+    """
+    entry = MockConfigEntry(domain="lena", options={"duties": ["close_up"]}, version=1, minor_version=1)
+    entry.add_to_hass(hass)
+    assert await async_migrate_entry(hass, entry)
+    assert entry.options["duties"] == ["close_up", "movie_lights", "pause_for_calls"]
+    assert entry.minor_version == 2
+    newer = MockConfigEntry(domain="lena", version=2)
+    newer.add_to_hass(hass)
+    assert not await async_migrate_entry(hass, newer)

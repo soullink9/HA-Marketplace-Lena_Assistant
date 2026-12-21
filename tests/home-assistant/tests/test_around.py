@@ -196,6 +196,10 @@ async def test_whats_on(hass: HomeAssistant) -> None:
     assert "«Radio» (playing): «TuneIn» open" in text
     assert "Secret" not in text and "Old TV" not in text
     assert "On in this room" not in "\n".join(core.around.context(None, None, talking=False))
+    # A show playing there: she doesn't speak first over it; music alone doesn't stop her.
+    assert core.around.watching(device.id)
+    hass.states.async_set("media_player.tv", "paused", players["tv"][1])
+    assert not core.around.watching(device.id)
 
 
 async def test_shopping_list_at_the_shop(hass: HomeAssistant, freezer) -> None:

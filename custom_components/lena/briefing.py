@@ -29,7 +29,7 @@ nothing (seeing.someone_there).
 
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there,
 never twice within half an hour on the same display, and, except for worries, not in a bedroom at night,
-not while Do not disturb is on (switch.lena_do_not_disturb) and no more than the day's number (Configure).
+not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on (switch.lena_do_not_disturb) and no more than the day's number (Configure).
 What's been said is kept, so a restart of Home Assistant doesn't bring the morning briefing back, and the
 last few are on the Lena Spoke first sensor with why.
 
@@ -266,7 +266,7 @@ class Briefings:
                 None if ahead else dt_util.parse_datetime(said.get("last") or ""),
                 spoken["count"],
                 int(core.opt(CONF_SPEAK_DAILY) or 0),
-                core.quiet(device.id),
+                core.quiet(device.id) or core.around.watching(device.id),
                 busy,
                 bool(core.presence.get("do_not_disturb")),
             )

@@ -18,20 +18,28 @@
   stops her for the morning.
 - Minding the heat (mind_heat): a window or door left open for five minutes while its room's heating runs
   pauses that heating; it goes back as it was once the room's windows and doors are all closed.
+- Lights for a film (movie_lights): a film starts playing on a media player (brain.is_movie), so the lights on
+  in its room that are brighter than MOVIE_PERCENT dim to it; when the film ends (the player stops or turns
+  off, not a pause) they go back as they were, those nobody changed in the meantime.
+- Pausing for a call (pause_for_calls): a phone's call state (the Home Assistant companion app's Phone state
+  sensor, Android only) goes to a call while its owner is home, so what's playing in the rooms someone's in
+  pauses; once no phone is on a call, what she paused (and nobody touched since) plays again.
 
 Each follows Configure > Taking over: Just do it (she does it and tells you after), Ask first (she offers
 each once, and only starts after a yes) or Off; and each can be left out there (What she looks after). What
 she did goes into her context until she's told someone, and "stop closing up" (her taken_over_tasks tool)
 hands one back. She only touches what she may take over (takeover.TakeOver.may_touch): lights, fans,
-switches, covers, exposed to Assist and not on the never-touch list.
+switches, covers, exposed to Assist and not on the never-touch list; for a call, media players (pause and
+play only), exposed and not on the never-touch list (may_pause).
 """
 
 from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.const import EVENT_STATE_CHANGED
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
@@ -42,7 +50,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import brain
+from . import brain, history
 from .const import CONF_BEDROOMS, CONF_BEDTIME, CONF_COMFORT_COVERS, CONF_DUTIES, CONF_PET_LAMP, DOMAIN
 
 if TYPE_CHECKING:
@@ -60,6 +68,8 @@ DUTIES = {
     "pet_lamp": "putting a lamp on at dusk for a pet home alone",
     "gentle_mornings": "brightening bedroom lights slowly before you usually get up",
     "mind_heat": "pausing the heating while a window or door is left open",
+    "movie_lights": "lights for a film (dimming the room's lights when one starts, and putting them back after)",
+    "pause_for_calls": "pausing for a call (the TV or music, while someone home is on the phone)",
 }
 ALWAYS_ASK = {"gentle_mornings"}  # someone's bedroom: she always asks first, whatever Taking over says
 MORNING_MINUTES = 15  # gentle mornings brighten over this long, up to the usual time
@@ -75,6 +85,10 @@ BED_LEAST = 7  # evenings needed before she trusts what she learned
 DID_HOURS = 24  # what she did stays in her context this long (or until told)
 PRESENCE_CLASSES = {"motion", "occupancy", "presence"}
 BUSY_MEDIA = {"playing", "paused", "buffering", "on"}
+MOVIE_PERCENT = 20  # lights brighter than this dim to it for a film
+MOVIE_ENDED = {"idle", "off", "standby", "unavailable"}  # a pause isn't the end
+ON_A_CALL = "offhook"  # the companion app's Phone state while a call is taken (incoming or outgoing)
+CALL_STATES = {"idle", "ringing", ON_A_CALL}
 HOT = {"°C": 29.0, "°F": 84.0}
 FREEZING = {"°C": 0.0, "°F": 32.0}
 
@@ -97,6 +111,8 @@ class Duties:
         self.wake_times: dict[str, dict[str, int]] = {}  # bedroom area -> learned {group: minute}
         self.brightening: dict[str, str] = {}  # bedroom area -> the morning she's brightening it
         self.paused_heat: dict[str, str] = {}  # climate -> the mode it was in before she paused it
+        self.movie: dict[str, dict[str, Any]] = {}  # area -> {"player", "lights": {light: brightness before}}
+        self.paused_for_call: dict[str, list[str]] = {}  # phone state sensor -> the players she paused
         self._open: dict[str, CALLBACK_TYPE] = {}  # window or door -> its "still open" timer
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.duties")
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -125,6 +141,8 @@ class Duties:
             return bool(self.core.opt(CONF_PET_LAMP))
         if name == "gentle_mornings":
             return bool(self.wake_times)
+        if name == "pause_for_calls":
+            return bool(self._phones())
         return True
 
     def waiting(self) -> list[str]:
@@ -191,6 +209,8 @@ class Duties:
         self.wakes = saved.get("wakes") or {}
         self.wake_times = saved.get("wake_times") or {}
         self.paused_heat = saved.get("paused_heat") or {}
+        self.movie = saved.get("movie") or {}
+        self.paused_for_call = saved.get("paused_for_call") or {}
         if not self.core.takeover.on:
             return
         hass = self.hass
@@ -233,6 +253,8 @@ class Duties:
                 "wakes": self.wakes,
                 "wake_times": self.wake_times,
                 "paused_heat": self.paused_heat,
+                "movie": self.movie,
+                "paused_for_call": self.paused_for_call,
             },
             2,
         )
@@ -360,7 +382,14 @@ class Duties:
         if new is None or old is None:
             return
         theirs = not self.core.takeover.mine(new.context)
+        if new.domain == "media_player":
+            self._player_changed(new, old)
+            return
+        if new.domain == "sensor" and new.entity_id.endswith("_phone_state"):
+            self._phone_changed(new, old)
+            return
         if new.domain == "light" and theirs:
+            self._light_changed_by_hand(new.entity_id)
             at = dt_util.as_local(new.last_updated)
             self._light_by_hand(new.entity_id, old.state, new.state, at)
             if old.state == "on" and new.state == "off" and (at.hour >= 20 or at.hour < 3):
@@ -719,6 +748,183 @@ class Duties:
             resumed.append(entity_id)
         self._save()
         return resumed
+
+    # ---- Lights for a film --------------------------------------------------------------------
+
+    @callback
+    def _player_changed(self, new: State, old: State) -> None:
+        """A media player changed: a film starting (the lights dim) or ending (they go back)."""
+        started = new.state == "playing" and brain.is_movie(dict(new.attributes))
+        was = old.state == "playing" and brain.is_movie(dict(old.attributes))
+        if started and not was:
+            self.hass.async_create_task(self.movie_started(new.entity_id))
+        elif self.movie and (new.state in MOVIE_ENDED or (new.state == "playing" and not started)):
+            self.hass.async_create_task(self.movie_ended(new.entity_id))
+
+    async def movie_started(self, player: str) -> list[str]:
+        """A film started on [player]: the lights on in its room, brighter than MOVIE_PERCENT, dim to it.
+        Returns their names.
+        """
+        area = self._area(player)
+        state = self.hass.states.get(player)
+        if area is None or area in self.movie or state is None or not self.allowed("movie_lights"):
+            return []
+        lights: dict[str, int] = {}
+        names = []
+        for entity_id in self._on_now(self._rooms().get(area, {}).get("lights", []), ("light",)):
+            light = self.hass.states.get(entity_id)
+            brightness = light.attributes.get("brightness") if light else None
+            if light is None or not isinstance(brightness, (int, float)):
+                continue
+            if brain.brightness_step(brightness) <= MOVIE_PERCENT:
+                continue
+            try:
+                await self.core.takeover.act(
+                    "light", "turn_on", {"entity_id": entity_id, "brightness_pct": MOVIE_PERCENT}
+                )
+            except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
+                _LOGGER.warning("Couldn't dim %s: %s", entity_id, err)
+                continue
+            lights[entity_id] = int(brightness)
+            names.append(light.name)
+        if not names:
+            return []
+        self.movie[area] = {"player": player, "lights": lights}
+        self._save()
+        title = state.attributes.get("media_title")
+        film = f"the film {brain.outside(title)}" if title else "a film"
+        self._did(f"{film} started on {state.name}, so you dimmed {brain.joined(names)}")
+        return names
+
+    async def movie_ended(self, player: str) -> list[str]:
+        """The film on [player] ended: the lights she dimmed for it go back, those nobody changed since.
+        Returns the lights put back.
+        """
+        area = next((a for a, m in self.movie.items() if m["player"] == player), None)
+        if area is None:
+            return []
+        room = self.movie.pop(area)
+        self._save()
+        restored = []
+        for entity_id, brightness in room["lights"].items():
+            light = self.hass.states.get(entity_id)
+            if light is None or light.state != "on":
+                continue  # switched off since: they're done with it
+            try:
+                await self.core.takeover.act("light", "turn_on", {"entity_id": entity_id, "brightness": brightness})
+            except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
+                _LOGGER.warning("Couldn't put %s back: %s", entity_id, err)
+                continue
+            restored.append(entity_id)
+        return restored
+
+    def _light_changed_by_hand(self, entity_id: str) -> None:
+        """Someone changed a light she dimmed for a film: it's theirs again, and stays as they left it."""
+        for room in self.movie.values():
+            if room["lights"].pop(entity_id, None) is not None:
+                self._save()
+
+    # ---- Pausing for a call --------------------------------------------------------------------
+
+    def _phones(self) -> list[str]:
+        """The companion app's Phone state sensors (Android; off in the app until switched on there)."""
+        return [
+            s.entity_id
+            for s in self.hass.states.async_all("sensor")
+            if s.entity_id.endswith("_phone_state") and s.state in CALL_STATES
+        ]
+
+    def _phone_owner(self, phone: str) -> tuple[str | None, bool]:
+        """Whose phone it is, by the person whose device tracker is on the same device, and whether they're
+        home: (their name or None, home). With no owner found, home is whether anyone is.
+        """
+        entities = er.async_get(self.hass)
+        entry = entities.async_get(phone)
+        trackers = (
+            {
+                e.entity_id
+                for e in er.async_entries_for_device(entities, entry.device_id)
+                if e.domain == "device_tracker"
+            }
+            if entry and entry.device_id
+            else set()
+        )
+        for person in self.hass.states.async_all("person"):
+            if trackers & set(person.attributes.get("device_trackers") or []):
+                return person.name, person.state == "home"
+        return None, self.core.takeover.someone_home()
+
+    def may_pause(self, entity_id: str) -> bool:
+        """Whether she may pause (and play again) a media player: exposed to Assist, not on the never-touch
+        list, and able to pause.
+        """
+        state = self.hass.states.get(entity_id)
+        return (
+            state is not None
+            and entity_id not in self.core.takeover.never_touch()
+            and int(state.attributes.get("supported_features") or 0) & MediaPlayerEntityFeature.PAUSE != 0
+            and history._exposed(self.hass, entity_id)
+        )
+
+    @callback
+    def _phone_changed(self, new: State, old: State) -> None:
+        if new.state == ON_A_CALL and old.state != ON_A_CALL:
+            self.hass.async_create_task(self.call_started(new.entity_id))
+        elif new.state != ON_A_CALL and old.state == ON_A_CALL:
+            self.hass.async_create_task(self.call_ended(new.entity_id))
+
+    async def call_started(self, phone: str) -> list[str]:
+        """Someone home took a call: what's playing in the rooms someone's in pauses (a room nothing can
+        tell about counts as someone's: she can't tell where the call is). Returns the players' names.
+        """
+        if not self.allowed("pause_for_calls") or phone in self.paused_for_call:
+            return []
+        who, home = self._phone_owner(phone)
+        if not home:
+            return []
+        paused, names = [], []
+        for state in self.hass.states.async_all("media_player"):
+            if state.state != "playing" or not self.may_pause(state.entity_id):
+                continue
+            if self.core.seeing.someone_in(self._area(state.entity_id)) is False:
+                continue
+            try:
+                await self.core.takeover.act("media_player", "media_pause", {"entity_id": state.entity_id})
+            except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
+                _LOGGER.warning("Couldn't pause %s: %s", state.entity_id, err)
+                continue
+            paused.append(state.entity_id)
+            names.append(state.name)
+        if not paused:
+            return []
+        self.paused_for_call[phone] = paused
+        self._save()
+        self._did(f"{who or 'someone'} took a phone call, so you paused {brain.joined(names)} until it was over")
+        return names
+
+    async def call_ended(self, phone: str) -> list[str]:
+        """The call's over: once no phone is on a call, what she paused plays again, if it's still paused by
+        her (nobody stopped, played or changed it since). Returns the players played again.
+        """
+        if not self.paused_for_call:
+            return []
+        if any((s := self.hass.states.get(p)) and s.state == ON_A_CALL for p in self._phones() if p != phone):
+            return []  # another call's still on: everything waits for it
+        players = {p for paused in self.paused_for_call.values() for p in paused}
+        self.paused_for_call.clear()
+        self._save()
+        played = []
+        for entity_id in sorted(players):
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state != "paused" or not self.core.takeover.mine(state.context):
+                continue
+            try:
+                await self.core.takeover.act("media_player", "media_play", {"entity_id": entity_id})
+            except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
+                _LOGGER.warning("Couldn't play %s again: %s", entity_id, err)
+                continue
+            played.append(entity_id)
+        return played
 
     # ---- What she says about it ----------------------------------------------------------------
 

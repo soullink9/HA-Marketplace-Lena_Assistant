@@ -155,7 +155,7 @@ class AroundTheHouse:
         lines.append(brain.NICKNAME_LINE)
         if line := self.music(device_id):
             lines.append(line)
-        if line := brain.playing_line(self.playing(device_id)):
+        if line := brain.playing_line(self.playing(device_id), now):
             lines.append(line)
         if (todo := self.core.opt(CONF_SHOPPING_LIST)) and (state := self.hass.states.get(todo)):
             lines.append(brain.shopping_line(state.name))
@@ -320,6 +320,10 @@ class AroundTheHouse:
             ):
                 found.append({"name": state.name, "state": state.state, "attributes": dict(state.attributes)})
         return found
+
+    def watching(self, device_id: str | None) -> bool:
+        """Whether a film, a show or TV is playing in the room of [device_id]: she doesn't speak first over it."""
+        return any(p["state"] == "playing" and brain.is_watching(p["attributes"]) for p in self.playing(device_id))
 
     # ---- The shopping list -------------------------------------------------------------------
 

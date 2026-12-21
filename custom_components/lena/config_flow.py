@@ -133,7 +133,7 @@ class LenaConfigFlow(ConfigFlow, domain=DOMAIN):
     """
 
     VERSION = 1
-    MINOR_VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The only step: with a llama.cpp server in Home Assistant, whether to set up her voice assistant on

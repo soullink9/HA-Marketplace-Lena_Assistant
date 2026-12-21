@@ -143,6 +143,7 @@ async def test_stopped_and_listed(hass: HomeAssistant, freezer) -> None:
         "dimming bright lights before bedtime": "on",
         "turning off lights in empty rooms": "on",
         "pausing the heating while a window or door is left open": "on",
+        "lights for a film (dimming the room's lights when one starts, and putting them back after)": "on",
     }
     assert takeover.tool(core, "stop", None)["done"] is False
     missing = takeover.tool(core, "stop", "garage")

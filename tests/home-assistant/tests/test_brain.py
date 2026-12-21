@@ -348,3 +348,34 @@ def test_said_aloud() -> None:
     assert "- At 7:55 AM: «line 5»" in text and "«line 1»" in text
     assert brain.said_aloud([(now, "x" * 1200 + " «y»")], now).count("x") == brain.SAID_MAX
     assert brain.said_aloud([(now - timedelta(minutes=31), "gone")], now) == ""
+
+
+def test_whats_on_films_and_time_left() -> None:
+    """A film is told from a show, a channel is named, and how long is left counts the time since the player
+    last said where it was.
+    """
+    now = datetime(2026, 12, 20, 20, 0, tzinfo=UTC)
+    film = {
+        "media_content_type": "movie",
+        "media_title": "Heat",
+        "media_duration": 10200,
+        "media_position": 3600,
+        "media_position_updated_at": (now - timedelta(minutes=10)).isoformat(),
+    }
+    line = brain.playing_line([{"name": "Lounge TV", "state": "playing", "attributes": film}], now)
+    assert "«Lounge TV» (playing): the film «Heat» (1 h 40 min left)" in line
+    assert "never spoil" in line
+    paused = brain.playing_line([{"name": "TV", "state": "paused", "attributes": film}], now)
+    assert "(1 h 50 min left)" in paused  # a paused player's position doesn't move
+    news = {"media_channel": "BBC One", "media_content_type": "channel"}
+    assert brain.playing_line([{"name": "TV", "state": "playing", "attributes": news}]).count("«BBC One» on") == 1
+    assert brain.time_left({"media_duration": 600, "media_position": 590}, False, now) == ""
+    assert brain.time_left({"media_duration": 600, "media_position": 0}, True, now) == "10 min"
+    assert brain.time_left({"media_duration": 600, "media_position": 0, "media_position_updated_at": "x"}, True, now)
+    assert brain.time_left({"media_title": "Heat"}, True, now) == ""
+    assert brain.is_movie({"media_content_type": "video", "media_duration": 7200})
+    assert not brain.is_movie({"media_duration": 7200, "media_series_title": "The Bear"})
+    assert not brain.is_movie({"media_content_type": "music", "media_duration": 7200})
+    assert not brain.is_movie({"media_content_type": "video", "media_duration": 600})
+    assert brain.is_watching({"media_series_title": "The Bear"}) and brain.is_watching(news)
+    assert not brain.is_watching({"media_content_type": "music", "media_title": "So What"})
