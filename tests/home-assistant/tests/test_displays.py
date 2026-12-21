@@ -19,6 +19,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.lena import abilities, assist_satellite, hub as hub_module
 from custom_components.lena.abilities import AbilityError
+from custom_components.lena.const import DOMAIN
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
@@ -110,6 +111,28 @@ async def test_which_display(hass: HomeAssistant, hass_client) -> None:
     ar.async_get(hass).async_create("Garage")
     with pytest.raises(AbilityError, match="There's no Lena display in the Garage; there are in: Bedroom, Kitchen"):
         abilities.set_volume(core, level=10, room="garage")
+
+
+async def test_pause_and_resume_a_timer(hass: HomeAssistant, hass_client) -> None:
+    """A timer paused and resumed by its id: its display is told each time, with the name, to keep its copy."""
+    from homeassistant.components.intent.const import TIMER_DATA
+
+    core, client, kitchen, _ = await _lena(hass, hass_client)
+    await abilities.set_timer(core, 90, "eggs", device_id=kitchen)
+    (timer_id,) = hass.data[TIMER_DATA].timers
+    for action, active in (("pause_timer", False), ("resume_timer", True)):
+        seen = await _sync(client, "kitchen-tab")
+        await hass.services.async_call(DOMAIN, action, {"timer_id": timer_id}, blocking=True)
+        (told,) = (await _sync(client, "kitchen-tab", after=seen["seq"], boot=seen["boot"]))["commands"]
+        assert {k: told[k] for k in ("type", "ha_id", "active", "label")} == {
+            "type": "timer_update",
+            "ha_id": timer_id,
+            "active": active,
+            "label": "eggs",
+        }
+        assert 85 <= told["seconds"] <= 90
+    with pytest.raises(AbilityError, match="That timer isn't running"):
+        await abilities.pause_timer(core, "nope", paused=True)
 
 
 @pytest.mark.freeze_time("2026-11-30 17:00:00")  # 9 AM on a Monday in the tests' time zone

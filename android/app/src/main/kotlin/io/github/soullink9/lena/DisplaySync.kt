@@ -124,7 +124,8 @@ object DisplaySync {
                     Timers.addTimer(c, command.optLong("duration") * 1000, command.optString("label"), haId)
                 }
             }
-            "timer_update" -> Timers.updateFromHa(c, command.optString("ha_id"), command.optLong("seconds"), command.optBoolean("active", true))
+            "timer_update" -> Timers.updateFromHa(c, command.optString("ha_id"), command.optLong("seconds"),
+                command.optBoolean("active", true), command.optString("label"))
             "alarm" -> Timers.addAlarm(c, command.optInt("hour"), command.optInt("minute"), command.optString("label"))
             "reminder" -> Timers.addReminder(c, command.optLong("at"), command.optString("message"))
             "cancel" -> cancel(c, command)

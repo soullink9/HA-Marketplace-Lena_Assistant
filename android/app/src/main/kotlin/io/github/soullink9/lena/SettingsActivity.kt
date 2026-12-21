@@ -80,6 +80,7 @@ import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Assistant
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.RecordVoiceOver
@@ -506,7 +507,8 @@ class SettingsActivity : ComponentActivity() {
         if (list.isNotEmpty()) Group {
             list.forEach { item ->
                 val summary = when (item.kind) {
-                    CountdownKind.TIMER -> "${Timers.countdown(item.at - now)} left · rings at ${Timers.clock(this@SettingsActivity, item.at)}"
+                    CountdownKind.TIMER -> if (item.paused) "Paused with ${Timers.countdown(item.left(now))} left"
+                        else "${Timers.countdown(item.left(now))} left · rings at ${Timers.clock(this@SettingsActivity, item.at)}"
                     CountdownKind.ALARM -> "Rings ${Timers.day(item.at)}"
                     CountdownKind.REMINDER -> "At ${Timers.clock(this@SettingsActivity, item.at)} ${Timers.day(item.at)}"
                 }
@@ -514,6 +516,9 @@ class SettingsActivity : ComponentActivity() {
                     countdownIcon(item.kind),
                     item.name(this@SettingsActivity), summary,
                     trailing = {
+                        if (item.kind == CountdownKind.TIMER) IconButton(onClick = { setPaused(item, !item.paused) }) {
+                            if (item.paused) Icon(Icons.Outlined.PlayArrow, "Resume") else Icon(Icons.Outlined.Pause, "Pause")
+                        }
                         IconButton(onClick = { Timers.cancelEverywhere(this@SettingsActivity, item.id) }) { Icon(Icons.Outlined.Close, "Cancel") }
                     },
                 ) {}
@@ -541,25 +546,47 @@ class SettingsActivity : ComponentActivity() {
                 ).show()
             }
         }
-        Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30”, “how long is left?”, “cancel my alarm”. " +
+        Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30”, “how long is left?”, “pause the timer”, “cancel my alarm”. " +
             "They ring on this device with the alarm sound, even while it sleeps, and show on the dashboards and the screensaver. " +
             "Say “stop” or tap Stop when one rings; an alarm can snooze for 10 minutes.")
     }
 
+    /** Pauses or resumes a timer, and says so if Home Assistant, which keeps it, couldn't be told. */
+    private fun setPaused(item: Countdown, paused: Boolean) {
+        lifecycleScope.launch {
+            try {
+                Timers.setPaused(this@SettingsActivity, item, paused)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logs.w("Timers", "Couldn't ${if (paused) "pause" else "resume"} it in Home Assistant", e)
+                Toast.makeText(this@SettingsActivity, "Home Assistant didn't ${if (paused) "pause" else "resume"} it. " +
+                    "Check the connection, and that the Lena integration is up to date.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     /**
-     * What Android has to allow for alarms to ring on time and over the lock screen. It allows both by itself,
-     * so this shows only what someone has turned off, each row opening Android's setting for it.
+     * What Android has to allow for alarms to ring on time and be stopped: exact alarms and the ringing
+     * screen, which it allows by itself, and notifications, which it asks about. This shows only what's off,
+     * each row opening Android's setting for it.
      */
     @Composable
     private fun AlarmPermissions() {
         var onTime by remember { mutableStateOf(Timers.allowed(this)) }
         var overLock by remember { mutableStateOf(Ringing.mayShowScreen(this)) }
+        var notifies by remember { mutableStateOf(Ringing.mayNotify(this)) }
         OnResume {
+            notifies = Ringing.mayNotify(this)
             onTime = Timers.allowed(this)
             overLock = Ringing.mayShowScreen(this)
         }
-        if (onTime && overLock) return
+        if (onTime && overLock && notifies) return
         Group {
+            if (!notifies) Item(Icons.Outlined.Notifications, "Let alarms show Stop",
+                "Off: Android hides Stop when one rings while Lena isn't on screen", trailing = { OpenInAndroid() }) {
+                startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName))
+            }
             if (!onTime && Compat.asksForExactAlarms) Item(Icons.Outlined.Alarm, "Let alarms ring on time",
                 "Off: Android isn't letting Lena set alarms", trailing = { OpenInAndroid() }) {
                 openForLena(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)

@@ -147,7 +147,14 @@ class LenaSatellite(AssistSatelliteEntity):
             hub.send(device, "timer", {"duration": timer.seconds_left, "label": timer.name or "", "ha_id": timer.id})
         elif event == TimerEventType.UPDATED:
             hub.send(
-                device, "timer_update", {"ha_id": timer.id, "seconds": timer.seconds_left, "active": timer.is_active}
+                device,
+                "timer_update",
+                {
+                    "ha_id": timer.id,
+                    "seconds": timer.seconds_left,
+                    "active": timer.is_active,
+                    "label": timer.name or "",
+                },
             )
         elif event == TimerEventType.CANCELLED:
             hub.send(device, "cancel", {"ha_id": timer.id, "kind": "timer", "label": "", "all": False})

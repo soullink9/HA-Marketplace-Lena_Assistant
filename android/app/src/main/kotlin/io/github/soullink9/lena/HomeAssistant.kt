@@ -429,6 +429,11 @@ class HomeAssistant(
         call("POST", "/api/services/lena/cancel_timer", JSONObject().put("timer_id", timerId))
     }
 
+    /** Pauses or resumes one of Home Assistant's timers by its id (lena.pause_timer, lena.resume_timer). */
+    suspend fun pauseHaTimer(timerId: String, paused: Boolean) {
+        call("POST", "/api/services/lena/${if (paused) "pause_timer" else "resume_timer"}", JSONObject().put("timer_id", timerId))
+    }
+
     /** Stops a media player (her voice on a speaker, when you stop her). */
     suspend fun stopPlaying(speaker: String) {
         call("POST", "/api/services/media_player/media_stop", JSONObject().put("entity_id", speaker))

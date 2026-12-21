@@ -99,6 +99,18 @@ def register(hass: HomeAssistant) -> None:
         optional,
     )
     add(
+        "pause_timer",
+        {probatio.Required("timer_id"): cv.string},
+        lambda core, d: abilities.pause_timer(core, d["timer_id"], paused=True),
+        optional,
+    )
+    add(
+        "resume_timer",
+        {probatio.Required("timer_id"): cv.string},
+        lambda core, d: abilities.pause_timer(core, d["timer_id"], paused=False),
+        optional,
+    )
+    add(
         "list_timers",
         {probatio.Optional("everywhere", default=False): cv.boolean, **TARGET},
         lambda core, d: abilities.list_countdowns(core, everywhere=d["everywhere"], **where(d)),

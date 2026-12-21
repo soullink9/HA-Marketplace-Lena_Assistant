@@ -263,6 +263,19 @@ async def cancel(
     return {"cancelled": [_describe(c) for c in meant]}
 
 
+async def pause_timer(core: LenaCore, timer_id: str, paused: bool) -> dict[str, Any]:
+    """Pauses one of Home Assistant's timers, or lets it run again; its display is told (assist_satellite.py)."""
+    from homeassistant.components.intent.const import TIMER_DATA
+    from homeassistant.components.intent.timers import TimerNotFoundError
+
+    timers = core.hass.data[TIMER_DATA]
+    try:
+        await (timers.async_pause_timer(timer_id) if paused else timers.async_unpause_timer(timer_id))
+    except TimerNotFoundError as error:  # an unknown or finished timer
+        raise AbilityError("That timer isn't running") from error
+    return {"paused" if paused else "resumed": ["timer"]}
+
+
 def _describe(item: dict[str, Any]) -> str:
     """ "pasta timer, 3 minutes left", "alarm at 7:30 AM", "reminder at 7:00 PM: take the trash out"."""
     at = dt_util.as_local(dt_util.utc_from_timestamp(item.get("at", 0) / 1000))

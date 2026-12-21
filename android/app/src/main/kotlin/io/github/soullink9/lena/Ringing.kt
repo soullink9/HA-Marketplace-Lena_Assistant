@@ -1,12 +1,17 @@
 package io.github.soullink9.lena
 
+import android.app.Activity
+import android.app.Application
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -15,6 +20,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,11 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.lang.ref.WeakReference
 
 /**
  * A timer or alarm ringing: the alarm sound on a loop (at the alarm volume), a notification with Stop
@@ -120,6 +128,69 @@ object Ringing {
     fun mayShowScreen(c: Context): Boolean =
         !Compat.asksForRingingScreen || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
+    /**
+     * Whether Android shows Lena's ringing notification. Without it there's no Stop on the lock screen, and no
+     * ringing screen either, since Android opens that from the notification.
+     */
+    fun mayNotify(c: Context): Boolean {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        return nm.areNotificationsEnabled() && nm.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** The Lena screen in front, to ask from. */
+    private var front = WeakReference<Activity>(null)
+    private var asked = false
+
+    /**
+     * Asks to show notifications (Android 13 and later), the first time there's something to ring and a Lena
+     * screen to ask on. Android itself stops asking someone who has said no twice.
+     */
+    fun askForNotifications(c: Context) {
+        val screen = front.get() ?: return
+        if (asked || !Compat.asksForNotifications || c.notificationsAllowed()) return
+        if (c.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        asked = true
+        screen.runOnUiThread { screen.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3) }
+    }
+
+    /**
+     * Follows Lena's screens (set up in [LenaApp]). While something rings, any of them that comes up brings
+     * the ringing screen, so opening Lena is always a way to stop it; not the sheet, where saying "stop" does.
+     */
+    fun followScreens(app: Application) {
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (ringing.value != null && activity !is RingActivity && activity !is AskActivity) showScreen(activity)
+            }
+            override fun onActivityResumed(activity: Activity) {
+                front = WeakReference(activity)
+                if (Timers.all(activity).isNotEmpty()) askForNotifications(activity)
+            }
+            override fun onActivityPaused(activity: Activity) {
+                if (front.get() === activity) front.clear()
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+    }
+
+    /** Opens the ringing screen. */
+    fun showScreen(c: Context) = c.startActivity(Intent(c, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    /**
+     * Whether the service opens the ringing screen itself rather than leaving it to the notification: with
+     * Lena on screen; on a wall display that's locked or asleep; and on a TV, which has no notification to
+     * tap. Android lets the home screen app open a screen from the background, and ignores it from others.
+     */
+    fun opensScreen(c: Context): Boolean {
+        if (AppVisible.now || Tv.isTv(c)) return true
+        val away = c.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+            !c.getSystemService(PowerManager::class.java).isInteractive
+        return away && DashboardActivity.isHomeScreen(c)
+    }
+
     /** The channel: loud, on the lock screen, allowed through as an alarm. */
     fun channel(c: Context) {
         val channel = NotificationChannel(CHANNEL, "Alarms and timers", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -136,7 +207,7 @@ class RingService : Service() {
     companion object {
         const val ACTION_STOP = "io.github.soullink9.lena.STOP_RINGING"
         const val ACTION_SNOOZE = "io.github.soullink9.lena.SNOOZE"
-        private const val NOTIFICATION = 7001
+        private const val NOTIFICATION = 7002 // its own: a house alert (Alerts) used the same, and took its place
 
         /** The service while it rings, so [Ringing.stop] can end it. */
         @Volatile
@@ -147,6 +218,21 @@ class RingService : Service() {
     private var player: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
     private val giveUp = Runnable { Ringing.stop(this) }
+
+    /**
+     * Someone unlocked the device. With notifications off and no Lena screen showing there's nothing to tap,
+     * so that stops it.
+     */
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!Ringing.mayNotify(context) && !AppVisible.now) Ringing.stop(context)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        registerReceiver(unlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -179,9 +265,10 @@ class RingService : Service() {
         if (item.kind == CountdownKind.REMINDER) Ringing.chime(this) else play()
         handler.removeCallbacks(giveUp)
         handler.postDelayed(giveUp, Ringing.maxRingMs(item))
-        // On screen already (the wall display): the ringing screen comes up at once. Otherwise the
-        // notification's full-screen intent brings it.
-        if (AppVisible.now) startActivity(Intent(this, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Otherwise the notification's full-screen intent brings it.
+        if (Ringing.opensScreen(this)) Ringing.showScreen(this)
+        else if (!Ringing.mayNotify(this)) Logs.w("Timers", "Notifications are off for Lena, so Android hides Stop for what's ringing. " +
+            "Unlock the device or open Lena to stop it, and turn them on in Settings → Alarms and timers")
         return START_NOT_STICKY
     }
 
@@ -237,6 +324,7 @@ class RingService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(unlocked)
         finishRinging()
         super.onDestroy()
     }
@@ -255,6 +343,7 @@ class RingActivity : ComponentActivity() {
     }
 
     private var stopWord: WakeListener? = null
+    private var starting: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -299,11 +388,12 @@ class RingActivity : ComponentActivity() {
 
     /**
      * Listens for "stop" while this screen shows. The screen behind it lets go of the microphone as it stops
-     * listening for her name, so this waits a moment for that first.
+     * listening for her name, so this waits a moment for that first. Waking the screen can bring this one up,
+     * down and up again, so leaving it also ends the wait: two listeners would fight over the microphone.
      */
     override fun onResume() {
         super.onResume()
-        lifecycleScope.launch {
+        starting = lifecycleScope.launch {
             withTimeoutOrNull(1_000) { while (WakeListener.micsOpen > 0) delay(50) }
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@launch
@@ -312,6 +402,7 @@ class RingActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        starting?.cancel()
         stopWord?.stop()
         stopWord = null
         super.onPause()

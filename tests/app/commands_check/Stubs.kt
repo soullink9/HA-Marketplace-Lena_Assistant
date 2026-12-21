@@ -5,7 +5,10 @@ class Context
 
 enum class CountdownKind { TIMER, ALARM, REMINDER }
 
-data class Countdown(val id: String, val kind: CountdownKind, val at: Long, val label: String = "", val durationMs: Long = 0) {
+data class Countdown(val id: String, val kind: CountdownKind, val at: Long, val label: String = "", val durationMs: Long = 0,
+                     val pausedLeft: Long = 0) {
+    val paused get() = pausedLeft > 0
+    fun left(now: Long) = if (paused) pausedLeft else at - now
     fun name(c: Context) = when (kind) {
         CountdownKind.TIMER -> if (label.isNotBlank()) "$label timer" else "${Timers.spoken(durationMs)} timer"
         CountdownKind.ALARM -> "${Timers.clock(c, at)} alarm"
@@ -43,6 +46,9 @@ object Timers {
         return Countdown("${n++}", CountdownKind.ALARM, at.timeInMillis, label).also { list += it; did += "alarm %02d:%02d".format(hour, minute) }
     }
     fun cancel(c: Context, id: String) { list.removeIf { it.id == id }; did += "cancel $id" }
+    private fun change(id: String, to: (Countdown) -> Countdown) = list.replaceAll { if (it.id == id) to(it) else it }
+    fun pause(c: Context, id: String) { change(id) { it.copy(pausedLeft = it.left(System.currentTimeMillis())) }; did += "pause $id" }
+    fun resume(c: Context, id: String) { change(id) { it.copy(at = System.currentTimeMillis() + it.pausedLeft, pausedLeft = 0) }; did += "resume $id" }
     fun spoken(ms: Long): String = "${(ms + 500) / 1000} s"
     fun clock(c: Context, at: Long): String = java.text.SimpleDateFormat("HH:mm").format(java.util.Date(at))
     fun day(at: Long) = "soon"

@@ -18,6 +18,8 @@ object Commands {
     private const val MAX_WORDS = 16
 
     private val CANCEL = setOf("cancel", "delete", "remove", "clear", "stop", "dismiss", "end", "kill")
+    private val PAUSE = setOf("pause", "hold")
+    private val RESUME = setOf("resume", "unpause", "continue", "restart")
     private val ASK = setOf("how", "what", "when", "which", "whats", "list", "show", "is", "are", "do", "any")
     private val MINE = setOf("my", "the", "any", "set", "have", "timers", "alarms", "next")
     private val UNITS = mapOf(
@@ -85,6 +87,8 @@ object Commands {
         return when {
             first in CANCEL || text.contains("turn off") || text.contains("switch off") || text.contains("get rid of") ->
                 cancel(c, words, if (timer) CountdownKind.TIMER else CountdownKind.ALARM)
+            timer && first in PAUSE -> pause(c, words, true)
+            timer && first in RESUME -> pause(c, words, false)
             // A question about hers ("when is my alarm", "what timers do I have"), not about timers in
             // general ("what is a timer circuit", which goes on to whoever answers).
             words.any { it == "left" || it == "remaining" } || (first in ASK && words.any { it in MINE }) ->
@@ -277,8 +281,8 @@ object Commands {
         return when (kind) {
             CountdownKind.TIMER -> when (items.size) {
                 0 -> "You don't have any timers."
-                1 -> "${Timers.spoken(items[0].at - now)} left on your ${items[0].name(c)}."
-                else -> "You have ${items.size} timers: " + items.joinToString("; ") { "${it.name(c)}, ${Timers.spoken(it.at - now)} left" } + "."
+                1 -> "${Timers.spoken(items[0].left(now))} left on your ${items[0].name(c)}${if (items[0].paused) ", which is paused" else ""}."
+                else -> "You have ${items.size} timers: " + items.joinToString("; ") { "${it.name(c)}, ${Timers.spoken(it.left(now))} left${if (it.paused) " (paused)" else ""}" } + "."
             }
             CountdownKind.REMINDER, CountdownKind.ALARM -> when (items.size) {
                 0 -> "You don't have any alarms."
@@ -286,6 +290,22 @@ object Commands {
                 else -> "You have ${items.size} alarms: " + items.joinToString("; ") { "${Timers.clock(c, it.at)} ${Timers.day(it.at)}" } + "."
             }
         }
+    }
+
+    /** "pause the timer", "pause the pasta timer", "resume the timer", "resume all timers". */
+    private fun pause(c: Context, words: List<String>, pause: Boolean): String {
+        val timers = Timers.all(c).filter { it.kind == CountdownKind.TIMER }
+        if (timers.isEmpty()) return "You don't have any timers."
+        val could = timers.filter { it.paused != pause }
+        if (could.isEmpty()) return if (pause) "It's already paused." else "Nothing is paused."
+        val all = words.any { it == "all" || it == "every" || it == "timers" }
+        val meant = if (all) could else named(could, words).ifEmpty { could }
+        if (meant.size > 1 && !all) return "You have ${meant.size}: " + meant.joinToString(", ") { it.name(c) } + ". Which one?"
+        val now = System.currentTimeMillis()
+        meant.forEach { if (pause) Timers.pause(c, it.id) else Timers.resume(c, it.id) }
+        if (meant.size > 1) return if (pause) "Paused all ${meant.size} timers." else "All ${meant.size} timers are running again."
+        val left = Timers.spoken(meant[0].left(now))
+        return if (pause) "Paused your ${meant[0].name(c)} with $left left." else "Your ${meant[0].name(c)} is running again, $left left."
     }
 
     /** "cancel the timer", "cancel all alarms", "stop the pasta timer", "turn off my alarm". */

@@ -79,6 +79,21 @@ fun main() {
     expect("cancel my alarm", "?") // several: she asks which
     expect("set an alarm", "?")
 
+    // Pausing: the timer stays, and rings once it's resumed
+    expect("pause the timer", "?") // none set
+    expect("set a 10 minute pasta timer", "timer 600000 pasta")
+    expect("Pause the timer", "pause 24")
+    expect("how long is left on the timer", "?")
+    expect("pause the timer", "?") // already paused
+    expect("restart the timer", "resume 24")
+    expect("resume the timer", "?") // nothing paused
+    expect("set a 5 minute egg timer", "timer 300000 egg")
+    expect("pause the timer", "?") // two: she asks which
+    expect("pause the egg timer", "pause 25")
+    expect("pause all timers", "pause 24")
+    expect("resume all timers", "resume 25, resume 24")
+    expect("cancel all timers", "cancel 25, cancel 24")
+
     // Not hers
     expect("Turn on the alarm system", "-")
     expect("what is a timer circuit", "-")

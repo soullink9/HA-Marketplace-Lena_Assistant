@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +59,15 @@ data class Countdown(
     val durationMs: Long = 0,
     /** For a copy of one of Home Assistant's timers: its id there, so cancelling here cancels it there too. */
     val haId: String = "",
+    /** For a paused timer: how much was left (milliseconds). 0 while it runs. */
+    val pausedLeft: Long = 0,
 ) {
+    /** Whether it's paused: kept and shown, but it doesn't ring until it's resumed. */
+    val paused: Boolean get() = pausedLeft > 0
+
+    /** How long is left at [now], which stands still while it's paused. */
+    fun left(now: Long): Long = if (paused) pausedLeft else at - now
+
     /** "10 minute timer", "pasta timer", "7:30 AM alarm": how she speaks of it. */
     fun name(c: Context): String = when (kind) {
         CountdownKind.TIMER -> if (label.isNotBlank()) "$label timer" else "${Timers.spoken(durationMs)} timer"
@@ -81,15 +90,18 @@ object Timers {
     private const val KEY = "countdowns"
     const val EXTRA_ID = "countdown_id"
 
+    /** Soonest first; the paused ones, which have no time to ring at, after them. */
+    private val ORDER = compareBy<Countdown>({ it.paused }, { if (it.paused) it.pausedLeft else it.at })
+
     private val list = MutableStateFlow<List<Countdown>?>(null)
 
-    /** Every timer and alarm still to ring, soonest first, for screens to show. */
+    /** Every timer and alarm still to ring, soonest first, then the paused ones, for screens to show. */
     fun items(c: Context): StateFlow<List<Countdown>?> {
         if (list.value == null) list.value = read(c)
         return list
     }
 
-    /** What's set now, soonest first. */
+    /** What's set now, soonest first, then the paused ones. */
     fun all(c: Context): List<Countdown> = items(c).value.orEmpty()
 
     /**
@@ -104,18 +116,51 @@ object Timers {
     fun addTimer(c: Context, durationMs: Long, label: String = "", haId: String = ""): Countdown =
         add(c, Countdown(UUID.randomUUID().toString(), CountdownKind.TIMER, System.currentTimeMillis() + durationMs, label.trim(), durationMs, haId))
 
-    /** A copy of a Home Assistant timer that changed (more time, paused): replaced, or gone while paused. */
-    fun updateFromHa(c: Context, haId: String, secondsLeft: Long, active: Boolean) {
-        val old = all(c).firstOrNull { it.haId == haId } ?: return
-        disarm(c, old.id)
-        val rest = all(c).filterNot { it.id == old.id }
-        if (!active) {
-            save(c, rest)
-            return
+    /**
+     * A Home Assistant timer that changed (more time, paused, resumed): its copy here follows. One this
+     * device has no copy of (it was paused before the app kept paused timers, say) is added, so a timer that
+     * runs in Home Assistant always rings here.
+     */
+    fun updateFromHa(c: Context, haId: String, secondsLeft: Long, active: Boolean, label: String) {
+        if (haId.isBlank()) return
+        val left = secondsLeft.coerceAtLeast(1) * 1000
+        val old = all(c).firstOrNull { it.haId == haId }
+            ?: Countdown(UUID.randomUUID().toString(), CountdownKind.TIMER, 0, label.trim(), left, haId)
+        replace(c, if (active) old.running(left) else old.copy(pausedLeft = left))
+    }
+
+    /** Pauses a timer: it stays in the list with the time it had left, and doesn't ring. */
+    fun pause(c: Context, id: String) {
+        val item = all(c).firstOrNull { it.id == id && it.kind == CountdownKind.TIMER && !it.paused } ?: return
+        replace(c, item.copy(pausedLeft = item.left(System.currentTimeMillis()).coerceAtLeast(1_000)))
+    }
+
+    /** Resumes a paused timer: it rings once the time it had left has passed. */
+    fun resume(c: Context, id: String) {
+        val item = all(c).firstOrNull { it.id == id && it.paused } ?: return
+        replace(c, item.running(item.pausedLeft))
+    }
+
+    /**
+     * Pauses or resumes one from its buttons. A copy of a Home Assistant timer changes there first and here
+     * only once that worked, so the two never disagree about whether it's running; throws when it didn't.
+     */
+    suspend fun setPaused(c: Context, item: Countdown, paused: Boolean) {
+        if (item.haId.isNotBlank()) {
+            val ha = HomeAssistant.from(c) ?: throw java.io.IOException("Home Assistant isn't set up")
+            ha.pauseHaTimer(item.haId, paused)
         }
-        val updated = old.copy(at = System.currentTimeMillis() + secondsLeft * 1000)
-        save(c, rest + updated)
-        arm(c, updated)
+        if (paused) pause(c, item.id) else resume(c, item.id)
+    }
+
+    /** The same timer, running, with [left] milliseconds to go. */
+    private fun Countdown.running(left: Long) = copy(at = System.currentTimeMillis() + left, pausedLeft = 0)
+
+    /** Puts [item] in place of the one with its id, and sets or clears its alarm to match. */
+    private fun replace(c: Context, item: Countdown) {
+        disarm(c, item.id)
+        save(c, all(c).filterNot { it.id == item.id } + item)
+        if (!item.paused) arm(c, item)
     }
 
     /**
@@ -149,7 +194,7 @@ object Timers {
 
     /** Takes one off the list as it rings, and returns it. */
     fun fired(c: Context, id: String): Countdown? {
-        val item = all(c).firstOrNull { it.id == id } ?: return null
+        val item = all(c).firstOrNull { it.id == id && !it.paused } ?: return null
         save(c, all(c).filterNot { it.id == id })
         return item
     }
@@ -158,21 +203,22 @@ object Timers {
      * Sets every alarm again (Android forgets them on a restart or an update). Ones that should have rung
      * while the tablet was off ring in a few seconds if they're less than five minutes late, and are dropped
      * otherwise. They go through the alarm clock too, since Android doesn't let an app start ringing
-     * straight from its start-up.
+     * straight from its start-up. Paused ones stay as they are.
      */
     fun rearm(c: Context) {
         val now = System.currentTimeMillis()
-        val (missed, coming) = all(c).partition { it.at <= now }
+        val (missed, coming) = all(c).partition { !it.paused && it.at <= now }
         val late = missed.filter { now - it.at < 5 * 60_000 }.map { it.copy(at = now + 3_000) }
         val keep = coming + late
         save(c, keep)
-        keep.forEach { arm(c, it) }
+        keep.filterNot { it.paused }.forEach { arm(c, it) }
     }
 
     private fun add(c: Context, item: Countdown): Countdown {
         save(c, all(c) + item)
         arm(c, item)
         Logs.i("Timers", "Set: ${item.name(c)}")
+        Ringing.askForNotifications(c)
         return item
     }
 
@@ -225,16 +271,17 @@ object Timers {
                 label = o.optString("label"),
                 durationMs = o.optLong("duration"),
                 haId = o.optString("ha_id"),
+                pausedLeft = o.optLong("paused_left"),
             )
-        }.sortedBy { it.at }
+        }.sortedWith(ORDER)
     }
 
     private fun save(c: Context, items: List<Countdown>) {
-        val sorted = items.sortedBy { it.at }
+        val sorted = items.sortedWith(ORDER)
         val array = JSONArray()
         sorted.forEach {
             array.put(JSONObject().put("id", it.id).put("kind", it.kind.name).put("at", it.at).put("label", it.label)
-                .put("duration", it.durationMs).put("ha_id", it.haId))
+                .put("duration", it.durationMs).put("ha_id", it.haId).put("paused_left", it.pausedLeft))
         }
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
         list.value = sorted
@@ -293,7 +340,8 @@ class CountdownReceiver : BroadcastReceiver() {
 
 /**
  * The next timer or alarm, small, for the dashboards' bar and the screensaver: a timer counts down by
- * the second, an alarm shows its time. Nothing when none is set.
+ * the second, an alarm shows its time. A paused timer shows too, beside whatever rings next. Nothing when
+ * none is set.
  */
 @Composable
 fun NextCountdown(
@@ -303,23 +351,28 @@ fun NextCountdown(
 ) {
     val context = LocalContext.current
     val items by Timers.items(context).collectAsState()
-    val next = items?.firstOrNull() ?: return
+    val shown = items.orEmpty().let { all -> listOfNotNull(all.firstOrNull { !it.paused }, all.firstOrNull { it.paused }) }
+    if (shown.isEmpty()) return
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(next.id) {
+    LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
             delay(1_000)
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        Icon(countdownIcon(next.kind), null, tint = color, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        val text = when (next.kind) {
-            CountdownKind.TIMER -> Timers.countdown(next.at - now) + if (next.label.isNotBlank()) " · ${next.label}" else ""
-            CountdownKind.ALARM -> Timers.clock(context, next.at)
-            CountdownKind.REMINDER -> Timers.clock(context, next.at) + " · " + next.label
+        shown.forEachIndexed { i, next ->
+            if (i > 0) Spacer(Modifier.width(14.dp))
+            Icon(if (next.paused) Icons.Outlined.PauseCircle else countdownIcon(next.kind), null, tint = color, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            val text = when (next.kind) {
+                CountdownKind.TIMER -> (if (next.paused) "Paused · " else "") + Timers.countdown(next.left(now)) +
+                    if (next.label.isNotBlank()) " · ${next.label}" else ""
+                CountdownKind.ALARM -> Timers.clock(context, next.at)
+                CountdownKind.REMINDER -> Timers.clock(context, next.at) + " · " + next.label
+            }
+            Text(text, color = color, style = style, maxLines = 1)
         }
-        Text(text, color = color, style = style, maxLines = 1)
     }
 }
 

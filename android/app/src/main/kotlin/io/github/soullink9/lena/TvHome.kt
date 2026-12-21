@@ -327,12 +327,13 @@ private fun CardLabel(icon: ImageVector, title: String, detail: String?) {
     }
 }
 
-/** What's left: "4:32 left" for a timer, "7:30 AM" for an alarm or reminder. */
+/** What's left: "4:32 left" for a timer ("Paused, 4:32 left"), "7:30 AM" for an alarm or reminder. */
 private fun left(c: Context, countdown: Countdown, now: Long): String = when (countdown.kind) {
     CountdownKind.TIMER -> {
-        val seconds = ((countdown.at - now) / 1000).coerceAtLeast(0)
-        if (seconds >= 3600) "%d:%02d:%02d left".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
-        else "%d:%02d left".format(seconds / 60, seconds % 60)
+        val seconds = (countdown.left(now) / 1000).coerceAtLeast(0)
+        val left = if (seconds >= 3600) "%d:%02d:%02d left".format(seconds / 3600, seconds / 60 % 60, seconds % 60)
+            else "%d:%02d left".format(seconds / 60, seconds % 60)
+        if (countdown.paused) "Paused, $left" else left
     }
     else -> Timers.clock(c, countdown.at)
 }

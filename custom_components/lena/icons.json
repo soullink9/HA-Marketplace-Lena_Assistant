@@ -64,6 +64,12 @@
     "cancel_timer": {
       "service": "mdi:timer-off-outline"
     },
+    "pause_timer": {
+      "service": "mdi:timer-pause-outline"
+    },
+    "resume_timer": {
+      "service": "mdi:timer-play-outline"
+    },
     "list_timers": {
       "service": "mdi:format-list-bulleted"
     },

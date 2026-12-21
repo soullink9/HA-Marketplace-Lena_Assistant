@@ -169,6 +169,20 @@ cancel_timer:
       selector:
         text:
 
+pause_timer:
+  fields:
+    timer_id:
+      required: true
+      selector:
+        text:
+
+resume_timer:
+  fields:
+    timer_id:
+      required: true
+      selector:
+        text:
+
 list_timers:
   fields:
     everywhere:

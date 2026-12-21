@@ -106,7 +106,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `POST /api/tts_get_url`, then the file it names | Her voice through Home Assistant, played on the device |
 | `POST /api/services/tts/speak`, `media_player/volume_set`, `media_player/media_stop` | Speaking through a Home Assistant speaker, and its volume |
 | `POST /api/lena/display`, `/display/sync`, `/display/wake`, `/display/briefing` | This display: registering, its room, what her tools asked of it, One display answers, Speaking first |
-| `POST /api/services/lena/cancel_timer`, `tidy_memory`, `undo_memory_tidy`, `snooze_worries` | Cancelling a Home Assistant timer from the display; tidying her memory from Settings; the worried banner's Snooze |
+| `POST /api/services/lena/cancel_timer`, `pause_timer`, `resume_timer`, `tidy_memory`, `undo_memory_tidy`, `snooze_worries` | Cancelling, pausing or resuming a Home Assistant timer from the display; tidying her memory from Settings; the worried banner's Snooze |
 | `POST /api/services/todo/get_items?return_response`, `add_item`, `update_item`, `remove_item` | Her shared memory list, `todo.lena_memory` |
 | `GET /api/lena/media`, `?photos=1` | Picking the slideshow's album, and its photos |
 | The photos' own paths (`/immich/…`, `/media/…`) | The slideshow; only paths on your Home Assistant, never another address |
