@@ -20,6 +20,7 @@ from the repository root. Each suite prints `PASS` or `FAIL` per check and exits
 
 - `release_notes.py`: the tag must match the app and the integration; versions with a suffix are refused; the changelog section is matched on the whole version; the notes start
   with install steps and every link in them is absolute, pointing at GitHub at the tag.
+- `check_bundle.py`, on small bundle-shaped files it makes: 64-bit code aligned to 16 KB passes, 4 KB or 32-bit only is refused.
 - `check_apk.py`, on small APK-shaped files it makes: an APK signed with an APK signature and naming Lena's package
   and version passes; one that's unsigned, debug-signed, of another version or app, missing its code, wrongly
   named, or missing from (or wrong in) `SHA256SUMS` is refused.

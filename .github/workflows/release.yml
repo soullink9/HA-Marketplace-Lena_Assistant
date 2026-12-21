@@ -227,6 +227,15 @@ jobs:
           APK: ${{ steps.notes.outputs.apk }}
         run: python3 scripts/check_apk.py "android/app/build/outputs/apk/release/$APK" android/app/build/outputs/apk/release/SHA256SUMS
 
+      # What Google Play takes instead of an APK (docs/development/Google-Play.md). Not attached to the release:
+      # nobody can install one. Versions from before it have none.
+      - name: Keep the app bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lena-app-bundle
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: ignore
+
       # The integration as one zip, for installing by hand (the Marketplace installs from the tag itself). Versions
       # from before the zip (0.7.2 and older) have no build_package.py and are published without it.
       - name: Build the integration's zip

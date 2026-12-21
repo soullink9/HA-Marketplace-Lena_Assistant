@@ -1,5 +1,5 @@
 """Release scripts: the version check and notes (scripts/release_notes.py), the APK check (scripts/check_apk.py),
-publishing on Gitea (scripts/publish_gitea_release.py) against a fake Gitea server, and which releases GitHub is
+the Play bundle check (scripts/check_bundle.py), publishing on Gitea (scripts/publish_gitea_release.py) against a fake Gitea server, and which releases GitHub is
 missing (scripts/missing_releases.py). These run in both release
 workflows, so a mistake here would stop or spoil a release.
 
@@ -23,6 +23,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_apk  # noqa: E402 - the scripts folder, added just above
+import check_bundle  # noqa: E402
 import missing_releases  # noqa: E402
 import publish_gitea_release as publish  # noqa: E402,F401 - imported so a syntax error fails here too
 import release_notes  # noqa: E402
@@ -198,6 +199,48 @@ check(
     release_notes.absolute_links("[a](README.md#b) [c](https://x.y) [d](#e)", REPO, "v1")
     == f"[a](https://github.com/{REPO}/tree/v1#b) [c](https://x.y) [d](#e)",
     "README links go to the repository's front page; absolute links and anchors are left alone",
+)
+
+# --- check_bundle.py: what Google Play accepts -----------------------------------------------------------------
+
+
+def library(alignment, bits=64):
+    """The start of a native library: an ELF header and one loadable segment with this alignment."""
+    if bits == 64:
+        header = b"\x7fELF\x02\x01".ljust(32, b"\0") + struct.pack("<Q", 64) + b"\0" * 14 + struct.pack("<HH", 56, 1)
+        return header.ljust(64, b"\0") + struct.pack("<II6Q", 1, 5, 0, 0, 0, 0, 0, alignment)
+    header = b"\x7fELF\x01\x01".ljust(28, b"\0") + struct.pack("<I", 52) + b"\0" * 10 + struct.pack("<HH", 32, 1)
+    return header.ljust(52, b"\0") + struct.pack("<8I", 1, 0, 0, 0, 0, 0, 5, alignment)
+
+
+ARM64, ARM32 = library(0x4000), library(0x1000, 32)
+
+
+def make_bundle(permissions="", arm64=ARM64, arm32=ARM32):
+    """An app bundle's files, as far as check_bundle.py reads them."""
+    path = tmp / "lena.aab"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("base/manifest/AndroidManifest.xml", f"{check_bundle.PACKAGE} {version} {permissions}")
+        z.writestr("base/dex/classes.dex", b"dex")
+        for folder, data in (("arm64-v8a", arm64), ("armeabi-v7a", arm32)):
+            if data is not None:
+                z.writestr(f"base/lib/{folder}/libwake.so", data)
+    return path
+
+
+check(check_bundle.problems_in(make_bundle()) == [], "a bundle whose 64-bit code is aligned to 16 KB passes")
+check(
+    any("16 KB" in p for p in check_bundle.problems_in(make_bundle(arm64=library(0x1000)))),
+    "64-bit code aligned to 4 KB: refused",
+)
+check(
+    any("arm64-v8a" in p for p in check_bundle.problems_in(make_bundle(arm64=None))),
+    "32-bit code without its 64-bit twin: refused",
+)
+check(
+    [name for name, _ in check_bundle.not_for_play(make_bundle("android.permission.USE_EXACT_ALARM"))]
+    == ["USE_EXACT_ALARM"],
+    "a permission Google Play won't take from Lena is named",
 )
 
 # --- check_apk.py: what Lena's updater and Android's installer accept ------------------------------------------

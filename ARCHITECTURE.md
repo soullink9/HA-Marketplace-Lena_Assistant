@@ -177,11 +177,12 @@ The project lives on Gitea, which push-mirrors to GitHub, the public copy people
 | `.github/workflows/validate.yml` | The Marketplace's own check (push, pull request, daily) |
 | `scripts/release_notes.py` | Checks the tag against every part's version and the changelog; writes the notes (install steps, then the changelog section, linking to GitHub) |
 | `scripts/check_apk.py` | Checks the APK as Lena's updater and Android will: signed with the release key, Lena's package and version, listed in `SHA256SUMS` |
+| `scripts/check_bundle.py` | Checks the app bundle for Google Play: Lena's package and version, 64-bit code, 16 KB memory pages, and (with `--play`) permissions Play doesn't allow |
 | `scripts/publish_gitea_release.py` | Creates or updates the Gitea release and replaces its files, through Gitea's API |
 | `scripts/missing_releases.py` | Which of Lena's versions GitHub has a tag but no release for, and whether a release is the newest (Latest) |
 | `scripts/build_package.py`, `scripts/check_package.py` | Build `lena.zip` (the integration for installing by hand, attached to each release), byte for byte the same each time, and check it as it's installed |
 | `scripts/check_python.sh` | ruff, pinned by hash in `requirements-ci.txt`: lint and format check |
-| `scripts/build_apk.sh` | Builds and names the APK and writes `SHA256SUMS` |
+| `scripts/build_apk.sh` | Builds and names the APK, writes `SHA256SUMS`, builds and checks the app bundle for Google Play, and runs Android's lint |
 | `scripts/android_sdk.sh` | The Android SDK from Google, for the Gitea runner's Gradle image |
 | `scripts/test_home_assistant.sh`, `scripts/start_home_assistant.sh` | The Home Assistant tests, from PyPI |
 | `tests/release/test_release.py` | Tests for the release scripts, including publishing to a fake Gitea |

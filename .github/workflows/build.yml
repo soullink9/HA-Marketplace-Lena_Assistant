@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "scripts/build_apk.sh", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -110,4 +110,5 @@ jobs:
           path: |
             android/app/build/outputs/apk/release/*.apk
             android/app/build/outputs/apk/release/SHA256SUMS
+            android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
