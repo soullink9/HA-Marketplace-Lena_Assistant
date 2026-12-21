@@ -6,6 +6,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Snooze
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.rounded.Mic
@@ -90,6 +92,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.util.Date
+
+/** How long the worried banner's Snooze puts it off, in minutes, and as the menu says it. */
+private val SNOOZES = listOf(30 to "For 30 minutes", 60 to "For an hour", 120 to "For 2 hours", 240 to "For 4 hours", 480 to "For 8 hours")
 
 /**
  * Dashboard mode: your Home Assistant dashboards, always on, inside a Lena frame (the time, the
@@ -851,7 +856,15 @@ class DashboardActivity : ComponentActivity() {
                 Modifier.fillMaxSize().navigationBarsPadding()
             ) {
                 // Lena's strip: or, when she's worried, what's wrong.
-                if (worried) WorriedBar(f!!.momentWhy)
+                if (worried) WorriedBar(f!!.momentWhy, onSnooze = { minutes ->
+                    lifecycleScope.launch {
+                        runCatching { house.snoozeWorries(minutes) }.onFailure { e ->
+                            Logs.w("Dashboard", "Couldn't snooze her worry", e)
+                            Toast.makeText(this@DashboardActivity, "Couldn't snooze it: ${Logs.reason(e)}", Toast.LENGTH_LONG).show()
+                        }
+                        runCatching { house.now() }.getOrNull()?.let { now = it }
+                    }
+                })
                 else Strip(now, clock, dashboards, onTalk = ::talk, onApps = { apps = true })
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
@@ -1047,9 +1060,13 @@ class DashboardActivity : ComponentActivity() {
         }
     }
 
-    /** Replaces the bar when she's worried: what's wrong, in red, with a button to talk to her. */
+    /**
+     * Replaces the bar when she's worried: what's wrong, in red, with a button to talk to her and one to snooze
+     * it for a while (people working on the house, coming and going through a door that's left unlocked).
+     */
     @Composable
-    private fun WorriedBar(reason: String) {
+    private fun WorriedBar(reason: String, onSnooze: (minutes: Int) -> Unit) {
+        var snoozeMenu by remember { mutableStateOf(false) }
         Surface(color = MaterialTheme.colorScheme.errorContainer) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1060,6 +1077,21 @@ class DashboardActivity : ComponentActivity() {
                 Column(Modifier.weight(1f)) {
                     Text("Lena's worried", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                     Text(reason, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                }
+                Box {
+                    FilledTonalButton(onClick = { snoozeMenu = true }) {
+                        Icon(Icons.Outlined.Snooze, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Snooze")
+                    }
+                    DropdownMenu(expanded = snoozeMenu, onDismissRequest = { snoozeMenu = false }) {
+                        SNOOZES.forEach { (minutes, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                snoozeMenu = false
+                                onSnooze(minutes)
+                            })
+                        }
+                    }
                 }
                 FilledTonalButton(onClick = ::talk) {
                     Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp))

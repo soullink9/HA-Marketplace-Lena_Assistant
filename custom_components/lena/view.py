@@ -51,6 +51,7 @@ class LenaContextView(HomeAssistantView):
                     "moment_reason": f.moment_reason,
                 },
                 "memory": core.memories(),
+                "snoozed": core.snoozes(),  # worries snoozed for a while (lena.snooze_worries)
                 "weather": core.weather_now(),
                 "agent": assistant.lena_agent(hass),
             }

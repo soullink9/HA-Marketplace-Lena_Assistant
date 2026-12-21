@@ -327,6 +327,20 @@
       "name": "Undo memory tidy",
       "description": "Puts her memory back as it was before her last tidy."
     },
+    "snooze_worries": {
+      "name": "Snooze worries",
+      "description": "For a while, a door left open or unlocked (or another worry) doesn't worry her, tell the phones or show on the displays, as when people working on the house come and go. If it's still wrong when the time is up, she's worried again.",
+      "fields": {
+        "minutes": {
+          "name": "Minutes",
+          "description": "How long, up to a day. 0 ends the snooze now."
+        },
+        "entity_id": {
+          "name": "Worries",
+          "description": "Which of her worries (Configure > Things that worry her). Leave empty for the ones worrying her right now (or, with 0 minutes, every snoozed one)."
+        }
+      }
+    },
     "set_timer": {
       "name": "Set timer",
       "description": "Starts one of Home Assistant's own timers on a Lena display (its Assist satellite).",
@@ -566,6 +580,12 @@
   "exceptions": {
     "unknown_moment": {
       "message": "{moment} isn't one of her moments in feelings.yaml."
+    },
+    "may_not_snooze": {
+      "message": "This Home Assistant user may not snooze her worries. An admin can allow it in Lena's options (Who may use Lena)."
+    },
+    "not_a_worry": {
+      "message": "{entities} isn't one of her worries (Configure > Things that worry her)."
     },
     "calendar_problem": {
       "message": "{reason}"

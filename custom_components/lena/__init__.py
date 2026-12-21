@@ -23,7 +23,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 import probatio
 
-from . import actions, events, tidy
+from . import access, actions, events, tidy
 from .briefing import LenaBriefingView
 from .const import CONF_DUTIES, DOMAIN
 from .core import LenaCore, load_catalog
@@ -91,7 +91,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
 
 
 def _register_actions(hass: HomeAssistant) -> None:
-    """lena.feel, lena.add_event, lena.announce, lena.tidy_memory and lena.undo_memory_tidy. The actions behind
+    """lena.feel, lena.add_event, lena.announce, lena.tidy_memory, lena.undo_memory_tidy and lena.snooze_worries.
+    The actions behind
     her newer tools are in actions.py.
     """
 
@@ -223,6 +224,41 @@ def _register_actions(hass: HomeAssistant) -> None:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_tidy_to_undo")
 
     hass.services.async_register(DOMAIN, "undo_memory_tidy", undo_memory_tidy, supports_response=SupportsResponse.NONE)
+
+    async def snooze_worries(call: ServiceCall) -> dict[str, Any]:
+        """The lena.snooze_worries action (the Snooze button on a display's worried banner): the chosen worries,
+        or the ones worrying her now, don't worry her for a while. 0 minutes ends a snooze. Snoozing a door
+        or a lock is about the house's safety, so a person may do it only if they may use Lena (an admin, or
+        a user chosen in Who may use Lena); automations and scripts may.
+        """
+        core = require_core(hass)
+        if call.context.user_id:
+            user = await hass.auth.async_get_user(call.context.user_id)
+            if not access.allowed(core, user):
+                # Not Unauthorized: its 401 would read to the Lena app as a token Home Assistant refused.
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="may_not_snooze")
+        chosen = call.data.get("entity_id")
+        if chosen and (unknown := [e for e in chosen if e not in core.worries]):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="not_a_worry",
+                translation_placeholders={"entities": ", ".join(unknown)},
+            )
+        done = core.snooze_worries(call.data["minutes"], chosen or None)
+        return {"snoozed": core.snoozes(), "changed": done}
+
+    hass.services.async_register(
+        DOMAIN,
+        "snooze_worries",
+        snooze_worries,
+        schema=probatio.Schema(
+            {
+                probatio.Required("minutes"): probatio.All(probatio.Coerce(float), probatio.Range(min=0, max=1440)),
+                probatio.Optional("entity_id"): cv.entity_ids,
+            }
+        ),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> bool:

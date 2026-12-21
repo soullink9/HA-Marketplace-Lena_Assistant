@@ -49,6 +49,9 @@
     "undo_memory_tidy": {
       "service": "mdi:undo"
     },
+    "snooze_worries": {
+      "service": "mdi:alarm-snooze"
+    },
     "set_timer": {
       "service": "mdi:timer-outline"
     },

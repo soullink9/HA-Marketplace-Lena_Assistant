@@ -159,7 +159,8 @@ class LenaCore:
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
-        self.presence: dict[str, Any] = {"talks": {}, "spoken": {}, "do_not_disturb": False}
+        # ... and the worries snoozed for a while ({entity_id: until}, snooze_worries).
+        self.presence: dict[str, Any] = {"talks": {}, "spoken": {}, "do_not_disturb": False, "snoozed": {}}
         self.welcomes: dict[str, datetime] = {}  # people who just came home, to welcome (briefing.py)
         self.away_since: dict[str, datetime] = {}  # when they left, for "while you were out"
         self.tidied: datetime | None = None  # when she last tidied her memory
@@ -242,6 +243,7 @@ class LenaCore:
             "talks": presence.get("talks") or {},
             "spoken": presence.get("spoken") or {},
             "do_not_disturb": bool(presence.get("do_not_disturb")),
+            "snoozed": {e: t for e, t in (presence.get("snoozed") or {}).items() if e in self.worries},
         }
         saved_memory = await self._memory_store.async_load() or {}
         self.memory = saved_memory.get("items", [])
@@ -264,6 +266,9 @@ class LenaCore:
             self._unsubs.append(async_track_state_change_event(hass, [self.weather_entity], self._on_weather))
         if self.worries:
             self._unsubs.append(async_track_state_change_event(hass, self.worries, self._on_worry))
+        # Snoozes still running go on; one that ran out while Home Assistant was off ends now.
+        for entity_id in list(self.presence["snoozed"]):
+            self._schedule_snooze_end(entity_id)
         self._schedule_fade()
         self._check_empty_house()
 
@@ -658,6 +663,8 @@ class LenaCore:
         if seen := self.seeing.context():
             parts.append(seen)
         parts.append(brain.describe(self.feelings, self.catalog, with_reasons, still))
+        if snoozes := self.snoozes():
+            parts.append(brain.snoozed_line(snoozes))
         if memory:
             present = list(dict.fromkeys(home + ([person] if person else [])))
             text = brain.remembered_items(self.memory, present, now.date())
@@ -759,8 +766,109 @@ class LenaCore:
         return sum(1 for s in states if s and s.state == STATE_HOME), len(self.people)
 
     def _worries_on(self) -> int:
-        """How many worry sensors are on right now."""
-        return sum(1 for w in self.worries if (s := self.hass.states.get(w)) and brain.worrying(w, s.state))
+        """How many worry sensors are on right now, leaving out the snoozed ones."""
+        return len(self._worrying())
+
+    def _worrying(self, snoozed_too: bool = False) -> list[str]:
+        """The worry sensors (locks, covers) that are on right now; the snoozed ones only if [snoozed_too]."""
+        return [
+            w
+            for w in self.worries
+            if (s := self.hass.states.get(w)) and brain.worrying(w, s.state) and (snoozed_too or not self.snoozed(w))
+        ]
+
+    # ---- Snoozing worries --------------------------------------------------------------------
+
+    def snoozed(self, entity_id: str) -> datetime | None:
+        """Until when a worry is snoozed, or None when it isn't."""
+        until = _dt(self.presence["snoozed"].get(entity_id))
+        return until if until and until > dt_util.now() else None
+
+    def snoozes(self) -> list[dict[str, str]]:
+        """The worries snoozed right now, with their names and until when, for the app and her context."""
+        out = []
+        for entity_id in self.worries:
+            if until := self.snoozed(entity_id):
+                state = self.hass.states.get(entity_id)
+                out.append(
+                    {"entity_id": entity_id, "name": state.name if state else entity_id, "until": until.isoformat()}
+                )
+        return out
+
+    @callback
+    def snooze_worries(self, minutes: float, entity_ids: list[str] | None = None) -> list[str]:
+        """Snoozes worries for [minutes] (lena.snooze_worries, the Snooze button on a display's banner): while
+        snoozed, a door left open or unlocked doesn't worry her, tell the phones or show on the displays, as
+        when people working on the house come and go. Without [entity_ids], the ones worrying her right now
+        (or about to, in their first two minutes). 0 minutes ends a snooze, and what's still wrong worries her
+        again at once. When the time is up, the same: if it's still open or unlocked, she's worried again.
+        Returns the worries it applied to.
+        """
+        if entity_ids is None and minutes <= 0:
+            entity_ids = list(self.presence["snoozed"])
+        elif entity_ids is None:
+            now_on = self._worrying(snoozed_too=True)
+            entity_ids = [w for w in self.worries if w in now_on or f"worry:{w}" in self._timers]
+        entity_ids = [e for e in dict.fromkeys(entity_ids) if e in self.worries]
+        snoozed = self.presence["snoozed"]
+        for entity_id in entity_ids:
+            if cancel := self._timers.pop(f"snooze:{entity_id}", None):
+                cancel()
+            if minutes <= 0:
+                if snoozed.pop(entity_id, None) is not None:
+                    self._snooze_ended(entity_id)
+                continue
+            snoozed[entity_id] = _ts(dt_util.now() + timedelta(minutes=minutes))
+            if cancel := self._timers.pop(f"worry:{entity_id}", None):
+                cancel()  # opened a moment ago: it won't count after its two minutes
+            self._schedule_snooze_end(entity_id)
+        if entity_ids:
+            self.presence_changed()
+            self._worry_after_snooze()
+        return entity_ids
+
+    @callback
+    def _schedule_snooze_end(self, entity_id: str) -> None:
+        """Ends a snooze when its time is up (at once if it already is)."""
+        until = _dt(self.presence["snoozed"].get(entity_id))
+        delay = max(((until or dt_util.now()) - dt_util.now()).total_seconds(), 0)
+
+        @callback
+        def ended(now: datetime) -> None:
+            """The snooze is over."""
+            self._timers.pop(f"snooze:{entity_id}", None)
+            if self.presence["snoozed"].pop(entity_id, None) is not None:
+                self.presence_changed()
+                self._snooze_ended(entity_id)
+
+        self._timers[f"snooze:{entity_id}"] = async_call_later(self.hass, delay, ended)
+
+    @callback
+    def _snooze_ended(self, entity_id: str) -> None:
+        """A worry's snooze is over: if it's still open, unlocked or on, she's worried about it again."""
+        state = self.hass.states.get(entity_id)
+        if state and brain.worrying(entity_id, state.state):
+            self._worry_now(entity_id)
+
+    @callback
+    def _worry_after_snooze(self) -> None:
+        """After a snooze: when nothing left worries her she stops being worried (quietly: nothing was fixed,
+        so no all-clear), and when something else still does, the reason names that one.
+        """
+        if self.feelings.moment != "Worried":
+            return
+        reasons = []
+        for entity_id in self._worrying():
+            state = self.hass.states.get(entity_id)
+            if state:
+                reason = brain.worried(
+                    self.catalog, state.name, state.attributes.get("device_class"), entity_id, state.state
+                ).moment_reason
+                reasons.append(reason)
+        if not reasons:
+            self.apply(brain.Change(moment=brain.NOTHING), "worry snoozed")
+        elif self.feelings.moment_reason not in reasons:
+            self.apply(brain.Change(moment="Worried", moment_reason=reasons[-1]), "worry snoozed")
 
     async def _on_morning(self, now: datetime) -> None:
         """Her morning: she wakes up, and today's special days from the chosen calendars (birthdays and
@@ -918,23 +1026,16 @@ class LenaCore:
         if cancel := self._timers.pop(key, None):
             cancel()
         if brain.worrying(entity_id, new.state):
+            if self.snoozed(entity_id):
+                return  # snoozed: coming and going doesn't worry her until it's over
 
             @callback
             def still_on(now: datetime) -> None:
                 """Two minutes on: if the sensor is still on, she's worried and the phones are told."""
                 self._timers.pop(key, None)
                 state = self.hass.states.get(entity_id)
-                if state and brain.worrying(entity_id, state.state):
-                    change = brain.worried(
-                        self.catalog,
-                        state.name,
-                        state.attributes.get("device_class"),
-                        entity_id,
-                        state.state,
-                    )
-                    self.apply(change, "worry")
-                    if change.moment:
-                        self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
+                if state and brain.worrying(entity_id, state.state) and not self.snoozed(entity_id):
+                    self._worry_now(entity_id)
 
             self._timers[key] = async_call_later(self.hass, timedelta(minutes=2), still_on)
         elif brain.worry_clear(entity_id, new.state):
@@ -942,6 +1043,17 @@ class LenaCore:
             self.apply(change, "worry cleared")
             if change.moment and change.moment != brain.NOTHING:
                 self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
+
+    @callback
+    def _worry_now(self, entity_id: str) -> None:
+        """She's worried about this sensor (lock, cover), and the phones are told."""
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            return
+        change = brain.worried(self.catalog, state.name, state.attributes.get("device_class"), entity_id, state.state)
+        self.apply(change, "worry")
+        if change.moment:
+            self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
 
     @callback
     def _schedule_fade(self) -> None:

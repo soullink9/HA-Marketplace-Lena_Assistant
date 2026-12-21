@@ -376,6 +376,15 @@ class HomeAssistant(
         return answer.optBoolean("changed") to answer.optString("summary")
     }
 
+    /**
+     * Snoozes what's worrying her right now for [minutes] (lena.snooze_worries): while snoozed, a door left
+     * open or unlocked doesn't worry her, so the banner goes, on every display. When the time is up and it's
+     * still open, she's worried again.
+     */
+    suspend fun snoozeWorries(minutes: Int) {
+        call("POST", "/api/services/lena/snooze_worries", JSONObject().put("minutes", minutes))
+    }
+
     /** Puts her memory back as it was before her last tidy (lena.undo_memory_tidy). */
     suspend fun undoMemoryTidy() {
         call("POST", "/api/services/lena/undo_memory_tidy", JSONObject())

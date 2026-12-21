@@ -1013,6 +1013,17 @@ def clock_words(minutes: int) -> str:
     return f"{(hour % 12) or 12}:{minute:02d} {'AM' if hour < 12 else 'PM'}"
 
 
+def snoozed_line(snoozes: list[dict[str, str]]) -> str:
+    """The worries someone snoozed (core.snooze_worries), as a line of her prompt, so she doesn't bring
+    them up again while people come and go.
+    """
+    each = []
+    for s in snoozes:
+        until = datetime.fromisoformat(s["until"])
+        each.append(f"{s['name']} until {clock_words(until.hour * 60 + until.minute)}")
+    return "Snoozed worries (someone in the household asked; don't bring them up until then): " + "; ".join(each) + "."
+
+
 def routine_line(name: str, learned: dict[str, dict[str, Any]], now: datetime) -> str:
     """A late habit as a line of her prompt."""
     group = _group(now.date())
