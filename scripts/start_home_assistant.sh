@@ -12,12 +12,14 @@ work="$(mktemp -d)"
 export PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
 
 pip install -q homeassistant
+# Its package_constraints.txt pins what its own dependencies leave open (scripts/test_home_assistant.sh says why).
+constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
 # Without its frontend Home Assistant starts in recovery mode, which leaves custom integrations out; her tools
 # need the conversation integration, and each display is an Assist satellite. All at the versions it pins.
 reqs=$(python "$repo/tests/home-assistant/requirements.py" frontend conversation assist_satellite intent)
 echo "Installing: $reqs"
 # shellcheck disable=SC2086 # one word per requirement
-pip install -q $reqs
+pip install -q -c "$constraints" homeassistant $reqs
 
 ha=$(python -c "import homeassistant.const as c; print(c.__version__)")
 if ! python "$repo/tests/home-assistant/startup_check.py" "$work/config" 2>&1 | tee "$work/startup.log"; then

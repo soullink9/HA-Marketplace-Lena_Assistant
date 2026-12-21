@@ -50,13 +50,18 @@ if [ -z "$harness" ]; then
 fi
 echo "Test harness pytest-homeassistant $harness"
 pip install -q "pytest-homeassistant==$harness"
+# Home Assistant's own dependencies leave some of theirs unpinned (home-assistant-bluetooth asks only for
+# habluetooth>=4.0), so a plain install takes whatever is newest on PyPI, which this Home Assistant and its harness
+# were never tested with (habluetooth 10.0, out 2026-12-20, dropped what the harness patches, and every test
+# errored). Its package_constraints.txt pins all of them, as Home Assistant's own installs do.
+constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
 # Her tools are called through the conversation integration, each display is an Assist satellite with
 # Home Assistant's timers, and she looks through the camera integration: install what those load, at the
-# versions this Home Assistant pins.
+# versions this Home Assistant pins, and bring the harness's own dependencies to those versions.
 reqs=$(python "$repo/tests/home-assistant/requirements.py" conversation assist_satellite intent camera)
 echo "Installing: $reqs"
 # shellcheck disable=SC2086 # one word per requirement
-pip install -q $reqs
+pip install -q -c "$constraints" "pytest-homeassistant==$harness" $reqs
 pip install -q --require-hashes --only-binary=:all: -r "$repo/tests/home-assistant/requirements-tools.txt"
 ha=$(python -c "import homeassistant.const as c; print(c.__version__)")
 echo "Home Assistant $ha"
