@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -85,6 +85,10 @@ jobs:
       # Camera mode: the cameras and sensors it finds, and what it shows as motion comes and goes.
       - name: Check camera mode
         run: tests/app/camera_check/run.sh
+
+      # The TV's Home page: the favorites and rooms it shows, and that OK never unlocks or opens a way in.
+      - name: Check the TV's Home page
+        run: tests/app/home_check/run.sh
 
       # Connections: which failed requests are tried again (never a POST that may have reached the server),
       # and how an answer being written is followed.

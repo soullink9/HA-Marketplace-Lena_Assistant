@@ -53,6 +53,8 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Cameras.kt` | Which cameras are included and selected on this device, sensors picked by hand, opening camera mode, and listing Home Assistant's cameras. |
 | `HaSocket.kt` | A Home Assistant WebSocket connection that stays open (camera mode): calls, subscriptions and pings, on `MiniWebSocket`. |
 | `TvHome.kt`, `TalkActivity.kt` | The TV home's rows (and the Apps row's order and Choose apps), and the Talk to Lena entry for a remote button. |
+| `HomePage.kt` | What the TV's Home page shows of Home Assistant's floors, areas and entities (the favorites, the rooms, what each card says), and what OK does to each kind of device (plain Kotlin, checked by `tests/app/home_check`). |
+| `TvHomePage.kt` | The TV's Home page itself: reading it over a `HaSocket`, following the states while it's on screen, and drawing the cards. |
 | `Tv.kt` | Android TV: whether this is a TV, its screens always dark (`darkOnTv`), and the remote's buttons (OK held or search to talk, Menu for Settings). |
 | `ReportActivity.kt`, `Report.kt` | Report this reply: shows the question and the reply to edit, then opens GitHub's form (`.github/ISSUE_TEMPLATE/reply_report.yml`) filled in with them. The app posts nothing itself. |
 | `About.kt` | The addresses of the privacy policy and source code, and the list behind Settings → Licenses (keep it in step with `THIRD_PARTY_NOTICES.md`). |

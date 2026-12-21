@@ -159,7 +159,7 @@ sequenceDiagram
 |---|---|
 | The rules, configuration consistency, versions, private data, the release scripts | `python3 tools/check.py` (offline, seconds; runs `tests/release/test_release.py`) |
 | The integration in a real Home Assistant | `scripts/test_home_assistant.sh` (Home Assistant's own pytest-homeassistant, mypy strict, 95% coverage; the release Lena targets and the newest) and `scripts/start_home_assistant.sh` (the newest release) |
-| The app compiles, the wake word front end matches the C, she understands timers and alarms, Set up from your phone works, camera mode chooses right, failed requests are tried again only when safe, photos that can't be shown are logged once for each reason, wake word loudness and display state | `scripts/build_apk.sh`, `tests/app/frontend_check/run.sh`, `tests/app/commands_check/run.sh`, `tests/app/pairing_check/run.sh`, `tests/app/camera_check/run.sh`, `tests/app/connection_check/run.sh`, `tests/app/presence_check/run.sh` |
+| The app compiles, the wake word front end matches the C, she understands timers and alarms, Set up from your phone works, camera mode chooses right, the TV's Home page shows the right favorites and rooms, failed requests are tried again only when safe, photos that can't be shown are logged once for each reason, wake word loudness and display state | `scripts/build_apk.sh`, `tests/app/frontend_check/run.sh`, `tests/app/commands_check/run.sh`, `tests/app/pairing_check/run.sh`, `tests/app/camera_check/run.sh`, `tests/app/home_check/run.sh`, `tests/app/connection_check/run.sh`, `tests/app/presence_check/run.sh` |
 | Everything with real voices, models and devices | By hand; see the test steps in each setup guide |
 
 ## Building and releasing

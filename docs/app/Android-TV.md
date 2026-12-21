@@ -50,6 +50,16 @@ With camera mode on (Settings → Cameras), the Lena row also has **Cameras**, r
 
 Lena's screens are always dark on a TV (Android TV has no dark mode setting of its own). Home Assistant's dashboards follow when your Home Assistant profile's **Theme** is left on **Auto**; a theme you've chosen there wins.
 
+## The Home page
+
+Home Assistant's own Home page is made for touch and a mouse, so on a TV Lena draws a simple one of her own instead: a quick way to check the lights and the rest from the sofa. It opens from the **Home** card (any wall display dashboard whose path is `home`, or `lovelace` unless you still have an old Overview dashboard of your own), and the arrows go where they point.
+
+- **Favorites**: the ones on Home Assistant's Home page, then its suggestions if you leave those on. Press OK to switch one on or off, or to run a scene or script.
+- **Your rooms**, by floor, each with its temperature (when the room has a temperature sensor chosen in Home Assistant) and how many lights are on. OK opens a room, with its lights, switches, fans, covers, thermostats, media players, locks, scenes and scripts; Back returns.
+- **Full page** opens Home Assistant's own page, with its summaries.
+
+There's nothing to set up: it all comes from Home Assistant, and changes there show here (a new room or favorite, the next time you open the page). Locks, garage doors, gates, doors and windows are only shown, so a stray press of OK never opens one; so are thermostats. To change how bright a light is, hold OK and ask her.
+
 ## The remote
 
 | Button | What it does |
@@ -61,7 +71,7 @@ Lena's screens are always dark on a TV (Android TV has no dark mode setting of i
 | **Back** | Back, as usual; closes her when she's open. |
 | Any button, on the screensaver | Wakes the screen, and does nothing else. |
 
-The arrows move along the rows. On a Home Assistant dashboard, down and right go to the next card or button and up and left to the one before, in the page's order (Home Assistant outlines the chosen one), and OK presses it; up from the first card goes to Lena's bar, for the dashboard's views.
+The arrows move along the rows and around the Home page. On any other Home Assistant dashboard, down and right go to the next card or button and up and left to the one before, in the page's order (Home Assistant outlines the chosen one), and OK presses it; up from the first card goes to Lena's bar, for the dashboard's views.
 
 **The remote's microphone button** opens Google Assistant: Android keeps that button for its own assistant, so no app can have it. Two ways round it:
 

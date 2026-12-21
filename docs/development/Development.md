@@ -87,6 +87,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── app/                       the app's checks, plain Kotlin and Java run without a device
 │   │   ├── frontend_check/        the wake word front end against the original C
 │   │   ├── camera_check/          camera mode: the cameras and sensors it finds, and what it shows as motion comes and goes
+│   │   ├── home_check/            the TV's Home page: its favorites and rooms, what the cards say, and what OK does
 │   │   ├── connection_check/      which failed requests are tried again, and how an answer being written is followed
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
 │   │   ├── commands_check/        what she understands on her own, on example sentences

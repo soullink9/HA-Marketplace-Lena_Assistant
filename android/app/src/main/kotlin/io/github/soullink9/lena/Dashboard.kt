@@ -206,6 +206,12 @@ class DashboardActivity : ComponentActivity() {
      * a dashboard's first page, or the Home button, returns to the rows.
      */
     private val tvDashboard = mutableStateOf<Dashboard?>(null)
+
+    /**
+     * On a TV, Home Assistant's Home page open as Lena's own ([TvHomePage]); null otherwise. It stays set
+     * under its web page ([tvDashboard]), so Back from there returns to it.
+     */
+    private val tvHomePage = mutableStateOf<Dashboard?>(null)
     private val listening = mutableStateOf(Listening.OFF)
     private var wake: WakeListener? = null
 
@@ -587,6 +593,16 @@ class DashboardActivity : ComponentActivity() {
         if (url != null) web.loadUrl(url) else open(Prefs.dashboards(this).first(), reload = true)
     }
 
+    /**
+     * On a TV: [d]'s web page, full screen. The remote starts on the page (the arrows then move between its
+     * cards, see [forWebPage]), once the web view is back on screen.
+     */
+    private fun openOnTv(d: Dashboard) {
+        open(d)
+        tvDashboard.value = d
+        web.post { web.requestFocus() }
+    }
+
     // ---- Touches, dimming and waking -------------------------------------------------------
 
     /**
@@ -728,6 +744,7 @@ class DashboardActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME) && ::web.isInitialized) {
             wakeUp()
             tvDashboard.value = null
+            tvHomePage.value = null
             tab.intValue = 0
             open(Prefs.dashboards(this).first())
         }
@@ -836,18 +853,23 @@ class DashboardActivity : ComponentActivity() {
         }
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (tv && tvDashboard.value == null) {
+            val homePage = tvHomePage.value
+            if (tv && tvDashboard.value == null && homePage != null) {
+                TvHomePage(
+                    homePage.path,
+                    onWebPage = { own ->
+                        // Your own dashboard at that address: Back goes to the rows, as from any other.
+                        if (own) tvHomePage.value = null
+                        openOnTv(homePage)
+                    },
+                    onClose = { tvHomePage.value = null },
+                )
+            } else if (tv && tvDashboard.value == null) {
                 // A TV's home: rows for the remote, rather than the tablet's bar over a dashboard.
                 TvHome(
                     now = now, clock = clock, dashboards = dashboards,
                     onTalk = ::talk,
-                    onDashboard = { d ->
-                        open(d)
-                        tvDashboard.value = d
-                        // The remote starts on the page (the arrows then move between its cards, see
-                        // forWebPage), once the web view is back on screen.
-                        web.post { web.requestFocus() }
-                    },
+                    onDashboard = { d -> if (HomePages.mayBeHome(d.path)) tvHomePage.value = d else openOnTv(d) },
                     onAllApps = { apps = true },
                     onSettings = { startActivity(Intent(this@DashboardActivity, SettingsActivity::class.java)) },
                 )

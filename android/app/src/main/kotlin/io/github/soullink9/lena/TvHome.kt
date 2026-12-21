@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -75,7 +76,7 @@ import java.util.Date
  *
  * - **Lena**: Talk to Lena (chosen when the screen opens, so OK talks straight away), every timer, alarm
  *   and reminder that's running, your Home Assistant dashboards (one opens full screen, Back returns
- *   here), and Lena's and the TV's settings.
+ *   here; Home Assistant's Home page opens as Lena's own, [TvHomePage]), and Lena's and the TV's settings.
  * - **Apps**: your TV apps, the ones you open most first (Lena is the TV's home screen, so this is where
  *   Netflix and the rest are), Choose apps (which ones show here) and All apps.
  */
@@ -170,16 +171,17 @@ fun TvHome(
  * screen asks (rows only make the cards they show), and asking before that does nothing, so it tries again
  * for up to a second.
  */
-private suspend fun FocusRequester.focusWhenShown() {
+internal suspend fun FocusRequester.focusWhenShown() {
     repeat(20) {
-        if (runCatching { requestFocus() }.isSuccess) return
+        // Whether it took: asking for a card that isn't laid out yet only answers false (Compose used to throw).
+        if (runCatching { requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return
         delay(50)
     }
 }
 
 /** Cards are 16:9 like the TV's own; Talk to Lena a little bigger. Sized for a TV seen from the sofa. */
 private val TALK_WIDTH = 208.dp
-private val CARD_WIDTH = 176.dp
+internal val CARD_WIDTH = 176.dp
 
 /** An app's banner (the wide picture TV apps have), or its icon and name when it has none. */
 @Composable
@@ -272,10 +274,10 @@ private fun TvRow(title: String, cards: androidx.compose.foundation.lazy.LazyLis
 
 /**
  * One card, 16:9 like the TV's own: the one the remote is on grows a little and gets an outline, so it's
- * clear from the sofa.
+ * clear from the sofa. A card that's [on] (a light, on the Home page) is warmer.
  */
 @Composable
-private fun TvCard(width: Dp, modifier: Modifier = Modifier, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+internal fun TvCard(width: Dp, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val grow by animateFloatAsState(if (focused) 1.08f else 1f, label = "card")
@@ -285,7 +287,7 @@ private fun TvCard(width: Dp, modifier: Modifier = Modifier, onClick: () -> Unit
             .scale(grow)
             .size(width, width * 9 / 16)
             .clip(shape)
-            .background(Color(0xFF24252E))
+            .background(if (on) Color(0xFF6B4E12) else Color(0xFF24252E))
             .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         content = content,
@@ -318,7 +320,7 @@ private fun CamerasCard(count: Int) {
 
 /** A card's icon, name and a line under it. */
 @Composable
-private fun CardLabel(icon: ImageVector, title: String, detail: String?) {
+internal fun CardLabel(icon: ImageVector, title: String, detail: String?) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Bottom) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(6.dp))

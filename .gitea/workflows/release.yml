@@ -252,6 +252,10 @@ jobs:
       - name: Check camera mode
         run: tests/app/camera_check/run.sh
 
+      # The TV's Home page: the favorites and rooms it shows, and that OK never unlocks or opens a way in.
+      - name: Check the TV's Home page
+        run: tests/app/home_check/run.sh
+
       # Connections: which failed requests are tried again (never a POST that may have reached the server),
       # and how an answer being written is followed.
       - name: Check connection rules
