@@ -2,13 +2,18 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
-## [Unreleased]
+## 2026.12.21.5
 
 A Home page made for the TV's remote. **Update the app.**
 
 - **The Home page on a TV** is now Lena's own: your favorites and your rooms from Home Assistant's Home page, as cards the arrows move between in every direction. Home Assistant's page is made for touch, and the remote only stepped through it one card at a time, so pressing down went to the card on the right. OK switches a favorite on or off, or opens a room to see and switch what's in it. It's simple on purpose, and there's nothing to set up; **Full page** at the bottom opens Home Assistant's own.
 - **A press of OK never opens the house.** Locks, garage doors, gates, doors and windows are shown there, not changed.
 - **A card is always chosen on the TV's screens.** Going back to the TV home or opening Choose apps could leave nothing chosen until an arrow was pressed.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.21.4)
+- Lena Android App: Need to update
 
 ## 2026.12.21.4
 
