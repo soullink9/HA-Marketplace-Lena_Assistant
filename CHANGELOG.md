@@ -2,6 +2,18 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.21
+
+Her worries can be snoozed. **Update the integration and the app.**
+
+- **Snooze on the red banner.** When she's worried about something (a door left unlocked or open, say), the displays' banner now has **Snooze** beside **Talk to her**: for 30 minutes, an hour, 2, 4 or 8 hours. It puts off what's worrying her right now on every display and the alert phones, so people working on the house can come and go without the banner and the alerts coming back each time. If it's still open or unlocked when the time is up, she's worried again and the phones are told; if it was closed or locked by then, nothing happens. Other worries (a leak, say) still count while one is snoozed. She knows what's snoozed, so she doesn't bring it up, and snoozes are kept over a restart.
+- **The `lena.snooze_worries` action** does the same for automations and scripts: choose worries by entity (also ahead of time, before anything's wrong), up to a day, or 0 minutes to end a snooze now. A person may snooze only if they may use Lena (an admin, or chosen under **Who may use Lena**).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.20.8
 
 The tests run again. **Nothing to update.**
