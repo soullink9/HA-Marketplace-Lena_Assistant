@@ -2,6 +2,21 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.21.4
+
+A ringing timer can always be stopped, and a paused one stays and rings once it's resumed. **Update the integration and the app.**
+
+- **Stop, on a locked screen.** With Lena's notifications off (Android asks before an app may show any, and she only asked for scheduled prompts and alerts), Android showed neither Stop nor the ringing screen on a locked device, and "stop" is only heard on that screen. Now she asks when you set a timer or alarm, a wall display opens the ringing screen itself even when it's locked or asleep, and a TV does whatever app is showing. Opening Lena while something rings brings the ringing screen too, and with notifications off, unlocking the device stops it. Settings → **Alarms and timers** says when notifications are off.
+- **A house alert no longer takes the place of the ringing notification,** and Stop with it: the two shared a number.
+- **Paused timers.** Pausing one of Home Assistant's timers deleted the display's copy, so it vanished, and once resumed it ran in Home Assistant but never rang here. Now it stays on the dashboards' bar, the screensaver and the TV home, marked **Paused**, and rings after it's resumed.
+- **Pause and resume by hand** in Settings → **Alarms and timers** (tap the timer in the bar), or by voice, now also for the timers of a phone or tablet that isn't registered with the integration.
+- **The `lena.pause_timer` and `lena.resume_timer` actions** do the same by a timer's id.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.21.3
 
 Photos the slideshow can't show are explained, once. **Update the integration and the app.**
