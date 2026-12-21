@@ -29,12 +29,11 @@ from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
-from . import brain
+from . import brain, immich
 from .const import (
     CONF_CALENDARS,
     CONF_CELEBRATE,
@@ -58,10 +57,6 @@ _LOGGER = logging.getLogger(__name__)
 
 SHOP_AGAIN = timedelta(hours=2)  # a second arrival at a shop this soon gets no second list
 PHOTO_CACHE = 64  # photos whose details are kept
-_IMMICH = re.compile(r"^/immich/([^/]+)/([^/]+)/")
-# Immich's asset IDs are UUIDs; anything else isn't put into a request to it.
-_ASSET_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-PHOTO_DETAILS_MAX = 1024 * 1024  # bytes of Immich's answer read at most; an asset's details are a few kilobytes
 
 
 class AroundTheHouse:
@@ -481,32 +476,16 @@ class AroundTheHouse:
         """When, where and who an Immich photo shows, from Immich itself (through the Immich integration's
         own connection details). None for other photos, or when Immich can't be reached.
         """
-        if not (m := _IMMICH.match(photo)):
+        if (found := immich.find(photo)) is None:
             return None
-        account, asset = m.group(1), m.group(2)
-        if not _ASSET_ID.match(asset):
+        account, asset = found
+        if (entry := immich.account_entry(self.hass, account)) is None:
             return None
-        entry = self.hass.config_entries.async_entry_for_domain_unique_id("immich", account)
-        if entry is None:
-            return None
-        data = entry.data
-        url = f"{'https' if data.get('ssl') else 'http'}://{data.get('host')}:{data.get('port')}/api/assets/{asset}"
         try:
-            session = async_get_clientsession(self.hass, bool(data.get("verify_ssl", True)))
-            async with asyncio.timeout(10):
-                # No redirects: the request carries Immich's API key, which must never go to another address.
-                async with session.get(
-                    url,
-                    headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json"},
-                    allow_redirects=False,
-                ) as reply:
-                    reply.raise_for_status()
-                    if reply.status != 200 or reply.content_type != "application/json":
-                        raise ValueError(f"Immich answered {reply.status} {reply.content_type}")
-                    body = await reply.content.read(PHOTO_DETAILS_MAX + 1)
-            if len(body) > PHOTO_DETAILS_MAX:
-                raise ValueError("Immich's answer is too big")
-            asset_info = json.loads(body)
+            answer = await immich.ask(self.hass, entry, f"assets/{asset}")
+            if answer.status != 200 or answer.content_type != "application/json":
+                raise ValueError(f"Immich answered {answer.status} {answer.content_type}")
+            asset_info = json.loads(answer.body)
             if not isinstance(asset_info, dict):
                 raise ValueError("Immich's answer isn't an asset")
         except Exception:  # noqa: BLE001 - the photo just goes unexplained

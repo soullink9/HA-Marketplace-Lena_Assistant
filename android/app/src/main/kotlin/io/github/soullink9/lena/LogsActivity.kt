@@ -160,19 +160,12 @@ class LogsActivity : ComponentActivity() {
         )
     }
 
-    /** How often a problem happened, and since when, or null if it happened once. */
-    private fun repeats(p: Logs.Problem): String? =
-        if (p.times == 1) null else "${p.times} times since ${stamp(p.first)}"
-
     /** A problem as one line of copied or shared text. */
-    private fun asLine(p: Logs.Problem): String {
-        val often = repeats(p)?.let { " ($it)" } ?: ""
-        return "${stamp(p.last)}  ${p.level.letter}  ${p.tag}: ${p.message}$often"
-    }
+    private fun asLine(p: Logs.Problem): String = "${stamp(p.last)}  ${p.level.letter}  ${p.tag}: ${p.message}"
 
     /**
      * One problem: tap to see all of it (where an unexpected one happened folds away until then). One that
-     * happened more than once says how often and since when; the time is the last.
+     * happened more than once is still one entry, with the time it last did.
      */
     @Composable
     private fun ProblemRow(e: Logs.Problem, first: Boolean, last: Boolean) {
@@ -200,7 +193,6 @@ class LogsActivity : ComponentActivity() {
                 }
                 val firstLine = e.message.substringBefore('\n')
                 Text(firstLine, style = MaterialTheme.typography.bodyMedium, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-                repeats(e)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (open && e.message.contains('\n')) {
                     Text(e.message.substringAfter('\n'), fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))

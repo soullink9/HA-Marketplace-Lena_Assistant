@@ -2,6 +2,20 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+Photos the slideshow can't show are explained, once. **Update the integration and the app.**
+
+- **Why a photo can't be shown.** The log only said "HTTP 404 Not Found", because Home Assistant answers that for an Immich photo whatever went wrong. Now Lena asks Immich itself, and the log says the real reason and what to do about it: the photos were deleted or belong to someone else, Home Assistant's API key may not view photos, Immich hasn't made their previews, or it can't be reached.
+- **One entry for each reason,** not two for every photo every time round. If no photo in the album can be shown, the screen says why instead of staying black.
+- **The slideshow no longer rushes through missing photos.** It tried the next one about every second for as long as they failed; after five in a row it now waits as long as a photo is normally shown.
+- **No more "17 times since…"** anywhere in the log: a problem is one entry, with the time it last happened.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.21.2
 
 The app is readied for Google Play, though it isn't there yet. Alarms and timers ring as they did. **Update the app.**

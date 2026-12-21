@@ -12,7 +12,7 @@ from aiohttp import web
 from homeassistant.components.media_player import BrowseMedia
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
-from . import access, assistant
+from . import access, assistant, immich
 from .runtime import loaded_core
 
 
@@ -64,6 +64,8 @@ class LenaMediaView(HomeAssistantView):
     ?id=<media-source://...> lists a folder (no id: the top level, such as Immich and My media):
     {"title", "children": [{"id", "title", "folder", "photo"}]}. Add &photos=1 to get the folder's
     photos instead, as addresses on this Home Assistant: {"title", "photos": ["/immich/...", ...]}.
+    ?missing=</immich/...> says why a photo from that list can't be shown: {"why"}, null when it isn't
+    known (Home Assistant's own answer is a bare 404 whatever the reason).
     An admin's token works, or one of a user chosen in her options (access.py).
     """
 
@@ -73,13 +75,15 @@ class LenaMediaView(HomeAssistantView):
 
     async def get(self, request: web.Request) -> web.Response:
         """Browses Home Assistant's media for the app's photo frame: a folder's children, or with
-        photos=1 every photo in it (up to MAX_PHOTOS).
+        photos=1 every photo in it (up to MAX_PHOTOS). With missing=, why a photo can't be shown instead.
         """
         hass = request.app[KEY_HASS]
         if denied := access.refused(self, request):  # admins and the users chosen in her options
             return denied
         if loaded_core(hass) is None:
             return self.json_message("Lena isn't set up", status_code=404)
+        if missing := request.query.get("missing"):
+            return self.json({"why": await immich.why_not_shown(hass, missing)})
         if "media_source" not in hass.config.components:
             return self.json_message("Home Assistant's media browser isn't set up", status_code=404)
         from homeassistant.components import media_source  # only when it's there

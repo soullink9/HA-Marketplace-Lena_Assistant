@@ -182,14 +182,15 @@ object Logs {
 
     /**
      * The same problem logged again and again (a camera that's offline, a photo that won't load) is one
-     * [Problem] with how often and when first and last: entries with the same level, tag and message.
+     * [Problem] with the time it last happened: entries with the same level, tag and message. How often isn't
+     * said; it helps nobody fix it.
      */
-    data class Problem(val level: Level, val tag: String, val message: String, val times: Int, val first: Long, val last: Long)
+    data class Problem(val level: Level, val tag: String, val message: String, val last: Long)
 
     /** [entries] as problems, the most recent first. */
     fun problems(entries: List<Entry>): List<Problem> =
         entries.groupBy { Triple(it.level, it.tag, it.message) }
-            .map { (key, same) -> Problem(key.first, key.second, key.third, same.size, same.minOf { it.time }, same.maxOf { it.time }) }
+            .map { (key, same) -> Problem(key.first, key.second, key.third, same.maxOf { it.time }) }
             .sortedByDescending { it.last }
 
     /** Deletes both files, for Clear in Settings → Software version → Logs. */

@@ -6,7 +6,9 @@ from datetime import timedelta
 import json
 from unittest.mock import patch
 
+from aiohttp import ClientConnectionError
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
@@ -353,6 +355,53 @@ async def test_photo_details_refused(
         aioclient_mock.get(f"http://immich.lan:2283/api/assets/{ASSET}", **reply)
     core = await _core(hass)
     assert await core.around.photo_details(photo) is None
+
+
+@pytest.mark.parametrize(
+    ("reply", "why"),
+    [
+        ({"status": 400, "json": {"message": "Not found or no asset.view access"}}, "trash"),
+        ({"status": 401, "json": {"message": "Invalid API key"}}, 'it says "Invalid API key"'),
+        ({"status": 403, "json": {"message": "Missing required permission: asset.view"}}, "asset.view permission"),
+        ({"status": 404, "json": {"message": "Asset media not found"}}, "Generate Thumbnails"),
+        ({"status": 502, "text": "<html>Bad gateway"}, "Immich failed with HTTP 502. "),
+        ({"status": 302, "text": "[]"}, "Immich answered HTTP 302."),
+        ({"content": b"jpeg", "headers": {"content-type": "image/jpeg"}}, "gives them when asked directly"),
+        ({"exc": TimeoutError()}, "didn't answer Home Assistant in time"),
+        ({"exc": ClientConnectionError("api_key=key")}, "can't reach Immich (ClientConnectionError)"),
+        ({"status": 500, "text": " " * (1024 * 1024 + 1)}, "Immich's answer is too big."),
+    ],
+)
+async def test_why_a_photo_is_missing(
+    hass: HomeAssistant, hass_client, aioclient_mock: AiohttpClientMocker, reply: dict, why: str
+) -> None:
+    """The app is told Immich's own reason for a photo Home Assistant only answers 404 for."""
+    immich = MockConfigEntry(
+        domain="immich", unique_id="acct", data={"host": "immich.lan", "port": 2283, "api_key": "key"}
+    )
+    immich.add_to_hass(hass)
+    immich.mock_state(hass, ConfigEntryState.LOADED)
+    aioclient_mock.get(f"http://immich.lan:2283/api/assets/{ASSET}/thumbnail?edited=true&size=preview", **reply)
+    await _core(hass)
+    client = await hass_client()
+    photo = f"/immich/acct/{ASSET}/preview/image/jpeg"
+    answer = await (await client.get("/api/lena/media", params={"missing": photo})).json()
+    assert why in answer["why"]
+    # Photos with the same reason are one entry in the app's log, so it can't name the photo.
+    assert ASSET not in answer["why"]
+    immich.mock_state(hass, ConfigEntryState.NOT_LOADED)  # it was never really set up, so there's nothing to unload
+
+
+async def test_why_a_photo_is_missing_without_asking(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Immich isn't asked when Home Assistant's Immich integration is the reason, or the photo isn't Immich's."""
+    from custom_components.lena.immich import why_not_shown
+
+    MockConfigEntry(domain="immich", unique_id="acct", data={}).add_to_hass(hass)
+    assert await why_not_shown(hass, "/media/local/cat.jpg") is None
+    assert await why_not_shown(hass, "/immich/acct/not-an-id/preview/image/jpeg") is None
+    assert "isn't running" in str(await why_not_shown(hass, f"/immich/acct/{ASSET}/preview/image/jpeg"))
+    assert "no longer has this account" in str(await why_not_shown(hass, f"/immich/gone/{ASSET}/preview/image/jpeg"))
+    assert aioclient_mock.call_count == 0
 
 
 async def test_photo_cache_is_bounded(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:

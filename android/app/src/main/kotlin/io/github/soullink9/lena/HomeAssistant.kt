@@ -176,13 +176,14 @@ class HomeAssistant(
 
     /**
      * A file from Home Assistant itself (only paths on it, so the token never goes elsewhere): photos for the
-     * slideshow, camera still pictures. Tried again like any other request ([Connections.retrying]).
+     * slideshow, camera still pictures. Tried again like any other request ([Connections.retrying]). An error answer is
+     * logged here unless [log] is false, for a caller that logs it itself.
      */
-    suspend fun bytes(path: String): ByteArray = Connections.retrying(context, "GET", "Home Assistant GET ${path.substringBefore('?')}") {
-        bytesOnce(path)
+    suspend fun bytes(path: String, log: Boolean = true): ByteArray = Connections.retrying(context, "GET", "Home Assistant GET ${path.substringBefore('?')}") {
+        bytesOnce(path, log)
     }
 
-    private suspend fun bytesOnce(path: String): ByteArray = withContext(Dispatchers.IO) {
+    private suspend fun bytesOnce(path: String, log: Boolean): ByteArray = withContext(Dispatchers.IO) {
         require(path.startsWith("/") && !path.startsWith("//")) { "Not a Home Assistant path" }
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {
@@ -195,7 +196,7 @@ class HomeAssistant(
             if (code == 401) throw HaAuthException()
             if (code !in 200..299) {
                 val failure = HaHttpException(code, conn.errorStream?.use { said(String(it.readBytes())) })
-                if (!Outage.failed(failure)) Logs.w("Home Assistant", "GET ${path.substringBefore('?')} failed", failure)
+                if (!Outage.failed(failure) && log) Logs.w("Home Assistant", "GET ${path.substringBefore('?')} failed", failure)
                 throw failure
             }
             Outage.answered()
@@ -316,6 +317,16 @@ class HomeAssistant(
     suspend fun photos(id: String): List<String> {
         val a = JSONObject(call("GET", "/api/lena/media?id=${enc(id)}&photos=1")).optJSONArray("photos") ?: JSONArray()
         return List(a.length()) { a.getString(it) }.filter { it.startsWith("/") && !it.startsWith("//") }
+    }
+
+    /**
+     * Why Home Assistant has no picture for a photo from [photos], as a sentence that doesn't name the photo:
+     * the Lena integration asks Immich, since Home Assistant answers a bare 404 whatever the reason. Null when
+     * it can't say (not Immich's photo, or an integration from before 2026.12.21.3).
+     */
+    suspend fun whyMissing(photo: String): String? {
+        val answer = JSONObject(call("GET", "/api/lena/media?missing=${enc(photo)}"))
+        return if (answer.isNull("why")) null else answer.optString("why").ifBlank { null }
     }
 
     /**

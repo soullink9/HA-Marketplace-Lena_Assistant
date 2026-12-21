@@ -377,9 +377,10 @@ For the Lena app's photo slideshow: Home Assistant's media browser (the same one
 GET /api/lena/media                                  the top level: Immich, My media...
 GET /api/lena/media?id=media-source://immich/...     a folder: {"title", "children": [{"id", "title", "folder", "photo"}]}
 GET /api/lena/media?id=...&photos=1                  its photos: {"title", "photos": ["/immich/.../preview/image/jpeg", ...]}
+GET /api/lena/media?missing=/immich/...              why that photo can't be shown: {"why"}
 ```
 
-Photos are paths on this Home Assistant (fetch them with the same token). Immich photos come at its screen-sized "preview" quality. Folders and photos only; videos and other files are left out. An admin's token works, or one of a user chosen under **Who may use Lena**.
+Photos are paths on this Home Assistant (fetch them with the same token). Immich photos come at its screen-sized "preview" quality. Folders and photos only; videos and other files are left out. Home Assistant answers "404 Not Found" for an Immich photo it can't get, whatever the reason, so `missing` asks Immich for the same picture and says why in a sentence for the app's log; `why` is null for a photo that isn't Immich's. An admin's token works, or one of a user chosen under **Who may use Lena**.
 
 ## Tests
 

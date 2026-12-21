@@ -38,6 +38,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
+│   ├── immich.py                  asking Immich what a photo shows, and why one can't be shown
 │   ├── view.py                    GET /api/lena/context and /api/lena/media, for the app
 │   ├── access.py                  who may use /api/lena/...: admins and the users chosen under Who may use Lena
 │   ├── select.py, todo.py         her dropdowns and her memory list

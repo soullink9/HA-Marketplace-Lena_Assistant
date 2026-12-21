@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -122,6 +123,7 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
     // The album's photos, every half hour (so new ones show up), and one photo after another.
     LaunchedEffect(slides) {
         val ha = HomeAssistant.from(context) ?: run { problem = "Connect Home Assistant in Lena's settings."; return@LaunchedEffect }
+        val problems = problemsOf(slides)
         var list = emptyList<String>()
         var listedAt = 0L
         var at = 0
@@ -137,19 +139,31 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
                     delay(60_000)
                     continue
                 }
+                problems.listed(list)
             }
             val started = System.currentTimeMillis()
             val address = list[at % list.size]
-            val photo = runCatching { load(context, ha, address) }
-                .onFailure { Logs.w("Slideshow", "Couldn't show ${photoName(address)} from ${slides.albumName.ifBlank { "the album" }}", it) }.getOrNull()
+            val photo = try {
+                load(context, ha, address)
+            } catch (e: CancellationException) {
+                throw e // the slideshow is gone, which isn't the photo's fault
+            } catch (e: Exception) {
+                val why = whyNotShown(ha, address, e)
+                if (why == null) problems.unreachable()
+                else if (problems.failed(address, why)) Logs.w("Slideshow", problems.describe(why))
+                // With no photo up yet, the screen would only be black.
+                if (shown == null) problem = why?.let { problems.describe(it) } ?: "Home Assistant can't be reached."
+                null
+            }
             at++
             if (photo != null) {
+                problems.shown(address)
                 problem = null
                 shown = Shown(photo.bitmap, n++, photo.fx, photo.fy)
                 OnScreen.photo = address
                 delay((slides.seconds * 1000L - (System.currentTimeMillis() - started)).coerceAtLeast(1_000))
             } else {
-                delay(1_000) // skip a photo that won't load
+                delay(problems.pauseMs(slides.seconds * 1000L)) // skip a photo that won't load
             }
         }
     }
@@ -285,12 +299,35 @@ private fun Overlay(now: Date, house: HouseNow?, locked: Boolean, listening: Lis
     }
 }
 
-/** Downloads a photo from Home Assistant, decodes it at about screen size, the right way up, and finds its faces. */
-/** A photo's address for the log, without its query (which can hold a signature). */
-private fun photoName(address: String): String = address.substringBefore('?')
+/** The album last shown and its photos that couldn't be, kept while the app runs so a slideshow that comes back doesn't log them again. */
+private var lastProblems: Pair<String, SlideProblems>? = null
 
+/** What's known to be wrong with the photos of [slides]' album. */
+private fun problemsOf(slides: Slides): SlideProblems {
+    lastProblems?.let { (album, problems) -> if (album == slides.album) return problems }
+    return SlideProblems(slides.albumName.ifBlank { "the album" }).also { lastProblems = slides.album to it }
+}
+
+/**
+ * Why a photo couldn't be shown, without naming it, so photos with the same reason are one entry in the log. When Home
+ * Assistant answered with an error, the Lena integration asks Immich for the real reason. Null when Home
+ * Assistant can't be reached at all, which is logged as an [Outage].
+ */
+private suspend fun whyNotShown(ha: HomeAssistant, address: String, error: Exception): String? {
+    if (Outage.covers(error)) return null
+    val asked = if (error !is HaHttpException) null else try {
+        ha.whyMissing(address)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null // the request logged its own failure; the photo's own error is still worth saying
+    }
+    return asked ?: "${Logs.reason(error)}."
+}
+
+/** Downloads a photo from Home Assistant, decodes it at about screen size, the right way up, and finds its faces. */
 private suspend fun load(context: Context, ha: HomeAssistant, path: String): Loaded = withContext(Dispatchers.IO) {
-    val bytes = ha.bytes(path)
+    val bytes = ha.bytes(path, log = false)
     val screen = context.resources.displayMetrics
     val longest = maxOf(screen.widthPixels, screen.heightPixels).coerceAtLeast(1280)
     val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->

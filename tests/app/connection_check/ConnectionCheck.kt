@@ -6,6 +6,7 @@ import io.github.soullink9.lena.HaForbiddenException
 import io.github.soullink9.lena.HaHttpException
 import io.github.soullink9.lena.Retry
 import io.github.soullink9.lena.Sentences
+import io.github.soullink9.lena.SlideProblems
 import io.github.soullink9.lena.explained
 import java.io.EOFException
 import java.io.IOException
@@ -71,6 +72,21 @@ fun main() {
     val early = Sentences { if (first == null) first = it }
     early.add("The garage door is closed and locked. ")
     check(first == "The garage door is closed and locked." && early.started, "the first sentence goes before the reply is finished")
+
+    // The slideshow's photos that can't be shown: one entry for each reason, and no rushing through them.
+    val slides = SlideProblems("Holidays")
+    val gone = "Immich doesn't have them."
+    check(slides.failed("a", gone), "the first photo with a reason is logged")
+    check(!slides.failed("b", gone) && !slides.failed("a", gone), "another photo with that reason, or the same one again, isn't")
+    check(slides.failed("c", "Immich failed."), "another reason is")
+    slides.shown("a")
+    check(!slides.failed("a", gone), "one photo showing again doesn't end a reason others still have")
+    slides.listed(listOf("a", "c"))
+    slides.shown("a")
+    check(slides.failed("a", gone), "once no photo in the album has it, the reason is news again")
+    slides.shown("a")
+    val pauses = List(7) { slides.failed("p$it", gone); slides.pauseMs(20_000) }
+    check(pauses == List(5) { 1_000L } + List(2) { 20_000L }, "a few missing photos are skipped quickly, more in a row at the slideshow's own pace ($pauses)")
 
     println()
     if (failures > 0) {

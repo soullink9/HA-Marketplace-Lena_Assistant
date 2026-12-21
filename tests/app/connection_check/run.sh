@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks which failed requests Lena tries again (Retry.kt) away from Android: nothing that may have reached
-# the server is sent twice unless it's a GET, answers aren't retried, a restarting server is. Plain Kotlin, so
+# the server is sent twice unless it's a GET, answers aren't retried, a restarting server is. Also how
+# the slideshow treats the photos it can't show (SlideProblems.kt). Plain Kotlin, so
 # it runs on any computer with kotlinc or Gradle (Gradle's own Kotlin compiler, as commands_check does).
 #
 #   tests/app/connection_check/run.sh        (nothing is downloaded)
@@ -10,7 +11,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/Retry.kt" "$src/Sentences.kt" "$here/ConnectionCheck.kt")
+sources=("$src/Retry.kt" "$src/Sentences.kt" "$src/SlideProblems.kt" "$here/ConnectionCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true
