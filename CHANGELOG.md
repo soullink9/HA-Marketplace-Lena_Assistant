@@ -10,7 +10,7 @@ The app is readied for Google Play, though it isn't there yet. Alarms and timers
 - **Timers and alarms say when they can't ring.** Android allows them by itself, but where someone has turned that off, a timer or alarm was set and never rang. Now she says so instead, Settings → **Alarms and timers** opens Android's setting for it, and what was set rings again once it's allowed. The same page says when the ringing screen isn't allowed over the lock screen.
 - **The ringing** tells Android 14 and later what it is: an alarm, rather than media playing.
 - **Easier with a screen reader or a remote.** A switch in Settings is one stop rather than two and says that it's a switch, choices say which is selected, section titles are headings, her picture says what it does where it's a button, and the sheet's parts are read one by one.
-- **Report this reply**, for something offensive she said, is built but hidden: it needs an address to write to first.
+- **Report this reply**, beside **Copy** once she's answered, is for something offensive or harmful she said. It shows what the report would say, to change or cut, then opens a GitHub issue filled in with it. Issues are public, and nothing is posted until you submit it there.
 - Every build also makes the app bundle Google Play takes, checks that its native code works with 16 KB memory pages, and runs all of Android's lint checks. What's left before publishing, and the answers for Play Console, are in [Publishing on Google Play](docs/development/Google-Play.md).
 
 ## 2026.12.21

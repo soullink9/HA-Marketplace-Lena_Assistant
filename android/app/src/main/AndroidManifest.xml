@@ -157,6 +157,13 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Report this reply: what goes in the report, before GitHub opens with it. -->
+        <activity
+            android:name=".ReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".SettingsActivity"
             android:exported="false"

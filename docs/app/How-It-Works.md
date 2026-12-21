@@ -104,6 +104,10 @@ The app computes exactly the sound features Home Assistant's voice devices do: i
 - ESPHome's own **voice check** (a small model that tells speech from other sound) has to agree someone is speaking, so music, a TV jingle or a dropped pan can't wake her. What it turns away is noted in Android's log (`adb logcat -s "Lena/Wake word"`).
 - Each time she wakes, Android's log (`adb logcat -s "Lena/Wake word"`) says how sure she was and what she needed, which helps when choosing the setting above.
 
+### Reporting a reply
+
+If she says something offensive or harmful, choose **Report this reply** (beside **Copy**, or under **⋮**). You see what would be reported and can take out anything private, then GitHub opens with it filled in. Reports are public, and need a GitHub account.
+
 ### Timers and alarms
 
 Ask her: "set a 10 minute pasta timer", "timer for an hour and a half", "wake me up at 6:45" (the morning, unless you say otherwise), "set an alarm for 7 pm", "how long is left?", "when is my alarm?", "cancel the pasta timer", "cancel all alarms".

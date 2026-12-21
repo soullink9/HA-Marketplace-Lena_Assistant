@@ -53,7 +53,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `HaSocket.kt` | A Home Assistant WebSocket connection that stays open (camera mode): calls, subscriptions and pings, on `MiniWebSocket`. |
 | `TvHome.kt`, `TalkActivity.kt` | The TV home's rows (and the Apps row's order and Choose apps), and the Talk to Lena entry for a remote button. |
 | `Tv.kt` | Android TV: whether this is a TV, its screens always dark (`darkOnTv`), and the remote's buttons (OK held or search to talk, Menu for Settings). |
-| `Report.kt` | Report this reply: opens an email with the question and the reply for the person to send. Hidden until it has an address. |
+| `ReportActivity.kt`, `Report.kt` | Report this reply: shows the question and the reply to edit, then opens GitHub's form (`.github/ISSUE_TEMPLATE/reply_report.yml`) filled in with them. The app posts nothing itself. |
 | `About.kt` | The addresses of the privacy policy and source code, and the list behind Settings → Licenses (keep it in step with `THIRD_PARTY_NOTICES.md`). |
 | `Logs.kt`, `LogsActivity.kt` | Lena's own log file and Settings → Software version → Logs. |
 | `Widgets.kt` | The Quick Settings tile (Talk to Lena) and the home screen widget. |

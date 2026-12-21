@@ -8,8 +8,8 @@ This is the privacy policy of the Lena app for Android phones, tablets and TVs (
 
 ## In short
 
-- The people who make Lena receive nothing from the app: no recordings, messages, usage data or crash reports.
-- What you say and type goes to the Home Assistant server you connect Lena to, and nowhere else.
+- The app sends the people who make Lena nothing by itself: no recordings, messages, usage data or crash reports.
+- What you say and type goes to the Home Assistant server you connect Lena to, and nowhere else, unless you choose to report a reply.
 - There are no ads, no analytics and no accounts with us, and nothing is sold or shared.
 
 ## What the app handles, and where it goes
@@ -22,12 +22,14 @@ This is the privacy policy of the Lena app for Android phones, tablets and TVs (
 | **Your Home Assistant's address and access token** | To connect to it | Kept on the device, the token encrypted. Sent only to your Home Assistant. |
 | **Camera pictures, photos, dashboards and her memory list** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
 | **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
+| **A reply you report**, with what you asked | So something offensive or harmful she said can be fixed | GitHub, once you've looked it over and tapped **Continue to GitHub**. It's posted as a public issue only if you submit it there, with your own GitHub account. |
 | **A log of problems** | So you can see what went wrong | Kept on the device, without messages or passwords. It leaves only if you copy or share it. |
 
 Your Home Assistant is a server you, or someone you know, run. What it keeps, and which services it uses in turn, is decided there and isn't covered by this policy.
 
 ## Other connections
 
+- **Reports.** **Report this reply** shows you exactly what the report says, and you can change it. Continuing opens GitHub's website with that text, so GitHub receives it then, under its privacy statement (below).
 - **Updates.** When you open the Updates page or tap a button on it, the app asks GitHub (or your own Gitea) for the latest release. GitHub then sees your device's internet address, as any website does, under [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 - **Links and dashboards.** Your dashboards load whatever your Home Assistant's pages contain. Links to other sites open in your browser.
 - **The phone's own voice and speech recognition**, if you choose them, are made by whoever made your device or its speech app, and follow their policies.
@@ -43,7 +45,7 @@ The app never asks for your location, contacts, files or the device's camera.
 
 ## Keeping and deleting
 
-Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there, or in the app under **What she remembers**. We hold nothing about you, so there's nothing to ask us to delete.
+Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there, or in the app under **What she remembers**. We hold nothing about you beyond any issue you've posted on GitHub, which you can edit there, or ask us to delete.
 
 ## Security
 

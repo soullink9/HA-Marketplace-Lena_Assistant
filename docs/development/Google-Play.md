@@ -8,7 +8,7 @@ Lena isn't on Google Play. The app is kept ready for it: this page lists what's 
 
 1. **Her own updater.** Play removes apps that [update themselves](https://support.google.com/googleplay/android-developer/answer/9888379). Take `REQUEST_INSTALL_PACKAGES` and `UpdateReceiver` out of the version that goes to Play, with the Updates page. A `play` product flavor beside the GitHub one keeps the updater for everyone else.
 2. **Alarms.** Play allows `USE_EXACT_ALARM` only for alarm clock and calendar apps. In the Play version, remove that line from the manifest and the `maxSdkVersion` from `SCHEDULE_EXACT_ALARM`. Nothing else is needed: the app already checks whether it may set alarms, says so when it can't, opens Android's setting, and sets them again once it's allowed. On Android 14 and later people then have to allow **Alarms & reminders** once.
-3. **Report this reply.** Play asks apps with an AI chat for [a way to report offensive replies](https://support.google.com/googleplay/android-developer/answer/13985936). It's built, and hidden until `ADDRESS` in `Report.kt` has an email address. Play wants people to be able to report without leaving the app, so a reviewer may not accept an email. Once it's on, add reports to the [privacy policy](../app/Privacy-Policy.md).
+3. **Report this reply.** Play asks apps with an AI chat for [a way to report offensive replies](https://support.google.com/googleplay/android-developer/answer/13985936), without leaving the app. Lena's opens GitHub, where the report is submitted (the owner's choice), so a reviewer may ask for one that's sent inside the app. That would need somewhere to send it.
 4. **A contact email.** Play Console requires one and shows it on the store page.
 5. **A way in for reviewers.** Play's reviewers must be able to use the app, which needs a Home Assistant with the Lena integration they can sign in to.
 6. **Wake words.** "Alexa" and "Jarvis" are other companies' names, and the Hey Jarvis model is for non-commercial use only. A reviewer or an owner may object to them.
@@ -37,7 +37,7 @@ Play counts anything [sent off the device](https://support.google.com/googleplay
 | Question | Answer |
 |---|---|
 | Does the app collect data? | Yes |
-| Which | Audio → Voice or sound recordings. Messages → Other in-app messages. |
+| Which | Audio → Voice or sound recordings. Messages → Other in-app messages (what people type to her, and a reply they choose to report). |
 | Shared with third parties? | No |
 | Processed ephemerally? | No (the person's own server decides what it keeps) |
 | Required or optional? | Optional: both are only sent when someone talks or types to her |

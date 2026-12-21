@@ -1,0 +1,41 @@
+name: Report a reply
+description: Lena said something offensive or harmful
+title: "Reply report"
+labels: [bug]
+body:
+  # The app's Report this reply fills in asked, said and version (Report.kt), by these ids.
+  - type: markdown
+    attributes:
+      value: |
+        This is public. Remove anything private (names, addresses, what's in your home) before you submit it.
+  - type: dropdown
+    id: wrong
+    attributes:
+      label: What's wrong with it
+      options:
+        - Offensive or hateful
+        - Sexual
+        - Dangerous or harmful advice
+        - About a real person
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: asked
+    attributes:
+      label: You asked
+  - type: textarea
+    id: said
+    attributes:
+      label: Lena said
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: The model her agent uses helps, as the words come from it.
+  - type: input
+    id: version
+    attributes:
+      label: Version

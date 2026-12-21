@@ -953,10 +953,14 @@ class AskActivity : ComponentActivity() {
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Lena", Markdown.plain(it.answer)))
                 }
             },
-            // Null until there's an address to report to, which hides it ([Report]).
-            report = if (Report.available) ({
-                turns.lastOrNull()?.let { unlockThen { Report.write(this@AskActivity, it.question, Markdown.plain(it.answer)) } }
-            }) else null,
+            report = {
+                turns.lastOrNull()?.let {
+                    unlockThen {
+                        startActivity(ReportActivity.intent(this@AskActivity, it.question, Markdown.plain(it.answer)))
+                        finish()
+                    }
+                }
+            },
             close = { finish() },
         )
 
@@ -993,7 +997,7 @@ class AskActivity : ComponentActivity() {
         val newConversation: () -> Unit,
         val open: () -> Unit,
         val copy: () -> Unit,
-        val report: (() -> Unit)?,
+        val report: () -> Unit,
         val close: () -> Unit,
     ) {
         val last: Turn? get() = turns.lastOrNull()
@@ -1069,13 +1073,11 @@ class AskActivity : ComponentActivity() {
                         onClick = { open = false; a.copy() },
                     )
                 }
-                a.report?.takeIf { a.answered }?.let { report ->
-                    DropdownMenuItem(
-                        text = { Text("Report this reply") },
-                        leadingIcon = { Icon(Icons.Outlined.Flag, null) },
-                        onClick = { open = false; report() },
-                    )
-                }
+                if (a.answered) DropdownMenuItem(
+                    text = { Text("Report this reply") },
+                    leadingIcon = { Icon(Icons.Outlined.Flag, null) },
+                    onClick = { open = false; a.report() },
+                )
                 DropdownMenuItem(
                     text = { Text("Open Lena") },
                     leadingIcon = { Icon(Icons.Outlined.OpenInFull, null) },
@@ -1259,7 +1261,7 @@ class AskActivity : ComponentActivity() {
                                 Spacer(Modifier.width(6.dp))
                                 Text("Copy")
                             }
-                            a.report?.let { TextButton(onClick = it) { Text("Report this reply") } }
+                            TextButton(onClick = a.report) { Text("Report this reply") }
                         }
                     }
 
@@ -1464,7 +1466,7 @@ class AskActivity : ComponentActivity() {
                                 AssistChip(onClick = a.copy, label = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) })
                                 AssistChip(onClick = a.newConversation, label = { Text("New") },
                                     leadingIcon = { Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp)) })
-                                a.report?.let { AssistChip(onClick = it, label = { Text("Report") }) }
+                                AssistChip(onClick = a.report, label = { Text("Report") })
                             }
                         }
                     }

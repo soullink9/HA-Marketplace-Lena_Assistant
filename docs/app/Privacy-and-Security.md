@@ -45,6 +45,10 @@ The slideshow asks the Lena integration for an album's photos and downloads each
 
 Settings → Software version → Logs shows Lena's own log of problems (a request that failed and why, Home Assistant not answering, a crash with where it happened). What she was doing goes only to Android's own log on the device. It's two small files in Lena's private storage, the oldest part dropped as it fills, and it only leaves the phone if you copy or share it. It records problems, never your messages, her answers, tokens or passwords, and anything shaped like a token is blanked out as a precaution. Clear it any time.
 
+## Reporting a reply
+
+**Report this reply**, beside **Copy** or under **⋮** once she's answered, is for something offensive or harmful. It shows what you asked and what she said, for you to change or cut, and then opens GitHub in your browser with that text filled in. The text is in the address it opens, so GitHub gets it at that point; nothing is posted until you submit the form there, and what you post is public. The app itself sends nothing.
+
 ## Updates
 
 Checking happens when you open the Updates page or tap **Check for updates**, and downloading only when you tap it, from Lena's public releases on GitHub (or your own Gitea, if you've given its address), without signing in to anything; the download itself comes from GitHub's file storage (or your Gitea), over https only. Before an update is offered, Lena checks it against the release's SHA-256 file, and that it's Lena, newer, and signed with the same key as the copy you have; Android refuses a different key again when installing. Installing always asks you to confirm.
