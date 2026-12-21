@@ -3,6 +3,7 @@
 package io.github.soullink9.lena
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -31,7 +32,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.rounded.Mic
@@ -107,6 +109,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -235,6 +238,7 @@ class AskActivity : ComponentActivity() {
      * On a TV, a button on the remote counts as using the sheet, like a touch, and the remote's talk button
      * works the big button. Phones and tablets keep Android's usual keys.
      */
+    @SuppressLint("RestrictedApi") // Android's own Activity method; lint reads androidx.core's copy of it as private
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (!tv) return super.dispatchKeyEvent(event)
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
@@ -949,6 +953,10 @@ class AskActivity : ComponentActivity() {
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Lena", Markdown.plain(it.answer)))
                 }
             },
+            // Null until there's an address to report to, which hides it ([Report]).
+            report = if (Report.available) ({
+                turns.lastOrNull()?.let { unlockThen { Report.write(this@AskActivity, it.question, Markdown.plain(it.answer)) } }
+            }) else null,
             close = { finish() },
         )
 
@@ -985,6 +993,7 @@ class AskActivity : ComponentActivity() {
         val newConversation: () -> Unit,
         val open: () -> Unit,
         val copy: () -> Unit,
+        val report: (() -> Unit)?,
         val close: () -> Unit,
     ) {
         val last: Turn? get() = turns.lastOrNull()
@@ -1058,6 +1067,13 @@ class AskActivity : ComponentActivity() {
                         text = { Text("Copy her answer") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { open = false; a.copy() },
+                    )
+                }
+                a.report?.takeIf { a.answered }?.let { report ->
+                    DropdownMenuItem(
+                        text = { Text("Report this reply") },
+                        leadingIcon = { Icon(Icons.Outlined.Flag, null) },
+                        onClick = { open = false; report() },
                     )
                 }
                 DropdownMenuItem(
@@ -1158,13 +1174,14 @@ class AskActivity : ComponentActivity() {
         }
     }
 
-    /** A tap on empty space closes the look. */
-    private fun Modifier.closesOnTap(a: AskUi): Modifier =
-        this.clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = a.close)
+    /**
+     * A tap on empty space closes the look. Only a touch: as a button it would be one to a screen reader
+     * too, which would read everything inside as its name (back closes the look there).
+     */
+    private fun Modifier.closesOnTap(a: AskUi): Modifier = pointerInput(Unit) { detectTapGestures { a.close() } }
 
     /** Stops a tap from falling through to [closesOnTap] behind it. */
-    private fun Modifier.keepsTaps(): Modifier =
-        this.clickable(interactionSource = MutableInteractionSource(), indication = null) { }
+    private fun Modifier.keepsTaps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
     // ---- 1. Sheet: the conversation in a panel from the bottom ---------------------------------
 
@@ -1242,6 +1259,7 @@ class AskActivity : ComponentActivity() {
                                 Spacer(Modifier.width(6.dp))
                                 Text("Copy")
                             }
+                            a.report?.let { TextButton(onClick = it) { Text("Report this reply") } }
                         }
                     }
 
@@ -1446,6 +1464,7 @@ class AskActivity : ComponentActivity() {
                                 AssistChip(onClick = a.copy, label = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) })
                                 AssistChip(onClick = a.newConversation, label = { Text("New") },
                                     leadingIcon = { Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp)) })
+                                a.report?.let { AssistChip(onClick = it, label = { Text("Report") }) }
                             }
                         }
                     }
@@ -1533,7 +1552,7 @@ class AskActivity : ComponentActivity() {
                     Box(
                         Modifier.size(140.dp * scale).graphicsLayer { scaleX = grow; scaleY = grow }.clip(CircleShape)
                             .clickable(enabled = a.phase != Phase.THINKING, onClickLabel = "Talk or stop", onClick = a.tapOrb),
-                    ) { LenaAvatar(140.dp * scale) }
+                    ) { LenaAvatar(140.dp * scale, label = "Lena") }
                 }
                 Spacer(Modifier.height(24.dp))
 
@@ -1586,7 +1605,7 @@ class AskActivity : ComponentActivity() {
                 Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.clip(CircleShape).clickable(enabled = a.phase != Phase.THINKING, onClickLabel = "Talk or stop", onClick = a.tapOrb)) {
-                            LenaAvatar(32.dp)
+                            LenaAvatar(32.dp, label = "Lena")
                         }
                         Text(
                             if (a.phase == Phase.IDLE && last?.done == true) "Lena" else a.status,

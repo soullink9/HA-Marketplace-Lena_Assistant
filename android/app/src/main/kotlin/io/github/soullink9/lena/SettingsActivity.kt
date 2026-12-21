@@ -55,6 +55,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
@@ -168,7 +171,7 @@ class SettingsActivity : ComponentActivity() {
         NOTIFICATIONS("Notifications", Area.DEVICE), PHONE("Widgets and tile", Area.DEVICE),
         QUICK("Quick prompts", Area.DEVICE), SCHEDULED("Scheduled prompts", Area.DEVICE), SCHEDULE("Scheduled prompt", Area.DEVICE),
         ALARMS("Alarms and timers", Area.DEVICE),
-        DEVELOPMENT("Development", Area.ABOUT), UPDATES("Updates", Area.ABOUT);
+        LICENSES("Licenses", Area.ABOUT), DEVELOPMENT("Development", Area.ABOUT), UPDATES("Updates", Area.ABOUT);
 
         /**
          * Where back goes: a scheduled prompt to the list, Updates to Development (the hidden page behind
@@ -264,6 +267,15 @@ class SettingsActivity : ComponentActivity() {
         }
         BackHandler { back() }
 
+        unopened.value?.let { address ->
+            AlertDialog(
+                onDismissRequest = { unopened.value = null },
+                title = { Text("No browser here") },
+                text = { Text("Open it on another device:\n$address") },
+                confirmButton = { TextButton(onClick = { unopened.value = null }) { Text("OK") } },
+            )
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surface,
             topBar = {
@@ -308,6 +320,7 @@ class SettingsActivity : ComponentActivity() {
                             Page.CAMERAS -> CamerasPage(s, ::set) { page = it }
                             Page.WAKE -> WakePage(s, ::set)
                             Page.ALARMS -> AlarmsPage()
+                            Page.LICENSES -> LicensesPage()
                             Page.DEVELOPMENT -> DevelopmentPage(s, ::set) { page = it }
                             Page.UPDATES -> UpdatesPage()
                         }
@@ -425,7 +438,53 @@ class SettingsActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            Item(Icons.Outlined.PrivacyTip, "Privacy policy", "What stays here and what goes to your Home Assistant", trailing = { OpensInBrowser() }) {
+                openPage(About.PRIVACY_POLICY)
+            }
+            Item(Icons.Outlined.Description, "Licenses", "Lena's own, and what she's built with") { open(Page.LICENSES) }
+            Item(Icons.Outlined.Code, "Source code", "On GitHub", trailing = { OpensInBrowser() }) { openPage(About.SOURCE_CODE) }
         }
+    }
+
+    /** The small arrow on rows that open a web page. */
+    @Composable
+    private fun OpensInBrowser() {
+        Icon(Icons.AutoMirrored.Outlined.OpenInNew, "Opens in your browser",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 16.dp).size(20.dp))
+    }
+
+    /** The address of a page nothing here can open (a TV has no browser), shown instead. */
+    private val unopened = mutableStateOf<String?>(null)
+
+    /** Opens a web page in the browser, or shows its address where there's none. */
+    private fun openPage(address: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            unopened.value = address
+        }
+    }
+
+    /** Licenses: Lena's own and those of what the app includes ([About.PARTS]); tap one for its terms. */
+    @Composable
+    private fun LicensesPage() {
+        var reading by remember { mutableStateOf<About.Part?>(null) }
+        reading?.let { part ->
+            val terms = remember(part) { part.file?.let { file -> assets.open(file).bufferedReader().use { it.readText() } } }
+            AlertDialog(
+                onDismissRequest = { reading = null },
+                title = { Text(part.name) },
+                text = { Text(terms.orEmpty(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = { reading = null }) { Text("OK") } },
+            )
+        }
+        Group {
+            About.PARTS.forEach { part ->
+                if (part.file != null) Item(null, part.name, part.license) { reading = part }
+                else Item(null, part.name, part.license, trailing = { OpensInBrowser() }) { openPage(part.page) }
+            }
+        }
+        Footnote("Wake word names may be other companies' trademarks. Lena isn't affiliated with them, or with Home Assistant or Google.")
     }
 
     /**
@@ -442,6 +501,7 @@ class SettingsActivity : ComponentActivity() {
                 delay(1_000)
             }
         }
+        AlarmPermissions()
         val list = items.orEmpty()
         if (list.isNotEmpty()) Group {
             list.forEach { item ->
@@ -484,6 +544,53 @@ class SettingsActivity : ComponentActivity() {
         Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30”, “how long is left?”, “cancel my alarm”. " +
             "They ring on this device with the alarm sound, even while it sleeps, and show on the dashboards and the screensaver. " +
             "Say “stop” or tap Stop when one rings; an alarm can snooze for 10 minutes.")
+    }
+
+    /**
+     * What Android has to allow for alarms to ring on time and over the lock screen. It allows both by itself,
+     * so this shows only what someone has turned off, each row opening Android's setting for it.
+     */
+    @Composable
+    private fun AlarmPermissions() {
+        var onTime by remember { mutableStateOf(Timers.allowed(this)) }
+        var overLock by remember { mutableStateOf(Ringing.mayShowScreen(this)) }
+        OnResume {
+            onTime = Timers.allowed(this)
+            overLock = Ringing.mayShowScreen(this)
+        }
+        if (onTime && overLock) return
+        Group {
+            if (!onTime && Compat.asksForExactAlarms) Item(Icons.Outlined.Alarm, "Let alarms ring on time",
+                "Off: Android isn't letting Lena set alarms", trailing = { OpenInAndroid() }) {
+                openForLena(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+            }
+            if (!overLock && Compat.asksForRingingScreen) Item(Icons.Outlined.Alarm, "Show alarms on the lock screen",
+                "Off: a ringing alarm shows only as a notification", trailing = { OpenInAndroid() }) {
+                openForLena(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+            }
+        }
+    }
+
+    /** Opens one of Android's settings at Lena's own page of it. */
+    private fun openForLena(action: String) {
+        try {
+            startActivity(Intent(action, Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Android has no page for this here", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Runs [action] whenever this screen comes back, for what may have changed in Android's settings. */
+    @Composable
+    private fun OnResume(action: () -> Unit) {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        DisposableEffect(owner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) action()
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
     }
 
     /**
@@ -757,6 +864,9 @@ class SettingsActivity : ComponentActivity() {
             Findable("Quick prompts", "shortcuts one tap chips widget prompts", Page.QUICK),
             Findable("Scheduled prompts", "briefing morning schedule repeat daily recurring automatic", Page.SCHEDULED),
             Findable("Alarms and timers", "alarm timer wake up countdown ring snooze kitchen clock", Page.ALARMS),
+            Findable("Privacy policy", "privacy data collected policy", null, Area.ABOUT) { openPage(About.PRIVACY_POLICY) },
+            Findable("Licenses", "license licence open source credits legal notices trademarks", Page.LICENSES),
+            Findable("Source code", "github repository gpl code project", null, Area.ABOUT) { openPage(About.SOURCE_CODE) },
         )
     }
 
@@ -859,16 +969,9 @@ class SettingsActivity : ComponentActivity() {
         var mayInstall by remember { mutableStateOf(Updates.mayInstall(this)) }
 
         // Coming back from Android's settings: see what changed.
-        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        DisposableEffect(owner) {
-            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                    mayInstall = Updates.mayInstall(this@SettingsActivity)
-                    pending = Updates.pending(this@SettingsActivity)
-                }
-            }
-            owner.lifecycle.addObserver(observer)
-            onDispose { owner.lifecycle.removeObserver(observer) }
+        OnResume {
+            mayInstall = Updates.mayInstall(this)
+            pending = Updates.pending(this)
         }
         LaunchedEffect(Unit) {
             if (!upd.checked && pending == null) {
@@ -1400,7 +1503,7 @@ class SettingsActivity : ComponentActivity() {
                             FilterChip(
                                 selected = on,
                                 onClick = { put(sch.copy(days = if (on) sch.days - d.value else sch.days + d.value)) },
-                                label = { Text(d.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault())) },
+                                label = { Text(d.getDisplayName(java.time.format.TextStyle.NARROW, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) },
                                 modifier = Modifier.weight(1f),
                             )
                         }

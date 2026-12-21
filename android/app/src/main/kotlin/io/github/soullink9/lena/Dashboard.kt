@@ -598,6 +598,7 @@ class DashboardActivity : ComponentActivity() {
      * it does nothing else (the volume buttons stay the TV's); otherwise the remote's own buttons are
      * handled by [remote]. Phones and tablets keep Android's usual keys.
      */
+    @SuppressLint("RestrictedApi") // Android's own Activity method; lint reads androidx.core's copy of it as private
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (!tv || event.keyCode in VOLUME_KEYS) return super.dispatchKeyEvent(event)
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
@@ -1018,10 +1019,10 @@ class DashboardActivity : ComponentActivity() {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.clip(RoundedCornerShape(28.dp)).clickable(onClick = onTalk)
+                    modifier = Modifier.clip(RoundedCornerShape(28.dp)).clickable(onClickLabel = "Talk to Lena", onClick = onTalk)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
                 ) {
-                    LenaAvatar(32.dp)
+                    LenaAvatar(32.dp, label = if (narrow) "Talk to Lena" else null)
                     if (!narrow) Column(Modifier.width(180.dp)) {
                         val f = now.feelings
                         Text(listOfNotNull("Lena", f?.mood, f?.moment).joinToString(" · "), style = MaterialTheme.typography.titleSmall,

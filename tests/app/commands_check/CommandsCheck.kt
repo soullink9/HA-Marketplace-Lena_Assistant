@@ -88,6 +88,12 @@ fun main() {
     expect("remind me to set an alarm", "-")
     expect("arm the alarm", "-")
 
+    // Android isn't letting her set alarms: she says so and sets nothing
+    Timers.allow = false
+    expect("set a 10 minute timer", "?")
+    expect("wake me up at 6:45", "?")
+    Timers.allow = true
+
     // While one rings
     Ringing.now.value = Countdown("r", CountdownKind.TIMER, 0)
     expect("Stop", "stop")

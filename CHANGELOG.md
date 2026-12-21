@@ -2,6 +2,17 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+The app is readied for Google Play, though it isn't there yet. Alarms and timers ring as they did.
+
+- **About, in Settings,** now has her **Privacy policy**, the **Licenses** of what she's built with, and her **Source code**. On a TV with no browser, it shows the address instead.
+- **Timers and alarms say when they can't ring.** Android allows them by itself, but where someone has turned that off, a timer or alarm was set and never rang. Now she says so instead, Settings → **Alarms and timers** opens Android's setting for it, and what was set rings again once it's allowed. The same page says when the ringing screen isn't allowed over the lock screen.
+- **The ringing** tells Android 14 and later what it is: an alarm, rather than media playing.
+- **Easier with a screen reader or a remote.** A switch in Settings is one stop rather than two and says that it's a switch, choices say which is selected, section titles are headings, her picture says what it does where it's a button, and the sheet's parts are read one by one.
+- **Report this reply**, for something offensive she said, is built but hidden: it needs an address to write to first.
+- Every build also makes the app bundle Google Play takes, checks that its native code works with 16 KB memory pages, and runs all of Android's lint checks. What's left before publishing, and the answers for Play Console, are in [Publishing on Google Play](docs/development/Google-Play.md).
+
 ## 2026.12.21
 
 Her worries can be snoozed. **Update the integration and the app.**

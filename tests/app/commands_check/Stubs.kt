@@ -27,6 +27,10 @@ object Ringing {
 object Timers {
     val list = mutableListOf<Countdown>()
     private var n = 0
+
+    /** Whether Android would let an alarm ring (Alarms & reminders in its settings). */
+    var allow = true
+    fun allowed(c: Context) = allow
     fun all(c: Context) = list.sortedBy { it.at }
     fun addTimer(c: Context, ms: Long, label: String = ""): Countdown =
         Countdown("${n++}", CountdownKind.TIMER, System.currentTimeMillis() + ms, label.trim(), ms)

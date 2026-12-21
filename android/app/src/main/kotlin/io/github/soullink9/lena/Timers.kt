@@ -92,6 +92,14 @@ object Timers {
     /** What's set now, soonest first. */
     fun all(c: Context): List<Countdown> = items(c).value.orEmpty()
 
+    /**
+     * Whether Android lets Lena set alarms that ring on time. It does by itself (USE_EXACT_ALARM in the
+     * manifest, SCHEDULE_EXACT_ALARM on Android 12, nothing needed on Android 11); where someone has turned
+     * that off, she says so ([Commands], Settings → Alarms and timers) rather than setting one that never rings.
+     */
+    fun allowed(c: Context): Boolean =
+        !Compat.asksForExactAlarms || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
     /** Sets a timer that rings after [durationMs]. */
     fun addTimer(c: Context, durationMs: Long, label: String = "", haId: String = ""): Countdown =
         add(c, Countdown(UUID.randomUUID().toString(), CountdownKind.TIMER, System.currentTimeMillis() + durationMs, label.trim(), durationMs, haId))

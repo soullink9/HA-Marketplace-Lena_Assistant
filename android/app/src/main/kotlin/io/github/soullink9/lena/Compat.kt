@@ -27,6 +27,17 @@ object Compat {
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val onDeviceRecognizer: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    /** Whether Android can say if an app may set exact alarms, which it can refuse (Android 12). */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+    val asksForExactAlarms: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /**
+     * Whether Android wants to know what kind of work the ringing service does, and can say if an app may
+     * open a screen over the lock screen (Android 14).
+     */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val asksForRingingScreen: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
     /** Whether the theme can take its colours from the wallpaper (Android 12). */
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val wallpaperColours: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

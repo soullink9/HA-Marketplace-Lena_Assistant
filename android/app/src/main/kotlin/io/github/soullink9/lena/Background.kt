@@ -245,16 +245,22 @@ class WidgetMoodWorker(context: Context, params: WorkerParameters) : CoroutineWo
 }
 
 /**
- * After a restart or an update Android has forgotten the app's alarms, so they're set again; after an
- * update it also tidies away the downloaded APK.
+ * After a restart or an update Android has forgotten the app's alarms, so they're set again, as they are
+ * once she's allowed to set them after not being ([Timers.allowed]); after an update it also tidies away the downloaded APK.
  */
 class BootReceiver : BroadcastReceiver() {
-    /** The phone started or Lena was updated. */
+    private companion object {
+        /** AlarmManager's constant of the same name, which Android 11 doesn't have (nor ever sends). */
+        const val ALARMS_ALLOWED = "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+    }
+
+    /** The phone started, Lena was updated, or Android lets her set exact alarms again. */
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             Schedules.rescheduleAll(context)
             Timers.rearm(context)
         }
+        if (intent.action == ALARMS_ALLOWED) Timers.rearm(context)
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updates.afterUpdate(context)
     }
 }

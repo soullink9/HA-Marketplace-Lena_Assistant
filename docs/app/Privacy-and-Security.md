@@ -2,7 +2,7 @@
 
 [← Back to README](../../README.md)
 
-Lena is built so that your conversations go to your Home Assistant and nowhere else.
+Lena is built so that your conversations go to your Home Assistant and nowhere else. The short version, also linked in the app under Settings → About, is her [privacy policy](Privacy-Policy.md).
 
 ## What Lena connects to
 

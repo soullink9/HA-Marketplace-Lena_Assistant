@@ -464,6 +464,7 @@ class CameraActivity : ComponentActivity() {
     }
 
     /** On a TV: Menu chooses the view; left and right change camera in the spotlight. */
+    @android.annotation.SuppressLint("RestrictedApi") // Android's own Activity method; lint reads androidx.core's copy of it as private
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Any key brings the bar back for a moment, as a touch does.
         if (event.action == KeyEvent.ACTION_DOWN) showChrome()

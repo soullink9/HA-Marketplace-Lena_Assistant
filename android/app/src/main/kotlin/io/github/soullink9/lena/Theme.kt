@@ -36,12 +36,15 @@ fun LenaTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
-/** Lena's logo as a round avatar, as on the app icon. */
+/**
+ * Lena's logo as a round avatar, as on the app icon. [label] is what a screen reader says, for where the
+ * avatar is a button by itself; elsewhere it's decoration.
+ */
 @Composable
-fun LenaAvatar(size: Dp, modifier: Modifier = Modifier) {
+fun LenaAvatar(size: Dp, modifier: Modifier = Modifier, label: String? = null) {
     Image(
         painter = painterResource(R.drawable.lena_avatar),
-        contentDescription = null,
+        contentDescription = label,
         modifier = modifier.size(size).clip(CircleShape),
     )
 }

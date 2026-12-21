@@ -409,6 +409,7 @@ abstract class RecordingEar : Ear {
      * 200 ms learn its background noise. Returns the raw audio, or nothing if you didn't speak within
      * 7 seconds.
      */
+    @android.annotation.SuppressLint("MissingPermission") // the sheet asks for the microphone before it listens
     private suspend fun record(onLevel: (Float) -> Unit): ByteArray {
         val frame = RATE / 50 // 20 ms
         // Opened by her name: the wake word's microphone, which never closed ([MicRelay]); otherwise its own.

@@ -2,7 +2,11 @@ package io.github.soullink9.lena
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,7 +111,8 @@ fun Item(
 fun SwitchItem(icon: ImageVector?, title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = rowModifier().clickable { onChange(!checked) }.padding(horizontal = 20.dp, vertical = 14.dp),
+        // One thing to a screen reader and to a remote: the row is the switch.
+        modifier = rowModifier().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         if (icon != null) {
             Icon(icon, null, Modifier.size(24.dp))
@@ -117,7 +122,7 @@ fun SwitchItem(icon: ImageVector?, title: String, summary: String?, checked: Boo
             Text(title, style = MaterialTheme.typography.titleMedium)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -140,7 +145,7 @@ fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 20.dp, top = 4.dp))
+        modifier = modifier.padding(start = 20.dp, top = 4.dp).semantics { heading() })
 }
 
 /** A short explanation between groups. */
@@ -177,7 +182,7 @@ fun <T> PickItem(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = can) { onPick(value); open = false }.padding(vertical = 4.dp),
+                            .selectable(value == selected, enabled = can, role = Role.RadioButton) { onPick(value); open = false }.padding(vertical = 4.dp),
                     ) {
                         RadioButton(selected = value == selected, onClick = null, enabled = can, modifier = Modifier.padding(horizontal = 8.dp))
                         Column(Modifier.padding(vertical = 8.dp)) {

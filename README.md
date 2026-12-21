@@ -59,6 +59,7 @@ The other pages here cover everything else:
 | [Wall display tablet](docs/app/Wall-Display-Tablet.md) | An always-on dashboard and photo frame |
 | [Android TV](docs/app/Android-TV.md) | Lena on a TV, the Nvidia Shield included |
 | [Cameras](docs/app/Cameras.md) | Camera mode on a display |
+| [Privacy policy](docs/app/Privacy-Policy.md) | What the app handles and where it goes, in plain words |
 | [App privacy and security](docs/app/Privacy-and-Security.md) | Every connection the app makes, what it stores, and no telemetry |
 | [App troubleshooting](docs/app/Troubleshooting.md) | When the app doesn't hear, answer or connect |
 | [Piper](docs/voice/Piper.md) | An example text-to-speech container |

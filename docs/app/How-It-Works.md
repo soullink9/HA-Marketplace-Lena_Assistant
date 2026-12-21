@@ -216,6 +216,7 @@ What she was doing (the wake word hearing her, a remote's buttons, a camera tryi
 | Internet | To reach your Home Assistant, and GitHub or Gitea for updates. |
 | Microphone | Talking to Lena and the wake word. Asked the first time. Web pages (your dashboards) can't use it. |
 | Notifications | Scheduled prompts, timers and alarms, and house alerts. Asked the first time you open Lena. |
+| Alarms and full-screen notifications | Timers and alarms ring on time, with Stop over the lock screen. Android allows both by itself; if either gets turned off, Settings → Alarms and timers says so and opens the setting. |
 | Run at startup | Sets your scheduled prompts again after the phone restarts. |
 | Change audio settings | Handing the microphone between the wake word and the sheet. It never prompts. |
 | Install apps | Installing an update you downloaded in Settings → Software version → Updates. You allow it in Android's settings, and every install asks you to confirm. |

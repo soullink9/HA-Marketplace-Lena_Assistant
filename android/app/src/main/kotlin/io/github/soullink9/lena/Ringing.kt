@@ -113,6 +113,13 @@ object Ringing {
         Timers.addTimer(c, SNOOZE_MS, item.label.ifBlank { "Snoozed alarm" })
     }
 
+    /**
+     * Whether Android lets the ringing screen open over the lock screen. If not, the notification with Stop
+     * and Snooze still shows and the sound still plays; Settings → Alarms and timers says so.
+     */
+    fun mayShowScreen(c: Context): Boolean =
+        !Compat.asksForRingingScreen || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
     /** The channel: loud, on the lock screen, allowed through as an alarm. */
     fun channel(c: Context) {
         val channel = NotificationChannel(CHANNEL, "Alarms and timers", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -162,7 +169,13 @@ class RingService : Service() {
         }
         running = this
         Ringing.channel(this)
-        startForeground(NOTIFICATION, notification(item), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        // Android 14 and later want the kind of work named: systemExempted is the one for an app that sets
+        // exact alarms and keeps one ringing. Before that the kind isn't checked.
+        if (Compat.asksForRingingScreen) {
+            startForeground(NOTIFICATION, notification(item), ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+        } else {
+            startForeground(NOTIFICATION, notification(item))
+        }
         if (item.kind == CountdownKind.REMINDER) Ringing.chime(this) else play()
         handler.removeCallbacks(giveUp)
         handler.postDelayed(giveUp, Ringing.maxRingMs(item))

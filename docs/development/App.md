@@ -25,7 +25,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Display.kt` | Her clock and the screen saver (`DisplayActivity` and `LenaDream`). |
 | `Slideshow.kt` | The photo frame: loading albums, face-aware framing, transitions, the album picker. |
 | `WakeWord.kt` | The wake word engines (microWakeWord and openWakeWord with LiteRT), the voice check, the listening loop, and the "stop" word (`StopWord`). |
-| `Timers.kt`, `Ringing.kt` | Lena's own timers and alarms: kept on the device and set on Android's alarm clock (`Timers`), ringing as a foreground service with a full-screen Stop and Snooze screen (`Ringing`, `RingService`, `RingActivity`), and the next one for the dashboards and screensaver (`NextCountdown`). |
+| `Timers.kt`, `Ringing.kt` | Lena's own timers and alarms: kept on the device and set on Android's alarm clock (`Timers`), ringing as a foreground service (`systemExempted`, Android's kind for apps that set exact alarms) with a full-screen Stop and Snooze screen (`Ringing`, `RingService`, `RingActivity`), and the next one for the dashboards and screensaver (`NextCountdown`). |
 | `Room.kt`, `DisplaySync.kt` | This display in Home Assistant: registering with the Lena integration, its room, the room's speakers, its speech-to-text engine, the speaker she speaks through and the Speaking first sensor (`Room`, also the device sent to Assist), and keeping in step with the integration (`DisplaySync`): collecting what her tools asked of this display (timers, alarms, reminders, volume, announcements), reporting what's set, and asking for a briefing when someone comes in. |
 | `WakeClaim.kt`, `Presence.kt` | One display answers: when the wake word is heard, the display keeps recording and asks the integration whether it answers (`WakeClaim`), with how loud her name was above the room's own noise (`WakeLevel`); a display that gets no answer in time answers anyway. What this display is doing now, listening, thinking or speaking (`DisplayPhase`), sent to Home Assistant by `DisplaySync` as its Assist satellite's state, with the photo the slideshow is showing (`OnScreen`). `Presence.kt` is plain Kotlin, checked by `tests/app/presence_check`. |
 | `MicRelay.kt` | The wake word's microphone handed straight to the sheet (through a pipe to the recognizer's `EXTRA_AUDIO_SOURCE`, or to Home Assistant's speech-to-text), so it never closes between her name and your question. `MicFeed`: Lena's own microphone piped to the phone's recognizer for every question, so the recognizer never opens the microphone itself (a Galaxy Z Fold6's got only silence that way). |
@@ -53,6 +53,8 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `HaSocket.kt` | A Home Assistant WebSocket connection that stays open (camera mode): calls, subscriptions and pings, on `MiniWebSocket`. |
 | `TvHome.kt`, `TalkActivity.kt` | The TV home's rows (and the Apps row's order and Choose apps), and the Talk to Lena entry for a remote button. |
 | `Tv.kt` | Android TV: whether this is a TV, its screens always dark (`darkOnTv`), and the remote's buttons (OK held or search to talk, Menu for Settings). |
+| `Report.kt` | Report this reply: opens an email with the question and the reply for the person to send. Hidden until it has an address. |
+| `About.kt` | The addresses of the privacy policy and source code, and the list behind Settings → Licenses (keep it in step with `THIRD_PARTY_NOTICES.md`). |
 | `Logs.kt`, `LogsActivity.kt` | Lena's own log file and Settings → Software version → Logs. |
 | `Widgets.kt` | The Quick Settings tile (Talk to Lena) and the home screen widget. |
 | `Markdown.kt` | The small Markdown renderer for the Ask sheet and notifications. |
@@ -67,6 +69,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `res/xml/shortcuts.xml` | The app icon's long-press shortcuts. |
 | `res/xml/lena_widget_info.xml` | The widget's size and description. |
 | `scripts/build_apk.sh`, `scripts/check_apk.py` | Build and name the APK with its `SHA256SUMS`; check it before a release. |
+| `scripts/check_bundle.py` | Checks the app bundle Google Play takes, built beside every APK ([Publishing on Google Play](Google-Play.md)). |
 | `.gitea/workflows/`, `.github/workflows/` | Build on every change and publish releases, on Gitea and on GitHub. See [How the build works](#how-the-build-works). |
 
 ## Versions
@@ -138,7 +141,7 @@ export LENA_KEYSTORE_PASSWORD='your password'
 
 ## How the build works
 
-The same scripts build the app everywhere: `scripts/build_apk.sh` builds and signs the release APK, names it `lena-v<version>.apk` (or `lena-<commit>.apk` for test builds) and writes `SHA256SUMS`; for a release, `scripts/check_apk.py` then checks it the way the app's updater and Android will.
+The same scripts build the app everywhere: `scripts/build_apk.sh` builds and signs the release APK, names it `lena-v<version>.apk` (or `lena-<commit>.apk` for test builds) and writes `SHA256SUMS`; for a release, `scripts/check_apk.py` then checks it the way the app's updater and Android will. It also builds the app bundle for Google Play, checks it (`scripts/check_bundle.py`: 64-bit code that works with 16 KB memory pages), and runs all of Android's lint: an error fails the build, a warning only shows in the report.
 
 - **On Gitea** (where the project lives), `.gitea/workflows/test.yml` builds on every push, in the official `gradle:9.9.4-jdk21` image from Docker Hub. It has Gradle and a JDK but no Android SDK, so `scripts/android_sdk.sh` fetches Google's command-line tools from dl.google.com, checks them against the SHA-256 Google publishes, and installs Android 17's platform (the compile SDK). Nothing comes from GitHub, so it builds when GitHub is down. `tests/app/commands_check/run.sh` uses the Kotlin compiler inside Gradle there, as the image has no `kotlinc`.
 - **On GitHub** (the public mirror), `build.yml` builds each change to the app on GitHub's Ubuntu runner, with the JDK and Android SDK already installed there and Gradle downloaded from gradle.org (checked against its published SHA-256), and keeps the APK and `SHA256SUMS` as the run's artifact.

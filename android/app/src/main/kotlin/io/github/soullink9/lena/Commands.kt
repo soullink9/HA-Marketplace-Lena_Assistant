@@ -94,12 +94,17 @@ object Commands {
         }
     }
 
+    /** Said instead of setting a timer or alarm that Android wouldn't ring ([Timers.allowed]). */
+    private const val NOT_ALLOWED =
+        "Android isn't letting me set alarms, so it wouldn't ring. Open my settings, then Alarms and timers, to allow it."
+
     // ---- Timers --------------------------------------------------------------------------------
 
     /** "set a 10 minute pasta timer", "timer for an hour and a half", "5 min timer". */
     private fun setTimer(c: Context, words: List<String>): String? {
         val (ms, used) = duration(words) ?: return if (words.size <= 4) "For how long? Say, for example, “set a 10 minute timer”." else null
         if (ms < 1_000 || ms > 24 * 3_600_000L) return "Timers can be from a second up to 24 hours."
+        if (!Timers.allowed(c)) return NOT_ALLOWED
         val label = words.filterIndexed { i, w -> i !in used && w !in FILLER && w !in UNITS }.joinToString(" ")
         Timers.addTimer(c, ms, label)
         val said = if (label.isNotBlank()) "$label timer, ${Timers.spoken(ms)}, starting now." else "${Timers.spoken(ms)} timer, starting now."
@@ -177,6 +182,7 @@ object Commands {
     /** "wake me up at 6:45", "set an alarm for 7 pm", "alarm at half past six", "alarm for noon". */
     private fun setAlarm(c: Context, words: List<String>, text: String): String? {
         val (hour, minute) = time(words, morning = text.startsWith("wake me")) ?: return if (words.size <= 5) "For what time? Say, for example, “wake me up at 6:30”." else null
+        if (!Timers.allowed(c)) return NOT_ALLOWED
         val item = Timers.addAlarm(c, hour, minute)
         return "Alarm set for ${Timers.clock(c, item.at)} ${Timers.day(item.at)}."
     }

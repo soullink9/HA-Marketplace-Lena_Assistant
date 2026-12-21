@@ -1,0 +1,62 @@
+# Lena's privacy policy
+
+[← Back to README](../../README.md)
+
+*Last changed December 21, 2026.*
+
+This is the privacy policy of the Lena app for Android phones, tablets and TVs (`io.github.soullink9.lena`), published by soullink9 on [GitHub](https://github.com/soullink9/HA-Marketplace-Lena_Assistant). Lena is a voice assistant for your own Home Assistant. [Privacy and Security](Privacy-and-Security.md) explains the same things in more technical detail.
+
+## In short
+
+- The people who make Lena receive nothing from the app: no recordings, messages, usage data or crash reports.
+- What you say and type goes to the Home Assistant server you connect Lena to, and nowhere else.
+- There are no ads, no analytics and no accounts with us, and nothing is sold or shared.
+
+## What the app handles, and where it goes
+
+| What | Why | Where it goes |
+|---|---|---|
+| **Your voice**, from the microphone | To hear what you ask | Your Home Assistant, which turns it into text. With **On this phone** chosen for hearing you, Android's own on-device recognizer does it and the recording stays on the device. |
+| **What you type or say**, and her answers | To answer you | Your Home Assistant and the assistant you've set up in it. The app keeps no conversation. |
+| **The sound around you**, while the wake word is on | To notice her name | Nowhere. The device listens for the wake word by itself and throws the sound away; only what you say after her name is sent, as above. The wake word is off until you turn it on. |
+| **Your Home Assistant's address and access token** | To connect to it | Kept on the device, the token encrypted. Sent only to your Home Assistant. |
+| **Camera pictures, photos, dashboards and her memory list** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
+| **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
+| **A log of problems** | So you can see what went wrong | Kept on the device, without messages or passwords. It leaves only if you copy or share it. |
+
+Your Home Assistant is a server you, or someone you know, run. What it keeps, and which services it uses in turn, is decided there and isn't covered by this policy.
+
+## Other connections
+
+- **Updates.** When you open the Updates page or tap a button on it, the app asks GitHub (or your own Gitea) for the latest release. GitHub then sees your device's internet address, as any website does, under [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Links and dashboards.** Your dashboards load whatever your Home Assistant's pages contain. Links to other sites open in your browser.
+- **The phone's own voice and speech recognition**, if you choose them, are made by whoever made your device or its speech app, and follow their policies.
+
+## Permissions
+
+- **Microphone:** talking to Lena, and the wake word. Android shows its indicator whenever it's in use, and the app doesn't listen in the background.
+- **Notifications:** scheduled prompts, timers and alarms, and house alerts.
+- **Alarms, and showing over the lock screen:** so a timer or alarm rings on time and you can stop it.
+- **Installing apps:** only for installing Lena's own updates, when you tap Install.
+
+The app never asks for your location, contacts, files or the device's camera.
+
+## Keeping and deleting
+
+Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there, or in the app under **What she remembers**. We hold nothing about you, so there's nothing to ask us to delete.
+
+## Security
+
+Everything the app sends to Home Assistant is encrypted (HTTPS only). **Set up from your phone** serves a page on your home network for up to 15 minutes; what you type there is encrypted on your phone when you scan the code.
+
+## Children
+
+Lena isn't made for children, and we don't knowingly collect anything from anyone, children included.
+
+## Changes
+
+A change to this policy is published on this page, with its date, and every earlier version stays in the project's public history.
+
+## Questions
+
+Open an issue in [Lena's repository](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/issues). Issues are public, so leave out anything private. For a security problem, use **Report a vulnerability** on the repository's [Security tab](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/security), which is private.
