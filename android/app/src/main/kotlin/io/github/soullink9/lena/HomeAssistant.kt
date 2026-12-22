@@ -487,13 +487,19 @@ class HomeAssistant(
     suspend fun syncDisplay(body: JSONObject): JSONObject =
         JSONObject(call("POST", "/api/lena/display/sync", body, readTimeoutMs = 15_000))
 
+    /** What she says first ([briefing]), and whether to listen for an answer after it. */
+    data class SpeaksFirst(val text: String, val listen: Boolean)
+
     /**
-     * Someone came into the room: asks the integration whether there's something to say first (the
-     * morning's briefing, or a worry not yet mentioned here), and returns it, or "" when there's nothing.
+     * Someone came into the room, says [sensor]: asks the integration whether there's something to say first (the
+     * morning's briefing, or a worry not yet mentioned here), and returns it, blank when there's nothing. It looks
+     * again whether they're still there right before it answers, so the answer is to be said at once or not at all.
      */
-    suspend fun briefing(displayId: String): String =
-        JSONObject(call("POST", "/api/lena/display/briefing", JSONObject().put("id", displayId), readTimeoutMs = 120_000))
-            .optString("text")
+    suspend fun briefing(displayId: String, sensor: String): SpeaksFirst {
+        val body = JSONObject().put("id", displayId).put("sensor", sensor).put("listens", true)
+        val reply = JSONObject(call("POST", "/api/lena/display/briefing", body, readTimeoutMs = 120_000))
+        return SpeaksFirst(reply.optString("text"), reply.optBoolean("listen"))
+    }
 
     /**
      * This display heard her name: claims the turn, so only the display that heard best answers (the

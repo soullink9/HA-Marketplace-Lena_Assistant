@@ -136,7 +136,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
-Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there. Anything not collected within 15 minutes is dropped.
+Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
 
 ## Rooms and household
 
@@ -176,6 +176,8 @@ Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. 
 The briefing is written in her words by the conversation agent chosen for alerts (Configure), or Home Assistant's AI Task, from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
 **Written ahead, said at once.** A model can take most of a minute to write a line (longer when it thinks first), so she writes what she'd say first on each display in the background, before anyone comes in: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When someone comes in she says it at once. A line is said only while it's still about the same thing; the morning briefing and a late routine are written again after half an hour, the heads-up by the door after an hour, so the weather and the time in them stay right. Only displays that asked in the last week get lines written ahead (one with a Speaking first sensor asks the first time someone comes in), and nothing is written ahead when nothing writes in her words. Displays that would say the same thing share one line: a welcome home, the morning briefing and a birthday or holiday greeting name the room, so they're written once per room; anything else is written once for every display. And when someone starts talking to her (a display starts listening, or her agent gets a turn from anywhere), a line still being written is stopped and nothing new is written for half a minute after the last turn, so her model answers them first; what was stopped is written again after that.
+
+**In time, or not at all.** Home Assistant tells the display the moment its sensor turns on, and right before a line is said she looks again whether someone's still there: the room's camera person detection when it has one, else its presence (occupancy) sensors, else motion, which counts only for the first 15 seconds because those sensors stay on after someone has walked on. If they've gone, or someone started talking to her meanwhile, she says nothing and keeps the line for the next time someone comes in. So a line that takes a while to write reaches you only if you're still in the room; a presence sensor or a camera sensor makes that surer than motion alone.
 
 **"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
 
@@ -234,7 +236,7 @@ She tells you what she did, once, in passing: the next time she speaks first on 
 
 ## When a display is unavailable
 
-A wall display (a tablet showing Lena's home screen, or the TV app) tells Home Assistant it's one each time it syncs. If one doesn't sync for a minute (it's switched off, lost its Wi-Fi, or another app is in front), its Assist satellite shows **unavailable**, and Home Assistant's log says so once: "The Lena display Kitchen tablet stopped syncing". When it syncs again, it's available and the log says so once more. Announcements, timers and alarms sent while it's away wait for it for 15 minutes.
+A wall display (a tablet showing Lena's home screen, or the TV app) tells Home Assistant it's one each time it syncs. If one doesn't sync for a minute (it's switched off, lost its Wi-Fi, or another app is in front), its Assist satellite shows **unavailable**, and Home Assistant's log says so once: "The Lena display Kitchen tablet stopped syncing". When it syncs again, it's available and the log says so once more. Timers and alarms sent while it's away wait for it for 15 minutes; an announcement is dropped after one.
 
 A phone syncs only after an answer, so its satellite always stays available: it can't be told apart from a phone that's simply in a pocket.
 

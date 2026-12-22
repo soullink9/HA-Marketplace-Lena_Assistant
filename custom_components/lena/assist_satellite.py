@@ -184,6 +184,7 @@ class LenaSatellite(AssistSatelliteEntity):
             data["conversation_id"] = self._conversation_id
         (command,) = self._core.hub.send([self._device()], "announce", data)
         if not await self._core.hub.collected(command, COLLECT_SECONDS):
+            self._core.hub.withdraw(command)  # reported as failed, so it mustn't be said after all
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="announcement_not_collected",

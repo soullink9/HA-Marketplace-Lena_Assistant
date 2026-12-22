@@ -110,14 +110,14 @@ async def test_no_speaking_first_to_an_empty_room(hass: HomeAssistant, hass_clie
     _written(core, None)
     core.welcomes["Alex"] = dt_util.now()
     with patch.object(seeing, "CONFIRM_SECONDS", 0):  # the clock is frozen: waiting no time at all
-        assert await core.briefings.something_to_say(core, device) == ""
+        assert await core.briefings.something_to_say(core, device) == ("", False)
     assert "Alex" in core.welcomes  # still there for when someone does come in
 
     async def walks_in() -> None:
         hass.states.async_set(person, "on", {"friendly_name": "Hall Person detected"})
 
     hass.async_create_task(walks_in(), eager_start=False)  # while she waits for the camera
-    assert await core.briefings.something_to_say(core, device) == "Welcome home, Alex."
+    assert await core.briefings.something_to_say(core, device) == ("Welcome home, Alex.", False)
 
     # Seen a moment ago and gone off: still counts.
     hass.states.async_set(person, "off", {"friendly_name": "Hall Person detected"})
@@ -150,6 +150,30 @@ async def test_someone_in_a_room(hass: HomeAssistant, hass_client, freezer) -> N
     assert core.seeing.someone_in(office) is True
     assert core.seeing.someone_in(ar.async_get(hass).async_create("Attic").id) is None
     assert core.seeing.someone_in(None) is None
+
+
+async def test_here_right_now(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Right before she speaks: a camera's person, then a presence sensor, then motion that isn't old."""
+    core, device, person = await _seeing_lena(hass, hass_client, freezer)
+    here = core.seeing.here_now
+    _later(core, freezer)
+    came = dt_util.utcnow()
+    assert here(device.area_id, came=came) is False
+    hass.states.async_set(person, "on", {"friendly_name": "Hall Person detected"})
+    assert here(device.area_id, came=came) is True
+    hass.states.async_set(person, "off", {"friendly_name": "Hall Person detected"})
+    freezer.tick(timedelta(seconds=seeing.STILL_HERE_SECONDS + 1))
+    assert here(device.area_id, came=came) is False
+    # The display's own sensor, in no room at all.
+    motion = _sensor(hass, "door_motion", "Door motion", None, "on", device_class="motion")
+    came = dt_util.utcnow()
+    assert here(None, motion, came) is True
+    freezer.tick(timedelta(seconds=seeing.MOTION_TRUSTED_SECONDS + 1))
+    assert here(None, motion, came) is False
+    assert here(None, motion) is True
+    presence = _sensor(hass, "desk", "Desk", None, "on", device_class="occupancy")
+    assert here(None, presence, came) is True
+    assert here(None) is None
 
 
 def _server(hass: HomeAssistant) -> MockConfigEntry:

@@ -52,8 +52,15 @@ PET_WORDS = ("animal", "pet", "dog", "cat", "bark", "bird")
 RECENT_MINUTES = 10
 # A person seen in the room this recently counts when a display's motion sensor fires.
 JUST_SEEN_SECONDS = 90
+# Just before she speaks: a sensor that went off this recently may still mean someone's there (it flickers).
+STILL_HERE_SECONDS = 10
+# A motion sensor stays on for a while after the last movement, so for this long after someone came in it's
+# trusted, and no longer: they may have walked on.
+MOTION_TRUSTED_SECONDS = 15
 # The room's own sensors that say someone's there, for rooms without a camera's person detection.
 ROOM_CLASSES = ("occupancy", "presence", "motion")
+# What a sensor says when someone's there (the app takes the same ones for its Speaking first sensor).
+PRESENT_STATES = {"on", "home", "detected", "occupied"}
 # Sensors still settling after Lena starts (Home Assistant starting): their changes aren't detections.
 STARTUP_SECONDS = 30
 # A pet seen this recently is home (pets sleep where no camera sees them).
@@ -287,6 +294,44 @@ class Seeing:
         if room := self._room_sensors(area_id):
             return _on_lately(self.hass, room, now, self.since)
         return None
+
+    def here_now(self, area_id: str | None, sensor: str | None = None, came: datetime | None = None) -> bool | None:
+        """Whether someone's in the room at this very moment, looked at right before she speaks: stricter than
+        [someone_in], which counts a person seen a minute and a half ago. The camera's person detection decides
+        when the room has one; else its occupancy and presence sensors; else motion. [sensor] is the one the
+        display itself watches, which may not be in the room's area. With [came], when they came in, motion only
+        counts for MOTION_TRUSTED_SECONDS: those sensors stay on after someone has walked on. None when nothing
+        can tell.
+        """
+        now = dt_util.utcnow()
+
+        def on(sensors: list[str]) -> bool:
+            return any(
+                (s := self.hass.states.get(e)) is not None
+                and (
+                    s.state in PRESENT_STATES
+                    or (s.last_changed > self.since and now - s.last_changed <= timedelta(seconds=STILL_HERE_SECONDS))
+                )
+                for e in sensors
+            )
+
+        if area_id and (cameras := self._sensors_in(area_id, PERSON)):
+            return on(cameras)
+        room = self._room_sensors(area_id) if area_id else []
+        if sensor and sensor not in room and self.hass.states.get(sensor) is not None:
+            room.append(sensor)
+        if not room:
+            return None
+
+        def says_presence(entity_id: str) -> bool:
+            state = self.hass.states.get(entity_id)
+            return state is not None and state.attributes.get("device_class") in ("occupancy", "presence")
+
+        if presence := [e for e in room if says_presence(e)]:
+            return on(presence)
+        if came is not None and now - came > timedelta(seconds=MOTION_TRUSTED_SECONDS):
+            return False
+        return on(room)
 
     async def someone_there(self, area_id: str | None) -> bool:
         """Whether a person came in, for a display's motion sensor that just fired: True when the room has no

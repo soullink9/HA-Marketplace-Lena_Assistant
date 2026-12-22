@@ -16,6 +16,8 @@ Talking to Lena is a conversation: quicker answers, and you can cut in. **Update
 
 - Lena HA Integration: Need to update
 - Lena Android App: Need to update
+- **In time, or not at all.** She no longer talks to a room you've already left. A display now hears from Home Assistant the moment you walk in, where it used to look every 3 seconds. Right before she speaks she looks again whether you're still there, by the room's camera, its presence sensor, or motion that's only just been seen. If you've walked on she keeps the line for the next time you come in, where it used to count as said. A line that took too long to write is kept the same way ([Speaking first](docs/home-assistant/Integration.md#speaking-first)).
+- **Late announcements aren't said.** An announcement a wall display couldn't take within a minute (it was off, or another app was in front) is dropped, where it used to be said up to 15 minutes later. Timers, alarms and phones work as before.
 
 ## 2026.12.22
 

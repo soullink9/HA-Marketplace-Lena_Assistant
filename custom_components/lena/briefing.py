@@ -23,6 +23,10 @@ this order, the first that applies:
 - The seasons: the first frost or snow of the winter, a solstice or equinox, the clocks changing.
 - Batteries and filters running low: at most once a week, or when one is about to run out.
 
+In time, or not at all: right before a line is said she looks again whether someone's still in the room
+(seeing.here_now). If they've gone, or it took so long to write that the motion no longer says anything, it isn't
+said and is kept for the next time someone comes in.
+
 First, when the display's room has a camera that tells people apart (Configure > Cameras), the motion has to
 be a person: she waits a few seconds for the camera to see one, and a pet, a shadow or an empty room gets
 nothing (seeing.someone_there).
@@ -61,6 +65,7 @@ from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
 from .replies import as_dict, as_list, as_str
 from .runtime import loaded_core
+from .seeing import MOTION_TRUSTED_SECONDS
 
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module (directly or through hub.py)
@@ -131,7 +136,6 @@ class Briefings:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.briefings")
         # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso, "asked": iso}
         self._said: dict[str, dict[str, Any]] = {}
-        self._lock = asyncio.Lock()
         self._ready: dict[str, Ready] = {}  # device id -> the line written ahead for it (shared when the same)
         self._saying: set[asyncio.Task[str]] = set()  # lines a display is waiting for: never stopped
         self._preparing: asyncio.Task[None] | None = None
@@ -202,49 +206,81 @@ class Briefings:
     def _save(self) -> None:
         self._store.async_delay_save(lambda: {"displays": self._said}, 5)
 
-    async def something_to_say(self, core: LenaCore, device: dr.BaseDeviceEntry) -> str:
-        """What to say on [device] as someone comes in, or "" (most of the time). Written ahead when it could
-        be ([prepare_soon]), else now. A follow-up asked with listening is said through the display's
-        announcement instead, so it can listen, and "" comes back.
+    async def something_to_say(
+        self, core: LenaCore, device: dr.BaseDeviceEntry, sensor: str | None = None, listens: bool = False
+    ) -> tuple[str, bool]:
+        """What to say on [device] as someone comes in, and whether to listen for an answer after it, or
+        ("", False) most of the time. [sensor]: the one the display watches, which just saw someone.
+
+        In time, or not at all: her line was usually written ahead ([prepare_soon]); one that wasn't is written
+        now, and either way, right before it's said, she looks again whether someone's still there
+        (seeing.here_now). If they've gone it isn't said and doesn't count as said: the line is kept for the
+        next time someone comes in. The same when someone started talking to her meanwhile, or another display
+        said it first.
+
+        An app that can't [listens] itself (before this version) gets a line to listen after through the
+        display's announcement, and "" here.
         """
         # Motion isn't always a person: when the room's camera tells people apart, she waits a moment for it to
         # see one, and says nothing to a pet or an empty room (seeing.py).
         if not await core.seeing.someone_there(device.area_id):
-            return ""
-        async with self._lock:  # two sensors at once never both get the briefing
-            now = dt_util.now()
-            said = self._said.setdefault(device.id, {})
-            if said.get("asked", "")[:10] != now.date().isoformat():
-                said["asked"] = now.isoformat()  # this display watches a sensor: write ahead for it
-                self._save()
-            reported = core.hub.reported.get(device.id) if core.hub else None
-            busy = bool(reported and reported.phase not in (None, "idle"))
-            plan = self._plan(core, device, now, busy)
-            if plan is None:
-                return ""
-            plan.mark()
-            ready = self._ready.pop(device.id, None)
-            if ready and ready.usable(plan, now):
-                self._saying.add(ready.task)  # hold() leaves it be: this display is waiting for it
-                try:
-                    text = await ready.task
-                finally:
-                    self._saying.discard(ready.task)
-            else:
-                text = await plan.write()
-            if plan.celebrate:
-                await core.around.celebrate()
-            if text:
-                said["last"] = now.isoformat()
-                self._save()
-                note_spoken(core, now, plan.kind, device.name_by_user or device.name or "", text)
-            self.prepare_soon(core)  # the next thing, if there is one
-            if text and plan.listen:
-                core.hub.send([device], "announce", {"message": text, "listen": True, "chime": False})
-                return ""
-            if text:
-                core.hub.note_said(device.id, text)
-            return text
+            return "", False
+        came = dt_util.utcnow()
+        now = dt_util.now()
+        said = self._said.setdefault(device.id, {})
+        if said.get("asked", "")[:10] != now.date().isoformat():
+            said["asked"] = now.isoformat()  # this display watches a sensor: write ahead for it
+            self._save()
+        plan = self._plan(core, device, now, self._busy(core, device))
+        if plan is None:
+            return "", False
+        ready = self._ready.get(device.id)
+        if ready is None or not ready.usable(plan, now):
+            ready = self._write(plan)
+            self._ready[device.id] = ready
+        self._saying.add(ready.task)  # hold() leaves it be: this display is waiting for it
+        try:
+            await asyncio.wait([ready.task])
+        finally:
+            self._saying.discard(ready.task)
+        # Nothing below waits until it's marked as said, so two displays never both say it.
+        now = dt_util.now()
+        still = self._plan(core, device, now, self._busy(core, device))
+        if still is None or still.same != plan.same:
+            return "", False
+        here = core.seeing.here_now(device.area_id, sensor, came)
+        if here is None:  # nothing can tell: only while they've only just come in
+            here = dt_util.utcnow() - came <= timedelta(seconds=MOTION_TRUSTED_SECONDS)
+        if not here:
+            _LOGGER.debug("They've left %s: keeping what she'd say (%s) for the next time", device.name, plan.kind)
+            return "", False
+        if self._ready.get(device.id) is ready:
+            del self._ready[device.id]
+        text = ready.task.result()
+        still.mark()
+        if text:
+            said["last"] = now.isoformat()
+            self._save()
+            note_spoken(core, now, plan.kind, device.name_by_user or device.name or "", text)
+        if still.celebrate:
+            self.hass.async_create_task(core.around.celebrate())
+        self.prepare_soon(core)  # the next thing, if there is one
+        if text and still.listen and not listens:
+            core.hub.send([device], "announce", {"message": text, "listen": True, "chime": False})
+            return "", False
+        if text:
+            core.hub.note_said(device.id, text)
+        return text, bool(text and still.listen)
+
+    def _busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+        """Whether someone's talking to her on this display right now."""
+        reported = core.hub.reported.get(device.id) if core.hub else None
+        return bool(reported and reported.phase not in (None, "idle"))
+
+    def _write(self, plan: Plan) -> Ready:
+        """Starts writing a plan's line in the background."""
+        task = self.hass.async_create_background_task(plan.write(), f"Lena writing: {plan.kind}")
+        return Ready(plan.kind, plan.key, dt_util.now(), task, plan.room)
 
     def _plan(
         self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime, busy: bool, ahead: bool = False
@@ -417,30 +453,23 @@ class Briefings:
                 asked = dt_util.parse_datetime(self._said.get(device.id, {}).get("asked") or "")
                 if asked is None or now - asked > timedelta(days=ASKED_DAYS):
                     continue
-                async with self._lock:
-                    plan = self._plan(core, device, dt_util.now(), busy=False, ahead=True)
-                    ready = self._ready.get(device.id)
-                    if plan is None:
-                        self._ready.pop(device.id, None)
-                        continue
-                    if ready and ready.usable(plan, dt_util.now()):
-                        continue
-                    # Another display that would say the same thing already has it: one line for both.
-                    shared = next(
-                        (r for r in self._ready.values() if r.usable(plan, dt_util.now())),
-                        None,
-                    )
-                    if shared is not None:
-                        self._ready[device.id] = shared
-                        continue
-                    ready = Ready(
-                        plan.kind,
-                        plan.key,
-                        dt_util.now(),
-                        self.hass.async_create_background_task(plan.write(), f"Lena writing ahead: {plan.kind}"),
-                        plan.room,
-                    )
-                    self._ready[device.id] = ready
+                plan = self._plan(core, device, dt_util.now(), busy=False, ahead=True)
+                ready = self._ready.get(device.id)
+                if plan is None:
+                    self._ready.pop(device.id, None)
+                    continue
+                if ready and ready.usable(plan, dt_util.now()):
+                    continue
+                # Another display that would say the same thing already has it: one line for both.
+                shared = next(
+                    (r for r in self._ready.values() if r.usable(plan, dt_util.now())),
+                    None,
+                )
+                if shared is not None:
+                    self._ready[device.id] = shared
+                    continue
+                ready = self._write(plan)
+                self._ready[device.id] = ready
                 await asyncio.wait([ready.task])
             if not self._again:
                 return
@@ -843,8 +872,9 @@ async def morning_briefing(core: LenaCore, device: dr.BaseDeviceEntry) -> str:
 
 
 class LenaBriefingView(HomeAssistantView):
-    """POST /api/lena/display/briefing {"id"}: someone came into the display's room. Answers {"text"}:
-    what to say, or "" for nothing.
+    """POST /api/lena/display/briefing {"id", "sensor", "listens"}: someone came into the display's room, says the
+    sensor it watches. Answers {"text", "listen"}: what to say, or "" for nothing, and whether to listen for an
+    answer after it (only when the app says it "listens").
     """
 
     url = "/api/lena/display/briefing"
@@ -868,4 +898,8 @@ class LenaBriefingView(HomeAssistantView):
         )
         if device is None:
             return self.json_message("Not a registered display", status_code=404)
-        return self.json({"text": await core.briefings.something_to_say(core, device)})
+        sensor = body.get("sensor")
+        text, listen = await core.briefings.something_to_say(
+            core, device, sensor if isinstance(sensor, str) and sensor else None, body.get("listens") is True
+        )
+        return self.json({"text": text, "listen": listen})

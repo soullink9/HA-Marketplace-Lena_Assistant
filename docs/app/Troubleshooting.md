@@ -115,7 +115,8 @@ She should start speaking once her first sentence is written. If she still speak
 
 - The first time a display asks after the integration is updated (or after a week without asking), the line is written while you wait. From then on she writes it ahead, so it's ready when you come in.
 - She writes ahead only with an agent chosen under Configure → **Write alerts in her words with** (or an AI Task). If that agent is slow even in the background, see [Performance tuning](../home-assistant/Performance-Tuning.md).
-- The display looks at its sensor every 3 seconds while Lena is on screen, so allow a moment after the sensor turns on.
+- Home Assistant tells the display the moment its sensor turns on. While that connection is down (Home Assistant restarting) it looks every 3 seconds instead.
+- She looks again right before she speaks, and says nothing when you've already left. A motion sensor stays on for a while after you've gone, so she trusts it only for the first 15 seconds; a presence (occupancy) sensor, or a camera that tells people apart, lets her take longer when you stay in the room.
 
 ## No scheduled prompt notifications
 

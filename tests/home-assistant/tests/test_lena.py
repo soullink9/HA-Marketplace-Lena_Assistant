@@ -1229,7 +1229,7 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     assert "text" in reply
 
     async def briefing() -> str:
-        return await core.briefings.something_to_say(core, device)
+        return (await core.briefings.something_to_say(core, device))[0]
 
     core.briefings._said.clear()
     # The house's own clock (tests run in Home Assistant's test time zone, not UTC).

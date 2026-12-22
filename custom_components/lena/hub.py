@@ -40,6 +40,10 @@ KEEP_SECONDS = 15 * 60  # a command no display collected in this long is dropped
 # A wall display syncs every 3 seconds while it shows her, and every 30 after a failed sync. Two failed syncs
 # in a row, or a minute with another app in front or the screen off, and it can't take an announcement.
 OFFLINE_SECONDS = 60
+# On a wall display an announcement is for whoever's in the room now: one it couldn't take within this long (off,
+# another app in front) is dropped, rather than said to an empty room when the display is back. A phone, which only
+# collects after an answer, shows it as a notification then, so there it's kept like any other command.
+ANNOUNCE_SECONDS = 60
 KINDS = ("timer", "alarm", "reminder")
 # What a display can be doing, in the words of Home Assistant's Assist satellite states.
 PHASES = ("idle", "listening", "processing", "responding")
@@ -158,9 +162,13 @@ class Hub:
             command = Command(self._seq, device.id, kind, data)
             self._queue.append(command)
             sent.append(command)
-            if kind == "announce" and data.get("message"):
-                self.note_said(device.id, str(data["message"]))
         return sent
+
+    @callback
+    def withdraw(self, command: Command) -> None:
+        """Takes back a command its display hasn't collected, so it isn't done later."""
+        if not command.collected.is_set() and command in self._queue:
+            self._queue.remove(command)
 
     @callback
     def note_said(self, device_id: str, text: str) -> None:
@@ -188,13 +196,23 @@ class Hub:
             after = 0
         mine = [c for c in self._queue if c.device_id == device_id and c.seq > after]
         for command in mine:
+            # What she says there is in her context from when the display takes it, not from when it was sent: one
+            # that never got there wasn't said.
+            if command.type == "announce" and command.data.get("message") and not command.collected.is_set():
+                self.note_said(device_id, str(command.data["message"]))
             command.collected.set()
         return [c.as_dict() for c in mine], self._seq
 
     def _drop_old(self) -> None:
-        """Forgets commands nobody collected in time."""
-        oldest = time.time() - KEEP_SECONDS
-        self._queue = [c for c in self._queue if c.at >= oldest]
+        """Forgets commands nobody collected in time: an announcement to a wall display soon, the rest later."""
+
+        def keep(command: Command) -> float:
+            reported = self.reported.get(command.device_id)
+            on_a_wall = reported is not None and reported.wall
+            return ANNOUNCE_SECONDS if command.type == "announce" and on_a_wall else KEEP_SECONDS
+
+        now = time.time()
+        self._queue = [c for c in self._queue if now - c.at <= keep(c)]
 
     # ---- What displays have ------------------------------------------------------------------
 

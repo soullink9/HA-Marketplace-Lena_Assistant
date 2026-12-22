@@ -7,8 +7,15 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,8 +30,8 @@ import org.json.JSONObject
  * A wall display syncs every few seconds while one of Lena's screens is showing ([watch]); any device
  * syncs right after each answer ([now]), which is when her tools have just run.
  *
- * On a wall display it also watches the Speaking first sensor: someone coming into the room asks the
- * integration whether there's something to say (the morning's briefing, a worry not yet mentioned here),
+ * On a wall display it also watches the Speaking first sensor ([Doorway]): someone coming into the room asks
+ * the integration whether there's something to say (the morning's briefing, a worry not yet mentioned here),
  * and she says it.
  */
 object DisplaySync {
@@ -46,11 +53,13 @@ object DisplaySync {
                 // next poll, so a light following its Assist satellite keeps up with her.
                 val changed = Channel<Unit>(Channel.CONFLATED)
                 val stop = DisplayPhase.listen { changed.trySend(Unit) }
+                val doorway = Doorway(a, this)
                 try {
-                    var sensorWas: Boolean? = null
+                    launch { doorway.follow() }
                     while (true) {
                         val ok = runCatching { sync(a, from) }.isSuccess
-                        sensorWas = runCatching { watchSensor(a, sensorWas) }.getOrDefault(sensorWas)
+                        // Only while Home Assistant isn't telling it about the sensor itself.
+                        if (!doorway.told) runCatching { doorway.look() }
                         withTimeoutOrNull(if (ok) POLL_MS else AFTER_FAILURE_MS) { changed.receive() }
                     }
                 } finally {
@@ -227,23 +236,97 @@ object DisplaySync {
             .build()
         runCatching { c.getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification) }
     }
+}
 
-    /**
-     * Speaking first: when the sensor turns on (someone came in), asks whether there's something to say
-     * and says it. The integration decides what and how often, so it never repeats itself. Returns the
-     * sensor's state for next time.
-     */
-    private suspend fun watchSensor(c: Context, was: Boolean?): Boolean? {
-        val sensor = Room.briefingSensor(c)
-        if (sensor.isBlank() || Busy.talking) return was
-        val ha = HomeAssistant.from(c) ?: return was
-        val state = ha.state(sensor)
-        val on = state == "on" || state == "home" || state == "detected" || state == "occupied"
-        if (on && was == false) {
-            val text = runCatching { ha.briefing(Room.id(c)) }.getOrDefault("")
-            if (text.isNotBlank()) say(c, text, listen = false, AskActivity.From.DASHBOARD.takeIf { c is DashboardActivity })
+/**
+ * Speaking first on a wall display: when the sensor turns on (someone came in), asks whether there's something to
+ * say and says it. The integration decides what and how often, so she never repeats herself.
+ *
+ * Home Assistant tells it about the sensor the moment it changes ([follow]), so she can speak as someone walks in
+ * and not seconds later, when they may have walked on. While that connection is down it asks every few seconds
+ * instead ([look]), as part of the display's sync. All of it runs on the main thread, in [scope], which ends when
+ * the screen isn't showing any more.
+ */
+private class Doorway(private val c: Context, private val scope: CoroutineScope) {
+    /** Whether Home Assistant is telling it about the sensor as it changes. */
+    var told = false
+        private set
+    private var on: Boolean? = null
+    private var asking: Job? = null
+
+    /** Keeps a connection open that tells it about the sensor, and opens it again after a while when it ends. */
+    suspend fun follow() {
+        while (true) {
+            val sensor = Room.briefingSensor(c)
+            if (sensor.isNotBlank() && HomeAssistant.from(c) != null) {
+                try {
+                    hear(sensor)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The sync asks for the sensor's state meanwhile, and logs a Home Assistant that's down.
+                    Logs.i("Display", "Not hearing about the Speaking first sensor right now: ${e.message}")
+                }
+            }
+            delay(AFTER_MS)
         }
-        return on
+    }
+
+    /** Listens to [sensor] until the connection ends, or another sensor is chosen in Settings. */
+    private suspend fun hear(sensor: String) {
+        // Opening can't be stopped halfway, so leaving the screen meanwhile never leaves one open.
+        var opened: HaSocket? = null
+        try {
+            withContext(Dispatchers.IO + NonCancellable) { opened = HaSocket.open(c) }
+            val socket = opened ?: return
+            socket.subscribe(JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray(listOf(sensor)))) { event ->
+                stateIn(event, sensor)?.let { state -> scope.launch(Dispatchers.Main) { seen(state) } }
+            }
+            told = true
+            while (!socket.closed && Room.briefingSensor(c) == sensor) delay(CHECK_MS)
+        } finally {
+            told = false
+            withContext(Dispatchers.IO + NonCancellable) { opened?.close() }
+        }
+    }
+
+    /** The state an event of subscribe_entities says [sensor] has: "a" its first one, "c" a new one ("+"), else null. */
+    private fun stateIn(event: JSONObject, sensor: String): String? {
+        val now = event.optJSONObject("a")?.optJSONObject(sensor)
+            ?: event.optJSONObject("c")?.optJSONObject(sensor)?.optJSONObject("+")
+        return now?.takeIf { it.has("s") }?.optString("s") // a change of attributes alone has no "s"
+    }
+
+    /** Asks Home Assistant for the sensor's state once. */
+    suspend fun look() {
+        val sensor = Room.briefingSensor(c)
+        if (sensor.isBlank()) return
+        HomeAssistant.from(c)?.state(sensor)?.let { seen(it) }
+    }
+
+    /** The sensor's state is [state]: when it just turned on, someone came in. */
+    private fun seen(state: String) {
+        val was = on
+        on = state in SOMEONE
+        // Not while she's being talked to, nor while the last question is still being answered.
+        if (on != true || was != false || Busy.talking || asking?.isActive == true) return
+        asking = scope.launch { runCatching { speakFirst(Room.briefingSensor(c)) } }
+    }
+
+    /** Asks what there is to say, and says it unless someone started talking to her meanwhile. */
+    private suspend fun speakFirst(sensor: String) {
+        val said = HomeAssistant.from(c)?.briefing(Room.id(c), sensor) ?: return
+        if (said.text.isBlank() || Busy.talking) return
+        DisplaySync.say(c, said.text, said.listen, AskActivity.From.DASHBOARD.takeIf { c is DashboardActivity })
+    }
+
+    private companion object {
+        /** What a sensor says when someone's there (the integration's seeing.py takes the same ones). */
+        val SOMEONE = setOf("on", "home", "detected", "occupied")
+        /** How long after a connection ends, or can't be opened, before the next one. */
+        const val AFTER_MS = 30_000L
+        /** How often it checks that the connection is open and the sensor still the chosen one. */
+        const val CHECK_MS = 5_000L
     }
 }
 

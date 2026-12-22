@@ -195,7 +195,7 @@ async def test_tells_when_speaking_first(hass: HomeAssistant, hass_client, freez
         return None
 
     core.in_her_words = unwritten  # type: ignore[method-assign]
-    said = await core.briefings.something_to_say(core, device)
+    said, _ = await core.briefings.something_to_say(core, device)
     assert said == (
         "I noticed you always turn on Kitchen light at 30% around 9:30 PM on weekdays, so I've started doing it for "
         "you. Tell me if you'd rather I didn't."
