@@ -92,5 +92,9 @@ SIGNAL_AVAILABLE = "lena_available"
 # Assist satellite shows it.
 SIGNAL_PHASE = "lena_phase"
 
+# Fired just before she does something in the house on her own (takeover.Deed), with why, and with the context
+# of everything she then calls, so Home Assistant's Activity shows it as hers (logbook.py).
+EVENT_ACTED = "lena_acted"
+
 # Moments she can set herself with the feel tool; the rest come from the house.
 HOUSE_MOMENTS = {"Worried", "Relieved"}

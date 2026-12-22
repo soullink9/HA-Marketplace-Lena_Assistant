@@ -12,9 +12,15 @@ from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import Context, HomeAssistant, SupportsResponse
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+    async_mock_service,
+)
 
 from custom_components.lena import async_migrate_entry, briefing, duties, takeover
+from custom_components.lena.const import EVENT_ACTED
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
@@ -87,8 +93,12 @@ async def test_comfort(hass: HomeAssistant, freezer) -> None:
 
     hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
     closed = async_mock_service(hass, "cover", "close_cover")
+    acted = async_capture_events(hass, EVENT_ACTED)
     assert await core.duties.comfort(hot=False) == []  # not freezing tonight
+    assert acted == []
     assert await core.duties.comfort(hot=True) == ["Blinds"]
+    assert [e.data["message"] for e in acted] == ["closing the blinds: it's going to be hot today (90°F)"]
+    assert acted[0].context is closed[-1].context and core.takeover.mine(closed[-1].context)
     assert closed[-1].data == {"entity_id": "cover.blinds"}
     forecast.update(temperature=60, templow=28)
     assert await core.duties.comfort(hot=True) == []
@@ -207,6 +217,7 @@ async def test_gentle_mornings_ask_first(hass: HomeAssistant, freezer) -> None:
     assert await core.duties.gentle_mornings(today.replace(hour=6, minute=30)) == [bedroom]
     assert await core.duties.gentle_mornings(today.replace(hour=6, minute=40)) == [bedroom]
     assert [c.data["brightness_pct"] for c in brighter] == [5, 55]
+    assert brighter[0].context is brighter[1].context  # one morning, one line in Activity
     hass.states.async_set("light.bedside", "on", {"brightness": 40}, context=PERSON)
     await hass.async_block_till_done()
     assert await core.duties.gentle_mornings(today.replace(hour=6, minute=41)) == []

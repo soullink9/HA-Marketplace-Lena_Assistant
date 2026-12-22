@@ -235,7 +235,8 @@ class AroundTheHouse:
         """Runs the script or scene chosen to celebrate with (Configure), if one is."""
         if target := self.core.opt(CONF_CELEBRATE):
             try:
-                await self.hass.services.async_call("homeassistant", "turn_on", {"entity_id": target}, blocking=False)
+                deed = self.core.takeover.deed("celebrating: it's a special day")
+                await deed.act("homeassistant", "turn_on", {"entity_id": target}, blocking=False)
             except Exception:  # noqa: BLE001 - a celebration without its lights is still one
                 _LOGGER.warning("Couldn't run %s to celebrate", target, exc_info=True)
 

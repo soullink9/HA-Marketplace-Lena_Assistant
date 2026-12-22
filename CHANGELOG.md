@@ -2,6 +2,20 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+Home Assistant's Activity says when it was Lena. **Update the integration.**
+
+- **What she does on her own says "Via Lena"** in Home Assistant's Activity, with her icon. Curtains she closed used to say only "Via Cover", so there was no telling it was her. It covers the habits she's taken over and everything she looks after: closing up, the blinds, dimming before bed, empty rooms, the pet's lamp, gentle mornings, the heating, lights for a film, pausing for a call, and the scene or script she celebrates with ([Taking over](docs/home-assistant/Integration.md#taking-over)).
+- **And why.** She has a line of her own there each time: "Lena: closing the blinds: it's going down to 20°F tonight", "Lena: doing your usual: turn on the Kitchen light at 30% around 9:30 PM on weekdays".
+- It starts with this version: what she did before can't be marked afterwards.
+- **Celebrating isn't a habit of yours.** Lights that the scene or script she celebrates with switched on could count as switched on by someone in the house, when she learns your habits. They're hers now.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.21.7)
+
 ## 2026.12.21.7
 
 Live cameras on the TV and the tablets, H.265 ones too. **Update the app.**

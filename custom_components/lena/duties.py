@@ -52,6 +52,7 @@ from homeassistant.util import dt as dt_util
 
 from . import brain, history
 from .const import CONF_BEDROOMS, CONF_BEDTIME, CONF_COMFORT_COVERS, CONF_DUTIES, CONF_PET_LAMP, DOMAIN
+from .takeover import Deed
 
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module
@@ -110,6 +111,7 @@ class Duties:
         self.wakes: dict[str, dict[str, int]] = {}  # bedroom area -> {day: minute its first light went on}
         self.wake_times: dict[str, dict[str, int]] = {}  # bedroom area -> learned {group: minute}
         self.brightening: dict[str, str] = {}  # bedroom area -> the morning she's brightening it
+        self._mornings: dict[str, Deed] = {}  # bedroom area -> this morning's brightening, one deed for all its steps
         self.paused_heat: dict[str, str] = {}  # climate -> the mode it was in before she paused it
         self.movie: dict[str, dict[str, Any]] = {}  # area -> {"player", "lights": {light: brightness before}}
         self.paused_for_call: dict[str, list[str]] = {}  # phone state sensor -> the players she paused
@@ -266,12 +268,13 @@ class Duties:
         self.did.append({"at": now.isoformat(), "what": what, "told": False})
         self._save()
 
-    async def _turn_off(self, entity_ids: list[str]) -> list[str]:
-        """Turns these off as herself. Returns the names of what she turned off."""
+    async def _turn_off(self, entity_ids: list[str], why: str) -> list[str]:
+        """Turns these off as herself ([why]: see takeover.Deed). Returns the names of what she turned off."""
+        deed = self.core.takeover.deed(why)
         names = []
         for entity_id in entity_ids:
             try:
-                await self.core.takeover.act(entity_id.split(".", 1)[0], "turn_off", {"entity_id": entity_id})
+                await deed.act(entity_id.split(".", 1)[0], "turn_off", {"entity_id": entity_id})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't turn off %s: %s", entity_id, err)
                 continue
@@ -311,7 +314,7 @@ class Duties:
         """Turns off the lights and fans left on, if everyone's still out. Returns their names."""
         if not self.allowed("close_up") or self.core._home_counts()[0] != 0:
             return []
-        names = await self._turn_off(self._on_now())
+        names = await self._turn_off(self._on_now(), "closing up: everyone's out")
         if names:
             self._did(f"everyone was out, so you turned off {brain.joined(names)}")
         return names
@@ -356,13 +359,14 @@ class Duties:
             if not isinstance(low, (int, float)) or low > FREEZING.get(unit, FREEZING["°C"]):
                 return []
             why = f"it's going down to {low:g}{unit} tonight"
+        deed = self.core.takeover.deed(f"closing the blinds: {why}")
         names = []
         for entity_id in covers:
             state = self.hass.states.get(entity_id)
             if state is None or state.state != "open" or entity_id in self.core.takeover.never_touch():
                 continue
             try:
-                await self.core.takeover.act("cover", "close_cover", {"entity_id": entity_id})
+                await deed.act("cover", "close_cover", {"entity_id": entity_id})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't close %s: %s", entity_id, err)
                 continue
@@ -430,6 +434,7 @@ class Duties:
             return []
         self.wound_down = evening
         self._save()
+        deed = self.core.takeover.deed("dimming the lights: it's nearly bedtime")
         names = []
         for entity_id in self._on_now(domains=("light",)):
             state = self.hass.states.get(entity_id)
@@ -437,7 +442,7 @@ class Duties:
             if state is None or not isinstance(brightness, (int, float)) or brain.brightness_step(brightness) <= 50:
                 continue
             try:
-                await self.core.takeover.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": 50})
+                await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": 50})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't dim %s: %s", entity_id, err)
                 continue
@@ -519,8 +524,14 @@ class Duties:
             dimmed.append(area)
         return dimmed
 
+    def _room(self, area: str) -> str:
+        """An area as words: "the Kitchen"."""
+        found = ar.async_get(self.hass).async_get_area(area)
+        return f"the {found.name}" if found else "a room"
+
     async def _warn(self, area: str, on: list[str]) -> None:
         """Dims the room's lights (those that can be), and switches off in two minutes if nothing moves."""
+        deed = self.core.takeover.deed(f"dimming the lights in {self._room(area)}: it's been empty for half an hour")
         lights: dict[str, Any] = {}
         for entity_id in on:
             state = self.hass.states.get(entity_id)
@@ -528,7 +539,7 @@ class Duties:
             lights[entity_id] = brightness
             if entity_id.startswith("light.") and isinstance(brightness, (int, float)) and brightness > 51:
                 try:
-                    await self.core.takeover.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": 20})
+                    await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": 20})
                 except Exception as err:  # noqa: BLE001 - it's still switched off later
                     _LOGGER.debug("Couldn't dim %s: %s", entity_id, err)
 
@@ -547,11 +558,12 @@ class Duties:
         if room is None:
             return
         room["cancel"]()
+        deed = self.core.takeover.deed(f"putting the lights in {self._room(area)} back: someone's there")
         for entity_id, brightness in room["lights"].items():
             if not entity_id.startswith("light.") or not isinstance(brightness, (int, float)):
                 continue
             try:
-                await self.core.takeover.act("light", "turn_on", {"entity_id": entity_id, "brightness": brightness})
+                await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness": brightness})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.debug("Couldn't put %s back: %s", entity_id, err)
 
@@ -560,10 +572,9 @@ class Duties:
         room = self.dimmed.pop(area, None)
         if room is None:
             return []
-        names = await self._turn_off(self._on_now(list(room["lights"])))
+        where = self._room(area)
+        names = await self._turn_off(self._on_now(list(room["lights"])), f"turning off {where}: it's still empty")
         if names:
-            found = ar.async_get(self.hass).async_get_area(area)
-            where = f"the {found.name}" if found else "a room"
             self._did(f"{where} had been empty for half an hour, so you turned off {brain.joined(names)}")
         return names
 
@@ -595,8 +606,9 @@ class Duties:
             return []
         if not self.core.people or self.core._home_counts()[0] != 0 or not await self._pet_home_alone():
             return []
+        deed = self.core.takeover.deed(f"turning on {state.name}: it's dark and only a pet is home")
         try:
-            await self.core.takeover.act(state.domain, "turn_on", {"entity_id": state.entity_id})
+            await deed.act(state.domain, "turn_on", {"entity_id": state.entity_id})
         except Exception as err:  # noqa: BLE001 - tomorrow, again
             _LOGGER.warning("Couldn't turn on %s: %s", state.entity_id, err)
             return []
@@ -667,6 +679,9 @@ class Duties:
                 if elapsed > 1 or not lights or any((s := self.hass.states.get(e)) and s.state == "on" for e in lights):
                     continue
                 self.brightening[area] = today
+                self._mornings[area] = self.core.takeover.deed(
+                    f"slowly brightening {self._room(area)}: it's nearly time to get up"
+                )
                 found = ar.async_get(self.hass).async_get_area(area)
                 self._did(
                     f"it was nearly time to get up, so you slowly brightened the {found.name if found else 'bedroom'}"
@@ -674,7 +689,7 @@ class Duties:
             percent = 5 + elapsed * 5
             for entity_id in lights:
                 try:
-                    await self.core.takeover.act(
+                    await self._mornings[area].act(
                         "light", "turn_on", {"entity_id": entity_id, "brightness_pct": percent}
                     )
                 except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
@@ -709,13 +724,14 @@ class Duties:
         state = self.hass.states.get(opening)
         if state is None or state.state != "on" or not self.allowed("mind_heat"):
             return []
+        deed = self.core.takeover.deed(f"pausing the heating: {state.name} was left open")
         names = []
         for entity_id in self._climates(self._area(opening)):
             climate = self.hass.states.get(entity_id)
             if climate is None or climate.state not in HEATING or not self.core.takeover.may_touch(entity_id):
                 continue
             try:
-                await self.core.takeover.act("climate", "set_hvac_mode", {"entity_id": entity_id, "hvac_mode": "off"})
+                await deed.act("climate", "set_hvac_mode", {"entity_id": entity_id, "hvac_mode": "off"})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't pause %s: %s", entity_id, err)
                 continue
@@ -736,12 +752,13 @@ class Duties:
         ]
         if area is None or any(s.state == "on" for s in openings):
             return []
+        deed = self.core.takeover.deed("putting the heating back: the windows and doors are closed")
         resumed = []
         for entity_id in self._climates(area):
             if (mode := self.paused_heat.pop(entity_id, None)) is None:
                 continue
             try:
-                await self.core.takeover.act("climate", "set_hvac_mode", {"entity_id": entity_id, "hvac_mode": mode})
+                await deed.act("climate", "set_hvac_mode", {"entity_id": entity_id, "hvac_mode": mode})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't put %s back: %s", entity_id, err)
                 continue
@@ -769,6 +786,7 @@ class Duties:
         state = self.hass.states.get(player)
         if area is None or area in self.movie or state is None or not self.allowed("movie_lights"):
             return []
+        deed = self.core.takeover.deed(f"dimming the lights: a film started on {state.name}")
         lights: dict[str, int] = {}
         names = []
         for entity_id in self._on_now(self._rooms().get(area, {}).get("lights", []), ("light",)):
@@ -779,9 +797,7 @@ class Duties:
             if brain.brightness_step(brightness) <= MOVIE_PERCENT:
                 continue
             try:
-                await self.core.takeover.act(
-                    "light", "turn_on", {"entity_id": entity_id, "brightness_pct": MOVIE_PERCENT}
-                )
+                await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": MOVIE_PERCENT})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't dim %s: %s", entity_id, err)
                 continue
@@ -805,13 +821,14 @@ class Duties:
             return []
         room = self.movie.pop(area)
         self._save()
+        deed = self.core.takeover.deed("putting the lights back: the film is over")
         restored = []
         for entity_id, brightness in room["lights"].items():
             light = self.hass.states.get(entity_id)
             if light is None or light.state != "on":
                 continue  # switched off since: they're done with it
             try:
-                await self.core.takeover.act("light", "turn_on", {"entity_id": entity_id, "brightness": brightness})
+                await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness": brightness})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't put %s back: %s", entity_id, err)
                 continue
@@ -882,6 +899,7 @@ class Duties:
         who, home = self._phone_owner(phone)
         if not home:
             return []
+        deed = self.core.takeover.deed("pausing what's playing: a phone call started")
         paused, names = [], []
         for state in self.hass.states.async_all("media_player"):
             if state.state != "playing" or not self.may_pause(state.entity_id):
@@ -889,7 +907,7 @@ class Duties:
             if self.core.seeing.someone_in(self._area(state.entity_id)) is False:
                 continue
             try:
-                await self.core.takeover.act("media_player", "media_pause", {"entity_id": state.entity_id})
+                await deed.act("media_player", "media_pause", {"entity_id": state.entity_id})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't pause %s: %s", state.entity_id, err)
                 continue
@@ -913,13 +931,14 @@ class Duties:
         players = {p for paused in self.paused_for_call.values() for p in paused}
         self.paused_for_call.clear()
         self._save()
+        deed = self.core.takeover.deed("playing what was paused: the phone call is over")
         played = []
         for entity_id in sorted(players):
             state = self.hass.states.get(entity_id)
             if state is None or state.state != "paused" or not self.core.takeover.mine(state.context):
                 continue
             try:
-                await self.core.takeover.act("media_player", "media_play", {"entity_id": entity_id})
+                await deed.act("media_player", "media_play", {"entity_id": entity_id})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.warning("Couldn't play %s again: %s", entity_id, err)
                 continue

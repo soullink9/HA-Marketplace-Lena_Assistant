@@ -85,6 +85,7 @@ async def test_celebrations_greet_once_and_run_the_scene(hass: HomeAssistant, fr
     await core.around.celebrate()
     await hass.async_block_till_done()
     assert turned_on[0].data == {"entity_id": "scene.party"}
+    assert core.takeover.mine(turned_on[0].context)  # her doing, not a habit of the household's
 
 
 async def test_celebration_problem_is_logged(hass: HomeAssistant, caplog) -> None:

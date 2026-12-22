@@ -38,7 +38,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import brain, history
-from .const import CONF_NEVER_TOUCH, CONF_TAKE_OVER, DOMAIN, SIGNAL_UPDATED
+from .const import CONF_NEVER_TOUCH, CONF_TAKE_OVER, DOMAIN, EVENT_ACTED, SIGNAL_UPDATED
 
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module
@@ -58,6 +58,30 @@ def _snapshot(state: State | None) -> dict[str, Any]:
     if state is None:
         return {}
     return {"state": state.state, "attributes": dict(state.attributes)}
+
+
+class Deed:
+    """One thing she does on her own, however many actions it takes: "closing the blinds: it's going down to
+    20°F tonight". Its actions share a context of her own, so what they change isn't taken for something
+    someone in the house did (here, and in duties.py), and Home Assistant's Activity shows it as hers.
+    """
+
+    def __init__(self, takeover: TakeOver, message: str) -> None:
+        """[message]: what she's doing and why, as Activity shows it after her name."""
+        self._takeover = takeover
+        self._message = message
+        self._context: Context | None = None
+
+    async def act(self, domain: str, service: str, data: dict[str, Any], blocking: bool = True) -> None:
+        """Calls an action as herself. The first one fires EVENT_ACTED: only a deed that does something is
+        shown, and Activity goes by the first event with the context (logbook.py).
+        """
+        hass = self._takeover.hass
+        if self._context is None:
+            self._context = Context()
+            self._takeover.remember_mine(self._context)
+            hass.bus.async_fire(EVENT_ACTED, {"message": self._message}, context=self._context)
+        await hass.services.async_call(domain, service, data, blocking=blocking, context=self._context)
 
 
 class TakeOver:
@@ -340,7 +364,7 @@ class TakeOver:
             if self._already(key):
                 continue
             try:
-                await self._do(task)
+                await self._do(key)
             except Exception as err:  # noqa: BLE001 - the thing may be gone or refuse: tomorrow, again
                 _LOGGER.warning("Couldn't %s: %s", self.words(key), err)
                 continue
@@ -352,8 +376,9 @@ class TakeOver:
             async_dispatcher_send(self.hass, SIGNAL_UPDATED)
         return ran
 
-    async def _do(self, task: dict[str, Any]) -> None:
-        """Calls the action that makes it so, with a context of her own."""
+    async def _do(self, key: str) -> None:
+        """Calls the action that makes it so, as herself."""
+        task = self.tasks[key]
         entity_id = task["entity_id"]
         domain = entity_id.split(".", 1)[0]
         kind, _, value = task["action"].partition(":")
@@ -369,15 +394,16 @@ class TakeOver:
             service = f"turn_{kind}"
             if domain == "light" and kind == "on" and value:
                 data["brightness_pct"] = int(value)
-        await self.act(domain, service, data)
+        deed = self.deed(f"doing your usual: {self.words(key)} {brain.task_when(task['groups'])}")
+        await deed.act(domain, service, data)
 
-    async def act(self, domain: str, service: str, data: dict[str, Any]) -> None:
-        """Calls an action as herself: with a context of her own, so it isn't taken for something someone in
-        the house did (here, and in duties.py).
-        """
-        context = Context()
+    def deed(self, message: str) -> Deed:
+        """Something she's about to do on her own; [message] says what and why, for Activity."""
+        return Deed(self, message)
+
+    def remember_mine(self, context: Context) -> None:
+        """What changes with this context is her doing."""
         self._mine.append(context.id)
-        await self.hass.services.async_call(domain, service, data, blocking=True, context=context)
 
     def mine(self, context: Context) -> bool:
         """Whether a change came from her, or from an automation or script (anything with a parent): not

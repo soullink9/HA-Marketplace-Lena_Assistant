@@ -226,6 +226,8 @@ She runs more of the house herself, so it doesn't wait for you. **Configure → 
 
 She tells you what she did, once, in passing: the next time she speaks first on a display, or when you next talk to her.
 
+**In Home Assistant's Activity,** what she does on her own is hers: the curtains she closed say **Via Lena**, where they used to say only "Via Cover", and she has a line of her own there with what she did and why ("Lena: closing the blinds: it's going down to 20°F tonight"). It covers everything in this section and the scene or script she celebrates with. What you ask her for is a request of yours, not something she did on her own, so it isn't marked. Something slow, such as curtains that take a while to close, can lose its cause for the last step: Home Assistant only ties a change to what caused it for a few seconds. For automations, the event is `lena_acted`, with the same text as `message`.
+
 **What she never touches:** locks, alarms, valves, cameras and anything not listed above (media players only pause and play again, for a call), covers that are doors, garage doors or gates, anything not exposed to Assist, and whatever you choose under **Never touch these**. What she does herself is never counted as a habit of yours.
 
 ## When a display is unavailable
