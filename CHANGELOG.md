@@ -2,6 +2,20 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## 2026.12.21.6
+
+"Stop" ends a ringing timer, and she can change how loud alarms ring. **Update the integration and the app.**
+
+- **Saying "stop" while a timer or alarm rings.** Most of the time she wasn't listening at all, although the screen said you could say it. The ringing screen checked whether it was showing a moment before Android says so, and gave up listening; it only worked when the wake word was just then letting go of the microphone. It has been like that since the first version with timers.
+- **Or say "stop"** now shows on the ringing screen only while the microphone is really listening.
+- **The alarm volume.** "Make the alarms quieter", "the alarm is too loud", "set the alarm volume to 40", also for another room, or pick it in Settings → Alarms and timers → **Alarm volume**. It's the device's own alarm volume and stays as it is until you change it. It never goes to silent. On a TV it's the volume of everything on the TV.
+- **In automations,** `lena.set_volume` does the same with `of: alarms`.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.21.5
 
 A Home page made for the TV's remote. **Update the app.**
