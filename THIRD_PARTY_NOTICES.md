@@ -19,7 +19,7 @@ Lena's own code is licensed under the [GNU General Public License v3.0](LICENSE)
 
 ## Used by the app at build time (downloaded by Gradle, not stored here)
 
-Google's Android Jetpack libraries (Compose, Material 3, WebKit, WorkManager, Glance), JetBrains' kotlinx.coroutines and Google's LiteRT, all Apache 2.0.
+Google's Android Jetpack libraries (Compose, Material 3, WebKit, WorkManager, Glance, Media3), JetBrains' kotlinx.coroutines and Google's LiteRT, all Apache 2.0.
 
 ## Used alongside Lena (not included)
 

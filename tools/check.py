@@ -678,6 +678,8 @@ APPROVED_GRADLE = {
     "androidx.webkit:webkit",
     "androidx.work:work-runtime-ktx",
     "androidx.glance:glance-appwidget",
+    "androidx.media3:media3-exoplayer",
+    "androidx.media3:media3-exoplayer-hls",
     "org.jetbrains.kotlinx:kotlinx-coroutines-android",
     "com.google.ai.edge.litert:litert",
 }

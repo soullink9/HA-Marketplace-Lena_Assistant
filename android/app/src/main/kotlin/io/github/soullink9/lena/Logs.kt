@@ -15,6 +15,8 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.Executors
 import javax.net.ssl.SSLException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 
 /**
  * Lena's log of problems: what went wrong and why, in words, kept in a small file in the app's private
@@ -72,10 +74,13 @@ object Logs {
     /**
      * Writes to Android's log at once and to the file on a background thread, so logging never slows the
      * screen down. A failure that only says Home Assistant can't be reached, while that's already logged as
-     * an [Outage], stays out of the file: it would be the same news again for every request.
+     * an [Outage], stays out of the file: it would be the same news again for every request. So does work that
+     * was cancelled because its screen closed or its turn was over ("The coroutine scope left the
+     * composition"): nothing went wrong. (Work that ran out of time is a cancellation too, and is a problem.)
      */
     private fun add(level: Level, tag: String, message: String, error: Throwable?) {
         Log.println(level.priority, "Lena/$tag", message + (error?.let { "\n" + Log.getStackTraceString(it) } ?: ""))
+        if (error is CancellationException && error !is TimeoutCancellationException) return
         if (error != null && Outage.covers(error)) return
         val line = line(level, tag, message, error)
         writer.execute { runCatching { synchronized(this) { append(line) } } }
@@ -97,10 +102,10 @@ object Logs {
     }
 
     /**
-     * A failure that's part of life with a network and a server (anything that's an IOException: no
-     * connection, a timeout, an HTTP error, a refused token): its reason says it all, so no stack trace.
+     * A failure that's part of life with a network and a server (running out of time, or anything that's an
+     * IOException: no connection, an HTTP error, a refused token): its reason says it all, so no stack trace.
      */
-    private fun expected(t: Throwable): Boolean = t is IOException
+    private fun expected(t: Throwable): Boolean = t is IOException || t is TimeoutCancellationException
 
     /** Why something failed, in words, for the log and for screens that show it. */
     fun reason(t: Throwable): String = when (t) {
@@ -112,6 +117,7 @@ object Logs {
         is SocketTimeoutException ->
             if (t.message?.contains("connect", ignoreCase = true) == true) "no answer while connecting"
             else "no answer in time"
+        is TimeoutCancellationException -> "no answer in time"
         is SSLException -> "the secure connection failed (${t.message ?: "certificate or TLS problem"})"
         is EOFException -> "the connection was cut off"
         is SocketException -> "the connection was cut off (${t.message ?: "socket closed"})"

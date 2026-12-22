@@ -48,7 +48,8 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `CameraDirector.kt` | What camera mode shows from moment to moment in each of its five views (plain Kotlin, checked by `tests/app/camera_check`). |
 | `CameraFinder.kt` | Finds the cameras in Home Assistant's entities (one per device, UniFi Protect's streams) and their motion sensors and events (plain Kotlin, checked by `tests/app/camera_check`). |
 | `CameraLook.kt` | Camera mode's look, after UniFi Protect's live view (its colors, the labels on the pictures), shared with its card on the TV home. How the grid fills the screen is `CameraGrid`, in `CameraDirector.kt`. |
-| `CameraLive.kt`, `assets/camera/live.html` | The spotlight's live picture, all of it through Home Assistant: its WebRTC, signalled by the app so the page never holds the token, then its HLS (played by the page's own Media Source Extensions player, every file fetched through the app from Home Assistant's address), then its picture stream, then still pictures. Live only counts once a frame is drawn. |
+| `CameraLive.kt`, `assets/camera/live.html` | The spotlight's live picture, all of it through Home Assistant: its WebRTC in a small page (not on a TV), signalled by the app so the page never holds the token, then its HLS (`CameraVideo.kt`), then its picture stream, then still pictures. Live only counts once a frame is drawn. |
+| `CameraVideo.kt` | Plays a camera's HLS stream with Media3's ExoPlayer on a surface of its own, and looks at the surface so a black picture never counts as live. The player's reports to Android's media metrics are turned off (no telemetry). |
 | `PictureStream.kt` | Reads Home Assistant's camera picture stream (MJPEG) one picture at a time, for the live picture's last way. |
 | `Cameras.kt` | Which cameras are included and selected on this device, sensors picked by hand, opening camera mode, and listing Home Assistant's cameras. |
 | `HaSocket.kt` | A Home Assistant WebSocket connection that stays open (camera mode): calls, subscriptions and pings, on `MiniWebSocket`. |
@@ -84,7 +85,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | Gradle | 9.9.4 |
 | Kotlin | 2.5.0 (Kotlin Gradle plugin and Compose compiler plugin, same version) |
 | Compose BOM | 2026.09.00 (Compose 1.12, Material 3 1.4); material-icons-extended 1.7.8, its last release |
-| Other Jetpack | activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.1, webkit 1.18.0, work 2.12.0, glance-appwidget 1.2.0 |
+| Other Jetpack | activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.1, media3 1.11.2 (exoplayer, exoplayer-hls), webkit 1.18.0, work 2.12.0, glance-appwidget 1.2.0 |
 | Other libraries | kotlinx-coroutines-android 1.11.0, LiteRT 1.4.2 |
 | Java | 17 language level; builds on JDK 17 or 21 |
 

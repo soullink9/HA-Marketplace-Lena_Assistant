@@ -209,8 +209,7 @@ class DashboardActivity : ComponentActivity() {
     private val tvDashboard = mutableStateOf<Dashboard?>(null)
 
     /**
-     * On a TV, Home Assistant's Home page open as Lena's own ([TvHomePage]); null otherwise. It stays set
-     * under its web page ([tvDashboard]), so Back from there returns to it.
+     * On a TV, Home Assistant's Home page open as Lena's own ([TvHomePage]); null otherwise.
      */
     private val tvHomePage = mutableStateOf<Dashboard?>(null)
     private val listening = mutableStateOf(Listening.OFF)
@@ -858,9 +857,9 @@ class DashboardActivity : ComponentActivity() {
             if (tv && tvDashboard.value == null && homePage != null) {
                 TvHomePage(
                     homePage.path,
-                    onWebPage = { own ->
+                    onOwnDashboard = {
                         // Your own dashboard at that address: Back goes to the rows, as from any other.
-                        if (own) tvHomePage.value = null
+                        tvHomePage.value = null
                         openOnTv(homePage)
                     },
                     onClose = { tvHomePage.value = null },

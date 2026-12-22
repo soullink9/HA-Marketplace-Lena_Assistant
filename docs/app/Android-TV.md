@@ -56,7 +56,6 @@ Home Assistant's own Home page is made for touch and a mouse, so on a TV Lena dr
 
 - **Favorites**: the ones on Home Assistant's Home page, then its suggestions if you leave those on. Press OK to switch one on or off, or to run a scene or script.
 - **Your rooms**, by floor, each with its temperature (when the room has a temperature sensor chosen in Home Assistant) and how many lights are on. OK opens a room, with its lights, switches, fans, covers, thermostats, media players, locks, scenes and scripts; Back returns.
-- **Full page** opens Home Assistant's own page, with its summaries.
 
 There's nothing to set up: it all comes from Home Assistant, and changes there show here (a new room or favorite, the next time you open the page). Locks, garage doors, gates, doors and windows are only shown, so a stray press of OK never opens one; so are thermostats. To change how bright a light is, hold OK and ask her.
 

@@ -130,8 +130,15 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
         var n = 0
         while (true) {
             if (list.isEmpty() || System.currentTimeMillis() - listedAt > 30 * 60_000L) {
-                list = runCatching { ha.photos(slides.album) }.getOrElse { Logs.w("Slideshow", "Couldn't list ${slides.albumName}", it); emptyList() }
-                    .let { if (slides.shuffle) it.shuffled() else it }
+                val photos = try {
+                    ha.photos(slides.album)
+                } catch (e: CancellationException) {
+                    throw e // the slideshow closed while it was listing, which isn't a problem
+                } catch (e: Exception) {
+                    Logs.w("Slideshow", "Couldn't list ${slides.albumName}", e)
+                    emptyList()
+                }
+                list = if (slides.shuffle) photos.shuffled() else photos
                 listedAt = System.currentTimeMillis()
                 at = 0
                 if (list.isEmpty()) {

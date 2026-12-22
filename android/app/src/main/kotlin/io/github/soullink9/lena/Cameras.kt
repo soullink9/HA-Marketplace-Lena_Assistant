@@ -50,7 +50,8 @@ object Cameras {
         val name = saved.substringBefore('@')
         val since = saved.substringAfter('@', "").toLongOrNull() ?: return null
         if (System.currentTimeMillis() - since !in 0..LIVE_WAY_MS) return null
-        return CameraLive.Way.entries.firstOrNull { it.name == name }
+        // Until 2026.12.21.6 the picture stream was remembered too, which kept a camera from its video for a day.
+        return CameraLive.Way.entries.firstOrNull { it.name == name && it != CameraLive.Way.PICTURES }
     }
 
     fun setLiveWay(c: Context, camera: String, way: CameraLive.Way) =

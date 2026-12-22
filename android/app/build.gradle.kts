@@ -93,6 +93,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Plays camera mode's HLS video (CameraVideo.kt).
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-exoplayer-hls:1.11.2")
     // Runs the wake word models on the phone (Google's LiteRT, formerly TensorFlow Lite; no Play services).
     // Stays on 1.x: LiteRT 2 drops the Interpreter API WakeWord.kt uses for its CompiledModel API.
     implementation("com.google.ai.edge.litert:litert:1.4.2")

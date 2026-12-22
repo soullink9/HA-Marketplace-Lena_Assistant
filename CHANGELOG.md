@@ -4,7 +4,15 @@ Everything in this repository (the Android app and the Home Assistant integratio
 
 ## [Unreleased]
 
-- **A snoozed worry stays in sight.** Snoozing a worry from the red banner no longer makes it vanish: the bar at the top shows it beside the timers, counting down like one (the snooze icon, the time left and what it's about, "+1" when more than one is snoozed). Tap it to worry about it again now, say once the builders have left. The app needs updating; the integration already tells it what's snoozed.
+Live cameras on the TV and the tablets, H.265 ones too. **Update the app.**
+
+- **A camera opened on a TV no longer turns black,** and tablets get its live video instead of "Live, picture by picture". Lena played Home Assistant's video in a small web page, which often can't show H.265, the video UniFi Protect cameras send with **Enhanced encoding** on: on a TV the page said it was playing over a black screen, and on a tablet it gave up. Now Android's own video decoding plays it (Google's Media3 player), and **Enhanced encoding** can stay on. Everything still comes from Home Assistant, so the cameras can stay on a network of their own ([Camera mode](docs/app/Cameras.md#how-it-plays)).
+- **Live means there's a picture.** Lena looks at that video before she says **Live**; one that stays black counts as failed, and the next way is tried. A live picture that stops while you watch no longer leaves a black screen marked Live: the still picture is back until the next way plays.
+- **"Picture by picture" doesn't stick.** A camera that got no video once, say while Home Assistant was restarting, was shown picture by picture for a day. Now its video is tried every time.
+- **The log says why** a camera has no live video, for each way that was tried.
+- **The TV's Home page** no longer has the **Full page** card at the bottom.
+- **"Couldn't list …: The coroutine scope left the composition"** is gone from the log. It only meant the slideshow had closed while it was reading its album. Nothing that's merely stopped because its screen closed is logged as a problem any more.
+- **A snoozed worry stays in sight.** Snoozing a worry from the red banner no longer makes it vanish: the bar at the top shows it beside the timers, counting down like one (the snooze icon, the time left and what it's about, "+1" when more than one is snoozed). Tap it to worry about it again now, say once the builders have left.
 
 ## 2026.12.21.6
 

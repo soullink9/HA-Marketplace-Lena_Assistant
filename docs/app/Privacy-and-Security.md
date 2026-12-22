@@ -31,7 +31,7 @@ What it can't stop: someone already inside your network who actively rewrites th
 
 ## Camera mode
 
-[Camera mode](Cameras.md) is off unless you turn it on, on each device, and shows only the cameras you switch on there. It runs only while it's open: the connection to Home Assistant, the still pictures and the motion it watches all stop when it closes, and nothing opens it by itself. Still pictures are fetched by the app with its token and kept in memory, never saved. The live picture plays in a page from inside the app; the app does every message to Home Assistant, so that page never holds the token (an HLS stream's address carries Home Assistant's own short-lived stream token). HLS's files are fetched by the app for the page, from Home Assistant's own address and only from its HLS paths. When it falls back to Home Assistant's picture stream, the app reads it itself with its token and keeps the pictures in memory only. Camera pictures never go into Lena's log.
+[Camera mode](Cameras.md) is off unless you turn it on, on each device, and shows only the cameras you switch on there. It runs only while it's open: the connection to Home Assistant, the still pictures and the motion it watches all stop when it closes, and nothing opens it by itself. Still pictures are fetched by the app with its token and kept in memory, never saved. The live picture comes from Home Assistant: over WebRTC in a page from inside the app (the app does every message to Home Assistant, so that page never holds the token), or over HLS in Android's own video player, from Home Assistant's own address only (the stream's address carries Home Assistant's own short-lived stream token, so Lena's isn't sent). When it falls back to Home Assistant's picture stream, the app reads it itself with its token and keeps the pictures in memory only. Camera pictures never go into Lena's log.
 
 ## The wall display
 
@@ -82,6 +82,7 @@ A scheduled prompt's notification shows the start of her answer. On a locked scr
 
 - **Google Safe Browsing.** Lena only opens your own Home Assistant, so it doesn't send page lookups to Google.
 - **Web view usage reports.** Lena opts out of the usage metrics Android's web view can send to Google.
+- **Video player reports.** Camera mode's video player (Google's Media3) can report each playback to Android's own media metrics; Lena turns that off.
 - **Plain `http://`.** All traffic to Home Assistant, its pages and the app's own calls alike, must be encrypted.
 - **Third-party cookies, file access, location and pop-up windows** in the page.
 

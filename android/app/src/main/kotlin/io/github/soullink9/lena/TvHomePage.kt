@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.Bathtub
 import androidx.compose.material.icons.outlined.Bed
 import androidx.compose.material.icons.outlined.Blinds
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Garage
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Kitchen
@@ -81,15 +80,15 @@ private class OwnDashboard : Exception()
  * Home Assistant's Home page, drawn by Lena for a TV: a quick way to check the lights and the rest from the
  * sofa. The web page is made for touch and a mouse, and the remote only steps through it card by card. This
  * has the same favorites and rooms ([HomePages]), as cards the remote moves between in every direction. OK on
- * a favorite switches it; OK on a room opens what's in it. Whatever isn't here is one card away, on Home
- * Assistant's own page ([onWebPage]).
+ * a favorite switches it; OK on a room opens what's in it.
  *
  * Everything comes from Home Assistant (its favorites, floors and areas), so there's nothing to set up, and
  * the states change here as they change there. It's connected only while it's on screen. [path] is the
- * dashboard's; when that turns out to be a dashboard of your own, it opens as the web page instead.
+ * dashboard's; when that turns out to be a dashboard of your own, it opens as the web page instead
+ * ([onOwnDashboard]).
  */
 @Composable
-fun TvHomePage(path: String, onWebPage: (own: Boolean) -> Unit, onClose: () -> Unit) {
+fun TvHomePage(path: String, onOwnDashboard: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -114,7 +113,7 @@ fun TvHomePage(path: String, onWebPage: (own: Boolean) -> Unit, onClose: () -> U
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: OwnDashboard) {
-                    onWebPage(true)
+                    onOwnDashboard()
                     return@repeatOnLifecycle
                 } catch (e: Exception) {
                     if (!Outage.failed(e)) Logs.w("Dashboard", "The TV's Home page couldn't load", e)
@@ -159,7 +158,7 @@ fun TvHomePage(path: String, onWebPage: (own: Boolean) -> Unit, onClose: () -> U
 
     val room = page?.groups?.flatMap { it.rooms }?.firstOrNull { it.area.id == openRoom }
     BackHandler { if (room != null) openRoom = null else onClose() }
-    HomePageScreen(page, states, room, problem, onPress = ::press, onRoom = { openRoom = it.area.id }, onWebPage = { onWebPage(false) })
+    HomePageScreen(page, states, room, problem, onPress = ::press, onRoom = { openRoom = it.area.id })
 }
 
 /** What the page looks like: the favorites and rooms, or one [room]; [problem] while Home Assistant can't be reached. */
@@ -171,7 +170,6 @@ internal fun HomePageScreen(
     problem: String?,
     onPress: (String) -> Unit,
     onRoom: (HomeRoom) -> Unit,
-    onWebPage: () -> Unit,
 ) {
     // Kept while a room is open, so Back returns to the same place, on the room's card.
     val grid = rememberLazyGridState()
@@ -183,7 +181,7 @@ internal fun HomePageScreen(
             when {
                 page == null -> if (problem == null) Text("Loading…", color = Color.White)
                 room != null -> RoomGrid(room, states, onPress)
-                else -> PageGrid(page, states, grid, lastRoom, onPress, onWebPage) {
+                else -> PageGrid(page, states, grid, lastRoom, onPress) {
                     lastRoom = it.area.id
                     onRoom(it)
                 }
@@ -192,7 +190,7 @@ internal fun HomePageScreen(
     }
 }
 
-/** The favorites, the rooms by floor, and the way to Home Assistant's own page. */
+/** The favorites, and the rooms by floor. */
 @Composable
 private fun PageGrid(
     page: HomePage,
@@ -200,13 +198,17 @@ private fun PageGrid(
     grid: LazyGridState,
     lastRoom: String?,
     onPress: (String) -> Unit,
-    onWebPage: () -> Unit,
     onRoom: (HomeRoom) -> Unit,
 ) {
     val favorites = page.favorites.filter { it in states }
     val rooms = page.groups.flatMap { it.rooms }
     // The remote starts on the first card, or on the room you came back from.
     val start = rooms.firstOrNull { it.area.id == lastRoom }?.area?.id ?: favorites.firstOrNull() ?: rooms.firstOrNull()?.area?.id
+    if (start == null) {
+        Text("No favorites or rooms yet. Add them in Home Assistant and they show here.",
+            style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.75f))
+        return
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.focusWhenShown() }
     fun focused(key: String) = if (key == start) Modifier.focusRequester(focus) else Modifier
@@ -222,12 +224,6 @@ private fun PageGrid(
                 TvCard(CARD_WIDTH, focused(room.area.id), on = HomePages.lightsOn(room, states) > 0, onClick = { onRoom(room) }) {
                     CardLabel(roomIcon(room.area.icon), room.area.name, HomePages.roomSays(room, states).ifBlank { null })
                 }
-            }
-        }
-        heading("More")
-        item(key = "web") {
-            TvCard(CARD_WIDTH, focused("web").then(if (start == null) Modifier.focusRequester(focus) else Modifier), onClick = onWebPage) {
-                CardLabel(Icons.Outlined.Dashboard, "Full page", "Home Assistant's own")
             }
         }
     }
