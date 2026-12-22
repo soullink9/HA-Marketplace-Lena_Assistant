@@ -227,6 +227,17 @@ Tell her when someone did a chore, and she keeps track. There's nothing to set u
 
 She knows who's telling her from the Home Assistant user, or from the name they say ("Sam fed Yuki"). On a shared display she can't tell, so she notes it without a name instead of guessing. She only knows what she's told, so she says a chore hasn't been ticked off, not that nobody did it. "Stop keeping track of the dishes" drops one.
 
+## A bad day
+
+Tell her you're sick, slept terribly or are having a hard day, and she's gentler with you until the next morning. There's nothing to set up. She's still entirely herself, humor and all: only a little softer and shorter with you.
+
+- **Who:** the person who says it (from the Home Assistant user), or whoever it's about ("Sam's got a fever"). On a shared display she can't tell who's talking, so it's the only person home, or she asks who. She's only softer with that person; on a shared display, with whoever it might be.
+- **What waits:** while they're home, she doesn't start about the small things: a late routine or chore, the seasons, batteries, what she's taken over, her getting-to-know-you questions. Worries, promises, reminders and the morning briefing still come, in gentler words.
+- **Asking how you are:** once, three hours or more later, when you're home, it isn't night and someone comes into a room with a display. She doesn't say what was wrong, since others may be in the room. With **Ask and listen for the answer** ticked, she listens.
+- **How long:** until the house's morning time, at least twelve hours off (said in the evening, the whole next day counts). "I'm feeling better" ends it sooner.
+
+It isn't saved in her memory and isn't in her diagnostics: when it's over, it's gone.
+
 ## Routines
 
 Routines are habits she only notices; for ones she does herself, see [Taking over](#taking-over). Under **Configure → Routines**, choose things that happen at about the same time most days: the coffee machine's plug, the back door for the dog's walk. Every night she reads the last four weeks of each from the recorder and learns when it usually first happens, separately for weekdays and weekends. A habit counts only when it's regular (it happened on at least 4 days and 70% of them, mostly within an hour of its usual time). When a regular habit is well past its usual time today, she knows, and with **A routine that's late** ticked she may mention it.

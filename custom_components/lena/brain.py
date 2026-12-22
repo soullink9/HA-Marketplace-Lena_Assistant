@@ -743,7 +743,8 @@ def wake_winner(claims: list[dict[str, Any]]) -> str | None:
 
 KINDS = ("fact", "plan", "hers")
 NICKNAME = "nickname"  # not a memory: the house's own word for a device or room, saved as its alias
-TOOL_KINDS = (*KINDS, NICKNAME)  # what her remember tool takes
+ROUGH_DAY = "rough_day"  # not a memory either: someone's sick or having a hard day, until tomorrow (rough_days.py)
+TOOL_KINDS = (*KINDS, NICKNAME, ROUGH_DAY)  # what her remember tool takes
 FOLLOW_UP_DAYS = 2  # a follow-up stays due this many days past its date, then she lets it go
 HERS_DAYS: int = DEFAULTS["hers_days"]  # one of her own opinions isn't brought up again for this many days
 

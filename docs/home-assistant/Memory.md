@@ -21,6 +21,8 @@ A memory can carry a little more, and she fills it in when it fits:
 
 **Nicknames aren't memories.** "Remember that the big light is the kitchen ceiling light" saves "the big light" as an alias of that light in Home Assistant instead of a line on the list, so it works in Assist everywhere, Lena or not. See [Around the house](Integration.md#around-the-house).
 
+**A bad day isn't a memory either.** "I'm sick today" makes her gentler with you until the next morning, and is forgotten by itself. See [A bad day](Integration.md#a-bad-day).
+
 If she says she saved something and it isn't on the list, she didn't call the tool: check **Device control** and **Lena** are both ticked under Control Home Assistant on her agent. Check the list after your first few tries.
 
 ## Forgetting and tidying

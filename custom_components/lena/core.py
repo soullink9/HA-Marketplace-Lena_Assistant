@@ -69,6 +69,7 @@ from .duties import Duties
 from .hub import Hub
 from .promises import Promises
 from .replies import as_dict, as_str
+from .rough_days import SOFTLY, RoughDays
 from .routines import Routines
 from .seeing import Seeing
 from .takeover import TakeOver
@@ -161,14 +162,22 @@ class LenaCore:
         self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
         self.chores = Chores(hass, self)  # who did which chore, and whose turn it is
         self.asks = Asks(hass, self)  # what she's asked on the phones, with Yes and Leave it
+        self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
-        # ... and the worries snoozed for a while ({entity_id: until}, snooze_worries).
-        self.presence: dict[str, Any] = {"talks": {}, "spoken": {}, "do_not_disturb": False, "snoozed": {}}
+        # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), and who's having a bad day
+        # (rough_days.py).
+        self.presence: dict[str, Any] = {
+            "talks": {},
+            "spoken": {},
+            "do_not_disturb": False,
+            "snoozed": {},
+            "rough": {},
+        }
         self.welcomes: dict[str, datetime] = {}  # people who just came home, to welcome (briefing.py)
         self.away_since: dict[str, datetime] = {}  # when they left, for "while you were out"
         self.tidied: datetime | None = None  # when she last tidied her memory
@@ -252,6 +261,7 @@ class LenaCore:
             "spoken": presence.get("spoken") or {},
             "do_not_disturb": bool(presence.get("do_not_disturb")),
             "snoozed": {e: t for e, t in (presence.get("snoozed") or {}).items() if e in self.worries},
+            "rough": presence.get("rough") or {},
         }
         saved_memory = await self._memory_store.async_load() or {}
         self.memory = saved_memory.get("items", [])
@@ -410,8 +420,11 @@ class LenaCore:
         (memory_text), not cut short.
 
         With kind nickname it isn't a memory: [fact] is the house's own word for the device or room named
-        in [about], saved as its alias in Home Assistant (around.add_nickname, which raises when it can't).
+        in [about], saved as its alias in Home Assistant (around.add_nickname, which raises when it can't). Nor is
+        it with kind rough_day: someone's having a bad day, until tomorrow (rough_days.note).
         """
+        if kind == brain.ROUGH_DAY:
+            return self.rough_days.note(self.memory_text(fact), about, by)
         if kind == brain.NICKNAME:
             name = self.around.add_nickname(about or "", fact)
             return {"summary": f'"{fact.strip()}" now means {name}', "kind": brain.NICKNAME, "about": name}
@@ -467,8 +480,10 @@ class LenaCore:
     def forget(self, fact: str) -> tuple[str | None, list[str]]:
         """Removes the saved memory meant, when that's clear (brain.find_memory), and returns
         (what was removed, []); otherwise removes nothing and returns (None, the closest few) for
-        her to ask which one.
+        her to ask which one. "Rough day Alex" ends Alex's bad day (rough_days.py), which isn't a memory.
         """
+        if better := self.rough_days.over(fact):
+            return better, []
         open_items = [m for m in self.memory if m.get("status") != "completed"]
         match, choices = brain.find_memory(fact, [m["summary"] for m in open_items])
         item = next((m for m in open_items if m["summary"] == match), None)
@@ -660,6 +675,8 @@ class LenaCore:
             )
         if person:
             right_now += "\n" + brain.talk_line(person, self.presence["talks"].get(person), now)
+        if rough := self.rough_days.context(person):
+            right_now += "\n" + rough
         area_id, area = self.area_of(device_id)
         wake, bed = self._wake_bed()
         if manner := brain.room_manner(area, self.is_bedroom(area_id), now, wake, bed):
@@ -1246,6 +1263,8 @@ class LenaCore:
         """
         agent = self.writing_agent()
         hass = self.hass
+        if self.rough_days.at_home():
+            prompt = SOFTLY + prompt
         prompt = "\n\n".join(part for part in (self.character, brain.OUTSIDE_NOTE + prompt) if part)
         try:
             async with asyncio.timeout(seconds):

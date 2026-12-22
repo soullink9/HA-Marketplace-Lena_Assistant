@@ -14,6 +14,7 @@ this order, the first that applies:
   recycling day, anything that needs attention).
 - Before you head out: in the morning, on a display by the door (Configure: Entrances), when it's going
   to rain or snow today: once a day.
+- Asking someone who's having a bad day how they're doing (rough_days.py), a few hours after they said so: once.
 - A follow-up: something she was told to come back to ("the vet on Thursday") is due, and the person who
   told her is the only one home. With "Ask and listen" on, she asks and listens for the answer.
 - Something she's just taken over from the household's daily habits (takeover.py): once, to tell them; or,
@@ -32,6 +33,8 @@ said and is kept for the next time someone comes in.
 First, when the display's room has a camera that tells people apart (Configure > Cameras), the motion has to
 be a person: she waits a few seconds for the camera to see one, and a pet, a shadow or an empty room gets
 nothing (seeing.someone_there).
+
+While someone's having a bad day at home, the small things wait for another day (rough_days.SMALL_THINGS).
 
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there,
 never twice within half an hour on the same display, and, except for worries (and promises, for the day's number), not in a bedroom at night,
@@ -66,6 +69,7 @@ from .const import CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMA
 from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
 from .replies import as_dict, as_list, as_str
+from .rough_days import SMALL_THINGS
 from .runtime import loaded_core
 from .seeing import MOTION_TRUSTED_SECONDS
 
@@ -93,7 +97,7 @@ TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits th
 class Plan:
     """What she'd say first on a display right now, before it's written."""
 
-    kind: str  # worry, promise, welcome, morning, heading_out, follow_up, took_over, chore, routine, celebration, season, upkeep
+    kind: str  # worry, promise, welcome, morning, heading_out, check_in, follow_up, took_over, chore, routine, celebration, season, upkeep
     key: str  # what it's about: a line written ahead is said only for the same kind and key
     write: Callable[[], Coroutine[Any, Any, str]]
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
@@ -306,7 +310,11 @@ class Briefings:
         today = now.date()
         day = today.isoformat()
 
+        gentle = core.rough_days.at_home()
+
         def may(kind: str) -> bool:
+            if gentle and kind in SMALL_THINGS:
+                return False
             return brain.may_speak(
                 kind,
                 now,
@@ -386,6 +394,15 @@ class Briefings:
         ):
             # Looked at once a day, said or not: on a dry day the line is "" and nothing is said.
             return Plan("heading_out", day, lambda: heading_out(core), remember("heading_out", day))
+        if (unwell := core.rough_days.to_ask(now)) and may("check_in"):
+            who = unwell
+            return Plan(
+                "check_in",
+                who,
+                lambda: core.rough_days.check_in(who),
+                lambda: core.rough_days.asked(who),
+                listen=bool(core.opt(CONF_FOLLOW_UP_LISTEN)),
+            )
         if core.speaks_first("follow_up") and (item := follow_up_for(core, now)) and may("follow_up"):
             asked = item
 

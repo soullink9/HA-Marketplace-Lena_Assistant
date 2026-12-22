@@ -635,6 +635,9 @@
     "memory_too_long": {
       "message": "That's too long for one memory ({length} characters; at most {max}). Say it shorter, in one sentence."
     },
+    "rough_day_whose": {
+      "message": "It isn't clear who's having a bad day. Ask who it is, then save it again with their name in about."
+    },
     "nickname_missing": {
       "message": "Give a short nickname, like \"the big light\"."
     },

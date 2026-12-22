@@ -97,7 +97,8 @@ class RememberTool(llm.Tool):
     integration = DOMAIN
     description = (
         "Save something to your memory, which is shared with the Lena app and the phone. Use it when someone "
-        "asks you to remember something, or tells you a lasting fact that clearly matters."
+        "asks you to remember something, or tells you a lasting fact that clearly matters. Also when someone says "
+        "they're sick, slept badly or are having a hard day (kind rough_day, about: who), so you're gentler with them."
     )
     parameters = probatio.Schema(
         {
@@ -108,7 +109,7 @@ class RememberTool(llm.Tool):
             probatio.Optional("follow_up", description="Optional. YYYY-MM-DD to ask how it went"): cv.string,
             probatio.Optional(
                 "kind",
-                description="Optional. hers for your own opinion or running joke; nickname to name a device or room (fact: the nickname, about: its exact name)",
+                description="Optional. hers for your own opinion or running joke; nickname to name a device or room (fact: the nickname, about: its exact name); rough_day while someone's having a bad day, until tomorrow",
             ): probatio.In(list(brain.TOOL_KINDS)),
         }
     )

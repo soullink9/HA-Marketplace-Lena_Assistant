@@ -142,7 +142,8 @@ class AroundTheHouse:
                 self._save()
         if line := brain.seasonal_line(self.season_today(today)):
             lines.append(line)
-        if person and self.core.opt(CONF_CURIOUS) and brain.curious_due(self.data["curious"].get(person), today):
+        curious = self.core.opt(CONF_CURIOUS) and person not in self.core.rough_days.now()  # not on a bad day
+        if person and curious and brain.curious_due(self.data["curious"].get(person), today):
             lines.append(brain.curious_line(person, brain.curious_subject(person, self.core.names(), self.core.memory)))
             if talking:
                 self.data["curious"][person] = today.isoformat()
