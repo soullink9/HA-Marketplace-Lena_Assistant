@@ -53,6 +53,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: LenaCon
         "memories_done": sum(1 for item in core.memory if item.get("status") == "completed"),
         "memory_tidied": core.tidied.isoformat() if core.tidied else None,
         "do_not_disturb": bool(core.presence.get("do_not_disturb")),
+        "promises_waiting": len(core.promises.items),
+        "chores": len(core.chores.items),
+        "phone_asks_waiting": len(core.asks.waiting),
+        "thinking": core.thinking.mode,
+        "ideas_today": core.thinking.ideas_today(),
         "displays": len(displays(hass, entry.entry_id)),
         "character_characters": len(core.character),
     }

@@ -36,13 +36,14 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── takeover.py                taking over: what people do by hand every day, done by her (taken_over_tasks)
 │   ├── duties.py                  what she looks after: closing up, comfort, winding down, empty rooms, the pet's lamp, gentle mornings, the heat, lights for a film, pausing for a call
 │   ├── asks.py                    asking on the phones, with Yes and Leave it
+│   ├── thinking.py                her own ideas about the house: a trial that only notes them, until switched on
 │   ├── promises.py                promises: "tell me when...", "if it rains, close the blinds" (make_promise)
 │   ├── rough_days.py              someone's having a bad day: gentler until the next morning, and asking how they are
 │   ├── chores.py                  whose turn is it: who did which chore, turns, and a nudge when one's late (household_chores)
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
-│   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, and Do not disturb
+│   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
 │   ├── immich.py                  asking Immich what a photo shows, and why one can't be shown
 │   ├── view.py                    GET /api/lena/context and /api/lena/media, for the app

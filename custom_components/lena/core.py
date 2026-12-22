@@ -74,6 +74,7 @@ from .routines import Routines
 from .seeing import Seeing
 from .takeover import TakeOver
 from .talking import Talking
+from .thinking import Thinking
 from .wake import Arbiter
 
 _LOGGER = logging.getLogger(__name__)
@@ -162,6 +163,7 @@ class LenaCore:
         self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
         self.chores = Chores(hass, self)  # who did which chore, and whose turn it is
         self.asks = Asks(hass, self)  # what she's asked on the phones, with Yes and Leave it
+        self.thinking = Thinking(hass, self)  # her own ideas about the house
         self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question

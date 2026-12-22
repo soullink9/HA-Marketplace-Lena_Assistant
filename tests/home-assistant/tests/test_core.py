@@ -15,6 +15,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from custom_components.lena import core as core_module, tidy
 from custom_components.lena.const import DOMAIN
 from custom_components.lena.core import LenaCore
+from custom_components.lena.diagnostics import async_get_config_entry_diagnostics
 from custom_components.lena.runtime import loaded_core
 
 from .test_lena import OPTIONS, ordinary_day, setup
@@ -273,3 +274,16 @@ async def test_phone_alerts_and_repairs(hass: HomeAssistant) -> None:
     async_mock_service(hass, "notify", "mobile_app_gone")
     await core.alert("Worried", "The leak sensor is wet.")
     assert ir.async_get(hass).async_get_issue(DOMAIN, "alert_phone_mobile_app_gone") is None
+
+
+async def test_diagnostics_hold_nothing_personal(hass: HomeAssistant) -> None:
+    """A bug report gets counts of what she's keeping track of, never what it says or whom it's about."""
+    entry = await setup(hass)
+    core = loaded_core(hass)
+    assert core is not None
+    core.remember("Alex has a cold", "Alex", "rough_day")
+    core.remember("Alex likes the office at seventy degrees.", "Alex")
+    found = await async_get_config_entry_diagnostics(hass, entry)
+    assert found["state"]["memories"] == 1 and found["state"]["promises_waiting"] == 0
+    assert found["state"]["thinking"] == "trial" and found["state"]["ideas_today"] == 0
+    assert "Alex" not in str(found) and "cold" not in str(found)

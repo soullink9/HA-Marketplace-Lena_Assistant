@@ -46,12 +46,13 @@ flowchart TB
     Core["core.py — LenaCore<br/>listens, timers, saves, alerts"] -- "Feelings + event" --> Brain["brain.py<br/>pure functions"]
     Brain -- "Change" --> Core
     Core --> Store[(".storage<br/>feelings + memory, presence, routines")]
-    Core --> Entities["select.py, todo.py, sensor.py, switch.py<br/>Mood, Energy, Moment, Memory,<br/>Spoke first, Routines, Taken over, Do not disturb"]
+    Core --> Entities["select.py, todo.py, sensor.py, switch.py<br/>Mood, Energy, Moment, Memory,<br/>Spoke first, Routines, Taken over,<br/>Thoughts, Do not disturb"]
     Core --> Briefing["briefing.py<br/>speaking first, gated by brain.may_speak"]
     Routines["routines.py<br/>habits from the recorder"] --> Core
     TakeOver["takeover.py + duties.py<br/>habits she takes over,<br/>what she looks after"] --> Core
     Promises["promises.py<br/>tell me when,<br/>if it rains"] --> Core
     Chores["chores.py<br/>whose turn is it"] --> Core
+    Thinking["thinking.py<br/>her own ideas,<br/>a trial at first"] --> TakeOver
     RoughDays["rough_days.py<br/>gentler on a bad day"] --> Context
     Around["around.py<br/>goodnight, special days, seasons,<br/>shopping, upkeep, photos, nicknames"] --> Context
     Wake["wake.py<br/>one display answers"] -- "claims" --> Brain
@@ -76,6 +77,7 @@ flowchart TB
 - **Speaking first is gated in one place.** `briefing.py` gathers what she might say (worries, welcome home, the morning briefing, heading out, follow-ups, late habits) and `brain.may_speak` decides, with a daily cap, a quiet half hour per display, bedrooms at night, the display's own state (never while it's listening, thinking or speaking) and the Do not disturb switch. Everything beyond worries and the briefing is off until chosen. Lines are written ahead in the background (a model can take most of a minute) and said the moment someone comes in, after one more look that they're still there (`seeing.here_now`), or kept for the next time; what she said on her own is in her context on that display for half an hour (`brain.said_aloud`), so she can repeat it.
 - **A tapped Yes can only do what she could do anyway.** `asks.py` puts an unguessable id in each notification's buttons, and an answer goes through the same `TakeOver.may_do` as everything she does on her own, looked at again when it arrives, so a tap can never open the house.
 - **A bad day changes a line, not her.** `rough_days.py` adds one line to her context for that person ("still entirely yourself, only gentler with them") and leaves character.md alone, so she's the same Lena. It expires by itself and is kept with her presence, not in her memory.
+- **Her model proposes, plain rules decide.** `thinking.py` gives her model a numbered list and takes back one choice from it as JSON; anything else is nothing. `Thinking.held` then decides whether it happens, with no model in it, and the trial goes by the same rules, so it shows what would really happen. It runs on the writing agent, which has no tools, so nothing in a device's name can make it do more.
 - **A promise waits on states, not on her model.** `promises.py` turns what someone asked ("when Sam gets home") into a condition on one entity as it's made, and says there and then what it can't watch or do, so keeping it needs no model and is told within a second. It's marked as kept before anything is done, so it never happens twice.
 - **Around the house is context, not new tools.** `around.py` adds a few lines to her context (a Goodnight check in the evening, today's special days and seasonal moments, a getting-to-know-you question now and then, how to pick music, the shopping list, what's running low, what's on in the room, the photo on the wall) and lets her house tools do the rest. A nickname goes through her existing remember tool (`kind: nickname`) and becomes an alias in Home Assistant's own registry, so Assist understands it too. The rules (holidays, solstices, the clocks, first frost, upkeep thresholds) are plain functions in `brain.py`.
 - **Habits are learned, then watched before they're used.** `routines.py` reads four weeks of the recorder every night and `brain.learn_routine` keeps only regular habits (medians, by weekday and weekend). For the first two weeks she only shows what she believes on a sensor, so a wrong guess is caught before she says it.

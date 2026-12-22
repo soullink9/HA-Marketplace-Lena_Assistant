@@ -25,6 +25,9 @@
       },
       "taken_over": {
         "default": "mdi:home-heart"
+      },
+      "thoughts": {
+        "default": "mdi:thought-bubble-outline"
       }
     },
     "switch": {

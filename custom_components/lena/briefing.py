@@ -20,6 +20,7 @@ this order, the first that applies:
 - Something she's just taken over from the household's daily habits (takeover.py): once, to tell them; or,
   when she asks first (Configure > Taking over), to offer, and she listens for the answer.
 - A chore that was due a while ago and nobody has ticked off (chores.py): one light nudge each time.
+- Something she thought of herself, looking at the house (thinking.py), within the hour.
 - A routine that's late today (routines.py).
 - Birthdays and holidays (around.py): the first display to see someone that day, unless the morning briefing
   already said it, and the script or scene chosen to celebrate with runs.
@@ -97,7 +98,7 @@ TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits th
 class Plan:
     """What she'd say first on a display right now, before it's written."""
 
-    kind: str  # worry, promise, welcome, morning, heading_out, check_in, follow_up, took_over, chore, routine, celebration, season, upkeep
+    kind: str  # worry, promise, welcome, morning, heading_out, check_in, follow_up, took_over, chore, thought, routine, celebration, season, upkeep
     key: str  # what it's about: a line written ahead is said only for the same kind and key
     write: Callable[[], Coroutine[Any, Any, str]]
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
@@ -174,6 +175,7 @@ class Briefings:
         What was stopped is written again after that. A line a display is already waiting for is kept.
         """
         self._talk_until = dt_util.now() + timedelta(seconds=TALK_SECONDS)
+        core.thinking.hold()
         stopped = False
         for device_id, ready in list(self._ready.items()):
             if not ready.task.done() and ready.task not in self._saying:
@@ -427,6 +429,9 @@ class Briefings:
                 lambda: core.chores.nudge(chore, now),
                 lambda: core.chores.nudged(chore),
             )
+        if (thought := core.thinking.to_say(now)) and may("thought"):
+            idea = thought
+            return Plan("thought", idea["at"], lambda: core.thinking.words(idea), lambda: core.thinking.said(idea))
         if core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
             name, words, groups = late
             return Plan(

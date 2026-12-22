@@ -27,7 +27,7 @@ from homeassistant.helpers.selector import (
 )
 import probatio
 
-from . import assistant, brain, duties, takeover
+from . import assistant, brain, duties, takeover, thinking
 from .const import (
     CONF_ACCESS_USERS,
     CONF_ALERT_AGENT,
@@ -70,6 +70,7 @@ from .const import (
     CONF_SPEAK,
     CONF_SPEAK_DAILY,
     CONF_TAKE_OVER,
+    CONF_THINKING,
     CONF_TIDY_DAYS,
     CONF_TIDY_TASK,
     CONF_UPKEEP,
@@ -358,6 +359,13 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         ): EntitySelector(EntitySelectorConfig(domain="cover", multiple=True)),
                         probatio.Optional(CONF_PET_LAMP, description=default(CONF_PET_LAMP)): EntitySelector(
                             EntitySelectorConfig(domain=["light", "switch"])
+                        ),
+                        probatio.Required(CONF_THINKING, description=default(CONF_THINKING)): SelectSelector(
+                            SelectSelectorConfig(
+                                options=list(thinking.MODES),
+                                mode=SelectSelectorMode.LIST,
+                                translation_key=CONF_THINKING,
+                            )
                         ),
                         switch(CONF_PHONE_ASKS): BooleanSelector(),
                         probatio.Optional(CONF_NEVER_TOUCH, description=default(CONF_NEVER_TOUCH)): EntitySelector(

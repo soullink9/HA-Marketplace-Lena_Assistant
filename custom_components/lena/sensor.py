@@ -8,6 +8,8 @@
 - Lena Taken over (sensor.lena_taken_over): how many of the household's daily habits she does herself now,
   with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), paused ones and
   (when she asks first) ones she's offered marked.
+- Lena Thoughts (sensor.lena_thoughts): how many ideas of her own she had about the house today (thinking.py), with
+  the latest ones as attributes: what, why, and what came of it. In the trial it's where to see what she'd do.
 """
 
 from typing import Any
@@ -28,9 +30,9 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Her three sensors."""
+    """Her four sensors."""
     core = entry.runtime_data
-    async_add_entities([SpokeFirstSensor(core), RoutinesSensor(core), TakenOverSensor(core)])
+    async_add_entities([SpokeFirstSensor(core), RoutinesSensor(core), TakenOverSensor(core), ThoughtsSensor(core)])
 
 
 class _LenaSensor(LenaEntity, SensorEntity):
@@ -94,3 +96,21 @@ class TakenOverSensor(_LenaSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Each one and when, then what she looks after on her own (duties.py) and whether she does."""
         return {**self._core.takeover.describe(), **self._core.duties.describe()}
+
+
+class ThoughtsSensor(_LenaSensor):
+    """sensor.lena_thoughts."""
+
+    _attr_translation_key = "thoughts"
+    _attr_unique_id = "lena_thoughts"
+    _attr_native_unit_of_measurement = "ideas"
+
+    @property
+    def native_value(self) -> int:
+        """How many ideas she had today."""
+        return self._core.thinking.ideas_today()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Trial or on, how often she looked today, and her latest ideas."""
+        return self._core.thinking.describe()

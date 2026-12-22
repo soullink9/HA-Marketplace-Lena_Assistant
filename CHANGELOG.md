@@ -4,24 +4,25 @@ Everything in this repository (the Android app and the Home Assistant integratio
 
 ## [Unreleased]
 
-Talking to Lena is a conversation: quicker answers, and you can cut in. **Update the integration and the app.**
+Talking to Lena is a conversation: quicker answers, and you can cut in. She speaks in time or not at all, keeps promises, knows whose turn it is, asks on your phone, is gentler on a bad day, and starts thinking for herself. **Update the integration and the app.**
 
 - **She answers sooner when you talk to her.** What you say out loud is now answered without the model thinking first; what you type, her alerts and her memory still get the thinking, and your llama.cpp server's own setting isn't touched. It's a second agent, **Lena Talking**, which uses everything your Lena agent has. The app picks it by itself; for a Home Assistant Voice device, choose it as the conversation agent of its assistant ([Quick answers](docs/home-assistant/Integration.md#quick-answers)). If her spoken answers get worse with your model, turn off **Configure → Her voice assistant → Answer quickly when spoken to**.
 - **She notices sooner that you've finished talking,** after about a second instead of up to a second and a half. With **Hearing you: On this phone**, she waits longer when you stop in the middle of a sentence ("turn off the…").
 - **You can cut in.** With the wake word on, say her name while she's thinking or speaking and she stops at once and listens. **Settings → How she looks and sounds → Cutting in** has **By just talking** too, where talking over her is enough, and **Off** ([Going back and forth](docs/app/How-It-Works.md#going-back-and-forth)).
 - **She knows where you cut her off,** so she doesn't take for granted that you heard the rest. If nobody was talking to her after all, she goes on from the sentence she was in.
 - **`tools/personality_check.py`** times her first word, and `--quick` asks her the way she's now asked when you talk to her, to compare both on your own server.
-
-### What to update
-
-- Lena HA Integration: Need to update
-- Lena Android App: Need to update
 - **In time, or not at all.** She no longer talks to a room you've already left. A display now hears from Home Assistant the moment you walk in, where it used to look every 3 seconds. Right before she speaks she looks again whether you're still there, by the room's camera, its presence sensor, or motion that's only just been seen. If you've walked on she keeps the line for the next time you come in, where it used to count as said. A line that took too long to write is kept the same way ([Speaking first](docs/home-assistant/Integration.md#speaking-first)).
 - **Late announcements aren't said.** An announcement a wall display couldn't take within a minute (it was off, or another app was in front) is dropped, where it used to be said up to 15 minutes later. Timers, alarms and phones work as before.
 - **She keeps promises.** "Tell me when Sam gets home", "let me know when the washer is done", "if it rains, close the blinds": she watches for it, does it once, and tells you, on a display in the room you're in or on your phone when you're out. She never promises to touch locks, doors or the garage ([Promises](docs/home-assistant/Integration.md#promises)).
 - **Whose turn is it?** Say "I fed Yuki" and she remembers who and when, so "has anyone fed Yuki?" gets an answer, and she tells you when someone already did. Chores can have turns ("Alex and Sam take turns with the dishes") and times ("Yuki eats at 8 and 6"); one that nobody ticked off gets one light nudge ([Whose turn is it?](docs/home-assistant/Integration.md#whose-turn-is-it)).
 - **She asks on your phone.** When everyone's out and the TV is still on, your phone gets a question with two buttons, **Yes** and **Leave it**. Yes turns it off and says so. If she only asks first (Taking over), it's about the lights and fans too. It goes to the phones chosen for alerts; switch it off under Configure → Taking over → **Ask on your phone** ([Taking over](docs/home-assistant/Integration.md#taking-over)).
 - **Gentler on a bad day.** Tell her you're sick, slept terribly or are having a hard day, and until the next morning she's a little softer with you, keeps the small things for later, and asks once how you're doing. She's still herself. "I'm feeling better" ends it ([A bad day](docs/home-assistant/Integration.md#a-bad-day)).
+- **She thinks for herself, as a trial.** Every half hour in the day and evening she looks at the lights, fans and blinds and decides whether anything's worth doing, saying or asking. For now she does nothing with it: her ideas are on the new **Lena Thoughts** sensor, with why, so you can see what she'd do. When you like what you see, switch it on under Configure → Taking over → **Thinking for herself** ([Taking over](docs/home-assistant/Integration.md#taking-over)).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
 
 ## 2026.12.22
 

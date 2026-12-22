@@ -133,6 +133,7 @@
               "duties": "What she looks after",
               "comfort_covers": "Blinds for hot days and cold nights",
               "pet_lamp": "Lamp for a pet home alone",
+              "thinking": "Thinking for herself",
               "phone_asks": "Ask on your phone",
               "never_touch": "Never touch these"
             },
@@ -141,6 +142,7 @@
               "duties": "Each one follows How. Gentle mornings always asks first, since it's someone's bedroom. Tidying empty rooms only works in rooms with a motion, occupancy or presence sensor, and dims first as a warning. Pausing for a call needs the Phone state sensor switched on in the Home Assistant app on an Android phone.",
               "comfort_covers": "Closed by 11 AM when today's forecast is hot (29 °C / 84 °F or more), and at sunset before a freezing night. Uses the weather entity chosen above.",
               "pet_lamp": "Turned on at dusk when everyone's out and a pet is home (a household member under Rooms and household).",
+              "thinking": "Every half hour in the daytime and evening she looks at the lights, fans and blinds and decides whether anything's worth doing, saying or asking. As a trial she only notes her ideas on the Lena Thoughts sensor, so you can see what she'd do first. Never in bedrooms, and never locks, doors or the garage. Not when How is Off.",
               "phone_asks": "When everyone's out and something's still on that she won't switch off by herself, she asks on the phones chosen for alerts above, with the buttons Yes and Leave it. At most four times a day, and never about locks, doors or the garage. Not when How is Off.",
               "never_touch": "Lights, switches, fans, covers, thermostats and humidifiers she must leave to you, whatever you do with them every day."
             }
@@ -253,6 +255,9 @@
       },
       "taken_over": {
         "name": "Taken over"
+      },
+      "thoughts": {
+        "name": "Thoughts"
       }
     },
     "switch": {
@@ -593,6 +598,13 @@
       "options": {
         "do": "Just do it, and tell us after",
         "ask": "Ask first, and only start after a yes",
+        "off": "Off"
+      }
+    },
+    "thinking": {
+      "options": {
+        "trial": "Trial: only note her ideas, do nothing",
+        "on": "On: act on them, and tell us after",
         "off": "Off"
       }
     },
