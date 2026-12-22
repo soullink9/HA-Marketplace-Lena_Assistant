@@ -16,7 +16,8 @@ Assist's part (its rules and the device list), then hers:
    comes after Assist's, so the reminder is the last thing the model reads before the conversation.
 
 Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
-set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, when she takes over
+set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them,
+or do something, when something happens: promises.py), when she takes over
 the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
 to, add_calendar_event and, when there are cameras she may look at (Configure > Cameras), look_at_camera. None
 of their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
@@ -31,7 +32,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, events, history, seeing, takeover
+from . import abilities, actions, brain, events, history, promises, seeing, takeover
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -119,13 +120,12 @@ class RememberTool(llm.Tool):
         """
         core = _core(hass)
         args = checked(self, tool_input)
-        user = llm_context.context.user_id if llm_context.context else None
         item = core.remember(
             args["fact"],
             args.get("about"),
             args.get("kind"),
             args.get("follow_up"),
-            core.person_for(user_id=user) if user else None,
+            core.asker(llm_context),
         )
         return llm.ToolResult(
             data={"saved": item["summary"], **{k: item[k] for k in ("about", "follow_up", "kind") if k in item}}
@@ -501,6 +501,77 @@ class HistoryTool(_DisplayTool):
         return actions.ask_history(core.hass, args)
 
 
+class PromiseTool(llm.Tool):
+    """make_promise: telling them, or doing something, once, when something happens (promises.py)."""
+
+    name = "make_promise"
+    title = "Make a promise"
+    annotations = CHANGES
+    integration = DOMAIN
+    description = (
+        'Promise to tell them, or to do something, once, when something happens: "tell me when Sam gets home", "let '
+        'me know when the washer is done", "if it rains, close the blinds", "tell me if the freezer goes above -10". '
+        "You watch for it by yourself, even hours later, do it, and tell them. Only for something that happens in the "
+        "house or outside: for a time or after a while, use set_reminder or a timer. cancel: they don't need it any "
+        "more. list: what you've promised."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("action", description="make, cancel or list"): probatio.In(["make", "cancel", "list"]),
+            probatio.Optional(
+                "watch",
+                description="What to watch: a person's name, everyone, weather, or the exact name of a thing in the home",
+            ): cv.string,
+            probatio.Optional(
+                "becomes",
+                description="What it must become: home, away, open, closed, on, off, finished, rain, snow, above 25, below 10",
+            ): cv.string,
+            probatio.Optional(
+                "message", description="What you'll say to them when it happens, e.g. Sam just got home"
+            ): cv.string,
+            probatio.Optional(
+                "do", description="Optional. What to do when it happens: turn_on, turn_off, open or close"
+            ): probatio.In(promises.SERVICES),
+            probatio.Optional(
+                "things", description="With do: what to do it to, by name (Living room blinds)"
+            ): probatio.All(cv.ensure_list, [cv.string]),
+            probatio.Optional(
+                "days", description="Optional. How many days to keep it; 1 if left out, up to 30"
+            ): probatio.Coerce(float),
+            probatio.Optional("which", description="For cancel: which one, in a few words, or all"): cv.string,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Makes, cancels or lists; what can't be promised comes back as an error saying why."""
+        args = checked(self, tool_input)
+        core = _core(hass)
+        mine = core.promises
+        if args["action"] == "cancel" and (dropped := mine.cancel(args.get("which") or args.get("watch") or "")):
+            return llm.ToolResult(data={"cancelled": list(dropped)})
+        if args["action"] != "make":  # listing, or cancelling one that isn't there: these are
+            listed = [mine.describe(p) for p in mine.open()]
+            return llm.ToolResult(data={"promises": list(listed)}, error=args["action"] == "cancel")
+        try:
+            if not args.get("watch") or not args.get("becomes"):
+                raise promises.PromiseError("Say what to watch, and what it must become")
+            made = mine.make(
+                args["watch"],
+                args["becomes"],
+                args.get("message"),
+                args.get("do"),
+                args.get("things"),
+                args.get("days", 1),
+                core.asker(llm_context),
+                llm_context.device_id,
+            )
+        except (promises.PromiseError, history.HistoryError) as error:
+            return llm.ToolResult(data={"promised": False, "error": str(error)}, error=True)
+        return llm.ToolResult(data=made)
+
+
 class TakenOverTool(llm.Tool):
     """taken_over_tasks: what she does herself from the household's daily habits (takeover.py)."""
 
@@ -604,6 +675,7 @@ class LenaAPI(llm.API):
             ListRemindersTool(),
             SetVolumeTool(),
             AnnounceTool(),
+            PromiseTool(),
         ]
         if core.takeover.on:
             tools.append(TakenOverTool())
@@ -616,8 +688,7 @@ class LenaAPI(llm.API):
             tools.append(AddEventTool(calendars))
         # Who's talking (the Home Assistant user, when they're a household person) and through which device
         # (a display or any voice satellite), for who and where in her context.
-        user = llm_context.context.user_id if llm_context.context else None
-        person = core.person_for(user_id=user) if user else None
+        person = core.asker(llm_context)
         core.talked(person)
         # Someone's talking to her: her model answers them before writing anything ahead (briefing.py).
         core.briefings.hold(core)

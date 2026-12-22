@@ -5,6 +5,7 @@ The display watches its own motion sensor (chosen in the app) and asks here (POS
 this order, the first that applies:
 
 - When she's worried about something at home that she hasn't mentioned on that display yet: once.
+- A promise she kept while nobody could be told ("tell me when Sam gets home", promises.py): once.
 - Welcome home (Configure > Speaking first): someone she missed just got home; the first display that
   sees someone within half an hour says it, with a word on anything worth it that happened while they were
   out (from the house's history: someone coming or going, a door, a delivery).
@@ -32,7 +33,7 @@ be a person: she waits a few seconds for the camera to see one, and a pet, a sha
 nothing (seeing.someone_there).
 
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there,
-never twice within half an hour on the same display, and, except for worries, not in a bedroom at night,
+never twice within half an hour on the same display, and, except for worries (and promises, for the day's number), not in a bedroom at night,
 not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on (switch.lena_do_not_disturb) and no more than the day's number (Configure).
 What's been said is kept, so a restart of Home Assistant doesn't bring the morning briefing back, and the
 last few are on the Lena Spoke first sensor with why.
@@ -91,7 +92,9 @@ TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits th
 class Plan:
     """What she'd say first on a display right now, before it's written."""
 
-    kind: str  # worry, welcome, morning, heading_out, follow_up, took_over, routine, celebration, season, upkeep
+    kind: (
+        str  # worry, promise, welcome, morning, heading_out, follow_up, took_over, routine, celebration, season, upkeep
+    )
     key: str  # what it's about: a line written ahead is said only for the same kind and key
     write: Callable[[], Coroutine[Any, Any, str]]
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
@@ -134,7 +137,8 @@ class Briefings:
         """What she has said first on each display, loaded by async_load."""
         self.hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.briefings")
-        # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso, "asked": iso}
+        # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso, "asked": iso,
+        #               "sensor": the one it watches}
         self._said: dict[str, dict[str, Any]] = {}
         self._ready: dict[str, Ready] = {}  # device id -> the line written ahead for it (shared when the same)
         self._saying: set[asyncio.Task[str]] = set()  # lines a display is waiting for: never stopped
@@ -231,6 +235,9 @@ class Briefings:
         if said.get("asked", "")[:10] != now.date().isoformat():
             said["asked"] = now.isoformat()  # this display watches a sensor: write ahead for it
             self._save()
+        if sensor and said.get("sensor") != sensor:
+            said["sensor"] = sensor
+            self._save()
         plan = self._plan(core, device, now, self._busy(core, device))
         if plan is None:
             return "", False
@@ -271,6 +278,11 @@ class Briefings:
         if text:
             core.hub.note_said(device.id, text)
         return text, bool(text and still.listen)
+
+    def sensor_of(self, device_id: str) -> str | None:
+        """The Speaking first sensor a display last asked with, for telling whether someone's in its room now."""
+        sensor: str | None = self._said.get(device_id, {}).get("sensor")
+        return sensor
 
     def _busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
         """Whether someone's talking to her on this display right now."""
@@ -328,6 +340,13 @@ class Briefings:
                 return await core._in_her_words("Worried", reason) or f"Something needs attention: {reason}"
 
             return Plan("worry", worry, worried, remember("worry", worry))
+        if (kept := core.promises.to_tell()) and may("promise"):
+            promise = kept
+
+            async def as_promised() -> str:
+                return core.promises.late_words(promise, now)
+
+            return Plan("promise", promise["id"], as_promised, lambda: core.promises.told(promise))
         if welcome and may("welcome"):
 
             def welcomed() -> None:
@@ -490,7 +509,7 @@ def spoken_today(core: LenaCore, now: datetime) -> dict[str, Any]:
 def note_spoken(core: LenaCore, now: datetime, kind: str, display: str, text: str) -> None:
     """Records what she said first, where and why, for the Lena Spoke first sensor."""
     spoken = spoken_today(core, now)
-    if kind != "worry":
+    if kind not in brain.ASKED_FOR:
         spoken["count"] = int(spoken.get("count") or 0) + 1
     spoken["log"] = (
         [{"at": now.isoformat(), "kind": kind, "display": display, "text": text[:200]}] + list(spoken.get("log") or [])

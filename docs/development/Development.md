@@ -35,6 +35,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── routines.py                the household's habits, learned each night from the recorder
 │   ├── takeover.py                taking over: what people do by hand every day, done by her (taken_over_tasks)
 │   ├── duties.py                  what she looks after: closing up, comfort, winding down, empty rooms, the pet's lamp, gentle mornings, the heat, lights for a film, pausing for a call
+│   ├── promises.py                promises: "tell me when...", "if it rains, close the blinds" (make_promise)
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── wake.py                    one display answers: the wake word claims and who heard best

@@ -654,6 +654,17 @@ def when_words(then: datetime, now: datetime) -> str:
     return f"{round(days / 30)} months ago"
 
 
+def when_ahead(then: datetime, now: datetime) -> str:
+    """When something will be, the way a person says it: "3:05 PM today", "7:00 AM tomorrow", "9:00 AM on Friday",
+    "9:00 AM on January 5".
+    """
+    clock = clock_words(then.hour * 60 + then.minute)
+    days = (then.date() - now.date()).days
+    if days <= 1:
+        return f"{clock} {'today' if days <= 0 else 'tomorrow'}"
+    return f"{clock} on {then.strftime('%A')}" if days < 7 else f"{clock} on {then.strftime('%B')} {then.day}"
+
+
 def record_talk(entry: dict[str, Any] | None, now: datetime) -> dict[str, Any]:
     """Notes that someone is talking to her now. When it's the start of a new conversation (nothing for
     TALK_GAP), the previous time is kept as "before", so she can say how long it had been.
@@ -909,6 +920,10 @@ SPEAK_OPTIONAL = (  # each switched on in Configure
 SPEAK_QUIET_MINUTES = 30  # never twice within this long on the same display
 
 
+# Kinds that don't count toward the day's number: a worry, and what someone asked her to tell them.
+ASKED_FOR = {"worry", "promise"}
+
+
 def may_speak(
     kind: str,
     now: datetime,
@@ -921,7 +936,8 @@ def may_speak(
 ) -> bool:
     """Whether she may speak first now on a display. Never while someone's talking to her there, and not
     twice within half an hour on the same display. A worry always may (it's why she speaks up at all);
-    everything else waits out the night in a bedroom and Do not disturb, and fits in the day's budget.
+    everything else waits out the night in a bedroom and Do not disturb, and fits in the day's budget (a promise
+    kept doesn't count: someone asked to be told).
     """
     if busy:
         return False
@@ -931,7 +947,7 @@ def may_speak(
         return True
     if quiet or do_not_disturb:
         return False
-    return spoken_today < daily
+    return kind in ASKED_FOR or spoken_today < daily
 
 
 # What she says on a display without being asked (speaking first, announcements) is in no conversation, so

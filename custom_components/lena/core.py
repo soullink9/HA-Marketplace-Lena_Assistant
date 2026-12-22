@@ -18,9 +18,9 @@ from homeassistant.components import persistent_notification
 from homeassistant.components.conversation import ConversationEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import area_registry as ar, device_registry as dr, issue_registry as ir
+from homeassistant.helpers import area_registry as ar, device_registry as dr, issue_registry as ir, llm
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import (
     async_call_later,
@@ -65,6 +65,7 @@ from .const import (
 )
 from .duties import Duties
 from .hub import Hub
+from .promises import Promises
 from .replies import as_dict, as_str
 from .routines import Routines
 from .seeing import Seeing
@@ -155,6 +156,7 @@ class LenaCore:
         self.routines = Routines(hass, self)  # the habits she's learned
         self.takeover = TakeOver(hass, self)  # what she's taken over from the household's daily habits
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
+        self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
@@ -677,6 +679,8 @@ class LenaCore:
             parts.append(taken)
         if looked_after := self.duties.context(talking):
             parts.append(looked_after)
+        if promised := self.promises.context(talking):
+            parts.append(promised)
         parts += self.around.context(person, device_id, talking)
         if device_id and (said := brain.said_aloud(self.hub.said.get(device_id, []), now)):
             parts.append(said)
@@ -694,6 +698,17 @@ class LenaCore:
                 if state.attributes.get("user_id") == user_id:
                     return state.name
         return brain.match_name(name, [state.name for state in people])
+
+    def person_entity(self, name: str | None) -> State | None:
+        """The person entity of someone she knows by name, or None."""
+        return next((s for s in self.hass.states.async_all("person") if name and s.name == name), None)
+
+    def asker(self, llm_context: llm.LLMContext) -> str | None:
+        """Who's talking to her in a conversation: the household person whose Home Assistant user it is. None
+        when she can't tell (a shared wall display), so whatever needs a name asks for it or leaves it out.
+        """
+        user = llm_context.context.user_id if llm_context.context else None
+        return self.person_for(user_id=user) if user else None
 
     @callback
     def talked(self, person: str | None) -> None:
@@ -1125,6 +1140,39 @@ class LenaCore:
                     },
                 },
             )
+
+    def alert_phones(self) -> list[str]:
+        """The phones for her alerts (Configure), as names of notify actions ("mobile_app_alexs_phone")."""
+        return [p.removeprefix("notify.") for p in self.opt(CONF_ALERT_PHONES) or [] if p.startswith("notify.")]
+
+    async def notify_phones(
+        self, phones: list[str], message: str, tag: str, extra: dict[str, Any] | None = None
+    ) -> list[str]:
+        """Sends a notification from her to these phones (names of notify actions) and returns the ones that took
+        it. [tag] makes a later one replace it; [extra] is more of the companion app's data (buttons). Tapping
+        it opens her app, listening. A phone that's gone is skipped: her alerts raise the repair about it.
+        """
+        sent = []
+        for phone in phones:
+            if not self.hass.services.has_service("notify", phone):
+                continue
+            data = {
+                "tag": tag,
+                "clickAction": OPEN_LENA,
+                "channel": "Lena",
+                "priority": "high",
+                "ttl": 0,
+                **(extra or {}),
+            }
+            try:
+                await self.hass.services.async_call(
+                    "notify", phone, {"title": "Lena", "message": message, "data": data}, blocking=True
+                )
+            except Exception as err:  # noqa: BLE001 - one phone that can't be reached doesn't stop the rest
+                _LOGGER.warning("Couldn't notify %s: %s", phone, err)
+                continue
+            sent.append(phone)
+        return sent
 
     async def _in_her_words(self, moment: str, reason: str) -> str | None:
         """The alert written by her: the chosen conversation agent is asked to say it in her own words.
