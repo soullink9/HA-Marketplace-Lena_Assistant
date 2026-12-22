@@ -17,7 +17,8 @@ Assist's part (its rules and the device list), then hers:
 
 Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
 set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them,
-or do something, when something happens: promises.py), when she takes over
+or do something, when something happens: promises.py), household_chores
+(who did which chore, and whose turn it is: chores.py), when she takes over
 the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
 to, add_calendar_event and, when there are cameras she may look at (Configure > Cameras), look_at_camera. None
 of their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
@@ -32,7 +33,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, events, history, promises, seeing, takeover
+from . import abilities, actions, brain, chores, events, history, promises, seeing, takeover
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -572,6 +573,69 @@ class PromiseTool(llm.Tool):
         return llm.ToolResult(data=made)
 
 
+class ChoresTool(llm.Tool):
+    """household_chores: who did which chore, and whose turn is next (chores.py)."""
+
+    name = "household_chores"
+    title = "Household chores"
+    annotations = CHANGES
+    integration = DOMAIN
+    description = (
+        "The household's chores: who did what when, and whose turn it is. done: someone says they did one (\"I fed "
+        'Yuki", "Sam took the trash out"), also one you don\'t know yet. set_up: they want you to keep track of one, '
+        'say who takes turns, or when it\'s due ("Alex and Sam take turns with the dishes", "the plants need water '
+        'every three days"). undo: the last time noted was a mistake. remove: stop keeping track of it. For telling '
+        "whether something was done or whose turn it is, you already have the list."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("action", description="done, set_up, undo or remove"): probatio.In(
+                ["done", "set_up", "undo", "remove"]
+            ),
+            probatio.Required(
+                "chore", description="The chore's name from your list, or a few words for a new one: feed Yuki"
+            ): cv.string,
+            probatio.Optional(
+                "who", description="For done: who did it, by name; leave out when it's the person talking to you"
+            ): cv.string,
+            probatio.Optional("turns", description="For set_up: the people who take turns, in order"): probatio.All(
+                cv.ensure_list, [cv.string]
+            ),
+            probatio.Optional("times", description="For set_up: when it's due, 24-hour HH:MM"): probatio.All(
+                cv.ensure_list, [cv.string]
+            ),
+            probatio.Optional(
+                "days", description="For set_up: on which weekdays, by name; leave out for every day"
+            ): probatio.All(cv.ensure_list, [cv.string]),
+            probatio.Optional("every_days", description="For set_up: or, due every so many days"): probatio.All(
+                probatio.Coerce(int), probatio.Range(min=1, max=365)
+            ),
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Notes, sets up, undoes or removes; what's unclear comes back as an error saying what to ask."""
+        args = checked(self, tool_input)
+        core = _core(hass)
+        kept, name, asker = core.chores, args["chore"], core.asker(llm_context)
+        try:
+            if args["action"] == "done":
+                return llm.ToolResult(data=kept.done(name, args.get("who"), asker))
+            if args["action"] == "undo":
+                return llm.ToolResult(data=kept.undo(name))
+            if args["action"] == "remove":
+                return llm.ToolResult(data={"removed": kept.remove(name)})
+            return llm.ToolResult(
+                data=kept.set_up(
+                    name, args.get("turns"), args.get("times"), args.get("days"), args.get("every_days"), asker
+                )
+            )
+        except chores.ChoreError as error:
+            return llm.ToolResult(data={"done": False, "error": str(error)}, error=True)
+
+
 class TakenOverTool(llm.Tool):
     """taken_over_tasks: what she does herself from the household's daily habits (takeover.py)."""
 
@@ -676,6 +740,7 @@ class LenaAPI(llm.API):
             SetVolumeTool(),
             AnnounceTool(),
             PromiseTool(),
+            ChoresTool(),
         ]
         if core.takeover.on:
             tools.append(TakenOverTool())

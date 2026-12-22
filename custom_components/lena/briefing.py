@@ -18,6 +18,7 @@ this order, the first that applies:
   told her is the only one home. With "Ask and listen" on, she asks and listens for the answer.
 - Something she's just taken over from the household's daily habits (takeover.py): once, to tell them; or,
   when she asks first (Configure > Taking over), to offer, and she listens for the answer.
+- A chore that was due a while ago and nobody has ticked off (chores.py): one light nudge each time.
 - A routine that's late today (routines.py).
 - Birthdays and holidays (around.py): the first display to see someone that day, unless the morning briefing
   already said it, and the script or scene chosen to celebrate with runs.
@@ -60,7 +61,7 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import access, brain, history
+from . import access, brain, chores, history
 from .const import CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
 from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
@@ -92,9 +93,7 @@ TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits th
 class Plan:
     """What she'd say first on a display right now, before it's written."""
 
-    kind: (
-        str  # worry, promise, welcome, morning, heading_out, follow_up, took_over, routine, celebration, season, upkeep
-    )
+    kind: str  # worry, promise, welcome, morning, heading_out, follow_up, took_over, chore, routine, celebration, season, upkeep
     key: str  # what it's about: a line written ahead is said only for the same kind and key
     write: Callable[[], Coroutine[Any, Any, str]]
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
@@ -403,6 +402,14 @@ class Briefings:
             )
         if core.takeover.on and may("took_over") and (plan := taking_over(core, now)):
             return plan
+        if (late_chore := core.chores.to_nudge(now)) and may("chore"):
+            chore = late_chore
+            return Plan(
+                "chore",
+                f"{chore['name']}|{chores.latest_due(chore, now)}",
+                lambda: core.chores.nudge(chore, now),
+                lambda: core.chores.nudged(chore),
+            )
         if core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
             name, words, groups = late
             return Plan(

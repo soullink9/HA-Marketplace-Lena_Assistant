@@ -68,7 +68,7 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - what she takes care of in the house (Configure → Taking over): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -133,6 +133,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume. With `of: alarms`, how loud that display's alarms and timers ring instead (the device's alarm volume). |
 | `announce` | `lena.announce` | The intercom: says something in another room, optionally listening for an answer there. |
 | `make_promise` | | Tells them, or does something, once, when something happens ([Promises](#promises)). |
+| `household_chores` | | Who did which chore, and whose turn it is ([Whose turn is it?](#whose-turn-is-it)). |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
@@ -172,7 +173,9 @@ A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/l
 8. **The seasons**: the winter's first frost or first snow, the shortest or longest day, an equinox, the clocks changing tonight or last night;
 9. **Batteries and filters**: what's running low, at most once a week, or at once when one is about to run out (5% for a battery, 3% for a filter).
 
-Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. Except for worries, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose camera sees no one (Cameras). `sensor.lena_spoke_first` counts it.
+She also tells you, without ticking anything: a [promise](#promises) she kept while nobody could be told, a [chore](#whose-turn-is-it) that's late, and what she did on her own ([Taking over](#taking-over)).
+
+Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose camera sees no one (Cameras). `sensor.lena_spoke_first` counts it.
 
 The briefing is written in her words by the conversation agent chosen for alerts (Configure), or Home Assistant's AI Task, from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
@@ -213,6 +216,16 @@ Ask her for something once, for when something else happens, and she sees to it:
 - **How long:** a day, unless you say longer ("this week"), up to 30 days. Each happens once. "Never mind about Sam" drops one, and "what have you promised me?" lists them.
 
 If something couldn't be done (a cover that doesn't answer), she says so. What she does for a promise shows as hers in Home Assistant's Activity, like the rest of [Taking over](#taking-over). Promises survive a restart, and one that came true while Home Assistant was off is kept when it's back. For a time of day, reminders are better; for something every day, let her take it over or make an automation.
+
+## Whose turn is it?
+
+Tell her when someone did a chore, and she keeps track. There's nothing to set up: "I fed Yuki" is enough, and from then on she knows that chore.
+
+- **Who did it, and when:** "has anyone fed Yuki?", "who took the trash out last?". When someone tells her they did something that was already done a little earlier, she says so ("Sam already fed her at 5:50"). "I didn't feed Yuki after all" takes the last one back.
+- **Turns:** "Alex and Sam take turns with the dishes", then "whose turn is it?". The turn goes to whoever comes after the one who did it. When someone else does it (a grandparent), that turn is used up.
+- **When it's due:** "Yuki eats at 8 and 6", "trash goes out on Thursday evening", "the plants need water every three days" (without a time: 6 PM). Doing it counts for the time it's nearest to, so feeding Yuki at 5 is her dinner at 6. If nobody has told her half an hour after it was due, she asks about it once, lightly, the next time someone comes into a room with a display (under the same rules as [Speaking first](#speaking-first)) or talks to her, and after six hours she lets it go. A chore without times never gets a nudge.
+
+She knows who's telling her from the Home Assistant user, or from the name they say ("Sam fed Yuki"). On a shared display she can't tell, so she notes it without a name instead of guessing. She only knows what she's told, so she says a chore hasn't been ticked off, not that nobody did it. "Stop keeping track of the dishes" drops one.
 
 ## Routines
 

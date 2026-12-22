@@ -35,6 +35,7 @@ import yaml
 from . import brain, tidy
 from .around import AroundTheHouse
 from .briefing import PREPARE_MINUTES, Briefings
+from .chores import Chores
 from .const import (
     CONF_ALERT_AGENT,
     CONF_ALERT_ALL_CLEAR,
@@ -157,6 +158,7 @@ class LenaCore:
         self.takeover = TakeOver(hass, self)  # what she's taken over from the household's daily habits
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
         self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
+        self.chores = Chores(hass, self)  # who did which chore, and whose turn it is
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
@@ -681,6 +683,8 @@ class LenaCore:
             parts.append(looked_after)
         if promised := self.promises.context(talking):
             parts.append(promised)
+        if chores := self.chores.context(talking):
+            parts.append(chores)
         parts += self.around.context(person, device_id, talking)
         if device_id and (said := brain.said_aloud(self.hub.said.get(device_id, []), now)):
             parts.append(said)

@@ -51,6 +51,7 @@ flowchart TB
     Routines["routines.py<br/>habits from the recorder"] --> Core
     TakeOver["takeover.py + duties.py<br/>habits she takes over,<br/>what she looks after"] --> Core
     Promises["promises.py<br/>tell me when,<br/>if it rains"] --> Core
+    Chores["chores.py<br/>whose turn is it"] --> Core
     Around["around.py<br/>goodnight, special days, seasons,<br/>shopping, upkeep, photos, nicknames"] --> Context
     Wake["wake.py<br/>one display answers"] -- "claims" --> Brain
     Core --> Context["context(): time, home, feelings,<br/>memory, devices"]

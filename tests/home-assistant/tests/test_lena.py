@@ -149,6 +149,7 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
         "set_volume",
         "announce",
         "make_promise",
+        "household_chores",
         "taken_over_tasks",
     }
     # Only hers: Assist's house tools come from Assist itself, ticked beside her, and nothing is sent twice.
