@@ -1287,7 +1287,7 @@ async def test_set_up_her_assistant(hass: HomeAssistant, aioclient_mock: Aiohttp
     )
     server.add_to_hass(hass)  # not loaded: its entity is stood in for below
     aioclient_mock.get(PROPS, json={"default_generation_settings": {"n_ctx": 32768}})
-    with patch.object(assistant, "_agent_entity", side_effect=_stand_in_agents(server)):
+    with patch.object(assistant, "agent_entity", side_effect=_stand_in_agents(server)):
         result = await assistant.async_set_up(hass, server.entry_id, "gemma-4-12b-it-qat-q4_0")
         again = await assistant.async_set_up(hass, server.entry_id, "gemma-4-27b-it-qat-q4_0")
     # It asked llama-server for the model's context size, with the server's API key.
@@ -1343,7 +1343,7 @@ async def test_set_up_checks_context_size(
     server = MockConfigEntry(domain="llama_cpp", title="llama.cpp", data={"base_url": "http://llama-server:8080/v1/"})
     server.add_to_hass(hass)
     aioclient_mock.get(PROPS, **answer)
-    with patch.object(assistant, "_agent_entity", side_effect=_stand_in_agents(server)):
+    with patch.object(assistant, "agent_entity", side_effect=_stand_in_agents(server)):
         if made:
             assert (await assistant.async_set_up(hass, server.entry_id, "")).agent == "conversation.lena"
             assert "Authorization" not in (aioclient_mock.mock_calls[0][3] or {})

@@ -60,6 +60,7 @@ from .const import (
     CONF_NEVER_TOUCH,
     CONF_PEOPLE,
     CONF_PET_LAMP,
+    CONF_QUICK_ANSWERS,
     CONF_ROUTINE_WATCH_DAYS,
     CONF_ROUTINES,
     CONF_SEEING,
@@ -425,5 +426,6 @@ class LenaOptionsFlow(OptionsFlowWithReload):
         }
         # Her voice assistant: the llama.cpp agent and pipeline (assistant.py), only made or put back when ticked.
         if fields := _assistant_fields(self.hass, o.get(CONF_ASSISTANT_SERVER), o.get(CONF_ASSISTANT_MODEL), False):
+            fields[switch(CONF_QUICK_ANSWERS)] = BooleanSelector()  # not asked when adding her: on to start with
             fields_schema["voice_assistant"] = section(probatio.Schema(fields), {"collapsed": not errors})
         return self.async_show_form(step_id="init", data_schema=probatio.Schema(fields_schema), errors=errors)

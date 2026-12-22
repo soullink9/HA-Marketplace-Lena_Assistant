@@ -8,7 +8,9 @@ the house's history), /api/lena/context for the Lena app, /api/lena/media for th
 photo slideshow, /api/lena/display, where each Lena app registers as a display you can put in a room
 (see displays.py), /api/lena/display/sync, where displays collect what they're asked to do and report what
 they're doing (hub.py), /api/lena/display/briefing, where they ask whether to speak first (briefing.py), and
-/api/lena/display/wake, where displays that heard her name decide which one answers (wake.py). Her Spoke
+/api/lena/display/wake, where displays that heard her name decide which one answers (wake.py). What's spoken
+to her is answered by conversation.lena_talking, without thinking first (conversation.py, talking.py), and
+/api/lena/cut_in is where a display says she was talked over. Her Spoke
 first, Routines (routines.py) and Taken over (takeover.py: what she does herself now) sensors and her Do not
 disturb switch come with her, and what she knows around the house (around.py: goodnight, celebrations, the seasons, the shopping list, upkeep, the photo on
 the wall, nicknames).
@@ -31,10 +33,18 @@ from .displays import LenaDisplayView, display_id_of, displays
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .runtime import LenaConfigEntry, require_core
+from .talking import LenaCutInView
 from .view import LenaContextView, LenaMediaView
 from .wake import LenaWakeView
 
-PLATFORMS = [Platform.ASSIST_SATELLITE, Platform.SELECT, Platform.SENSOR, Platform.SWITCH, Platform.TODO]
+PLATFORMS = [
+    Platform.ASSIST_SATELLITE,
+    Platform.CONVERSATION,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.TODO,
+]
 
 # Lena is set up in the UI only; nothing in configuration.yaml.
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -54,6 +64,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaSyncView(),
         LenaBriefingView(),
         LenaWakeView(),
+        LenaCutInView(),
     ):
         hass.http.register_view(view)
     return True

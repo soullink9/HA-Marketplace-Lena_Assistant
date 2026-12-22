@@ -25,6 +25,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── core.py                    runs the brain in Home Assistant, saves feelings and memory
 │   ├── llm_api.py                 the "Lena" API for her agent: her character, Assist, her context and her tools
 │   ├── assistant.py               setup's agent on the llama.cpp integration and the Assist pipeline that uses it
+│   ├── talking.py, conversation.py   Lena Talking: spoken answers without thinking first, and where she was cut off
 │   ├── events.py                  adding calendar events (her tool and lena.add_event)
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)
 │   ├── history.py                 the house's history from the recorder (house_history, lena.history)

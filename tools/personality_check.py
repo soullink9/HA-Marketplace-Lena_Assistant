@@ -22,6 +22,11 @@ Assistant puts before an API's prompt, with three pretend tools, over llama-serv
 3000 tokens); --temperature tries another. The context window is llama-server's own (LLAMA_ARG_CTX_SIZE),
 which should be CONTEXT_WINDOW. --no-reminder leaves the reminder out.
 
+It also times how long she takes to her first word, tools included, and gives the middle of all of them at the
+top. --quick asks the way her spoken answers do (custom_components/lena/talking.py): without the model thinking
+first. Run it with and without --quick to see what that saves with your model and graphics card, and whether she
+still uses her tools and sounds like herself.
+
 Nothing here touches a real house: when she uses a tool, the script answers for it (everything works,
 except the living room curtains, which never answer, to see how she reports a failure) and writes down
 what she asked for.
@@ -40,7 +45,9 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+from statistics import median
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -193,16 +200,47 @@ def headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
-def post(url: str, payload: dict, timeout: int) -> dict:
-    """One JSON request to llama-server."""
+def stream(url: str, payload: dict, timeout: int) -> tuple[dict, float | None]:
+    """One streamed request to llama-server: her message put back together (its content and tool calls), and when
+    its first word came (time.monotonic), or None when it has no words.
+    """
     request = urllib.request.Request(
         url,
-        data=json.dumps(payload).encode(),
+        data=json.dumps({**payload, "stream": True}).encode(),
         headers={"Content-Type": "application/json", **headers()},
         method="POST",
     )
+    content = ""
+    calls: dict[int, dict] = {}
+    first = None
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode())
+        for raw in response:
+            line = raw.decode().strip()
+            if not line.startswith("data:") or line == "data: [DONE]":
+                continue
+            event = json.loads(line.removeprefix("data:"))
+            if "error" in event:
+                raise ValueError(event["error"].get("message", "llama-server stopped with an error"))
+            for choice in event.get("choices") or []:
+                delta = choice.get("delta") or {}
+                if text := delta.get("content"):
+                    if first is None and text.strip():
+                        first = time.monotonic()
+                    content += text
+                # A tool call comes in pieces: its name first, then its arguments bit by bit.
+                for piece in delta.get("tool_calls") or []:
+                    call = calls.setdefault(piece.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                    function = piece.get("function") or {}
+                    call["id"] = piece.get("id") or call["id"]
+                    call["name"] = function.get("name") or call["name"]
+                    call["arguments"] += function.get("arguments") or ""
+    message: dict = {"role": "assistant", "content": content}
+    if calls:
+        message["tool_calls"] = [
+            {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]}}
+            for _, c in sorted(calls.items())
+        ]
+    return message, first
 
 
 def models(base: str, timeout: int) -> list[str]:
@@ -227,27 +265,32 @@ def tool_answer(name: str, arguments: dict) -> str:
     return "Done."
 
 
-def ask(base: str, model: str, system: str, question: str, timeout: int, temperature: float) -> tuple[str, list[str]]:
-    """One fresh conversation: her answer, and every tool she used on the way (with what it said back).
-    She gets up to four turns to use tools before the answer is taken as it is.
+def ask(
+    base: str, model: str, system: str, question: str, timeout: int, temperature: float, quick: bool
+) -> tuple[str, list[str], float | None]:
+    """One fresh conversation: her answer, every tool she used on the way (with what it said back), and how many
+    seconds after the question her first word came (None when she said nothing). She gets up to four turns to use
+    tools before the answer is taken as it is. [quick] asks without thinking first, as her spoken answers are.
     """
+    asked = time.monotonic()
+    spoke = None
     messages: list[dict] = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     used: list[str] = []
     answer = ""
     for _ in range(4):
-        reply = post(
-            f"{base}/v1/chat/completions",
-            {
-                "model": model,
-                "messages": messages,
-                "tools": TOOLS,
-                "stream": False,
-                "temperature": temperature,
-                "top_p": TOP_P,
-                "max_tokens": MAX_TOKENS,
-            },
-            timeout,
-        )["choices"][0]["message"]
+        request = {
+            "model": model,
+            "messages": messages,
+            "tools": TOOLS,
+            "temperature": temperature,
+            "top_p": TOP_P,
+            "max_tokens": MAX_TOKENS,
+        }
+        if quick:
+            request["reasoning_effort"] = "none"
+        reply, first = stream(f"{base}/v1/chat/completions", request, timeout)
+        if spoke is None and first is not None:
+            spoke = first - asked
         answer = (reply.get("content") or "").strip()
         calls = reply.get("tool_calls") or []
         if not calls:
@@ -266,7 +309,7 @@ def ask(base: str, model: str, system: str, question: str, timeout: int, tempera
             result = tool_answer(name, arguments)
             used.append(f"{name}({json.dumps(arguments, ensure_ascii=False)}) -> {result}")
             messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": result})
-    return answer, used
+    return answer, used, spoke
 
 
 def main() -> int:
@@ -299,6 +342,11 @@ def main() -> int:
         action="store_true",
         help="Leave out the integration's reminder to call a tool before saying something's done",
     )
+    parser.add_argument(
+        "--quick",
+        action="store_true",
+        help="Ask without the model thinking first, as the integration does for what's spoken to her",
+    )
     args = parser.parse_args()
     base = args.url.rstrip("/")
     places = [Path(args.character)] if args.character else list(CHARACTER_PLACES)
@@ -329,8 +377,11 @@ def main() -> int:
         f"- Temperature: {args.temperature}, top_p {TOP_P}, at most {MAX_TOKENS} tokens",
         f"- Her character: {found}",
         "- The integration's reminder (Before you answer): " + ("left out" if args.no_reminder else "sent, last"),
-        "",
+        "- Thinking first: " + ("off, as for her spoken answers (--quick)" if args.quick else "as llama-server is set"),
     ]
+    summary = len(lines)  # where the time to her first word goes, once it's known
+    lines.append("")
+    waits: list[float] = []
     for number, (title, spoken, question) in enumerate(QUESTIONS, start=1):
         # Assist's part first, then hers, as Home Assistant joins the two APIs her agent ticks.
         parts = [INSTRUCTIONS, ASSIST_HEADER + "\n" + HOME, LENA_HEADER + "\n" + WHO_YOU_ARE, character]
@@ -341,14 +392,23 @@ def main() -> int:
         # Each run is a fresh conversation, so one answer can't lean on another.
         for run in range(1, max(1, args.runs) + 1):
             try:
-                answer, used = ask(base, args.model, "\n\n".join(parts), question, args.timeout, args.temperature)
+                answer, used, wait = ask(
+                    base, args.model, "\n\n".join(parts), question, args.timeout, args.temperature, args.quick
+                )
             except (urllib.error.URLError, OSError, KeyError, ValueError) as error:
-                answer, used = f"(no answer: {error})", []
+                answer, used, wait = f"(no answer: {error})", [], None
             if args.runs > 1:
                 lines += [f"*Run {run}*", ""]
             for use in used:
                 lines += [f"**Tool:** `{use}`", ""]
             lines += [f"**Lena:** {answer or '(nothing)'}", ""]
+            if wait is not None:
+                waits.append(wait)
+                lines += [f"*First word after {wait:.1f} s*", ""]
+    if waits:
+        middle = f"{median(waits):.1f} s in the middle, {min(waits):.1f} to {max(waits):.1f} s in all"
+        lines.insert(summary, f"- Her first word: {middle}")
+        print(f"Her first word came after {middle}")
     out.write_text("\n".join(lines), encoding="utf-8")
     print(f"Saved to {out}")
     return 0

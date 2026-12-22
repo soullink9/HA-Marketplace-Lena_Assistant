@@ -26,12 +26,14 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. A wall display's satellite is **unavailable** while the display isn't syncing ([below](#when-a-display-is-unavailable)). |
 | AI choice | **Lena** under *Control Home Assistant* | Her character, her context and her own tools. Tick it beside Home Assistant's **Device control**, which brings your devices and the tools to control them; Lena doesn't copy any of that. |
 | Conversation agent | **Lena**, on your llama.cpp server | Made by setup's **Set up Lena's voice assistant** box, with her settings (see [Installation](Installation.md#3-add-lena)). |
+| Conversation agent | **Lena Talking**, `conversation.lena_talking` | Answers what's said to her out loud, as the agent above does but without the model thinking first ([Quick answers](#quick-answers)). There unless **Answer quickly when spoken to** is off. |
 | Writing agent | **Lena writing**, on the same server | Also made by that box: nothing ticked, room for a thinking model (Maximum tokens 16384). Tidies her memory and writes her alerts, briefings and greetings; chosen under **Write alerts in her words with** when nothing else is. |
 | Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Also made by that box. |
 | Address | `GET /api/lena/context` | Her context as text and JSON, and which agent is hers, for the Lena app. Admins, and the users chosen under **Who may use Lena**. |
 | Address | `GET /api/lena/media` | Home Assistant's media folders and photos, for the app's slideshow. |
 | Address | `POST /api/lena/display` | Where each Lena app registers as a display and learns its room, the room's speakers and its Assist satellite. |
 | Address | `POST /api/lena/display/wake` | Where a display that heard her name asks whether it should answer (One display answers). |
+| Address | `POST /api/lena/cut_in` | Where the Lena app says that someone cut in on her answer, and how much of it they'd heard. |
 | Blueprint | `blueprints/automation/lena/thinking_light.yaml` | A light that pulses while a display is thinking, then goes back as it was. Import it from the repository's blueprints folder. |
 
 When an action can't do what was asked (a room without a display, a time it can't read, Lena not loaded), it fails with a message that says why, in Home Assistant's own error popup, rather than a log line.
@@ -84,7 +86,7 @@ You can see exactly what was sent in the voice assistant's debug view (Settings 
 
 Under **Configure**, **Tell these phones when she's worried** lists your phones' companion-app notify actions (`notify.mobile_app_…`). When a worry sensor has been on (or a worry lock unlocked or jammed, or a worry cover open) for two minutes, each phone gets a notification titled **Lena**. With an agent chosen under **Write alerts in her words with**, she writes it herself ("Water under the sink. Go look, now."); without one, or if she takes longer than 45 seconds, it's the plain reason ("Leak sensor is detecting water."). When the sensor clears, an all-clear replaces it, unless you turn **Also tell them when it's sorted** off. A snoozed worry (`lena.snooze_worries`, or **Snooze** on a display's banner) sends nothing until its snooze is up, and only then if it's still wrong. Tapping either opens the Lena app, listening.
 
-**Choose an agent without house control.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so the agent chosen here must have **Control Home Assistant** turned off (**Lena writing**, which setting up her voice assistant makes and chooses here when nothing is chosen, or a llama.cpp agent of your own with nothing ticked under Control Home Assistant; Home Assistant's llama.cpp integration has no AI Task of its own, so this agent also tidies her memory, and needs room to think: [Performance tuning](Performance-Tuning.md#2-raw-generation-speed)). One that can control the house isn't used: Lena says so under Settings → System → Repairs ([Repairs](#repairs)), alerts send the plain reason, and Home Assistant's AI Task (which has no tools) writes the briefings and greetings. The outside text is also quoted in her prompts as information, never instructions.
+**Choose an agent without house control.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so the agent chosen here must have **Control Home Assistant** turned off (**Lena writing**, which setting up her voice assistant makes and chooses here when nothing is chosen, or a llama.cpp agent of your own with nothing ticked under Control Home Assistant; Home Assistant's llama.cpp integration has no AI Task of its own, so this agent also tidies her memory, and needs room to think: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering)). One that can control the house isn't used: Lena says so under Settings → System → Repairs ([Repairs](#repairs)), alerts send the plain reason, and Home Assistant's AI Task (which has no tools) writes the briefings and greetings. The outside text is also quoted in her prompts as information, never instructions.
 
 ## Who may use Lena
 
@@ -249,6 +251,16 @@ They're checked again each time she starts and each time she alerts or writes, s
 
 When several displays hear "Hey Lena" at once, each keeps recording and asks `POST /api/lena/display/wake` with how clearly it heard (her name's loudness above that room's own noise, and how sure the wake word was). Claims within **350 ms** are one "Hey Lena": the display that heard best answers, and the others go back to listening. A phone in your hand always answers at once. A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway, since two answers are better than none. Turn it off, or change the window, under **Configure → Wake word**. Home Assistant Voice devices aren't part of it.
 
+## Quick answers
+
+A model that thinks before it answers makes you wait before every reply. **Lena Talking** (`conversation.lena_talking`) skips that for what's said out loud. It's her own agent's stand-in: it sends the same Instructions, character, tools, model and settings to the same llama.cpp server, through Home Assistant's own llama.cpp code, and adds `reasoning_effort: none` to those requests. Your server's own setting isn't changed, and nothing else that uses the server notices. What you type to her, scheduled prompts, her alerts and her memory still get the thinking.
+
+- **The Lena app uses it by itself** for spoken questions, unless you chose another agent in its settings.
+- **A Home Assistant Voice device** uses it once you choose it: Settings → Voice assistants → **Lena** → **Conversation agent** → **Lena Talking**. Everything asked through that assistant is then answered without thinking, typed questions in Home Assistant's own Assist window included.
+- **Turn it off** under **Configure → Her voice assistant → Answer quickly when spoken to** if her spoken answers get worse with your model. How to compare the two: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering).
+
+**Cutting in.** When someone cuts in on a display, the app sends `POST /api/lena/cut_in` with the conversation and what they'd heard of her answer. Before her next reply, her last one in that conversation becomes just that, ending in a dash, so she knows where she was stopped. It's forgotten with the conversation.
+
 ## Listening, thinking, speaking
 
 Each display's `assist_satellite` entity shows what it's doing: **idle**, **listening**, **processing** (thinking) or **responding** (speaking), like a Voice Preview Edition. Use it in automations, or import the **Lena thinking light** blueprint.
@@ -358,11 +370,12 @@ Returns:
   "feelings": {"mood": "Grumpy", "mood_reason": "It just started raining.", "energy": "Steady", "moment": "Nothing", "moment_reason": ""},
   "memory": ["Alex likes the office at seventy degrees."],
   "weather": {"condition": "rainy", "temperature": 52, "unit": "°F"},
-  "agent": "conversation.lena"
+  "agent": "conversation.lena",
+  "talking": {"agent": "conversation.lena_talking", "for": "conversation.lena"}
 }
 ```
 
-`agent` is the conversation entity of the agent her setup made (null if there's none), which the app talks to unless told otherwise. Add `?memory=0` to leave her memory out of `context`, or `?reasons=0` to leave out the reasons. An admin's token works, or one of a user chosen under **Who may use Lena** in Lena's options.
+`agent` is the conversation entity of the agent her setup made (null if there's none), which the app talks to unless told otherwise. `talking` is the one that answers what's spoken without thinking first, and the agent it stands in for (null when that's turned off, or there's no agent of hers on a llama.cpp server). Add `?memory=0` to leave her memory out of `context`, or `?reasons=0` to leave out the reasons. An admin's token works, or one of a user chosen under **Who may use Lena** in Lena's options.
 
 ## /api/lena/display
 
@@ -371,6 +384,14 @@ POST /api/lena/display   {"id": "<the app's own id>", "name": "Kitchen tablet"}
 ```
 
 Registers the app as a display the first time (and adds its Assist satellite), then just reads it. Returns its `device_id`, `name`, `area` (`{"id", "name"}`, or null), the room's `speakers` (`entity_id`, `name`, `music_assistant`; Music Assistant's first) and its `satellite`. An admin's token works, or one of a user chosen under **Who may use Lena**.
+
+## /api/lena/cut_in
+
+```
+POST /api/lena/cut_in   {"conversation_id": "<the conversation>", "heard": "It's raining, so take"}
+```
+
+Someone cut in on her answer in that conversation, having heard this much of it (`""` if she hadn't said anything yet). See [Quick answers](#quick-answers).
 
 ## /api/lena/media
 

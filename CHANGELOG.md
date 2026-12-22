@@ -2,6 +2,18 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+She answers sooner when you talk to her. **Update the integration and the app.**
+
+- **She answers sooner when you talk to her.** What you say out loud is now answered without the model thinking first; what you type, her alerts and her memory still get the thinking, and your llama.cpp server's own setting isn't touched. It's a second agent, **Lena Talking**, which uses everything your Lena agent has. The app picks it by itself; for a Home Assistant Voice device, choose it as the conversation agent of its assistant ([Quick answers](docs/home-assistant/Integration.md#quick-answers)). If her spoken answers get worse with your model, turn off **Configure → Her voice assistant → Answer quickly when spoken to**.
+- **`tools/personality_check.py`** times her first word, and `--quick` asks her the way she's now asked when you talk to her, to compare both on your own server.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+
 ## 2026.12.22
 
 Home Assistant's Activity says when it was Lena. **Update the integration.**

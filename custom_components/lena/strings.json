@@ -201,12 +201,14 @@
             "data": {
               "set_up_assistant": "Set up Lena's voice assistant",
               "assistant_server": "llama.cpp server",
-              "assistant_model": "Model"
+              "assistant_model": "Model",
+              "quick_answers": "Answer quickly when spoken to"
             },
             "data_description": {
               "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), an Assist pipeline called Lena that uses it, and a second agent called Lena writing (nothing ticked, room to think) that tidies her memory and writes her alerts when no other agent is chosen for them. Running it again puts those settings back. It changes no other agent or pipeline.",
               "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
-              "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling."
+              "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling.",
+              "quick_answers": "What you say to her out loud is answered without the model thinking first, so she starts talking sooner. What you type to her, her alerts and her memory still get the thinking, and your llama.cpp server's own setting isn't changed. Turn it off if her spoken answers get worse with your model."
             }
           }
         }
@@ -219,6 +221,11 @@
     }
   },
   "entity": {
+    "conversation": {
+      "talking": {
+        "name": "Talking"
+      }
+    },
     "select": {
       "mood": {
         "name": "Mood"
@@ -658,6 +665,12 @@
     },
     "announcement_not_collected": {
       "message": "The display didn't pick up the announcement within {seconds} seconds. Is Lena on its screen and connected?"
+    },
+    "no_agent_to_talk_with": {
+      "message": "There's no Lena agent on a llama.cpp server to answer with. Set up her voice assistant under Lena's Configure."
+    },
+    "server_not_connected": {
+      "message": "Home Assistant isn't connected to the llama.cpp server Lena runs on."
     }
   },
   "issues": {

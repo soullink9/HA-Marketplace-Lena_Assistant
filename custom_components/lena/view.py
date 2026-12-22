@@ -2,7 +2,8 @@
 
 An admin's long-lived access token can read it, or one of a user chosen in her options (access.py).
 Also carries the weather, for the Lena app's display, and "agent", the conversation agent her setup made
-(assistant.py), so the app talks to her without being told which agent she is. Add ?memory=0 to leave her
+(assistant.py), so the app talks to her without being told which agent she is, and "talking", the one that
+answers what's spoken to her (conversation.py) with the agent it answers for. Add ?memory=0 to leave her
 memory out, or ?reasons=0 to leave out why she feels the way she does.
 """
 
@@ -13,6 +14,7 @@ from homeassistant.components.media_player import BrowseMedia
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access, assistant, immich
+from .conversation import talking_entity
 from .runtime import loaded_core
 
 
@@ -54,6 +56,7 @@ class LenaContextView(HomeAssistantView):
                 "snoozed": core.snoozes(),  # worries snoozed for a while (lena.snooze_worries)
                 "weather": core.weather_now(),
                 "agent": assistant.lena_agent(hass),
+                "talking": talking_entity(hass),  # null: spoken questions go to her agent too
             }
         )
 

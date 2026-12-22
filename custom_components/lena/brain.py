@@ -166,6 +166,7 @@ DEFAULTS: dict[str, Any] = {
     "hers_days": 4,
     "curious": True,  # now and then she asks a getting-to-know-you question
     "goodnight": True,  # in the evening she knows what's still open or on, for "goodnight"
+    "quick_answers": True,  # what's spoken to her is answered without thinking first (talking.py)
     "upkeep": True,  # she knows which batteries and filters are running low
 }
 

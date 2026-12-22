@@ -56,9 +56,10 @@ pip install -q "pytest-homeassistant==$harness"
 # errored). Its package_constraints.txt pins all of them, as Home Assistant's own installs do.
 constraints=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
 # Her tools are called through the conversation integration, each display is an Assist satellite with
-# Home Assistant's timers, and she looks through the camera integration: install what those load, at the
-# versions this Home Assistant pins, and bring the harness's own dependencies to those versions.
-reqs=$(python "$repo/tests/home-assistant/requirements.py" conversation assist_satellite intent camera)
+# Home Assistant's timers, she looks through the camera integration and answers through the llama.cpp one:
+# install what those load, at the versions this Home Assistant pins, and bring the harness's own dependencies
+# to those versions.
+reqs=$(python "$repo/tests/home-assistant/requirements.py" conversation assist_satellite intent camera llama_cpp)
 echo "Installing: $reqs"
 # shellcheck disable=SC2086 # one word per requirement
 pip install -q -c "$constraints" "pytest-homeassistant==$harness" $reqs

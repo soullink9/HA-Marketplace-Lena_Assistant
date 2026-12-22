@@ -83,7 +83,7 @@ Settings → Voice assistants → **Expose**: expose only the devices you'd ment
 
 ## 6. Use her voice assistant
 
-Settings → Voice assistants: the **Lena** assistant is there, using her agent. Make it the preferred one (its menu → **Set as preferred**) so the Assist button, the companion app and new voice satellites use her, and pick **Lena** on any voice satellite you already have. Check its speech-to-text and text-to-speech: for voice, your Whisper and Piper (or Home Assistant Cloud's).
+Settings → Voice assistants: the **Lena** assistant is there, using her agent. Make it the preferred one (its menu → **Set as preferred**) so the Assist button, the companion app and new voice satellites use her, and pick **Lena** on any voice satellite you already have. For quicker answers from a voice satellite, choose **Lena Talking** as that assistant's conversation agent ([Quick answers](Integration.md#quick-answers)); the Lena app does that by itself. Check its speech-to-text and text-to-speech: for voice, your Whisper and Piper (or Home Assistant Cloud's).
 
 ## 7. Try it
 

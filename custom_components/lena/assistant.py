@@ -127,7 +127,7 @@ def lena_agent(hass: HomeAssistant) -> str | None:
     for entry in hass.config_entries.async_entries(LLAMA_CPP):
         for subentry in entry.subentries.values():
             if subentry.unique_id == AGENT_UNIQUE_ID:
-                return _agent_entity(registry, entry.entry_id, subentry.subentry_id)
+                return agent_entity(registry, entry.entry_id, subentry.subentry_id)
     return None
 
 
@@ -154,7 +154,7 @@ def vision_server(hass: HomeAssistant) -> tuple[ConfigEntry, str] | None:
     return None
 
 
-def _agent_entity(registry: er.EntityRegistry, entry_id: str, subentry_id: str) -> str | None:
+def agent_entity(registry: er.EntityRegistry, entry_id: str, subentry_id: str) -> str | None:
     """The conversation entity Home Assistant made for that agent, once it exists."""
     for entity in er.async_entries_for_config_entry(registry, entry_id):
         if entity.config_subentry_id == subentry_id and entity.domain == "conversation":
@@ -250,7 +250,7 @@ async def _async_agent(
     # llama.cpp reloads itself when its agents change, and the agent's entity appears a moment later.
     registry = er.async_get(hass)
     for _ in range(80):
-        if agent := _agent_entity(registry, entry.entry_id, subentry_id):
+        if agent := agent_entity(registry, entry.entry_id, subentry_id):
             return agent
         await asyncio.sleep(0.25)
     raise SetupError("no_agent")

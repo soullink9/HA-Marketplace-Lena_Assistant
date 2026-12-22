@@ -69,6 +69,7 @@ from .replies import as_dict, as_str
 from .routines import Routines
 from .seeing import Seeing
 from .takeover import TakeOver
+from .talking import Talking
 from .wake import Arbiter
 
 _LOGGER = logging.getLogger(__name__)
@@ -155,6 +156,7 @@ class LenaCore:
         self.takeover = TakeOver(hass, self)  # what she's taken over from the household's daily habits
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
+        self.talking = Talking()  # where she was cut off, until the next question
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)

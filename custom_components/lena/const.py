@@ -59,6 +59,8 @@ CONF_CELEBRATE = "celebrate_with"
 CONF_ASSISTANT_SERVER = "assistant_server"
 CONF_ASSISTANT_MODEL = "assistant_model"
 CONF_ASSISTANT_SET_UP = "set_up_assistant"
+# Whether what's spoken to her is answered without thinking first (talking.py).
+CONF_QUICK_ANSWERS = "quick_answers"
 
 # Cameras (seeing.py): the camera systems' person and pet detection sensors she reads by room, and the cameras
 # she may look at when asked. Both empty (off) until chosen.
@@ -77,7 +79,7 @@ SECTIONS = {
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
     "cameras": (CONF_SEEING, CONF_LOOK_CAMERAS),
     "access": (CONF_ACCESS_USERS,),
-    "voice_assistant": (CONF_ASSISTANT_SET_UP, CONF_ASSISTANT_SERVER, CONF_ASSISTANT_MODEL),
+    "voice_assistant": (CONF_ASSISTANT_SET_UP, CONF_ASSISTANT_SERVER, CONF_ASSISTANT_MODEL, CONF_QUICK_ANSWERS),
 }
 
 # Tapping an alert on a phone opens the Lena app, listening (through the Home Assistant companion app).
