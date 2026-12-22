@@ -904,6 +904,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("Hearing you", "speech-to-text stt microphone recognition on device whisper voice", Page.LOOK_SOUND),
             Findable("Her voice", "text-to-speech tts read aloud piper speak mute sounds", Page.LOOK_SOUND),
             Findable("Her voice follows her mood", "mood voice pitch speed", Page.LOOK_SOUND),
+            Findable("Cutting in", "interrupt barge in talk over stop her", Page.LOOK_SOUND),
             Findable("Keep listening", "follow-up continue conversation listen again mic", Page.LOOK_SOUND),
             Findable("The assistant gesture opens", "assistant gesture talk type interacting", Page.GESTURE),
             Findable("On the lock screen", "locked privacy unlock lockscreen", Page.GESTURE),
@@ -1458,6 +1459,15 @@ class SettingsActivity : ComponentActivity() {
                         FollowUp.OFF -> "Tap the mic to talk again"
                     }
                 }) { set(s.copy(followUp = it)) }
+            PickItem(Icons.Outlined.RecordVoiceOver, "Cutting in",
+                listOf(CuttingIn.NAME to "By saying her name", CuttingIn.TALKING to "By just talking", CuttingIn.OFF to "Off"), s.cuttingIn,
+                detail = {
+                    when (it) {
+                        CuttingIn.NAME -> if (s.wakeWord) "Say \u201C${s.wakePhrase.label}\u201D and she stops to listen" else "Needs the wake word, which is off"
+                        CuttingIn.TALKING -> "Talk over her and she stops. On some devices she may hear herself."
+                        CuttingIn.OFF -> if (s.wakeWord) "Only \u201Cstop\u201D or a tap stops her" else "Only a tap stops her"
+                    }
+                }) { set(s.copy(cuttingIn = it)) }
         }
     }
 

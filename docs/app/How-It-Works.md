@@ -24,7 +24,7 @@ Below it, the settings are in sections, and every row says how it's set and open
 |---|---|
 | **Connections** | **Set up from your phone**, **Home Assistant** (address, token, test, this display's room, speaking through a Home Assistant speaker), **Her agent** ([above](#talking-to-her)) and **Refresh all connections** (checks Home Assistant, and reloads your dashboards when you go back to them). Under Home Assistant, how it answered its last check: working, and when, or what went wrong. |
 | **Wall display** | **Make it this device's home screen** ↗ (dashboard mode), **Make it this device's screensaver** ↗ (Android's screen saver while charging), **Screensaver** (what shows when no one's around, when, and what wakes it), **Dashboards** and **Cameras**. |
-| **Talking to Lena** | **Make Lena your digital assistant** ↗, **Wake word** (on or off, her name, how sure she must be, and whether she listens only on the wall display or whenever Lena is open), **How she looks and sounds** (her look, who hears you, her voice, keep listening) **Interacting with Lena** (what the assistant gesture opens, and the lock screen) and **What she remembers** (her memory, from the Lena integration). |
+| **Talking to Lena** | **Make Lena your digital assistant** ↗, **Wake word** (on or off, her name, how sure she must be, and whether she listens only on the wall display or whenever Lena is open), **How she looks and sounds** (her look, who hears you, her voice, keep listening, cutting in), **Interacting with Lena** (what the assistant gesture opens, and the lock screen) and **What she remembers** (her memory, from the Lena integration). |
 | **Device customization** | **Notifications** (house alerts), **Widgets and tile**, **Quick prompts**, **Scheduled prompts** and **Alarms and timers**. |
 | **About** | The **software version**. Tap it for **Development**, a page with no row of its own: **Updates**, **Logs** and **Return to defaults**. |
 
@@ -103,6 +103,19 @@ The app computes exactly the sound features Home Assistant's voice devices do: i
 - She can't be woken in the first second after she starts listening, while the sound features settle (that's when a false start is likeliest, for example as the wall display comes up after a restart), nor again until she's calmed down after the last time.
 - ESPHome's own **voice check** (a small model that tells speech from other sound) has to agree someone is speaking, so music, a TV jingle or a dropped pan can't wake her. What it turns away is noted in Android's log (`adb logcat -s "Lena/Wake word"`).
 - Each time she wakes, Android's log (`adb logcat -s "Lena/Wake word"`) says how sure she was and what she needed, which helps when choosing the setting above.
+
+### Going back and forth
+
+You say her name once. After each answer she listens again (**Keep listening**), so you just go on talking; say nothing, or "thanks", and the conversation's over.
+
+- **She answers quickly.** What you say out loud goes to **Lena Talking**, which answers without the model thinking first, and she starts speaking after her first sentence ([Quick answers](../home-assistant/Integration.md#quick-answers)). What you type still gets the thinking.
+- **She notices sooner that you've finished,** after about a second of quiet. With **Hearing you: On this phone** she also goes by your words: after "turn off the…" she waits twice as long.
+- **You can cut in** while she's thinking or speaking. **Settings → How she looks and sounds → Cutting in** chooses how:
+  - **By saying her name** (the default, with the wake word on): say it and she stops at once and listens. Go straight on, as you would when starting ("Lena, the other lamp").
+  - **By just talking:** talk over her. It works best on a device that takes its own sound out of the microphone well. On one that doesn't, she either doesn't notice you or stops for her own voice; choose her name there. Someone else talking in the room, or the TV, can stop her too.
+  - **Off:** only "stop" or a tap stops her.
+- **She knows where you cut her off.** She's told how much of her answer you heard (as near as can be worked out from how long she'd been speaking), so she doesn't take for granted that you heard the rest. Anything she'd already done, like switching a light, stays done.
+- **If nobody was talking to her after all,** she goes on from the sentence she was in.
 
 ### Reporting a reply
 

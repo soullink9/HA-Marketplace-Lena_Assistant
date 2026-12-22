@@ -152,6 +152,25 @@ private class VoiceActivity(c: Context) : Closeable {
     override fun close() = model.close()
 }
 
+/** Whether someone is speaking in the sound it's fed, for talking over her ([CutInListener]). */
+internal class SpeechCheck(c: Context) : Closeable {
+    private val voice = VoiceActivity(c)
+    private val frontend = MicroFrontend()
+
+    /** Feeds 80 ms of 16 kHz audio; true when someone spoke within the last second. */
+    fun hear(chunk: ShortArray): Boolean {
+        var at = 0
+        while (at < chunk.size) {
+            at += frontend.process(chunk, at, chunk.size - at)
+            if (frontend.ready) voice.feed(frontend.features.copyOf())
+        }
+        return voice.speaking
+    }
+
+    /** Frees the model. */
+    override fun close() = voice.close()
+}
+
 /**
  * "Hey Lena" and "Lena": microWakeWord models, the kind Home Assistant's voice satellites run.
  * Audio goes through [MicroFrontend] (the same features an ESP32 computes, bit for bit), and it
@@ -361,19 +380,19 @@ class WakeListener(
 ) {
     companion object {
         /**
-         * How many wake listeners have the microphone open right now. stop() only asks the listening thread
-         * to finish, so the microphone is let go a moment later; the sheet waits for this to reach 0 before
-         * it listens, or the recognizer may find the microphone taken.
+         * How many wake listeners ([CutInListener] included) have the microphone open right now. stop() only
+         * asks the listening thread to finish, so the microphone is let go a moment later; the sheet waits for
+         * this to reach 0 before it listens, or the recognizer may find the microphone taken.
          */
         @Volatile
         var micsOpen = 0
             private set
 
         @Synchronized
-        private fun opened() { micsOpen++ }
+        internal fun opened() { micsOpen++ }
 
         @Synchronized
-        private fun closed() { micsOpen-- }
+        internal fun closed() { micsOpen-- }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -533,8 +552,11 @@ class WakeListener(
  * The wake word's microphone passed on to the sheet ([MicRelay]): a pipe, with its own thread writing to
  * it, so a slow reader never holds up the microphone (up to [BUFFER_CHUNKS] of sound wait in between).
  * It ends when the sheet closes its side, or after [MAX_MS] at the most.
+ *
+ * [lead] is the sound from just before, when someone talked over her ([CutInListener]): your first words, noticed
+ * only once you'd said them. It goes first, and is the one part that may hold a trace of her own voice.
  */
-private class HandOff {
+internal class HandOff(lead: Collection<ShortArray> = emptyList()) {
     companion object {
         private const val BUFFER_CHUNKS = 150 // 12 seconds
         private const val MAX_MS = 45_000L
@@ -567,10 +589,11 @@ private class HandOff {
                 runCatching { out.close() }
             }
         }, "lena-mic-relay").start()
+        lead.forEach { send(it) }
         MicRelay.offer(MicRelay.Relay(read) { ended = true })
     }
 
-    /** Passes 80 ms of sound on (dropped if the sheet is more than 12 seconds behind). */
+    /** Passes a piece of sound on, 80 ms (dropped if the sheet is more than 12 seconds behind). */
     fun send(chunk: ShortArray) {
         val bytes = ByteArray(chunk.size * 2)
         for (i in chunk.indices) {
@@ -589,7 +612,7 @@ private class HandOff {
 
 /**
  * "Stop", like Home Assistant Voice: while a timer or alarm rings ([RingActivity]) or she's speaking (the
- * sheet), saying it stops her. ESPHome's own stop model (microWakeWord, Apache 2.0), always at its own
+ * sheet, through [CutInListener]), saying it stops her. ESPHome's own stop model (microWakeWord, Apache 2.0), always at its own
  * setting; nothing happens if this build lacks it.
  */
 object StopWord {
@@ -597,6 +620,9 @@ object StopWord {
 
     /** Whether this build has the stop model. */
     fun available(c: Context): Boolean = WakeWord.has(c, MODEL)
+
+    /** The model by itself, for [CutInListener], which listens for more than this. */
+    fun engine(c: Context): WakeEngine = MicroWakeWord(c, MODEL, WakeSensitivity.BALANCED)
 
     /**
      * A listener for "stop" that calls [onStop] (on the main thread) when it hears it. Call start() on it.

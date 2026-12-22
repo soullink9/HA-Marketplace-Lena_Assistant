@@ -307,6 +307,16 @@ SETTINGS = [
         },
     ),
     Setting(
+        "Talking to Lena › How she looks and sounds › Cutting in",
+        "CUTTING_IN",
+        "CuttingIn",
+        {
+            "By saying her name": "CuttingIn.NAME",
+            "By just talking": "CuttingIn.TALKING",
+            "Off": "CuttingIn.OFF",
+        },
+    ),
+    Setting(
         "Talking to Lena › Interacting with Lena › The assistant gesture opens",
         "ASSIST",
         "AssistAction",

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks what a display reports it's doing and how clearly it heard her name (Presence.kt) away from Android:
-# a closing sheet never resets a newer one, and the display near the person wins over a noisy one. Plain
+# a closing sheet never resets a newer one, and the display near the person wins over a noisy one. And cutting
+# in on her (CutIn.kt): when a turn is over, whose voice is whose, and how much of her answer was heard. Plain
 # Kotlin, so it runs on any computer with kotlinc or Gradle (Gradle's own Kotlin compiler, as commands_check
 # does).
 #
@@ -11,7 +12,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/Presence.kt" "$here/PresenceCheck.kt")
+sources=("$src/Presence.kt" "$src/CutIn.kt" "$here/PresenceCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true

@@ -11,14 +11,14 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | File | What it does |
 |---|---|
 | `MainActivity.kt` | The app icon: opens Home (the wall display), or Settings until Home Assistant is set up, and closes. Lena has no chat screen. |
-| `AskActivity.kt` | Talking to Lena: the six looks, listening, asking her agent through `AssistChat`, speaking, follow-ups, New conversation, the lock-screen mode, closing by itself on a wall screen, Share to Lena. |
+| `AskActivity.kt` | Talking to Lena: the six looks, listening, asking her agent through `AssistChat`, speaking, follow-ups, being cut in on, New conversation, the lock-screen mode, closing by itself on a wall screen, Share to Lena. |
 | `Voice.kt` | Listening (Home Assistant's speech-to-text, `HaEar`, or the on-device recognizer, one per sheet, with a pause between sessions and a watchdog so it can't hang) and speaking (Home Assistant's voice, `HaMouth`, or the phone's), and her tone of voice. |
 | `SettingsActivity.kt` | The settings screen and all its pages, in sections (Connections, Wall display, Talking to Lena, Device customization, About), with **Search settings**. Its `findable` list is what search finds: a new setting needs a line there too. |
 | `Ui.kt` | The shared rows and groups the settings and lists are built from. |
 | `Prefs.kt` | Stored settings, scheduled prompts, and address checks. |
 | `HomeAssistant.kt` | Everything the app asks Home Assistant: Assist (`/api/conversation/process`, its agents, and her agent from the Lena integration), speech-to-text and text-to-speech, her feelings, weather, shared memory, media, and the encrypted secret store (`Secrets`). |
 | `Dashboard.kt` | The wall display: Home Assistant in a web view signed in through "external auth", Lena's single bar, the screen saver. |
-| `AssistChat.kt` | Asking her agent: the ongoing conversation's id, the room's device, and the last thing she said (for the display). |
+| `AssistChat.kt` | Asking her agent, or for what's spoken the one that answers without thinking first: the ongoing conversation's id, the room's device, and the last thing she said (for the display). |
 | `Apps.kt` | The apps list for the wall display, and choosing which apps it shows. |
 | `DashboardWeb.kt` | Keeps the dashboards' web view when its screen closes and hands it to the next one, so Home Assistant isn't loaded again. Page messages go to the screen showing it. |
 | `assets/js/home_assistant.js` | The wall display's script inside Home Assistant's page (top frame of the frontend only, not frames or proxied apps): sign-in bridge, hiding its header (and the Ingress Proxy integration's toolbar; on Settings and Profile, all but the tabs and buttons only that row has), Lena's Apps and Settings at the bottom of its menu, reporting its views. |
@@ -26,6 +26,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Slideshow.kt` | The photo frame: loading albums, face-aware framing, transitions, the album picker. |
 | `SlideProblems.kt` | The photos the slideshow couldn't show: one log entry for each reason, and how long to wait before the next photo. Plain Kotlin, checked by `tests/app/connection_check`. |
 | `WakeWord.kt` | The wake word engines (microWakeWord and openWakeWord with LiteRT), the voice check, the listening loop, and the "stop" word (`StopWord`). |
+| `CutIn.kt`, `CutInListener.kt` | Cutting in on her: listening for her name, a voice or "stop" while she thinks and speaks, with Android's echo cancelling (`CutInListener`); and what it goes by, in plain Kotlin checked by `tests/app/presence_check`: when your turn is over (`EndOfTurn`), whether someone is talking over her (`TalkedOver`), how much of her answer was heard and where to go on (`Speech`), and telling her words from yours (`Words`). |
 | `Timers.kt`, `Ringing.kt` | Lena's own timers and alarms: kept on the device and set on Android's alarm clock (`Timers`), ringing as a foreground service (`systemExempted`, Android's kind for apps that set exact alarms) with a full-screen Stop and Snooze screen (`Ringing`, `RingService`, `RingActivity`), and the next one for the dashboards and screensaver (`NextCountdown`). |
 | `Room.kt`, `DisplaySync.kt` | This display in Home Assistant: registering with the Lena integration, its room, the room's speakers, its speech-to-text engine, the speaker she speaks through and the Speaking first sensor (`Room`, also the device sent to Assist), and keeping in step with the integration (`DisplaySync`): collecting what her tools asked of this display (timers, alarms, reminders, volume, announcements), reporting what's set, and asking for a briefing when someone comes in. |
 | `WakeClaim.kt`, `Presence.kt` | One display answers: when the wake word is heard, the display keeps recording and asks the integration whether it answers (`WakeClaim`), with how loud her name was above the room's own noise (`WakeLevel`); a display that gets no answer in time answers anyway. What this display is doing now, listening, thinking or speaking (`DisplayPhase`), sent to Home Assistant by `DisplaySync` as its Assist satellite's state, with the photo the slideshow is showing (`OnScreen`). `Presence.kt` is plain Kotlin, checked by `tests/app/presence_check`. |
@@ -101,7 +102,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | Call | What for |
 |---|---|
 | `GET /api/` | **Test connection** in settings |
-| `GET /api/lena/context?memory=0` | How she feels, the weather and which agent is hers, from the Lena integration (the sheet, the wall display, house alerts) |
+| `GET /api/lena/context?memory=0` | How she feels, the weather and which agents are hers, from the Lena integration (the sheet, the wall display, house alerts) |
 | `POST /api/conversation/process` | Talking to her and scheduled prompts, to her agent with this display's device |
 | `GET /api/states` | Settings → Her agent (the `conversation.*` entities), the speech engines, cameras and sensors |
 | `GET /api/states/{entity}` | The wall display's motion sensor, while it's idle |
@@ -111,6 +112,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `POST /api/lena/display`, `/display/sync`, `/display/wake`, `/display/briefing` | This display: registering, its room, what her tools asked of it, One display answers, Speaking first |
 | `POST /api/services/lena/cancel_timer`, `pause_timer`, `resume_timer`, `tidy_memory`, `undo_memory_tidy`, `snooze_worries` | Cancelling, pausing or resuming a Home Assistant timer from the display; tidying her memory from Settings; the worried banner's Snooze |
 | `POST /api/services/todo/get_items?return_response`, `add_item`, `update_item`, `remove_item` | Her shared memory list, `todo.lena_memory` |
+| `POST /api/lena/cut_in` | Someone cut in on her answer, and how much of it they'd heard |
 | `GET /api/lena/media`, `?photos=1` | Picking the slideshow's album, and its photos |
 | The photos' own paths (`/immich/…`, `/media/…`) | The slideshow; only paths on your Home Assistant, never another address |
 | `/api/websocket`, `/api/camera_proxy/…`, `/api/camera_proxy_stream/…`, `/api/hls/…` | Camera mode, and making a token when you sign in from your phone |

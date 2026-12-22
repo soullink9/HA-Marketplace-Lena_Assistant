@@ -62,6 +62,8 @@ object Defaults {
     const val TV_LOUDEST_VOLUME: Int = 100
     /** Talking to Lena › How she looks and sounds › Keep listening: After every reply */
     val FOLLOW_UP: FollowUp = FollowUp.ALWAYS
+    /** Talking to Lena › How she looks and sounds › Cutting in: By saying her name */
+    val CUTTING_IN: CuttingIn = CuttingIn.NAME
     /** Talking to Lena › Interacting with Lena › The assistant gesture opens: Talk to Lena */
     val ASSIST: AssistAction = AssistAction.ASK
     /** Talking to Lena › Interacting with Lena › On the lock screen: Off */

@@ -18,7 +18,7 @@ This is the privacy policy of the Lena app for Android phones, tablets and TVs (
 |---|---|---|
 | **Your voice**, from the microphone | To hear what you ask | Your Home Assistant, which turns it into text. With **On this phone** chosen for hearing you, Android's own on-device recognizer does it and the recording stays on the device. |
 | **What you type or say**, and her answers | To answer you | Your Home Assistant and the assistant you've set up in it. The app keeps no conversation. |
-| **The sound around you**, while the wake word is on | To notice her name | Nowhere. The device listens for the wake word by itself and throws the sound away; only what you say after her name is sent, as above. The wake word is off until you turn it on. |
+| **The sound around you**, while the wake word is on, and while Lena is answering you | To notice her name, or that you're cutting in | Nowhere. The device listens for the wake word by itself and throws the sound away; only what you say after her name is sent, as above. The wake word is off until you turn it on. |
 | **Your Home Assistant's address and access token** | To connect to it | Kept on the device, the token encrypted. Sent only to your Home Assistant. |
 | **Camera pictures, photos, dashboards and her memory list** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
 | **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |

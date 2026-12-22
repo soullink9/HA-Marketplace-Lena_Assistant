@@ -50,9 +50,22 @@ data class AssistAgent(val id: String, val name: String)
 /** Assist's answer, and the conversation it belongs to (sent back with the next question, to continue it). */
 data class AssistReply(val speech: String, val conversationId: String?)
 
-/** When Lena's agent was last looked up, and what it was ([HomeAssistant.lenaAgent]). */
+/**
+ * Lena's conversation agents, as the Lena integration names them: [agent], the one its setup made, and [talking], the
+ * one that answers what's spoken to her without thinking first, which stands for [talkingFor]. Null when there's none.
+ */
+data class LenaAgents(val agent: String?, val talking: String?, val talkingFor: String?) {
+    /**
+     * Whom to ask: the agent [chosen] in Settings, else hers; and for something [spoken], the one that answers it
+     * quickly, unless another agent than the one it stands for was chosen.
+     */
+    fun pick(chosen: String?, spoken: Boolean): String? =
+        if (spoken && talking != null && (chosen == null || chosen == talkingFor)) talking else chosen ?: agent
+}
+
+/** When Lena's agents were last looked up, and what they were ([HomeAssistant.lenaAgents]). */
 @Volatile
-private var lenaAgentFound: Pair<Long, String?>? = null
+private var lenaAgentsFound: Pair<Long, LenaAgents>? = null
 
 /**
  * The optional link to your Home Assistant, where Lena's feelings and shared memory live.
@@ -573,20 +586,29 @@ class HomeAssistant(
     }
 
     /**
-     * Lena's own conversation agent: the one the Lena integration's setup made (conversation.lena), as its
-     * /api/lena/context says, or null when there's none or the integration isn't set up. Remembered for
-     * ten minutes, so asking her doesn't cost an extra request each time.
+     * Lena's own conversation agents, as the Lena integration's /api/lena/context says, or null when it isn't set
+     * up. Remembered for ten minutes, so asking her doesn't cost an extra request each time.
      */
-    suspend fun lenaAgent(): String? {
-        lenaAgentFound?.let { (at, id) -> if (System.currentTimeMillis() - at < 10 * 60_000L) return id }
+    suspend fun lenaAgents(): LenaAgents? {
+        lenaAgentsFound?.let { (at, found) -> if (System.currentTimeMillis() - at < 10 * 60_000L) return found }
         val body = try {
             JSONObject(call("GET", "/api/lena/context?memory=0"))
         } catch (e: IOException) {
             if (e.message == "HTTP 404") return null else throw e
         }
-        val id = if (body.isNull("agent")) null else body.optString("agent").ifBlank { null }
-        lenaAgentFound = System.currentTimeMillis() to id
-        return id
+        fun JSONObject.id(name: String) = if (isNull(name)) null else optString(name).ifBlank { null }
+        val talking = body.optJSONObject("talking")
+        val found = LenaAgents(body.id("agent"), talking?.id("agent"), talking?.id("for"))
+        lenaAgentsFound = System.currentTimeMillis() to found
+        return found
+    }
+
+    /**
+     * Someone cut in on her answer in this conversation, having [heard] that much of it: the integration puts the
+     * conversation right, so she doesn't take for granted that they heard the rest.
+     */
+    suspend fun cutIn(conversationId: String, heard: String) {
+        callOnce("POST", "/api/lena/cut_in", JSONObject().put("conversation_id", conversationId).put("heard", heard), readTimeoutMs = 2_000)
     }
 
     /** An entity's state ("on", "off", "home"...), or null if it doesn't exist. */

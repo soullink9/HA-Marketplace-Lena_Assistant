@@ -155,6 +155,7 @@ data class Settings(
     val hearing: Hearing = Defaults.HEARING,
     val speaking: Speaking = Defaults.SPEAKING,
     val followUp: FollowUp = Defaults.FOLLOW_UP,
+    val cuttingIn: CuttingIn = Defaults.CUTTING_IN,
     val haServer: String = "",
     val moodVoice: Boolean = Defaults.MOOD_VOICE,
     /** Quieter early in the morning and late at night, louder when the room is noisy ([Loudness]). */
@@ -242,6 +243,10 @@ object Prefs {
     fun followUp(c: Context): FollowUp =
         enumPref(c, "follow_up", Defaults.FOLLOW_UP)
 
+    /** What makes her stop and listen while she's talking. */
+    fun cuttingIn(c: Context): CuttingIn =
+        enumPref(c, "cutting_in", Defaults.CUTTING_IN)
+
     /** Her conversation agent as chosen in Settings, or null for the one the Lena integration's setup made. */
     fun assistAgent(c: Context): String? = p(c).getString("assist_agent", "")?.ifBlank { null }
 
@@ -293,6 +298,7 @@ object Prefs {
         hearing = hearing(c),
         speaking = speaking(c),
         followUp = followUp(c),
+        cuttingIn = cuttingIn(c),
         haServer = haServer(c) ?: "",
         moodVoice = moodVoice(c),
         autoVolume = autoVolume(c),
@@ -327,6 +333,7 @@ object Prefs {
             .putString("hearing", s.hearing.name)
             .putString("speaking", s.speaking.name)
             .putString("follow_up", s.followUp.name)
+            .putString("cutting_in", s.cuttingIn.name)
             .putString("ha_server", s.haServer)
             .putBoolean("mood_voice", s.moodVoice)
             .putBoolean("auto_volume", s.autoVolume)

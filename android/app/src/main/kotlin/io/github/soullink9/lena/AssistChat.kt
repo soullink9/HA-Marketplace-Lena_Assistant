@@ -14,7 +14,8 @@ import java.io.IOException
 /**
  * Asking Home Assistant's Assist, for everything that asks her: the sheet, quick prompts and scheduled
  * prompts. Each question says which display it's from ([Room]), so Assist knows the room, and goes to her
- * agent: the one chosen in Settings, else the one the Lena integration's setup made ([HomeAssistant.lenaAgent]).
+ * agent: the one chosen in Settings, else the one the Lena integration's setup made. What's spoken goes to the one
+ * that answers for it without thinking first, when the integration has it ([LenaAgents.pick]).
  *
  * A spoken question goes through [askStreaming], which hears her answer as it's written, so she can start
  * speaking after her first sentence; everything else through [ask], which waits for the whole answer.
@@ -33,14 +34,15 @@ object AssistChat {
 
     /**
      * Asks Assist and returns its answer. With [conversation], it continues the ongoing Assist
-     * conversation (so the agent remembers what was just said); a scheduled prompt asks on its own. Throws
+     * conversation (so the agent remembers what was just said); a scheduled prompt asks on its own. [spoken]: you
+     * said it, and are waiting for her to say something back. Throws
      * IllegalStateException without Home Assistant, HaAuthException if it refuses the token, and an
      * IOException if it can't be reached.
      */
-    suspend fun ask(c: Context, question: String, conversation: Boolean = true): String {
+    suspend fun ask(c: Context, question: String, conversation: Boolean = true, spoken: Boolean = false): String {
         val ha = HomeAssistant.from(c)
             ?: throw IllegalStateException("Set up Home Assistant in Settings → Connections to talk to Lena.")
-        val agent = Prefs.assistAgent(c) ?: runCatching { ha.lenaAgent() }.getOrNull()
+        val agent = agent(c, ha, spoken)
         val reply = ha.converse(question, agent, if (conversation) Prefs.assistConversation(c) else null,
             deviceId = Room.info(c).value?.deviceId)
         if (conversation) {
@@ -73,14 +75,14 @@ object AssistChat {
     ): String {
         val ha = HomeAssistant.from(c)
             ?: throw IllegalStateException("Set up Home Assistant in Settings → Connections to talk to Lena.")
-        val agent = Prefs.assistAgent(c) ?: runCatching { ha.lenaAgent() }.getOrNull()
+        val agent = agent(c, ha, spoken = true)
         val socket = try {
             withContext(Dispatchers.IO) { HaSocket.open(c) }
         } catch (e: HaAuthException) {
             throw e
         } catch (e: Exception) {
             Logs.w(TAG, "Couldn't open Home Assistant's WebSocket to hear her answer as it's written; waiting for all of it instead", e)
-            return ask(c, question, conversation)
+            return ask(c, question, conversation, spoken = true)
         }
         socket.use {
             val events = Channel<JSONObject>(Channel.UNLIMITED)
@@ -99,9 +101,11 @@ object AssistChat {
             } catch (e: IOException) {
                 // Turned down before it ran (an agent Home Assistant doesn't know as a pipeline): nothing was asked.
                 Logs.w(TAG, "Home Assistant didn't start a pipeline run for her answer; waiting for all of it instead", e)
-                return ask(c, question, conversation)
+                return ask(c, question, conversation, spoken = true)
             }
-            val reply = withTimeout((ANSWER_SECONDS + 10) * 1_000L) { follow(events, onText) }
+            val reply = withTimeout((ANSWER_SECONDS + 10) * 1_000L) {
+                follow(events, onText) { id -> if (conversation) Prefs.setAssistConversation(c, id) }
+            }
             if (conversation) {
                 Prefs.setAssistConversation(c, reply.conversationId)
                 if (reply.speech.isNotBlank()) said.value = reply.speech
@@ -112,14 +116,16 @@ object AssistChat {
 
     /**
      * Follows one pipeline run's events to its end: her text as it's written goes to [onText], and the run's
-     * result (her whole answer and the conversation) is returned. An error event throws.
+     * result (her whole answer and the conversation) is returned. [onConversation] hears which conversation it is as
+     * soon as it starts, so cutting in on her first answer doesn't lose it. An error event throws.
      */
-    private suspend fun follow(events: Channel<JSONObject>, onText: (String) -> Unit): AssistReply {
+    private suspend fun follow(events: Channel<JSONObject>, onText: (String) -> Unit, onConversation: (String) -> Unit): AssistReply {
         var role: String? = null
         var reply: AssistReply? = null
         for (event in events) {
             val data = event.optJSONObject("data") ?: JSONObject()
             when (event.optString("type")) {
+                "run-start" -> data.optString("conversation_id").takeIf { it.isNotBlank() && !data.isNull("conversation_id") }?.let(onConversation)
                 "intent-progress" -> {
                     val delta = data.optJSONObject("chat_log_delta") ?: continue
                     delta.optString("role").ifBlank { null }?.let { role = it }
@@ -142,6 +148,31 @@ object AssistChat {
             }
         }
         return reply ?: throw IOException("Assist ended without an answer")
+    }
+
+    /** Whom to ask ([LenaAgents.pick]). */
+    private suspend fun agent(c: Context, ha: HomeAssistant, spoken: Boolean): String? {
+        val chosen = Prefs.assistAgent(c)
+        val hers = runCatching { ha.lenaAgents() }.getOrNull() ?: return chosen
+        return hers.pick(chosen, spoken)
+    }
+
+    /** Looks up whom to ask while you're still talking, so your question doesn't wait for it. */
+    suspend fun prepare(c: Context) {
+        HomeAssistant.from(c)?.let { ha -> runCatching { ha.lenaAgents() } }
+    }
+
+    /**
+     * You cut in on her last answer, having [heard] that much of it: told to the integration before your next
+     * question. One without this (older than the app) just carries on as if you'd heard it all.
+     */
+    suspend fun cutIn(c: Context, heard: String) {
+        val conversation = Prefs.assistConversation(c) ?: return
+        try {
+            HomeAssistant.from(c)?.cutIn(conversation, heard)
+        } catch (e: IOException) {
+            if (e.message != "HTTP 404") Logs.w(TAG, "Couldn't tell Home Assistant that you cut in, so she thinks you heard her whole answer", e)
+        }
     }
 
     /** Starts a new Assist conversation: the next question doesn't carry the earlier ones. */

@@ -23,14 +23,19 @@ object RoomNoise {
      * own level, for [WakeLevel].
      */
     fun hear(chunk: ShortArray): Double {
-        var sum = 0.0
-        for (s in chunk) sum += s.toDouble() * s
-        val rms = sqrt(sum / chunk.size).coerceAtLeast(1.0)
-        val db = 20 * log10(rms / 32768.0)
+        val db = level(chunk)
         // Rises quickly with noise, falls slowly, so a pause in the TV doesn't count as quiet.
         level += (db - level) * if (db > level) 0.05 else 0.01
         measured = SystemClock.elapsedRealtime()
         return db
+    }
+
+    /** One piece's own level, without counting it as the room's (while she speaks, it's mostly her). */
+    fun level(chunk: ShortArray): Double {
+        var sum = 0.0
+        for (s in chunk) sum += s.toDouble() * s
+        val rms = sqrt(sum / chunk.size).coerceAtLeast(1.0)
+        return 20 * log10(rms / 32768.0)
     }
 
     /** The room's level, or null if the wake word hasn't listened lately. */

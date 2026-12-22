@@ -4,9 +4,12 @@ Everything in this repository (the Android app and the Home Assistant integratio
 
 ## [Unreleased]
 
-She answers sooner when you talk to her. **Update the integration and the app.**
+Talking to Lena is a conversation: quicker answers, and you can cut in. **Update the integration and the app.**
 
 - **She answers sooner when you talk to her.** What you say out loud is now answered without the model thinking first; what you type, her alerts and her memory still get the thinking, and your llama.cpp server's own setting isn't touched. It's a second agent, **Lena Talking**, which uses everything your Lena agent has. The app picks it by itself; for a Home Assistant Voice device, choose it as the conversation agent of its assistant ([Quick answers](docs/home-assistant/Integration.md#quick-answers)). If her spoken answers get worse with your model, turn off **Configure → Her voice assistant → Answer quickly when spoken to**.
+- **She notices sooner that you've finished talking,** after about a second instead of up to a second and a half. With **Hearing you: On this phone**, she waits longer when you stop in the middle of a sentence ("turn off the…").
+- **You can cut in.** With the wake word on, say her name while she's thinking or speaking and she stops at once and listens. **Settings → How she looks and sounds → Cutting in** has **By just talking** too, where talking over her is enough, and **Off** ([Going back and forth](docs/app/How-It-Works.md#going-back-and-forth)).
+- **She knows where you cut her off,** so she doesn't take for granted that you heard the rest. If nobody was talking to her after all, she goes on from the sentence she was in.
 - **`tools/personality_check.py`** times her first word, and `--quick` asks her the way she's now asked when you talk to her, to compare both on your own server.
 
 ### What to update

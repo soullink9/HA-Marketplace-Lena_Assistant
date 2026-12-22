@@ -83,6 +83,13 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 - If the mic doesn't open again after Lena replies, check **Keep listening** in Lena's settings.
 - **After the wake word**, she listens through the same microphone that heard her name, so you can go straight on ("Hey Lena, turn off the lights"). If your phone's speech recognizer can't take the sound that way, the log says "couldn't take the wake word's microphone" and it opens its own instead, which takes a second: wait for the bubble before speaking.
 
+## She stops in the middle of an answer, or won't be interrupted
+
+- **She stops by herself:** with **Cutting in** on **By just talking**, she may be hearing her own voice, the TV or someone else in the room. Choose **By saying her name**, or turn her volume down.
+- **Talking over her does nothing:** the device's microphone hears her too loudly to tell you apart. Say her name instead, or lower her volume.
+- **Saying her name does nothing:** the wake word has to be on (Settings → Wake word), also if you started with a tap. While she's saying that word herself it doesn't count.
+- **She answers before you've finished:** go straight on; saying her name while she's thinking stops her, and the rest of your sentence becomes a new question.
+
 ## Lena doesn't speak her replies
 
 - Check **Lena's voice** in Lena's settings isn't **Off**.

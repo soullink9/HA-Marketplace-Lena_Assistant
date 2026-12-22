@@ -38,6 +38,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /** The phone's on-device speech model isn't installed yet (Android starts downloading it). */
@@ -45,6 +46,9 @@ class EarUnavailable : Exception("On-device speech recognition isn't ready")
 
 /** Turns your voice into text. */
 interface Ear {
+    /** How long to wait for you to say something; less when she only thinks someone spoke ([CuttingIn.TALKING]). */
+    var patienceMs: Long
+
     /** Listens until you stop talking and returns what you said, or "" if nothing was heard. */
     suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String
 
@@ -54,6 +58,9 @@ interface Ear {
     /** Frees the microphone and any recognizer. Called when the sheet closes; an ear can't be used after it. */
     fun release()
 }
+
+/** The usual [Ear.patienceMs]. */
+const val PATIENCE_MS = 7_000L
 
 /** The phone's recognizer reported an error. [code] is one of SpeechRecognizer's ERROR_ constants. */
 class EarError(val code: Int) : IOException("Speech recognition error $code") {
@@ -130,12 +137,6 @@ class PhoneEar(private val context: Context) : Ear {
         /** How long a session may take to get ready before it's given up. */
         private const val READY_TIMEOUT_MS = 3_000L
 
-        /** Through Lena's microphone: your words unchanged this long means you've finished. */
-        private const val END_OF_SPEECH_MS = 1_400L
-
-        /** Through Lena's microphone: nothing said in this long means nothing's coming. */
-        private const val NOTHING_SAID_MS = 7_000L
-
         /** Through Lena's microphone: the longest a question can be. */
         private const val LONGEST_MS = 30_000L
 
@@ -148,6 +149,8 @@ class PhoneEar(private val context: Context) : Ear {
         /** Errors meaning the service is still busy with an earlier session; waiting is enough. */
         private val BUSY = setOf(SpeechRecognizer.ERROR_TOO_MANY_REQUESTS, SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
     }
+
+    override var patienceMs = PATIENCE_MS
 
     private var recognizer: SpeechRecognizer? = null
 
@@ -272,8 +275,8 @@ class PhoneEar(private val context: Context) : Ear {
                 endpointer = Runnable {
                     val now = android.os.SystemClock.elapsedRealtime()
                     val quiet = now - changed
-                    val finished = (latest.isNotBlank() && quiet > END_OF_SPEECH_MS) ||
-                        (latest.isBlank() && now - started > NOTHING_SAID_MS) || now - started > LONGEST_MS
+                    val finished = (latest.isNotBlank() && quiet > EndOfTurn.waitMs(latest)) ||
+                        (latest.isBlank() && now - started > patienceMs) || now - started > LONGEST_MS
                     if (!stopping && finished && session == mine) {
                         stopping = true
                         relay?.close() // the end of the sound
@@ -389,6 +392,8 @@ class PhoneEar(private val context: Context) : Ear {
  */
 abstract class RecordingEar : Ear {
 
+    override var patienceMs = PATIENCE_MS
+
     @Volatile
     private var finishNow = false
 
@@ -404,10 +409,11 @@ abstract class RecordingEar : Ear {
     }
 
     /**
-     * Records 16 kHz mono until 1.2 seconds of quiet after you've started talking (or 30 seconds, or
-     * finish()), so you don't have to tap to stop. "Talking" is measured against the room: the first
-     * 200 ms learn its background noise. Returns the raw audio, or nothing if you didn't speak within
-     * 7 seconds.
+     * Records 16 kHz mono until a moment of quiet ([EndOfTurn.QUIET_MS]) after you've started talking (or 30
+     * seconds, or finish()), so you don't have to tap to stop. "Talking" is measured against the room: the first
+     * 200 ms learn its background noise. After her name you may already be talking then, so the room is never
+     * taken to be louder than the wake word heard it before. Returns the raw audio, or nothing if you didn't
+     * speak within [patienceMs].
      */
     @android.annotation.SuppressLint("MissingPermission") // the sheet asks for the microphone before it listens
     private suspend fun record(onLevel: (Float) -> Unit): ByteArray {
@@ -424,6 +430,7 @@ abstract class RecordingEar : Ear {
         val out = ByteArrayOutputStream()
         val buf = ShortArray(frame)
         var noise = 0.0
+        val before = if (relayed != null) RoomNoise.now()?.let { 32_768 * 10.0.pow(it / 20) } else null
         var frames = 0
         var speaking = false
         var silentMs = 0
@@ -445,6 +452,7 @@ abstract class RecordingEar : Ear {
                 frames++
                 if (frames <= 10) { // first 200 ms: learn the room's background noise
                     noise += (rms - noise) / frames
+                    if (frames == 10 && before != null) noise = minOf(noise, before)
                     continue
                 }
                 val threshold = maxOf(noise * 2.5, 300.0)
@@ -455,8 +463,8 @@ abstract class RecordingEar : Ear {
                 } else if (speaking) {
                     silentMs += 20
                 }
-                if (speaking && silentMs >= 1200) break // you stopped talking
-                if (!speaking && totalMs >= 7000) return ByteArray(0) // nothing said
+                if (speaking && silentMs >= EndOfTurn.QUIET_MS) break // you stopped talking
+                if (!speaking && totalMs >= patienceMs) return ByteArray(0) // nothing said
                 if (totalMs >= 30_000) break
             }
         } finally {
@@ -542,6 +550,8 @@ data class VoiceTone(val speed: Float = 1f, val pitch: Float = 1f) {
 interface Mouth {
     /** Set before [say]; neutral unless "Her voice follows her mood" is on. */
     var tone: VoiceTone
+    /** Told each piece of what she's saying as it starts to sound, for how much of it was heard ([Speech]). */
+    var onPiece: ((String) -> Unit)?
     /** Speaks the text and returns when she's finished (or was stopped). */
     suspend fun say(text: String)
     /**
@@ -553,6 +563,8 @@ interface Mouth {
         for (piece in pieces) all.append(piece).append(' ')
         say(all.toString().trim())
     }
+    /** Lowers her voice while it's decided whether someone called her, and back; not every voice can. */
+    fun hush(on: Boolean) {}
     /** Stops speaking now. */
     fun stop()
     /** Frees the player or speech engine. */
@@ -589,8 +601,14 @@ private fun pieces(text: String): List<String> {
  */
 class HaMouth(private val context: Context, private val ha: HomeAssistant, private val voice: String) : Mouth {
 
+    private companion object {
+        const val HUSHED = 0.25f // of her usual volume
+    }
+
     private var player: MediaPlayer? = null
+    private var hushed = false
     override var tone = VoiceTone()
+    override var onPiece: ((String) -> Unit)? = null
 
     /** The chosen voice, or Home Assistant's first when none is chosen. */
     private suspend fun engine(): String = voice.ifBlank { ha.voices().firstOrNull()?.entityId }
@@ -608,15 +626,15 @@ class HaMouth(private val context: Context, private val ha: HomeAssistant, priva
         for (i in parts.indices) {
             val audio = next.await()
             if (i + 1 < parts.size) next = async { ha.speech(engine, parts[i + 1]) }
-            play(audio)
+            play(audio, parts[i])
         }
     }
 
     /**
-     * Plays one piece of audio and waits for it to end. The audio goes through a temporary file because
+     * Plays one [piece] of audio and waits for it to end. The audio goes through a temporary file because
      * MediaPlayer can't play from memory reliably on every phone.
      */
-    private suspend fun play(audio: ByteArray) {
+    private suspend fun play(audio: ByteArray, piece: String) {
         val file = File.createTempFile("lena-", ".audio", context.cacheDir)
         try {
             file.writeBytes(audio)
@@ -629,7 +647,9 @@ class HaMouth(private val context: Context, private val ha: HomeAssistant, priva
                     p.setOnCompletionListener { if (cont.isActive) cont.resume(Unit) }
                     p.setOnErrorListener { _, _, _ -> if (cont.isActive) cont.resume(Unit); true }
                     p.prepare()
+                    if (hushed) p.setVolume(HUSHED, HUSHED)
                     p.start()
+                    onPiece?.invoke(piece)
                     if (!tone.neutral) runCatching { p.playbackParams = PlaybackParams().setSpeed(tone.speed).setPitch(tone.pitch) }
                     cont.invokeOnCancellation { runCatching { p.stop() } }
                 }
@@ -647,12 +667,18 @@ class HaMouth(private val context: Context, private val ha: HomeAssistant, priva
      */
     override suspend fun sayAsWritten(pieces: ReceiveChannel<String>) = coroutineScope {
         val engine = engine()
-        val audio = Channel<Deferred<ByteArray>>(Channel.UNLIMITED)
+        val audio = Channel<Pair<String, Deferred<ByteArray>>>(Channel.UNLIMITED)
         launch {
-            for (piece in pieces) audio.send(async { ha.speech(engine, piece) })
+            for (piece in pieces) audio.send(piece to async { ha.speech(engine, piece) })
             audio.close()
         }
-        for (next in audio) play(next.await())
+        for ((piece, sound) in audio) play(sound.await(), piece)
+    }
+
+    override fun hush(on: Boolean) {
+        hushed = on
+        val volume = if (on) HUSHED else 1f
+        runCatching { player?.setVolume(volume, volume) }
     }
 
     /** Stops the current piece; say() then ends. */
@@ -672,6 +698,7 @@ class PhoneMouth(context: Context) : Mouth {
 
     private val ready = CompletableDeferred<Boolean>()
     override var tone = VoiceTone()
+    override var onPiece: ((String) -> Unit)? = null
     private val tts = TextToSpeech(context.applicationContext) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
 
     init {
@@ -722,6 +749,7 @@ class PhoneMouth(context: Context) : Mouth {
                 }
             })
             tts.speak(part, TextToSpeech.QUEUE_FLUSH, null, id)
+            onPiece?.invoke(part)
             cont.invokeOnCancellation { tts.stop() }
         }
     }
@@ -762,10 +790,12 @@ suspend fun <T> withSpeechFocus(context: Context, block: suspend () -> T): T {
  */
 class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String, private val voice: String) : Mouth {
     override var tone: VoiceTone = VoiceTone()
+    override var onPiece: ((String) -> Unit)? = null
 
     override suspend fun say(text: String) {
         if (text.isBlank()) return
         ha.speak(voice, speaker, text)
+        onPiece?.invoke(text)
         // Wait for it to start (the voice is made first), then to finish.
         var started = false
         val begin = System.currentTimeMillis()

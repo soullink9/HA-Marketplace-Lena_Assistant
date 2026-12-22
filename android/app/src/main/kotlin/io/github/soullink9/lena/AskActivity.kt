@@ -129,6 +129,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -216,6 +217,13 @@ class AskActivity : ComponentActivity() {
     private val STUCK_LISTENING_MS = 90_000L
     private val STUCK_SPEAKING_MS = 5 * 60_000L
     private val STUCK_THINKING_MS = 15 * 60_000L
+
+    /** Once she's stopped for someone cutting in, how long she waits for them: after her name, and after only a voice. */
+    private val CUT_IN_NAME_MS = 4_000L
+    private val CUT_IN_TALKING_MS = 2_500L
+
+    /** An answer she's speaking: with which voice, all of it once it's written, and whether to listen after it. */
+    private class Answering(val voice: Mouth, val whole: Deferred<String>, val listenAfter: Boolean?)
 
     /** The wall screen that called her: she goes back to it when the conversation's over. */
     enum class From { DASHBOARD, DISPLAY, SCREENSAVER }
@@ -467,6 +475,13 @@ class AskActivity : ComponentActivity() {
         val focus = remember { FocusRequester() }
         val scroll = rememberScrollState()
 
+        // Cutting in: how much of her answer has been heard, and what's needed to stop it or go on with it.
+        val speech = remember { Speech(SystemClock::elapsedRealtime) }
+        var asking by remember { mutableStateOf<Job?>(null) } // her answer being asked for and written
+        var answering by remember { mutableStateOf<Answering?>(null) } // her answer being spoken
+        var inConversation by remember { mutableStateOf(false) } // that answer is Assist's, in the ongoing conversation
+        var cutting by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) } // you may be cutting in; done if you didn't
+
         lateinit var listen: (followUp: Boolean) -> Unit
 
         // Called from a wall screen: when the conversation's over, she goes back to it by herself.
@@ -541,10 +556,10 @@ class AskActivity : ComponentActivity() {
          * Speaks with [voice] ([speak] says what), then listens again or (on a wall screen) closes after a
          * moment, by her whole [answer]: while she speaks a reply that's still being written ([askSpeaking])
          * it isn't finished yet, so it's waited for before deciding. If your Home Assistant's voice fails, the
-         * phone's voice says the whole answer and takes over for the rest of the sheet. With the wake word on,
-         * "stop" ([StopWord]) stops her mid-sentence.
+         * phone's voice says what's left of the answer and takes over for the rest of the sheet. [resuming]: she
+         * goes on with the answer she stopped for someone who wasn't cutting in after all ([cutIn]).
          */
-        fun speakThen(voice: Mouth, answer: Deferred<String>, listenAfter: Boolean?, speak: suspend (Mouth) -> Unit) {
+        fun speakThen(voice: Mouth, answer: Deferred<String>, listenAfter: Boolean?, resuming: Boolean = false, speak: suspend (Mouth) -> Unit) {
             // Her whole answer, or "" if asking failed (send() then says why).
             suspend fun whole(): String = try {
                 Markdown.plain(answer.await())
@@ -556,22 +571,14 @@ class AskActivity : ComponentActivity() {
             phase = Phase.SPEAKING
             val tone = if (Prefs.moodVoice(this@AskActivity)) VoiceTone.of(feelings) else VoiceTone()
             voice.tone = tone
-            // With the wake word on, saying "stop" while she speaks stops her, like Home Assistant Voice.
-            val stopWord = if (Prefs.wakeWord(this@AskActivity)) StopWord.listener(this@AskActivity) {
-                if (phase == Phase.SPEAKING) {
-                    Logs.i("Ask", "Heard “stop”; she stops speaking")
-                    job?.cancel()
-                    mouth?.stop()
-                    phase = Phase.IDLE
-                    closeAfter(3_000)
-                }
-            } else null
+            voice.hush(false)
+            voice.onPiece = speech::starts
+            answering = Answering(voice, answer, listenAfter)
+            if (resuming) speech.resumes() else speech.begins()
             job = scope.launch {
-                stopWord?.start()
                 try {
                     withSpeechFocus(this@AskActivity) { speak(voice) }
                 } catch (c: CancellationException) {
-                    stopWord?.stop()
                     throw c
                 } catch (e: Exception) {
                     // Home Assistant's voice or speaker failed (no text-to-speech engine set, the speaker
@@ -579,15 +586,17 @@ class AskActivity : ComponentActivity() {
                     val fallback = voice is HaMouth || voice is HaSpeakerMouth
                     Logs.w("Voice", "Couldn't speak with ${if (fallback) "${if (voice is HaMouth) "Home Assistant's voice" else "the Home Assistant speaker"}; trying the phone's" else "the phone's voice"}", e)
                     if (fallback) {
-                        val plain = whole()
+                        val left = speech.rest(whole())
                         runCatching {
-                            val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.tone = tone }
-                            withSpeechFocus(this@AskActivity) { phone.say(plain) }
+                            val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.tone = tone; it.onPiece = speech::starts }
+                            answering = Answering(phone, answer, listenAfter)
+                            speech.resumes()
+                            withSpeechFocus(this@AskActivity) { phone.say(left) }
                         }
                     }
                 }
-                stopWord?.stop()
                 val plain = whole()
+                speech.finishes()
                 if (plain.isNotBlank() && (listenAfter ?: listenAgainAfter(plain))) listen(true) else {
                     phase = Phase.IDLE
                     closeAfter(5_000)
@@ -597,8 +606,7 @@ class AskActivity : ComponentActivity() {
 
         /**
          * Reads the answer aloud, then listens again or (on a wall screen) closes after a moment. If your
-         * Home Assistant's voice fails, the phone's voice takes over for the rest of the sheet. With the wake word on,
-         * "stop" ([StopWord]) stops her mid-sentence.
+         * Home Assistant's voice fails, the phone's voice takes over for the rest of the sheet.
          */
         fun speakThenMaybeListen(answer: String, listenAfter: Boolean? = null) {
             val voice = mouth ?: newMouth().also { mouth = it }
@@ -637,7 +645,7 @@ class AskActivity : ComponentActivity() {
                 val plain = Markdown.plain(piece)
                 if (plain.isNotBlank()) {
                     pieces.trySend(plain)
-                    if (!started) {
+                    if (!started && cutting == null) {
                         started = true
                         speakThen(voice, whole, null) { it.sayAsWritten(pieces) }
                     }
@@ -659,6 +667,16 @@ class AskActivity : ComponentActivity() {
             } finally {
                 pieces.close()
             }
+        }
+
+        /**
+         * Runs [block], and when you may be cutting in as it ends ([cutIn]), waits until that's settled before its
+         * answer or its error counts: if you did, this never returns, as the question is dropped.
+         */
+        suspend fun <T> unlessCutIn(block: suspend () -> T): T = try {
+            block()
+        } finally {
+            cutting?.await()
         }
 
         /**
@@ -684,7 +702,13 @@ class AskActivity : ComponentActivity() {
             note = null
             phase = Phase.THINKING
             job?.cancel()
-            job = scope.launch {
+            val before = asking
+            speech.begins()
+            answering = null
+            inConversation = false
+            asking = scope.launch {
+                // Dropped by a newer question: Home Assistant answers one at a time in a conversation.
+                before?.cancelAndJoin()
                 var alreadySpeaking = false // her answer is being spoken as it's written (askSpeaking)
                 try {
                     // Her own timers and alarms ("set a 10 minute timer") are answered here, at once and
@@ -694,10 +718,11 @@ class AskActivity : ComponentActivity() {
                         turn.answer = own
                     } else {
                         // Joins the check started when the sheet opened (or makes one if that was a while ago).
-                        Connections.ensure(this@AskActivity)
+                        unlessCutIn { Connections.ensure(this@AskActivity) }
+                        inConversation = ongoing
                         working = true
                         if (spoken) {
-                            val (answer, speaking) = askSpeaking(turn)
+                            val (answer, speaking) = unlessCutIn { askSpeaking(turn) }
                             turn.answer = answer
                             alreadySpeaking = speaking
                         } else {
@@ -707,9 +732,9 @@ class AskActivity : ComponentActivity() {
                     turn.done = true
                     working = false
                     // Her tools may have just set a timer or a reminder for this display: collect it now.
-                    if (own == null) launch { DisplaySync.now(this@AskActivity) }
+                    if (own == null) scope.launch { DisplaySync.now(this@AskActivity) }
                     // She may have reacted to what you said; show how she feels now.
-                    if (house != null) launch {
+                    if (house != null) scope.launch {
                         feelings = runCatching { house.feelings() }.getOrNull() ?: feelings
                         if (Prefs.widgetMood(this@AskActivity)) runCatching { LenaWidget().updateAll(this@AskActivity) }
                     }
@@ -734,6 +759,7 @@ class AskActivity : ComponentActivity() {
                     working = false
                 }
             }
+            job = asking
         }
 
         val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -744,10 +770,10 @@ class AskActivity : ComponentActivity() {
         }
 
         // Home Assistant's speech-to-text, for when the phone's recognizer can't listen this time.
-        suspend fun hearViaServer(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
+        suspend fun hearViaServer(patience: Long, onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
             val other = otherEar() ?: return ""
             return try {
-                other.also { fallbackEar = it }.listen(onPartial, onLevel)
+                other.also { fallbackEar = it; it.patienceMs = patience }.listen(onPartial, onLevel)
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
@@ -759,9 +785,10 @@ class AskActivity : ComponentActivity() {
 
         /**
          * Listens once and returns what you said. Falls back to Home Assistant's speech-to-text when the
-         * phone's recognizer is still downloading or can't listen, and turns every failure into a note.
+         * phone's recognizer is still downloading or can't listen, and turns every failure into a note. Waits
+         * [patience] ms for you to start.
          */
-        suspend fun hear(): String {
+        suspend fun hear(patience: Long = PATIENCE_MS): String {
             val onPartial = { t: String -> heard = t }
             val onLevel = { l: Float -> level = l }
             // Opened by her name: the wake word passes its microphone on ([MicRelay]), so she listens at
@@ -770,6 +797,7 @@ class AskActivity : ComponentActivity() {
                 while (WakeListener.micsOpen > 0) delay(50)
             }
             val e = ear ?: newEar().also { ear = it }
+            e.patienceMs = patience
             return try {
                 e.listen(onPartial, onLevel)
             } catch (c: CancellationException) {
@@ -785,7 +813,7 @@ class AskActivity : ComponentActivity() {
                 } else {
                     ear = other
                     note = "The phone's speech model is downloading; using Home Assistant for now."
-                    hearViaServer(onPartial, onLevel)
+                    hearViaServer(patience, onPartial, onLevel)
                 }
             } catch (err: EarError) {
                 Logs.w("Voice", "The phone couldn't listen: ${err.describe()}")
@@ -800,7 +828,7 @@ class AskActivity : ComponentActivity() {
                         otherEar()?.let { e.release(); ear = it }
                     }
                     // The phone couldn't listen this time; Home Assistant can.
-                    hearViaServer(onPartial, onLevel).also {
+                    hearViaServer(patience, onPartial, onLevel).also {
                         if (it.isBlank() && note == null) note = "Couldn't hear you (${err.describe()})."
                     }
                 }
@@ -851,6 +879,90 @@ class AskActivity : ComponentActivity() {
             }
         }
 
+        /**
+         * You cut in ([CutInListener]): she stops at once and listens. What you say is your next question, asked
+         * once Home Assistant knows how much of her answer you heard. If nobody was talking to her after all
+         * (nothing said, or it was her own voice), she goes on from the piece she was in the middle of, or with
+         * thinking about your question, which was never dropped.
+         */
+        fun cutIn(byTalking: Boolean) {
+            val stopped = answering
+            val speaking = phase == Phase.SPEAKING
+            if (!speaking && phase != Phase.THINKING) {
+                MicRelay.drop()
+                return
+            }
+            val untilHere = speech.heard()
+            val settled = CompletableDeferred<Unit>()
+            cutting = settled
+            if (speaking) {
+                job?.cancel()
+                stopped?.voice?.stop()
+            }
+            note = null
+            heard = ""
+            level = 0f
+            phase = Phase.LISTENING
+            view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+            job = scope.launch {
+                val said = hear(if (byTalking) CUT_IN_TALKING_MS else CUT_IN_NAME_MS)
+                level = 0f
+                when {
+                    said.isBlank() || Words.isEcho(said, speech.soFar()) -> {
+                        Logs.i("Ask", "Nobody was cutting in; she goes on")
+                        heard = ""
+                        cutting = null
+                        if (speaking && stopped != null) {
+                            speakThen(stopped.voice, stopped.whole, stopped.listenAfter, resuming = true) {
+                                it.say(speech.rest(Markdown.plain(stopped.whole.await())))
+                            }
+                        } else {
+                            phase = Phase.THINKING
+                            job = asking
+                        }
+                        settled.complete(Unit)
+                    }
+                    isGoodbye(said) -> {
+                        Logs.i("Ask", "Heard a goodbye; closing")
+                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        asking?.cancel()
+                        phase = Phase.IDLE
+                        goBack()
+                    }
+                    else -> {
+                        heard = said
+                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        phase = Phase.THINKING
+                        asking?.cancelAndJoin()
+                        if (inConversation) AssistChat.cutIn(this@AskActivity, untilHere)
+                        cutting = null
+                        send(said, spoken = true)
+                    }
+                }
+            }
+        }
+
+        // While she thinks about something you said, or speaks, you can cut in, or stop her with "stop".
+        val hers = phase == Phase.SPEAKING || (phase == Phase.THINKING && !typing)
+        DisposableEffect(hers) {
+            val listener = if (hers && CutInListener.wanted(this@AskActivity)) CutInListener(
+                this@AskActivity, Prefs.cuttingIn(this@AskActivity), handheld = !wall,
+                saying = speech::saying,
+                onName = { on -> mouth?.hush(on) },
+                onCutIn = { byTalking -> cutIn(byTalking) },
+                onStop = {
+                    if (phase == Phase.SPEAKING) {
+                        Logs.i("Ask", "Heard “stop”; she stops speaking")
+                        job?.cancel()
+                        mouth?.stop()
+                        phase = Phase.IDLE
+                        closeAfter(3_000)
+                    }
+                },
+            ).also { it.start() } else null
+            onDispose { listener?.stop() }
+        }
+
         /** The big button: stop listening and send, stop her speaking, or start listening. */
         fun tapOrb() {
             when (phase) {
@@ -870,8 +982,11 @@ class AskActivity : ComponentActivity() {
         // The remote's talk button, kept up to date with this composition's tapOrb.
         SideEffect { onRemoteTalk = { tapOrb() } }
 
-        // Check Home Assistant while you talk, so asking doesn't wait for it.
-        LaunchedEffect(Unit) { Connections.ensure(this@AskActivity) }
+        // Check Home Assistant while you talk, and find out whom to ask, so asking doesn't wait for it.
+        LaunchedEffect(Unit) {
+            Connections.ensure(this@AskActivity)
+            AssistChat.prepare(this@AskActivity)
+        }
 
         LaunchedEffect(Unit) {
             if (house != null) feelings = runCatching { house.feelings() }.getOrNull()
@@ -883,7 +998,8 @@ class AskActivity : ComponentActivity() {
                     val (message, listenAfter) = announcement
                     turns += Turn("Announcement").also { it.answer = message; it.done = true }
                     typing = false
-                    speakThenMaybeListen(message, listenAfter)
+                    inConversation = false
+            speakThenMaybeListen(message, listenAfter)
                 }
                 restart.intValue == 0 && autoPrompt != null -> send(autoPrompt, spoken = false)
                 restart.intValue > 0 || !typing -> listen(false)
@@ -897,6 +1013,7 @@ class AskActivity : ComponentActivity() {
             if (phase != Phase.IDLE) return@LaunchedEffect
             incoming.value = null
             turns += Turn("Announcement").also { it.answer = message; it.done = true }
+            inConversation = false
             speakThenMaybeListen(message, listenAfter)
         }
 
