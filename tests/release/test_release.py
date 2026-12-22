@@ -61,7 +61,7 @@ check(len(versions) == 2 and set(versions.values()) == {version}, f"the app and 
 code, out, err = notes_script(tag)
 notes = (tmp / "notes.md").read_text() if code == 0 else ""
 check(
-    code == 0 and f"title=V{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
+    code == 0 and f"title=v{version}" in out and "prerelease=false" in out and f"apk=lena-v{version}.apk" in out,
     f"the project's own version: notes written, title, APK name and pre-release given to the workflow ({out.strip()!r} {err.strip()!r})",
 )
 apk_url = f"https://github.com/{REPO}/releases/download/{tag}/lena-v{version}.apk"
@@ -191,9 +191,9 @@ check(
     "a heading without brackets is read too",
 )
 check(
-    release_notes.release_title("2026.12.5") == "V2026.12.5"
+    release_notes.release_title("2026.12.5") == "v2026.12.5"
     and release_notes.apk_name("2026.12.5") == "lena-v2026.12.5.apk",
-    "release title V2026.12.5 and APK lena-v2026.12.5.apk",
+    "release title v2026.12.5 and APK lena-v2026.12.5.apk",
 )
 check(
     release_notes.absolute_links("[a](README.md#b) [c](https://x.y) [d](#e)", REPO, "v1")

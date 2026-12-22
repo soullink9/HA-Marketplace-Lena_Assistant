@@ -20,7 +20,7 @@ The notes always point at the public copy on GitHub, also in a release made on G
 
 Prints, for the workflow:
     prerelease=false   (always: Lena has no pre-releases; printed so both workflows read it the same way)
-    title=V2026.12.5   (Lena's releases are titled with the version and a capital V)
+    title=v2026.12.5   (Lena's releases are titled like their tag)
     apk=lena-v2026.12.5.apk   (the APK's name in the release; the app's updater takes any .apk it finds)
 Exits non-zero, with the reason, when the release must not go ahead.
 """
@@ -180,8 +180,8 @@ def absolute_links(text, repo, tag):
 
 
 def release_title(version):
-    """The release's name: the version with a capital V ("V2026.12.5"), as the owner's other projects have it."""
-    return f"V{version}"
+    """The release's name: the same as its tag ("v2026.12.5")."""
+    return f"v{version}"
 
 
 def apk_name(version):

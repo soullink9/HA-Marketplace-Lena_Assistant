@@ -22,6 +22,7 @@ Talking to Lena is a conversation: quicker answers, and you can cut in. She spea
 - **It stays in the house.** The display works out what a voice is like by itself and drops the recording; Home Assistant keeps the numbers until you have them forgotten, and turning the setting off deletes them all.
 - **She doesn't guess.** A few words are often too short to tell, and then she talks to the household, as before. A voice is never proof of who someone is, so it opens and unlocks nothing.
 - **"What are my reminders?"** says who asked for each one, when she knows.
+- **Releases are named with a lowercase v** (`v2026.12.23`), like their tags.
 
 ### What to update
 

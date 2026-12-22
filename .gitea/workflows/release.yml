@@ -4,7 +4,7 @@
 # Two ways to start it:
 #   - Actions tab → Release → Run workflow, and enter the version (2026.12.5). This also creates the tag (v2026.12.5) on
 #     the commit it releases.
-#   - Push a version tag:  git tag -a v2026.12.5 -m "LENA 2026.12.5" && git push origin main v2026.12.5
+#   - Push a version tag:  git tag -a v2026.12.5 -m "v2026.12.5" && git push origin main v2026.12.5
 # It refuses to publish unless every part of the project (the app, the integration) and CHANGELOG.md are at that
 # version, no default setting is waiting to be applied, the APK is
 # signed with your key, and every test passes, so a release always matches the code in it. Lena's versions are

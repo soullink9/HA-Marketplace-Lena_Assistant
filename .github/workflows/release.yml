@@ -6,7 +6,7 @@
 #   - Actions tab → Release → Run workflow, and enter the version (2026.12.5). If the tag v2026.12.5 is here (from
 #     Gitea's mirror) it releases that tag's code; if not, it releases the branch you run it from and creates the
 #     tag. catch-up-releases.yml starts it this way for releases the mirror's tags didn't start.
-#   - Push a version tag:  git tag -a v2026.12.5 -m "LENA 2026.12.5" && git push origin main v2026.12.5. A tag pushed here by Gitea's push mirror
+#   - Push a version tag:  git tag -a v2026.12.5 -m "v2026.12.5" && git push origin main v2026.12.5. A tag pushed here by Gitea's push mirror
 #     (after a release on Gitea) starts it too, so each release appears on both.
 # It refuses to publish unless every part of the project and CHANGELOG.md are at that version, no default setting
 # is waiting to be applied, the APK is signed with your key, and every test passes, so a release always matches

@@ -163,4 +163,4 @@ The same scripts build the app everywhere: `scripts/build_apk.sh` builds and sig
 
 It checks the version against every part and the changelog, runs every test, builds, signs and checks the APK, creates the tag (`v2026.12.5`) and publishes the release on Gitea. Gitea's push mirror then takes the tag to GitHub, whose release workflow publishes the same release there; that's the one the app updates from. Running it again for the same version updates that release rather than adding a second.
 
-Pushing a tag yourself (`git tag -a v2026.12.5 -m "LENA 2026.12.5" && git push origin main v2026.12.5`) does the same. The tag must match the version, or nothing is published. GitHub's **Actions → Release → Run workflow** releases from GitHub alone, with the same version box. More in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).
+Pushing a tag yourself (`git tag -a v2026.12.5 -m "v2026.12.5" && git push origin main v2026.12.5`) does the same. The tag must match the version, or nothing is published. GitHub's **Actions → Release → Run workflow** releases from GitHub alone, with the same version box. More in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).
