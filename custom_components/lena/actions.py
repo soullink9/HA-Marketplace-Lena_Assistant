@@ -121,9 +121,10 @@ def register(hass: HomeAssistant) -> None:
         {
             probatio.Optional("level"): probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=100)),
             probatio.Optional("change"): probatio.In(["quieter", "louder"]),
+            probatio.Optional("of", default="voice"): probatio.In(abilities.VOLUMES),
             **TARGET,
         },
-        lambda core, d: abilities.set_volume(core, d.get("level"), d.get("change"), **where(d)),
+        lambda core, d: abilities.set_volume(core, d.get("level"), d.get("change"), of=d["of"], **where(d)),
         optional,
     )
     add(

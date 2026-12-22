@@ -53,6 +53,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
@@ -546,9 +547,30 @@ class SettingsActivity : ComponentActivity() {
                 ).show()
             }
         }
-        Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30”, “how long is left?”, “pause the timer”, “cancel my alarm”. " +
+        AlarmVolumeItem()
+        Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30”, “how long is left?”, “pause the timer”, “cancel my alarm”, " +
+            "“make the alarms quieter”. " +
             "They ring on this device with the alarm sound, even while it sleeps, and show on the dashboards and the screensaver. " +
             "Say “stop” or tap Stop when one rings; an alarm can snooze for 10 minutes.")
+    }
+
+    /**
+     * How loud alarms and timers ring ([AlarmVolume]), for a display whose own volume is hard to reach. It's
+     * Android's setting, so it's read again whenever this page comes back.
+     */
+    @Composable
+    private fun AlarmVolumeItem() {
+        val levels = remember { AlarmVolume.levels(this) }
+        if (levels.isEmpty()) return // fixed, as on some TV boxes
+        var level by remember { mutableStateOf(AlarmVolume.level(this)) }
+        OnResume { level = AlarmVolume.level(this) }
+        Group {
+            PickItem(Icons.AutoMirrored.Outlined.VolumeUp, "Alarm volume", (levels + level).distinct().sorted().map { it to "$it%" }, level) {
+                level = AlarmVolume.set(this@SettingsActivity, it) ?: level
+            }
+        }
+        Footnote(if (Tv.isTv(this)) "On a TV this is the volume of everything on it."
+            else "This is ${Tv.thisDevice(this)}'s own alarm volume, so other clock apps here follow it too.")
     }
 
     /** Pauses or resumes a timer, and says so if Home Assistant, which keeps it, couldn't be told. */
@@ -891,6 +913,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("Quick prompts", "shortcuts one tap chips widget prompts", Page.QUICK),
             Findable("Scheduled prompts", "briefing morning schedule repeat daily recurring automatic", Page.SCHEDULED),
             Findable("Alarms and timers", "alarm timer wake up countdown ring snooze kitchen clock", Page.ALARMS),
+            Findable("Alarm volume", "alarm timer ring volume loud quiet sound", Page.ALARMS),
             Findable("Privacy policy", "privacy data collected policy", null, Area.ABOUT) { openPage(About.PRIVACY_POLICY) },
             Findable("Licenses", "license licence open source credits legal notices trademarks", Page.LICENSES),
             Findable("Source code", "github repository gpl code project", null, Area.ABOUT) { openPage(About.SOURCE_CODE) },

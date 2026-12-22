@@ -395,23 +395,31 @@ class ListRemindersTool(_DisplayTool):
 
 
 class SetVolumeTool(_DisplayTool):
-    """set_volume: how loudly she speaks."""
+    """set_volume: how loudly she speaks, or how loud alarms and timers ring."""
 
     name = "set_volume"
     title = "Set her volume"
     annotations = ADDS
-    description = "Change how loudly you speak on the display: a level, or quieter or louder."
+    description = (
+        "Change how loudly you speak on the display, or how loud its alarms and timers ring: a level, or quieter "
+        "or louder."
+    )
     parameters = probatio.Schema(
         {
             probatio.Optional("level", description="0 to 100"): probatio.Coerce(int),
             probatio.Optional("change", description="quieter or louder"): probatio.In(["quieter", "louder"]),
+            probatio.Optional(
+                "of", description="alarms for how loud alarms and timers ring; voice (the default) for how you speak"
+            ): probatio.In(abilities.VOLUMES),
             probatio.Optional("room", description=ROOM): cv.string,
         }
     )
 
     def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Sets the volume of the display she was asked on, or the room's."""
-        return abilities.set_volume(core, args.get("level"), args.get("change"), device_id, args.get("room"))
+        return abilities.set_volume(
+            core, args.get("level"), args.get("change"), device_id, args.get("room"), args.get("of", "voice")
+        )
 
 
 class AnnounceTool(_DisplayTool):

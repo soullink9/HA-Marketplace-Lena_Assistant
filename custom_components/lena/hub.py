@@ -55,7 +55,7 @@ class Command:
 
     seq: int
     device_id: str
-    type: str  # timer, alarm, reminder, cancel, volume, announce
+    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce
     data: dict[str, Any]
     at: float = field(default_factory=lambda: time.time())  # looked up each time, so tests can move the clock
     collected: asyncio.Event = field(default_factory=asyncio.Event)

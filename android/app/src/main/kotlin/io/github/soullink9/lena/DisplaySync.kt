@@ -130,6 +130,9 @@ object DisplaySync {
             "reminder" -> Timers.addReminder(c, command.optLong("at"), command.optString("message"))
             "cancel" -> cancel(c, command)
             "volume" -> volume(c, command)
+            // How loud alarms and timers ring: always this device's, wherever her voice comes from.
+            "alarm_volume" -> if (command.has("level")) AlarmVolume.set(c, command.optInt("level"))
+                else AlarmVolume.change(c, louder = command.optString("change") == "louder")
             "announce" -> announce(c, command, from)
             "wake_word" -> wakeWord(c, command.optString("phrase"))
         }

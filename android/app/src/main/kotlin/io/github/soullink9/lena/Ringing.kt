@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -345,6 +346,9 @@ class RingActivity : ComponentActivity() {
     private var stopWord: WakeListener? = null
     private var starting: Job? = null
 
+    /** Whether sound is reaching the stop word right now: only then does the screen say to say "stop". */
+    private val hearing = mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -378,7 +382,7 @@ class RingActivity : ComponentActivity() {
                                 Text("  Snooze 10 minutes")
                             }
                         }
-                        if (StopWord.available(this@RingActivity)) Text("Or say “stop”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (hearing.value) Text("Or say “stop”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
@@ -389,15 +393,20 @@ class RingActivity : ComponentActivity() {
     /**
      * Listens for "stop" while this screen shows. The screen behind it lets go of the microphone as it stops
      * listening for her name, so this waits a moment for that first. Waking the screen can bring this one up,
-     * down and up again, so leaving it also ends the wait: two listeners would fight over the microphone.
+     * down and up again, so leaving it also ends the wait (onPause cancels it): two listeners would fight over
+     * the microphone. Don't check here that the screen is resumed instead: Android only says so once onResume
+     * has returned, and with the microphone already free this runs before that, so she'd never listen.
      */
     override fun onResume() {
         super.onResume()
         starting = lifecycleScope.launch {
             withTimeoutOrNull(1_000) { while (WakeListener.micsOpen > 0) delay(50) }
-            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@launch
-            stopWord = StopWord.listener(this@RingActivity) { Ringing.stop(this@RingActivity) }.also { it.start() }
+            stopWord = StopWord.listener(
+                this@RingActivity,
+                onSilenced = { hearing.value = false },
+                onScore = { hearing.value = stopWord != null },
+            ) { Ringing.stop(this@RingActivity) }.also { it.start() }
         }
     }
 
@@ -405,6 +414,7 @@ class RingActivity : ComponentActivity() {
         starting?.cancel()
         stopWord?.stop()
         stopWord = null
+        hearing.value = false
         super.onPause()
     }
 }

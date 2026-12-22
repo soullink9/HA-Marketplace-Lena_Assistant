@@ -31,6 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 
 MAX_SECONDS = 24 * 60 * 60
 MAX_TEXT = 200
+VOLUMES = ["voice", "alarms"]  # what set_volume can change
 
 
 class AbilityError(ValueError):
@@ -320,14 +321,19 @@ def set_volume(
     change: str | None = None,
     device_id: str | list[str] | None = None,
     room: str | None = None,
+    of: str = "voice",
 ) -> dict[str, Any]:
-    """Her speaking volume on the display: a level (0-100) or "quieter"/"louder"."""
+    """Her speaking volume on the display, or with of="alarms" how loud its alarms and timers ring: a level
+    (0-100) or "quieter"/"louder".
+    """
     if level is None and change not in ("quieter", "louder"):
         raise AbilityError("Give a level from 0 to 100, or say quieter or louder")
     devices = _targets(core, device_id, room)
     data: dict[str, Any] = {"level": max(0, min(100, int(level)))} if level is not None else {"change": change}
-    core.hub.send(devices, "volume", data)
-    return {"volume": data.get("level", change), "on": _names(devices)}
+    # Its own kind of command, so an app from before it leaves her voice alone.
+    core.hub.send(devices, "alarm_volume" if of == "alarms" else "volume", data)
+    said = {"volume": data.get("level", change), "on": _names(devices)}
+    return {**said, "of": of} if of == "alarms" else said
 
 
 async def announce(

@@ -128,7 +128,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `set_reminder` | `lena.set_reminder` | She says the message at a time (`19:00`, or a date and time up to a week away) or after `in_seconds`. |
 | `cancel_alarm_or_reminder`, `list_alarms_and_reminders` | `lena.cancel_timer`, `lena.list_timers` | Alarms and reminders from what each display reports it has (the one named, all of a kind, or everywhere). The actions also cover Home Assistant's timers on the display, through its timer intents. |
 | (Assist's own timer tools) | `lena.pause_timer`, `lena.resume_timer` | Pause one of Home Assistant's timers by its id, and let it run again. The app's pause button uses them. |
-| `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume. |
+| `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume. With `of: alarms`, how loud that display's alarms and timers ring instead (the device's alarm volume). |
 | `announce` | `lena.announce` | The intercom: says something in another room, optionally listening for an answer there. |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |

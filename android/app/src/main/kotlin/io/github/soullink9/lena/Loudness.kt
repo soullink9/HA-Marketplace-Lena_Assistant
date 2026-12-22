@@ -194,3 +194,51 @@ object Loudness {
         else Logs.i("Volume", "The volume was changed while she spoke; it stays")
     }
 }
+
+/**
+ * How loud alarms and timers ring: Android's own alarm volume on this device, the one its volume panel
+ * shows, so there's only one to keep track of (a clock app's alarms follow it too). It stays as it is until
+ * someone changes it, by asking her or in Settings → Alarms and timers, and changing it while one rings is
+ * heard at once. Never silent: the lowest is one step above nothing. On a TV box Android rings alarms at the
+ * TV's own volume, so there this changes that.
+ */
+object AlarmVolume {
+    private const val STREAM = AudioManager.STREAM_ALARM
+    private const val STEP = 15
+
+    private fun audio(c: Context) = c.getSystemService(AudioManager::class.java)
+
+    private fun percent(a: AudioManager, step: Int) =
+        (step * 100.0 / a.getStreamMaxVolume(STREAM).coerceAtLeast(1)).roundToInt()
+
+    private fun quietest(a: AudioManager) = a.getStreamMinVolume(STREAM).coerceAtLeast(1)
+
+    /** The volume now, 0 to 100. */
+    fun level(c: Context): Int = audio(c).let { percent(it, it.getStreamVolume(STREAM)) }
+
+    /** Every volume this device has for alarms, 0 to 100, quietest first; none where the volume is fixed. */
+    fun levels(c: Context): List<Int> {
+        val a = audio(c)
+        return if (a.isVolumeFixed) emptyList() else (quietest(a)..a.getStreamMaxVolume(STREAM)).map { percent(a, it) }
+    }
+
+    /**
+     * Sets it (0 to 100) and returns the volume it now has, which is the device's nearest step; null where the
+     * volume is fixed (some TV boxes leave it to the TV, over HDMI).
+     */
+    fun set(c: Context, percent: Int): Int? {
+        val a = audio(c)
+        if (a.isVolumeFixed) {
+            Logs.i("Volume", "This device's volume is fixed; change it on the TV or speaker")
+            return null
+        }
+        val max = a.getStreamMaxVolume(STREAM)
+        val step = (percent.coerceIn(0, 100) * max / 100.0).roundToInt().coerceIn(quietest(a), max)
+        a.setStreamVolume(STREAM, step, 0)
+        Logs.i("Volume", "Alarms ring at ${percent(a, step)}%")
+        return level(c)
+    }
+
+    /** A step quieter or louder; as [set]. */
+    fun change(c: Context, louder: Boolean): Int? = set(c, level(c) + if (louder) STEP else -STEP)
+}

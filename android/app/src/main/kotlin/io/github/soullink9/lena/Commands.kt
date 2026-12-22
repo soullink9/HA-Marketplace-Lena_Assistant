@@ -34,6 +34,19 @@ object Commands {
     )
     private val TENS = mapOf("twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50, "sixty" to 60, "ninety" to 90)
 
+    /** What an alarm volume sentence is about, and the words that make it one ([ringVolume]). */
+    private val RINGS = setOf("alarm", "alarms", "timer", "timers")
+    private val VOLUME = setOf("volume", "loudness", "louder", "quieter", "softer")
+    private val QUIETER = setOf("quieter", "softer", "lower", "down", "decrease", "reduce")
+    private val LOUDER = setOf("louder", "higher", "up", "raise", "increase")
+
+    /** Every word such a sentence may have, besides a number. */
+    private val VOLUME_TALK = RINGS + VOLUME + QUIETER + LOUDER + setOf(
+        "loud", "quiet", "too", "percent", "turn", "set", "make", "change", "put", "ring", "rings", "ringing", "sound",
+        "how", "what", "whats", "is", "are", "do", "the", "my", "your", "all", "it", "its", "to", "at", "of", "for", "by",
+        "and", "a", "an", "bit", "little", "lot", "much", "please", "hey", "lena", "can", "could", "would", "you", "i", "want",
+    )
+
     /** Words that aren't a timer's name: what's left of "set me a timer for…" once the time is taken out. */
     private val FILLER = setOf(
         "set", "start", "make", "create", "put", "on", "add", "a", "an", "the", "my", "me", "timer", "timers", "for",
@@ -71,6 +84,9 @@ object Commands {
             Cameras.open(c, asked = text)
             return "Here are the cameras."
         }
+
+        ringVolume(c, words)?.let { return it }
+        if (words.any { it in VOLUME }) return null // more than she handles here ("in the bedroom"): never an alarm at 7 for "volume to 7"
 
         val timer = words.any { it == "timer" || it == "timers" }
         val alarm = words.any { it == "alarm" || it == "alarms" } || text.startsWith("wake me")
@@ -269,6 +285,33 @@ object Commands {
         val evening = morning + 12 * 60
         fun wait(at: Int) = (at - nowMinutes + 24 * 60) % (24 * 60)
         return if (wait(morning) <= wait(evening)) (morning / 60) to minute else (evening / 60) to minute
+    }
+
+    // ---- How loud they ring --------------------------------------------------------------------
+
+    /**
+     * "set the alarm volume to 40", "make the timers quieter", "turn the alarm down", "the alarm is too loud",
+     * "how loud is my alarm" ([AlarmVolume]); while one rings, "turn it down" too. Only when every word is
+     * about that: anything more (another room, a second request) is null.
+     */
+    private fun ringVolume(c: Context, words: List<String>): String? {
+        if (Ringing.now.value == null && words.none { it in RINGS }) return null
+        val at = words.indices.firstOrNull { number(words, it) != null }
+        val number = at?.let { number(words, it) }
+        val rest = if (at == null || number == null) words else words.subList(0, at) + words.subList(number.second, words.size)
+        if (!rest.all { it in VOLUME_TALK }) return null
+        val tooMuch = "too" in rest
+        val quieter = rest.any { it in QUIETER } || (tooMuch && "loud" in rest)
+        val louder = rest.any { it in LOUDER } || (tooMuch && "quiet" in rest)
+        if (number == null && quieter == louder) {
+            if (rest.none { it in VOLUME || it == "loud" }) return null
+            return if (rest.first() in ASK) "Alarms and timers ring at ${AlarmVolume.level(c)}% here."
+            else "How loud? Say, for example, “set the alarm volume to 40”, or “make the alarms quieter”."
+        }
+        if (number != null && rest.none { it in VOLUME || it in QUIETER || it in LOUDER || it == "percent" }) return null
+        val now = if (number != null) AlarmVolume.set(c, number.first.toInt()) else AlarmVolume.change(c, louder)
+        return if (now == null) "This device's volume is fixed. Change it on the TV or speaker."
+        else "Alarms and timers ring at $now% now."
     }
 
     // ---- Asking and cancelling -----------------------------------------------------------------

@@ -67,6 +67,11 @@ Choose **Fit → Smart** (Settings → Screensaver). Portrait and panorama photo
 
 Use **Settings → Wake word → Try it** from where you'll stand and watch the bar. Speak at a normal volume, try **Easier to wake** under **How sure she must be**, and try another name to compare. Note she ignores her name for the first second after she starts listening. In the screen saver some phones block the microphone; it says so on screen, and the wall display itself will hear you.
 
+## "Stop" doesn't stop a ringing timer or alarm
+
+- The ringing screen says **Or say "stop"** only while she's listening. If it isn't there, allow the microphone in Android's **Settings → Apps → Lena → Permissions**.
+- If it's there and she still doesn't hear you, the ringing is drowning you out. Lower **Settings → Alarms and timers → Alarm volume**, or say "make the alarms quieter". A continuous tune is harder to hear you over than beeps with pauses; Android's own sound settings choose the alarm sound.
+
 ## Talking to Lena doesn't hear me
 
 - Allow the microphone when asked, or in **Settings → Apps → Lena → Permissions**.

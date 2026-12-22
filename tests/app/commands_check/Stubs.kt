@@ -27,6 +27,14 @@ object Ringing {
     fun snooze(c: Context) { now.value = null; did += "snooze" }
 }
 
+/** The alarm volume, in this pretend device's 10% steps. */
+object AlarmVolume {
+    var now = 70
+    fun level(c: Context) = now
+    fun set(c: Context, percent: Int): Int? { now = (percent / 10 * 10).coerceIn(10, 100); did += "alarm volume $now"; return now }
+    fun change(c: Context, louder: Boolean) = set(c, now + if (louder) 10 else -10)
+}
+
 object Timers {
     val list = mutableListOf<Countdown>()
     private var n = 0

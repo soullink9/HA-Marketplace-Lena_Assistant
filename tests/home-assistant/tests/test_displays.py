@@ -84,6 +84,9 @@ async def test_reminders_alarms_and_volume(hass: HomeAssistant, hass_client) -> 
         with pytest.raises(AbilityError, match="isn't a time"):
             abilities.set_alarm(core, wrong, device_id=kitchen)
     assert abilities.set_volume(core, level=150, device_id=kitchen)["volume"] == 100
+    # How loud alarms and timers ring is its own command, so an older app doesn't change her voice instead.
+    quieter = abilities.set_volume(core, change="quieter", device_id=kitchen, of="alarms")
+    assert quieter == {"volume": "quieter", "on": "Kitchen tablet", "of": "alarms"}
     with pytest.raises(AbilityError, match="Give a level"):
         abilities.set_volume(core, change="sideways", device_id=kitchen)
     with pytest.raises(AbilityError, match="Say what to announce"):

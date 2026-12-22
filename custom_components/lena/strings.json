@@ -481,7 +481,7 @@
     },
     "set_volume": {
       "name": "Set volume",
-      "description": "How loudly Lena speaks on a display.",
+      "description": "How loudly Lena speaks on a display, or how loud its alarms and timers ring.",
       "fields": {
         "level": {
           "name": "Level",
@@ -490,6 +490,10 @@
         "change": {
           "name": "Change",
           "description": "quieter or louder."
+        },
+        "of": {
+          "name": "Volume of",
+          "description": "voice (how loudly she speaks, unless you say otherwise) or alarms (how loud alarms and timers ring)."
         },
         "device_id": {
           "name": "Displays",

@@ -208,6 +208,11 @@ set_volume:
       selector:
         select:
           options: [quieter, louder]
+    of:
+      default: voice
+      selector:
+        select:
+          options: [voice, alarms]
     device_id:
       selector:
         device:

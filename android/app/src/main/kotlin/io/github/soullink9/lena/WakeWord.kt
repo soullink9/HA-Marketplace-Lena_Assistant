@@ -598,7 +598,10 @@ object StopWord {
     /** Whether this build has the stop model. */
     fun available(c: Context): Boolean = WakeWord.has(c, MODEL)
 
-    /** A listener for "stop" that calls [onStop] (on the main thread) when it hears it. Call start() on it. */
-    fun listener(c: Context, onStop: () -> Unit): WakeListener =
-        WakeListener(c, onHeard = onStop, model = MODEL, label = "Stop")
+    /**
+     * A listener for "stop" that calls [onStop] (on the main thread) when it hears it. Call start() on it.
+     * [onScore] and [onSilenced] tell whether it's getting any sound, as for [WakeListener].
+     */
+    fun listener(c: Context, onSilenced: () -> Unit = {}, onScore: (Float) -> Unit = {}, onStop: () -> Unit): WakeListener =
+        WakeListener(c, onHeard = onStop, onSilenced = onSilenced, onScore = onScore, model = MODEL, label = "Stop")
 }

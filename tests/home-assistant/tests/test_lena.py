@@ -1007,11 +1007,14 @@ async def test_display_tools_timers_reminders_intercom(hass: HomeAssistant, hass
     )
     result = await api.async_call_tool(llm.ToolInput(tool_name="set_volume", tool_args={"change": "quieter"}))
     assert result.data == {"volume": "quieter", "on": "Kitchen tablet"} and not result.error
+    result = await api.async_call_tool(llm.ToolInput(tool_name="set_volume", tool_args={"level": 30, "of": "alarms"}))
+    assert result.data == {"volume": 30, "on": "Kitchen tablet", "of": "alarms"} and not result.error
     # A miss comes back marked as an error, with words she can act on.
     result = await api.async_call_tool(llm.ToolInput(tool_name="set_alarm", tool_args={"time": "25:00"}))
     assert result.error and result.data["done"] is False and "isn't a time" in result.data["error"]
     latest = await _sync(client, "kitchen-tab", after=first["seq"], boot=first["boot"])
-    assert [c["type"] for c in latest["commands"]] == ["cancel", "volume"]
+    assert [c["type"] for c in latest["commands"]] == ["cancel", "volume", "alarm_volume"]
+    assert latest["commands"][2]["level"] == 30
     assert latest["commands"][0]["ha_id"] == timer["ha_id"]
 
     # The satellite's wake word choice reaches the display, and shows what it reported.

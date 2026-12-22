@@ -94,6 +94,23 @@ fun main() {
     expect("resume all timers", "resume 25, resume 24")
     expect("cancel all timers", "cancel 25, cancel 24")
 
+    // How loud alarms and timers ring
+    expect("Set the alarm volume to 40%", "alarm volume 40")
+    expect("set the alarm volume to fifty percent", "alarm volume 50")
+    expect("Lena, turn the alarm down", "alarm volume 40")
+    expect("make the timers a little louder", "alarm volume 50")
+    expect("turn up the volume of my alarms please", "alarm volume 60")
+    expect("The alarm is too loud", "alarm volume 50")
+    expect("the timer is too quiet", "alarm volume 60")
+    expect("lower the alarm volume to 7", "alarm volume 10") // the quietest it goes, not an alarm at 7
+    expect("How loud is my alarm?", "?")
+    expect("change the alarm volume", "?") // to what?
+    expect("set the alarm volume in the bedroom to 7", "-") // another room is for her tools
+    expect("turn the volume down", "-") // her voice's
+    expect("set a 10 minute timer to turn down the heat", "timer 600000 turn down heat")
+    expect("cancel all timers", "cancel ${Timers.all(c).first { it.kind == CountdownKind.TIMER }.id}")
+    expect("turn off the alarm", "?") // none set
+
     // Not hers
     expect("Turn on the alarm system", "-")
     expect("what is a timer circuit", "-")
@@ -111,6 +128,7 @@ fun main() {
 
     // While one rings
     Ringing.now.value = Countdown("r", CountdownKind.TIMER, 0)
+    expect("turn it down", "alarm volume 10")
     expect("Stop", "stop")
     Ringing.now.value = Countdown("r", CountdownKind.TIMER, 0)
     expect("stop the timer", "stop")
