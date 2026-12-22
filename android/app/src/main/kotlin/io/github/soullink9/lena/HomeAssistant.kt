@@ -32,8 +32,11 @@ data class Feelings(val mood: String, val moodWhy: String, val energy: String, v
 /** The weather at home, from the weather entity chosen in the Lena integration. */
 data class Weather(val condition: String, val temperature: Double?, val unit: String)
 
-/** How she feels and the weather, together, for the display. */
-data class HouseNow(val feelings: Feelings?, val weather: Weather?)
+/** A worry someone snoozed (lena.snooze_worries): its entity, its name ("Front door") and when the snooze ends. */
+data class SnoozedWorry(val entityId: String, val name: String, val until: Long)
+
+/** How she feels, the weather and the worries snoozed for now, together, for the display. */
+data class HouseNow(val feelings: Feelings?, val weather: Weather?, val snoozed: List<SnoozedWorry> = emptyList())
 
 /** A folder or photo in Home Assistant's media (Immich albums, My media...). */
 data class MediaItem(val id: String, val title: String, val folder: Boolean, val photo: Boolean)
@@ -389,11 +392,14 @@ class HomeAssistant(
 
     /**
      * Snoozes what's worrying her right now for [minutes] (lena.snooze_worries): while snoozed, a door left
-     * open or unlocked doesn't worry her, so the banner goes, on every display. When the time is up and it's
-     * still open, she's worried again.
+     * open or unlocked doesn't worry her, so the banner goes, on every display, and the bar shows it counting
+     * down instead. When the time is up and it's still open, she's worried again. 0 minutes with an [entityId]
+     * ends that one's snooze now.
      */
-    suspend fun snoozeWorries(minutes: Int) {
-        call("POST", "/api/services/lena/snooze_worries", JSONObject().put("minutes", minutes))
+    suspend fun snoozeWorries(minutes: Int, entityId: String? = null) {
+        call("POST", "/api/services/lena/snooze_worries", JSONObject().put("minutes", minutes).apply {
+            if (entityId != null) put("entity_id", entityId)
+        })
     }
 
     /** Puts her memory back as it was before her last tidy (lena.undo_memory_tidy). */
@@ -556,7 +562,15 @@ class HomeAssistant(
                 unit = w.optString("unit").takeIf { !w.isNull("unit") } ?: "",
             )
         }
-        return HouseNow(feelings, weather)
+        val snoozed = body.optJSONArray("snoozed")?.let { list ->
+            (0 until list.length()).mapNotNull { i ->
+                val s = list.optJSONObject(i) ?: return@mapNotNull null
+                val until = runCatching { java.time.OffsetDateTime.parse(s.optString("until")).toInstant().toEpochMilli() }
+                    .getOrNull() ?: return@mapNotNull null
+                SnoozedWorry(s.optString("entity_id"), s.optString("name").ifBlank { s.optString("entity_id") }, until)
+            }.sortedBy { it.until }
+        }.orEmpty()
+        return HouseNow(feelings, weather, snoozed)
     }
 
     /**

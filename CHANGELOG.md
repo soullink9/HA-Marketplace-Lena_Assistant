@@ -2,6 +2,10 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
+## [Unreleased]
+
+- **A snoozed worry stays in sight.** Snoozing a worry from the red banner no longer makes it vanish: the bar at the top shows it beside the timers, counting down like one (the snooze icon, the time left and what it's about, "+1" when more than one is snoozed). Tap it to worry about it again now, say once the builders have left. The app needs updating; the integration already tells it what's snoozed.
+
 ## 2026.12.21.6
 
 "Stop" ends a ringing timer, and she can change how loud alarms ring. **Update the integration and the app.**

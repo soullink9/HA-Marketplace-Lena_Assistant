@@ -68,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
@@ -879,16 +880,22 @@ class DashboardActivity : ComponentActivity() {
                 Modifier.fillMaxSize().navigationBarsPadding()
             ) {
                 // Lena's strip: or, when she's worried, what's wrong.
-                if (worried) WorriedBar(f!!.momentWhy, onSnooze = { minutes ->
+                // Snoozing, or ending a snooze early, then her state again at once, so the banner and the bar's
+                // snoozed worry change straight away rather than at the next minute.
+                val snooze = { minutes: Int, entityId: String? ->
                     lifecycleScope.launch {
-                        runCatching { house.snoozeWorries(minutes) }.onFailure { e ->
+                        runCatching { house.snoozeWorries(minutes, entityId) }.onFailure { e ->
                             Logs.w("Dashboard", "Couldn't snooze her worry", e)
-                            Toast.makeText(this@DashboardActivity, "Couldn't snooze it: ${Logs.reason(e)}", Toast.LENGTH_LONG).show()
+                            val what = if (minutes == 0) "Couldn't end the snooze" else "Couldn't snooze it"
+                            Toast.makeText(this@DashboardActivity, "$what: ${Logs.reason(e)}", Toast.LENGTH_LONG).show()
                         }
                         runCatching { house.now() }.getOrNull()?.let { now = it }
                     }
-                })
-                else Strip(now, clock, dashboards, onTalk = ::talk, onApps = { apps = true })
+                    Unit
+                }
+                if (worried) WorriedBar(f!!.momentWhy, onSnooze = { minutes -> snooze(minutes, null) })
+                else Strip(now, clock, dashboards, onTalk = ::talk, onApps = { apps = true },
+                    onWorryAgain = { entityId -> snooze(0, entityId) })
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
                     pageProblem.value?.let { why -> CantReach(why) }
@@ -961,11 +968,15 @@ class DashboardActivity : ComponentActivity() {
 
     /**
      * The one bar across the top: Home Assistant's menu (back is the back gesture),
-     * the time and weather, the next timer or alarm, the dashboard's views, how she feels (tap to talk), and apps and settings.
+     * the time and weather, the next timer or alarm, a snoozed worry counting down, the dashboard's views, how she feels
+     * (tap to talk), and apps and settings.
      * (Reloading is Settings → Connections → Refresh all connections.)
      */
     @Composable
-    private fun Strip(now: HouseNow, clock: Date, dashboards: List<Dashboard>, onTalk: () -> Unit, onApps: () -> Unit) {
+    private fun Strip(
+        now: HouseNow, clock: Date, dashboards: List<Dashboard>, onTalk: () -> Unit, onApps: () -> Unit,
+        onWorryAgain: (entityId: String) -> Unit,
+    ) {
         val h = header.value
         var pickDashboard by remember { mutableStateOf(false) }
         var more by remember { mutableStateOf(false) }
@@ -1001,6 +1012,8 @@ class DashboardActivity : ComponentActivity() {
                     }.background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 6.dp),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
+                // A snoozed worry, counting down like a timer; a tap offers to worry about it again now.
+                SnoozedWorries(now.snoozed, onWorryAgain)
                 // The dashboard's views, where Home Assistant's tabs were.
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1078,6 +1091,49 @@ class DashboardActivity : ComponentActivity() {
                         if (withApps) FilledTonalIconButton(onClick = onApps) { Icon(Icons.Outlined.Apps, "Apps") }
                         FilledTonalIconButton(onClick = openSettings) { Icon(Icons.Outlined.Settings, "Settings") }
                     }
+                }
+            }
+        }
+    }
+
+    /**
+     * The worries snoozed for now (the banner's Snooze), beside the timers in the bar: the one whose snooze ends
+     * first, with how many more there are, and the time left, so a snoozed worry is still in sight rather than
+     * gone. A tap lists them, each to worry about again now (the builders have left). Nothing when none are.
+     */
+    @Composable
+    private fun SnoozedWorries(snoozed: List<SnoozedWorry>, onWorryAgain: (entityId: String) -> Unit) {
+        var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(snoozed) {
+            while (snoozed.any { it.until > System.currentTimeMillis() }) {
+                nowMs = System.currentTimeMillis()
+                delay(1_000)
+            }
+            nowMs = System.currentTimeMillis()
+        }
+        val running = snoozed.filter { it.until > nowMs }
+        val first = running.firstOrNull() ?: return
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Snoozed worries") { menu = true }
+                    .background(MaterialTheme.colorScheme.errorContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                val color = MaterialTheme.colorScheme.onErrorContainer
+                Icon(Icons.Outlined.Snooze, "Snoozed", tint = color, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                val more = if (running.size > 1) " +${running.size - 1}" else ""
+                Text("${Timers.countdown(first.until - nowMs)} · ${first.name}$more", color = color,
+                    style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                running.forEach { w ->
+                    DropdownMenuItem(
+                        text = { Text("Worry about ${w.name} again now") },
+                        leadingIcon = { Icon(Icons.Outlined.Warning, null) },
+                        onClick = { menu = false; onWorryAgain(w.entityId) },
+                    )
                 }
             }
         }
