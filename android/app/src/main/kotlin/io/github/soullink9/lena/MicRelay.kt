@@ -1,6 +1,7 @@
 package io.github.soullink9.lena
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -125,7 +126,7 @@ object MicFeed {
     private const val MAX_MS = 45_000L
 
     @SuppressLint("MissingPermission") // the sheet asks for the microphone before it listens
-    fun open(onLevel: (Float) -> Unit): MicRelay.Relay? {
+    fun open(context: Context, onLevel: (Float) -> Unit): MicRelay.Relay? {
         val min = AudioRecord.getMinBufferSize(MicRelay.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = runCatching {
             AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, MicRelay.RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -138,6 +139,7 @@ object MicFeed {
         }
         val (read, write) = ParcelFileDescriptor.createPipe()
         val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+        val turn = VoiceId.begin(context)
         val relay = MicRelay.Relay(read) { stopped.set(true) }
         Thread({
             val out = ParcelFileDescriptor.AutoCloseOutputStream(write)
@@ -149,6 +151,7 @@ object MicFeed {
                 while (!stopped.get() && SystemClock.elapsedRealtime() < until) {
                     val n = rec.read(buf, 0, FRAME)
                     if (n <= 0) break
+                    turn?.heard(buf, n)
                     var sum = 0.0
                     for (i in 0 until n) {
                         val v = buf[i].toInt()
@@ -167,6 +170,7 @@ object MicFeed {
                 runCatching { rec.stop() }
                 rec.release()
                 runCatching { out.close() }
+                turn?.ended()
             }
         }, "lena-mic-feed").start()
         return relay

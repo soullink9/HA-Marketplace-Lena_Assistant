@@ -410,6 +410,9 @@ class SettingsActivity : ComponentActivity() {
             Item(Icons.Outlined.Psychology, "What she remembers", if (house) "Fix, forget or add a memory" else "Needs Home Assistant") {
                 if (house) startActivity(Intent(this@SettingsActivity, MemoryActivity::class.java)) else open(Page.HOME_ASSISTANT)
             }
+            Item(Icons.Outlined.RecordVoiceOver, "Who's talking", if (house) "Teach her your voice, or have it forgotten" else "Needs Home Assistant") {
+                if (house) startActivity(Intent(this@SettingsActivity, VoicesActivity::class.java)) else open(Page.HOME_ASSISTANT)
+            }
         }
         Section(Area.DEVICE.title) {
             Item(Icons.Outlined.Notifications, "Notifications", notificationsLabel(s)) { open(Page.NOTIFICATIONS) }
@@ -883,6 +886,9 @@ class SettingsActivity : ComponentActivity() {
             Findable("Her agent", "home assistant assist conversation agent ollama voice assistant answers through model", Page.AGENT),
             Findable("What she remembers", "memory memories remember forget facts notes", null, Area.TALKING) {
                 startActivity(Intent(this, MemoryActivity::class.java))
+            },
+            Findable("Who's talking", "voice voices recognize recognise know people person family speaker teach learn forget voiceprint", null, Area.TALKING) {
+                startActivity(Intent(this, VoicesActivity::class.java))
             },
             Findable("Refresh all connections", "reload refresh reconnect check server page dashboard", null, Area.CONNECTIONS) {
                 Refresh.request()

@@ -35,6 +35,7 @@ from .displays import LenaDisplayView, display_id_of, displays
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .runtime import LenaConfigEntry, require_core
+from .speaker import LenaHeardView, LenaVoicesView, async_forget_all
 from .talking import LenaCutInView
 from .view import LenaContextView, LenaMediaView
 from .wake import LenaWakeView
@@ -67,6 +68,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaBriefingView(),
         LenaWakeView(),
         LenaCutInView(),
+        LenaVoicesView(),
+        LenaHeardView(),
     ):
         hass.http.register_view(view)
     return True
@@ -82,6 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.briefings.async_load()
     await core.around.async_start()
     await core.async_start()
+    await core.voices.async_start()
     await core.routines.async_start()
     await core.takeover.async_start()
     await core.duties.async_start()
@@ -308,6 +312,11 @@ async def async_remove_config_entry_device(
     its app is still set up. Lena herself can't be.
     """
     return display_id_of(device) is not None
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None:
+    """Lena is being removed: the voiceprints people taught her go with her."""
+    await async_forget_all(hass)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None:

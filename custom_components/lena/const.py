@@ -23,6 +23,8 @@ CONF_ALERT_ALL_CLEAR = "alert_all_clear"
 CONF_TIDY_DAYS = "memory_tidy_days"
 CONF_LOCAL_WEATHER = "local_weather"
 CONF_TIDY_TASK = "memory_tidy_task"
+# Recognizing people by their voice (Configure > Who's talking; speaker.py). Off until it's turned on.
+CONF_VOICES = "know_voices"
 # Rooms and household (Configure > Rooms and household).
 CONF_BEDROOMS = "bedrooms"
 CONF_ENTRANCES = "entrances"
@@ -73,6 +75,7 @@ CONF_LOOK_CAMERAS = "look_cameras"
 # the rest (config_flow.py), so every setting is read the same way (LenaCore.opt).
 SECTIONS = {
     "rooms": (CONF_BEDROOMS, CONF_ENTRANCES, CONF_HOUSEHOLD),
+    "whos_talking": (CONF_VOICES,),
     "speaking_first": (CONF_SPEAK, CONF_SPEAK_DAILY, CONF_FOLLOW_UP_LISTEN, CONF_LEAVE_CHECKS),
     "wake_word": (CONF_WAKE_ONE, CONF_WAKE_WINDOW),
     "routines": (CONF_ROUTINES, CONF_ROUTINE_WATCH_DAYS),

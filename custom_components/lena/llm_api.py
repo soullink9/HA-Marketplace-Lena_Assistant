@@ -294,7 +294,10 @@ class _DisplayTool(llm.Tool):
         A miss is marked as an error, which Home Assistant hands the model along with the words.
         """
         try:
-            result = self.run(_core(hass), checked(self, tool_input), llm_context.device_id)
+            core = _core(hass)
+            # Who's asking is worked out here, never taken from the model.
+            args = {**checked(self, tool_input), "asked_by": core.asker(llm_context)}
+            result = self.run(core, args, llm_context.device_id)
             if isinstance(result, Awaitable):
                 result = await result
             return llm.ToolResult(data=result)
@@ -350,7 +353,13 @@ class SetReminderTool(_DisplayTool):
     def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Sets the reminder on the display she was asked on, or the room's."""
         return abilities.set_reminder(
-            core, args["message"], args.get("at"), args.get("in_seconds"), device_id, args.get("room")
+            core,
+            args["message"],
+            args.get("at"),
+            args.get("in_seconds"),
+            device_id,
+            args.get("room"),
+            args.get("asked_by"),
         )
 
 
@@ -752,7 +761,7 @@ class LenaAPI(llm.API):
         calendars = sorted(events.writable_calendars(self.hass))
         if calendars:
             tools.append(AddEventTool(calendars))
-        # Who's talking (the Home Assistant user, when they're a household person) and through which device
+        # Who's talking (by their voice or the signed-in Home Assistant user, core.asker) and through which device
         # (a display or any voice satellite), for who and where in her context.
         person = core.asker(llm_context)
         core.talked(person)

@@ -109,6 +109,7 @@ object DisplaySync {
             throw e
         }
         Loudness.roomWantsQuiet = reply.optBoolean("quiet")
+        VoiceId.wanted(c, reply.optBoolean("voices"))
         val commands = reply.optJSONArray("commands") ?: JSONArray()
         val boot = reply.optString("boot")
         for (i in 0 until commands.length()) {

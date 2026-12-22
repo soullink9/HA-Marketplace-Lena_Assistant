@@ -264,6 +264,13 @@ class Hub:
         """Whether a display can take commands: False only for a wall display that stopped syncing."""
         return device_id not in self._offline
 
+    @callback
+    def shared(self, device_id: str | None) -> bool:
+        """Whether a display hangs on a wall for the whole household, as its app says, rather than being
+        someone's own phone.
+        """
+        return device_id is not None and self.reported.get(device_id, Reported()).wall
+
     def _name(self, device_id: str) -> str:
         """A display's name, for the log."""
         device = dr.async_get(self.hass).async_get(device_id)
@@ -306,7 +313,8 @@ class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
     "phase", "photo"}: a display reports what it has and what it's doing (and the photo its slideshow shows, as
     its address on Home Assistant), and collects what it's been asked to do.
-    Answers {"boot", "seq", "commands": [...], "quiet"}: quiet is true while it's a bedroom at night.
+    Answers {"boot", "seq", "commands": [...], "quiet", "voices"}: quiet is true while it's a bedroom at night,
+    voices while it's a wall display that should say whose voice it hears (speaker.py).
     """
 
     url = "/api/lena/display/sync"
@@ -358,4 +366,12 @@ class LenaSyncView(HomeAssistantView):
         except TypeError, ValueError:
             after = 0
         commands, seq = core.hub.collect(device.id, after, body.get("boot"))
-        return self.json({"boot": core.hub.boot, "seq": seq, "commands": commands, "quiet": core.quiet(device.id)})
+        return self.json(
+            {
+                "boot": core.hub.boot,
+                "seq": seq,
+                "commands": commands,
+                "quiet": core.quiet(device.id),
+                "voices": core.voices.listening and core.hub.shared(device.id),
+            }
+        )

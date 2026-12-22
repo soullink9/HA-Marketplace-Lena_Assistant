@@ -491,6 +491,46 @@ class HomeAssistant(
     data class SpeaksFirst(val text: String, val listen: Boolean)
 
     /**
+     * This display heard someone, and their question is about to follow: whose voice it was, or null when the
+     * integration can't tell (speaker.py). Without a [print] (a typed question) it's told nobody was heard.
+     * Asked once: it's only worth anything right before the question.
+     */
+    suspend fun heardVoice(displayId: String, print: Voiceprint?): String? {
+        val body = JSONObject().put("id", displayId)
+        if (print != null) body.put("model", SpeakerModel.NAME).put("print", numbers(print)).put("seconds", print.seconds.toDouble())
+        val answer = JSONObject(callOnce("POST", "/api/lena/display/voice", body, readTimeoutMs = 1_500))
+        return if (answer.isNull("person")) null else answer.optString("person")
+    }
+
+    /** Whose voices Lena knows ([VoicesActivity]). */
+    suspend fun knownVoices(): KnownVoices = known(call("GET", "/api/lena/voices"))
+
+    /** Teaches her [person]'s voice from the sentences they read, and returns whose she knows now. */
+    suspend fun learnVoice(person: String, prints: List<Voiceprint>): KnownVoices {
+        val all = JSONArray()
+        prints.forEach { all.put(numbers(it)) }
+        val body = JSONObject().put("person", person).put("model", SpeakerModel.NAME).put("prints", all)
+        return known(call("POST", "/api/lena/voices", body))
+    }
+
+    /** Has her forget [person]'s voice, and returns whose she knows now. */
+    suspend fun forgetVoice(person: String): KnownVoices = known(call("DELETE", "/api/lena/voices?person=${enc(person)}"))
+
+    private fun numbers(print: Voiceprint) = JSONArray().also { a -> print.numbers.forEach { a.put(it.toDouble()) } }
+
+    private fun known(answer: String): KnownVoices {
+        val o = JSONObject(answer)
+        val people = o.optJSONArray("people") ?: JSONArray()
+        return KnownVoices(
+            on = o.optBoolean("on"),
+            people = List(people.length()) { i ->
+                people.getJSONObject(i).let { KnownVoices.Person(it.getString("name"), !it.isNull("learned")) }
+            },
+            me = if (o.isNull("me")) null else o.optString("me"),
+        )
+    }
+
+    /**
      * Someone came into the room, says [sensor]: asks the integration whether there's something to say first (the
      * morning's briefing, or a worry not yet mentioned here), and returns it, blank when there's nothing. It looks
      * again whether they're still there right before it answers, so the answer is to be said at once or not at all.

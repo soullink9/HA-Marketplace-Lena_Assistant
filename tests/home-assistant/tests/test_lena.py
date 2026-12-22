@@ -857,7 +857,9 @@ async def _display(hass, client, display_id: str, name: str, room: str | None = 
     return info["device_id"]
 
 
-async def _sync(client, display_id: str, countdowns=None, after: int = 0, boot: str = "") -> dict:
+async def _sync(
+    client, display_id: str, countdowns=None, after: int = 0, boot: str = "", wall: bool | None = None
+) -> dict:
     response = await client.post(
         "/api/lena/display/sync",
         json={
@@ -866,6 +868,7 @@ async def _sync(client, display_id: str, countdowns=None, after: int = 0, boot: 
             "boot": boot,
             "countdowns": countdowns or [],
             "volume": 40,
+            **({} if wall is None else {"wall": wall}),
         },
     )
     assert response.status == 200

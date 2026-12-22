@@ -85,6 +85,16 @@
               "household": "Pets and anyone who isn't a person in Home Assistant, one per line, like Yuki (dog). Her memories can be about them."
             }
           },
+          "whos_talking": {
+            "name": "Who's talking",
+            "description": "Telling people apart by their voice, on displays you share. Off until you turn it on, and then only for people who taught her their voice themselves, in the Lena app (Settings → Who's talking).",
+            "data": {
+              "know_voices": "Recognize people by their voice"
+            },
+            "data_description": {
+              "know_voices": "The display works out what a voice is like by itself; only those numbers are kept, in your Home Assistant. Ask before anyone is taught, guests and children too. A voice is never proof of who someone is, so it unlocks nothing. Turning this off deletes every voice she knows."
+            }
+          },
           "speaking_first": {
             "name": "Speaking first",
             "description": "What she may say without being asked when a display's Speaking first sensor sees someone come in. Worries and the morning briefing are always on.",

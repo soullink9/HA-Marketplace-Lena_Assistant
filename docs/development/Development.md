@@ -68,6 +68,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── defaults.py                applies adjustments/defaults.env to the app's Defaults.kt
 │   ├── personality_check.py       asks her the same questions every time and saves her answers, to compare two versions of her
 │   ├── make_images.py             app icon, notification icon, avatars and the TV banner from the logo
+│   ├── voice_model.py             makes the app's voice model and measures how well it tells people apart (Voices.md)
 │   ├── settings_text.py           lists every title and detail in Settings, for a read-through
 │   ├── git-hooks/                 the Conventional Commits check (git config core.hooksPath tools/git-hooks)
 │   └── devices/                   scripts you run from a computer with adb, for a wall display tablet or TV
@@ -97,6 +98,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── home_check/            the TV's Home page: its favorites and rooms, what the cards say, and what OK does
 │   │   ├── connection_check/      which failed requests are tried again, and how an answer being written is followed
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
+│   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
 │   │   ├── commands_check/        what she understands on her own, on example sentences
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's
 │   └── release/test_release.py    the release scripts in scripts/, against a fake Gitea

@@ -18,7 +18,7 @@ Lena is a Jarvis-style assistant that lives in Home Assistant as its voice assis
 
 - **One personality, kept in Home Assistant.** Her whole character is part of the Lena integration, which sends it with every request to Home Assistant's own llama.cpp agent. Updating the integration updates her; there's no custom model to build.
 - **Feelings with reasons.** Home Assistant gives her a mood, an energy level and short-lived reactions that change with her day, the weather, people coming and going, worries in the house and how she's treated. Only how she feels right now reaches her, and she knows why.
-- **Part of the home.** She knows who she's talking with and which room she's in (soft and brief in a bedroom at night), when you last talked, and what's still on her mind from earlier. If you let her, she welcomes you home, asks how the interview went, mentions that the coffee machine hasn't gone on yet, and has a few opinions of her own. When several displays hear her name, only the closest answers. She checks the doors and lights when you say goodnight, wishes you a merry Christmas, notices the first frost, keeps the shopping list (and sends it to your phone at the shop), knows which batteries are running low, learns your nicknames for things, and can tell you where the photo on the wall was taken.
+- **Part of the home.** She knows who she's talking with (on a shared display by your voice, if you teach her) and which room she's in (soft and brief in a bedroom at night), when you last talked, and what's still on her mind from earlier. If you let her, she welcomes you home, asks how the interview went, mentions that the coffee machine hasn't gone on yet, and has a few opinions of her own. When several displays hear her name, only the closest answers. She checks the doors and lights when you say goodnight, wishes you a merry Christmas, notices the first frost, keeps the shopping list (and sends it to your phone at the shop), knows which batteries are running low, learns your nicknames for things, and can tell you where the photo on the wall was taken.
 - **Voice control for your home.** Short spoken replies, honest reporting of what actually happened, and real help beyond switching lights.
 - **One shared memory.** Tell her something in the kitchen and she knows it on your phone.
 - **Your phone's assistant.** The **Lena** Android app (Android 11 and later) is a voice front end for her Home Assistant voice assistant. The assistant gesture or "Hey Lena" opens her already listening, and she answers out loud with your Home Assistant voices.
@@ -65,6 +65,7 @@ The other pages here cover everything else:
 | [Piper](docs/voice/Piper.md) | An example text-to-speech container |
 | [Development](docs/development/Development.md) | The repository's layout, what must stay in step, and the checks |
 | [App development](docs/development/App.md) | Building and releasing the app |
+| [Voices](docs/development/Voices.md) | How she tells people apart by voice, and how well |
 
 ## Privacy and Security
 
@@ -82,6 +83,7 @@ This project builds on, and wouldn't exist without:
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) for running the model locally. Her default model is Google's Gemma 4.
 - [Piper](https://docs.linuxserver.io/images/docker-piper/) text-to-speech and [Whisper](https://github.com/openai/whisper) speech-to-text, packaged as containers by [LinuxServer.io](https://www.linuxserver.io/), and the [Wyoming protocol](https://github.com/OHF-Voice/wyoming) Home Assistant speaks to them.
 - Google's open-source [Android Jetpack](https://developer.android.com/jetpack) libraries (Compose, Material 3, WebKit, WorkManager and Glance) and JetBrains' [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines), all Apache License 2.0.
+- [WeSpeaker](https://github.com/wenet-e2e/wespeaker)'s voice model (CC BY 4.0), by way of pyannote and soniqo.
 - [microWakeWord](https://github.com/kahrendt/microWakeWord) and Tater Totterson's ["Hey Lena"](https://github.com/TaterTotterson/Tater-Wake-Words) and ["Lena"](https://github.com/TaterTotterson/microWakeWords) wake word models (MIT); ESPHome's voice activity, "Stop" and standard wake word models (Okay Nabu, Hey Mycroft, Alexa, Hey Home Assistant) from the [Open Home Foundation's model collection](https://github.com/esphome/micro-wake-word-models) and microWakeWord's releases (Apache 2.0); TensorFlow Lite Micro's audio front end (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) (BSD), ported to the app.
 - [openWakeWord](https://github.com/dscripka/openWakeWord) for the alternative "Hey Jarvis" wake word (code Apache 2.0; the wake word model CC BY-NC-SA 4.0, for non-commercial use), run with Google's [LiteRT](https://ai.google.dev/edge/litert) (Apache 2.0).
 - Glyphs from Google's [Material Icons](https://github.com/google/material-design-icons) (Apache License 2.0).

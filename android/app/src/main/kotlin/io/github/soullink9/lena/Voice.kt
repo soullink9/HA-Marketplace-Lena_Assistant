@@ -201,7 +201,7 @@ class PhoneEar(private val context: Context) : Ear {
                 // before Android 13 it always does: only Android 13 and later can give it Lena's microphone.
                 val relay = when {
                     relayFailed || !Compat.recognizerTakesAudio -> null.also { MicRelay.drop() }
-                    else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(onLevel) else null
+                    else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(context, onLevel) else null
                 }
                 return once(onPartial, onLevel, relay = relay)
             } catch (e: EarError) {
@@ -388,9 +388,10 @@ class PhoneEar(private val context: Context) : Ear {
 /**
  * An ear that records until you stop talking and then has the recording turned into text somewhere else:
  * Home Assistant ([HaEar]). The text appears all at once, after you stop,
- * unlike on the phone.
+ * unlike on the phone. With a [context], what's said is a question for her, so whose voice it is matters
+ * ([VoiceId]).
  */
-abstract class RecordingEar : Ear {
+abstract class RecordingEar(private val context: Context? = null) : Ear {
 
     override var patienceMs = PATIENCE_MS
 
@@ -427,6 +428,8 @@ abstract class RecordingEar : Ear {
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, frame * 2 * 10),
             )
         }
+        // The wake word's microphone keeps a copy for this itself ([HandOff]).
+        val turn = if (rec != null && context != null) VoiceId.begin(context) else null
         val out = ByteArrayOutputStream()
         val buf = ShortArray(frame)
         var noise = 0.0
@@ -440,6 +443,7 @@ abstract class RecordingEar : Ear {
             while (currentCoroutineContext().isActive && !finishNow) {
                 val n = rec?.read(buf, 0, frame) ?: relayed!!.read(buf, 0, frame)
                 if (n <= 0) break
+                turn?.heard(buf, n)
                 var sum = 0.0
                 for (i in 0 until n) {
                     val s = buf[i].toInt()
@@ -471,6 +475,7 @@ abstract class RecordingEar : Ear {
             rec?.stop()
             rec?.release()
             relayed?.close()
+            turn?.ended()
         }
         return if (speaking || finishNow) out.toByteArray() else ByteArray(0)
     }
@@ -504,7 +509,7 @@ abstract class RecordingEar : Ear {
  * its voice assistants use: Whisper, Speech-to-Phrase, Home Assistant Cloud. Like a Home Assistant Voice
  * satellite, the display only records; Home Assistant does the hearing.
  */
-class HaEar(private val ha: HomeAssistant, private val engine: String) : RecordingEar() {
+class HaEar(context: Context, private val ha: HomeAssistant, private val engine: String) : RecordingEar(context) {
     /** The chosen engine, or Home Assistant's first when none is chosen. */
     override suspend fun transcribe(pcm: ByteArray): String {
         val use = engine.ifBlank { ha.sttEngines().firstOrNull()?.entityId }

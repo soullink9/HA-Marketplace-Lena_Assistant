@@ -390,13 +390,13 @@ class AskActivity : ComponentActivity() {
     private fun newEar(): Ear {
         val ha = HomeAssistant.from(this)
         return when (Prefs.hearing(this)) {
-            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(ha, Room.sttEngine(this)) else PhoneEar(this)
+            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(this, ha, Room.sttEngine(this)) else PhoneEar(this)
             Hearing.PHONE -> if (PhoneEar.available(this)) PhoneEar(this) else otherEar() ?: PhoneEar(this)
         }
     }
 
     /** Another way of hearing when the phone can't: Home Assistant's speech-to-text. */
-    private fun otherEar(): Ear? = HomeAssistant.from(this)?.let { HaEar(it, Room.sttEngine(this)) }
+    private fun otherEar(): Ear? = HomeAssistant.from(this)?.let { HaEar(this, it, Room.sttEngine(this)) }
 
     /**
      * The voice chosen in Settings, or none when replies aren't read aloud: Home Assistant's text-to-speech
@@ -636,6 +636,7 @@ class AskActivity : ComponentActivity() {
          * off), send() speaks it as before.
          */
         suspend fun askSpeaking(turn: Turn): Pair<String, Boolean> {
+            if (VoiceId.tell(this@AskActivity, spoken = true) && ongoing) AssistChat.someoneElse(this@AskActivity)
             val voice = mouth ?: newMouth().also { mouth = it }
             if (voice == null) return askAssist(turn.question) to false
             val pieces = Channel<String>(Channel.UNLIMITED)
@@ -726,6 +727,7 @@ class AskActivity : ComponentActivity() {
                             turn.answer = answer
                             alreadySpeaking = speaking
                         } else {
+                            VoiceId.tell(this@AskActivity, spoken = false)
                             turn.answer = askAssist(turn.question)
                         }
                     }

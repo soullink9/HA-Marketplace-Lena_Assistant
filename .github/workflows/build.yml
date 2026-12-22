@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/voice_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -99,6 +99,10 @@ jobs:
       # it's doing (listening, thinking, speaking) for Home Assistant.
       - name: Check wake word claims and display state
         run: tests/app/presence_check/run.sh
+
+      # Who's talking: what the voice model hears has to be exactly what it was trained on.
+      - name: Check what the voice model hears
+        run: tests/app/voice_check/run.sh
 
       # Uses the JDK and Android SDK already on GitHub's Ubuntu runner. A test build is named after its commit.
       - name: Build

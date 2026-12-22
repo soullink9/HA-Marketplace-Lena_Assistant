@@ -24,7 +24,7 @@ Below it, the settings are in sections, and every row says how it's set and open
 |---|---|
 | **Connections** | **Set up from your phone**, **Home Assistant** (address, token, test, this display's room, speaking through a Home Assistant speaker), **Her agent** ([above](#talking-to-her)) and **Refresh all connections** (checks Home Assistant, and reloads your dashboards when you go back to them). Under Home Assistant, how it answered its last check: working, and when, or what went wrong. |
 | **Wall display** | **Make it this device's home screen** ↗ (dashboard mode), **Make it this device's screensaver** ↗ (Android's screen saver while charging), **Screensaver** (what shows when no one's around, when, and what wakes it), **Dashboards** and **Cameras**. |
-| **Talking to Lena** | **Make Lena your digital assistant** ↗, **Wake word** (on or off, her name, how sure she must be, and whether she listens only on the wall display or whenever Lena is open), **How she looks and sounds** (her look, who hears you, her voice, keep listening, cutting in), **Interacting with Lena** (what the assistant gesture opens, and the lock screen) and **What she remembers** (her memory, from the Lena integration). |
+| **Talking to Lena** | **Make Lena your digital assistant** ↗, **Wake word** (on or off, her name, how sure she must be, and whether she listens only on the wall display or whenever Lena is open), **How she looks and sounds** (her look, who hears you, her voice, keep listening, cutting in), **Interacting with Lena** (what the assistant gesture opens, and the lock screen), **What she remembers** (her memory, from the Lena integration) and **Who's talking** (the people whose voices she knows). |
 | **Device customization** | **Notifications** (house alerts), **Widgets and tile**, **Quick prompts**, **Scheduled prompts** and **Alarms and timers**. |
 | **About** | The **software version**. Tap it for **Development**, a page with no row of its own: **Updates**, **Logs** and **Return to defaults**. |
 
@@ -159,6 +159,12 @@ With the Lena integration, she can do more than answer:
 - **The alarm volume:** "make the alarms quieter", "set the alarm volume in the kitchen to 40" ([How loud they ring](#timers-and-alarms)).
 - **Correcting what she remembers:** "Alex works nights now" changes the old memory instead of adding a second one.
 - **The house's history:** "when did the garage door last open?", "how long was the back door open?", "what did I miss today?" (people coming and going, doors, windows, locks, the garage, alarms and leaks; not lights or motion). Only what's exposed to Assist.
+
+### Who's talking
+
+On a display you share, Lena can know it's you by your voice, once you've turned that on in the integration (**Configure → Who's talking**) and taught her your voice: **Settings → Talking to Lena → Who's talking**, your name, then six sentences to read out somewhere quiet. Tap a name again to teach her afresh (after a cold, or when she's often unsure), or the bin to have her forget it.
+
+The display works out who it is by itself while your words are being turned into text, so she isn't slower for it, and the recording is dropped. She's the same with everyone, she doesn't guess when she isn't sure, and a voice never unlocks anything. More in [Who's talking](../home-assistant/Integration.md#whos-talking).
 
 ### Speaking first
 

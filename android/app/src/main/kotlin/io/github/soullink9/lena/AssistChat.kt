@@ -175,6 +175,15 @@ object AssistChat {
         }
     }
 
+    /**
+     * Someone else is talking to her now ([VoiceId]). Her own agent for what's spoken is told who it is with every
+     * question; any other agent is told only as a conversation starts, so with those a new one starts for them.
+     */
+    suspend fun someoneElse(c: Context) {
+        val hers = HomeAssistant.from(c)?.let { ha -> runCatching { ha.lenaAgents() }.getOrNull() }
+        if (hers?.talking == null || hers.pick(Prefs.assistAgent(c), spoken = true) != hers.talking) newConversation(c)
+    }
+
     /** Starts a new Assist conversation: the next question doesn't carry the earlier ones. */
     fun newConversation(c: Context) {
         Prefs.setAssistConversation(c, null)

@@ -379,6 +379,9 @@ class WakeListener(
     private val relay: Boolean = model == null,
 ) {
     companion object {
+        /** How much sound from before she wakes has her name in it: 13 pieces of 80 ms, a second. */
+        private const val NAME_CHUNKS = 13
+
         /**
          * How many wake listeners ([CutInListener] included) have the microphone open right now. stop() only
          * asks the listening thread to finish, so the microphone is let go a moment later; the sheet waits for
@@ -466,6 +469,7 @@ class WakeListener(
             val loudness = WakeLevel()
             var claim: WakeClaim? = null // asking whether this display answers
             var deafUntil = 0L // after another display answered, her name is ignored for a moment
+            val latest = ArrayDeque<ShortArray>() // the last second, which has her name in it: it's their voice too
             while (listening() || handOff?.open == true) {
                 // The claim is decided: answer here, or let the sound go and listen again.
                 when (claim?.verdict) {
@@ -514,6 +518,10 @@ class WakeListener(
                     }
                 } else silent = 0
                 loudness.hear(RoomNoise.hear(chunk), RoomNoise.now() ?: -70.0)
+                if (relay && VoiceId.isWanted(context)) {
+                    latest.addLast(chunk.copyOf())
+                    if (latest.size > NAME_CHUNKS) latest.removeFirst()
+                } else latest.clear()
                 val r = model.listen(chunk)
                 main.post { onScore(r.score) }
                 if (r.notSpeech && System.currentTimeMillis() - lastIgnored > 60_000) {
@@ -523,9 +531,10 @@ class WakeListener(
                 if (r.heard && System.currentTimeMillis() < deafUntil) continue
                 if (r.heard) {
                     Logs.i("Wake word", "Heard \u201C$phrase\u201D (%.2f, needs %.2f)".format(r.score, model.threshold))
-                    if (relay) handOff = runCatching { HandOff() }.onFailure {
+                    if (relay) handOff = runCatching { HandOff(VoiceId.begin(context, latest)) }.onFailure {
                         Logs.w("Wake word", "Couldn't pass the microphone on; the sheet opens it itself", it)
                     }.getOrNull()
+                    latest.clear()
                     if (relay && !handheld) {
                         // Her name: claim the turn, and keep listening (and recording) until it's decided.
                         claim = WakeClaim.start(context, loudness.aboveNoise(), r.score, handheld)
@@ -554,9 +563,10 @@ class WakeListener(
  * It ends when the sheet closes its side, or after [MAX_MS] at the most.
  *
  * [lead] is the sound from just before, when someone talked over her ([CutInListener]): your first words, noticed
- * only once you'd said them. It goes first, and is the one part that may hold a trace of her own voice.
+ * only once you'd said them. It goes first, and is the one part that may hold a trace of her own voice, so [turn]
+ * (whose voice this is, [VoiceId]) gets everything but that.
  */
-internal class HandOff(lead: Collection<ShortArray> = emptyList()) {
+internal class HandOff(private val turn: VoiceId.Turn?, lead: Collection<ShortArray> = emptyList()) {
     companion object {
         private const val BUFFER_CHUNKS = 150 // 12 seconds
         private const val MAX_MS = 45_000L
@@ -587,14 +597,20 @@ internal class HandOff(lead: Collection<ShortArray> = emptyList()) {
             } finally {
                 ended = true
                 runCatching { out.close() }
+                turn?.ended()
             }
         }, "lena-mic-relay").start()
-        lead.forEach { send(it) }
+        lead.forEach { pass(it) }
         MicRelay.offer(MicRelay.Relay(read) { ended = true })
     }
 
     /** Passes a piece of sound on, 80 ms (dropped if the sheet is more than 12 seconds behind). */
     fun send(chunk: ShortArray) {
+        turn?.heard(chunk)
+        pass(chunk)
+    }
+
+    private fun pass(chunk: ShortArray) {
         val bytes = ByteArray(chunk.size * 2)
         for (i in chunk.indices) {
             val v = chunk[i].toInt()

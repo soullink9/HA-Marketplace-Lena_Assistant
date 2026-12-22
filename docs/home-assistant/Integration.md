@@ -63,7 +63,7 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - **her character**, from `character.md` in the integration, word for word;
    - that her replies are usually spoken;
    - the date and time, said so it can't be misread (the part of the day, and whether it's light or dark out, with the next sunrise or sunset from Home Assistant's sun), who's home, and who else is in the household;
-   - who she's talking with (the Home Assistant person of the user asking) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
+   - who she's talking with (the Home Assistant person of the user asking, or on a shared display whoever's [voice](#whos-talking) it is) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today (Configure → Routines);
    - what she takes care of in the house (Configure → Taking over): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
@@ -149,7 +149,28 @@ Under **Configure → Rooms and household**:
 - **By the door:** displays in these rooms may tell you to take an umbrella (Speaking first: Before you head out).
 - **Also in the household:** pets and anyone who isn't a Home Assistant person, one per line (`Yuki (dog)`). She knows they live here, and memories can be about them.
 
-She knows who she's talking with from the Home Assistant user who's asking. She doesn't recognize voices: a shared wall display talks to the household, not to one person.
+She knows who she's talking with from the Home Assistant user who's asking. A shared wall display is signed in as one user whoever stands in front of it, so there she talks to the household, unless she knows people's voices:
+
+## Who's talking
+
+On a display you share, she can tell people apart by their voice. It's off until you turn it on:
+
+1. **Configure → Who's talking → Recognize people by their voice.**
+2. Each person teaches her their own voice in the Lena app, on any phone, tablet or TV: **Settings → Who's talking**, their name, and six sentences to read out. It takes about a minute, somewhere quiet. Teaching her on the display she'll hear you on works best.
+
+Then, when you ask her something on a wall display, she knows it's you:
+
+- **What she remembers about you comes first**, and whatever she meant to ask you waits for you.
+- **"Remind me" means you**: the reminder has your name on it, and "what are my reminders?" says whose is whose.
+- **She's the same Lena with everyone.** Knowing who you are changes what she knows, not who she is. Only with someone she remembers is a child is she a little gentler.
+
+**When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: she carries on the same conversation, knowing who said what's next (with [quick answers](#quick-answers) off, a new conversation starts for them).
+
+**A voice proves nothing.** A recording, or a brother or sister, can sound like you. So nothing is allowed because of a voice: the display can do exactly what its Home Assistant user can, for anyone, and she asks before opening the house as she always does. Don't ask her for secrets on a shared display.
+
+**It stays in your house.** The display works out the voiceprint itself, and the recording isn't kept. A voiceprint is a few hundred numbers saying what a voice is like; it can't be turned back into speech. They're kept in Home Assistant's private storage, her model never sees them, and they're in no diagnostics. They're deleted when someone picks **Forget** in the app, when the setting is turned off, and when Lena is removed. They are in Home Assistant's own backups while she knows a voice.
+
+**Ask people first.** Everyone teaches her their own voice, or nobody does: a guest or a child is only recognized if they (and a parent) want to be, and everyone else is simply "not sure". In some places a voiceprint counts as biometric data with rules of its own.
 
 ## Cameras
 
@@ -226,13 +247,13 @@ Tell her when someone did a chore, and she keeps track. There's nothing to set u
 - **Turns:** "Alex and Sam take turns with the dishes", then "whose turn is it?". The turn goes to whoever comes after the one who did it. When someone else does it (a grandparent), that turn is used up.
 - **When it's due:** "Yuki eats at 8 and 6", "trash goes out on Thursday evening", "the plants need water every three days" (without a time: 6 PM). Doing it counts for the time it's nearest to, so feeding Yuki at 5 is her dinner at 6. If nobody has told her half an hour after it was due, she asks about it once, lightly, the next time someone comes into a room with a display (under the same rules as [Speaking first](#speaking-first)) or talks to her, and after six hours she lets it go. A chore without times never gets a nudge.
 
-She knows who's telling her from the Home Assistant user, or from the name they say ("Sam fed Yuki"). On a shared display she can't tell, so she notes it without a name instead of guessing. She only knows what she's told, so she says a chore hasn't been ticked off, not that nobody did it. "Stop keeping track of the dishes" drops one.
+She knows who's telling her from the Home Assistant user, from their [voice](#whos-talking) if she knows it, or from the name they say ("Sam fed Yuki"). When she can't tell, she notes it without a name instead of guessing. She only knows what she's told, so she says a chore hasn't been ticked off, not that nobody did it. "Stop keeping track of the dishes" drops one.
 
 ## A bad day
 
 Tell her you're sick, slept terribly or are having a hard day, and she's gentler with you until the next morning. There's nothing to set up. She's still entirely herself, humor and all: only a little softer and shorter with you.
 
-- **Who:** the person who says it (from the Home Assistant user), or whoever it's about ("Sam's got a fever"). On a shared display she can't tell who's talking, so it's the only person home, or she asks who. She's only softer with that person; on a shared display, with whoever it might be.
+- **Who:** the person who says it (from the Home Assistant user or their voice), or whoever it's about ("Sam's got a fever"). On a shared display where she doesn't know the [voice](#whos-talking), it's the only person home, or she asks who. She's only softer with that person; on a shared display, with whoever it might be.
 - **What waits:** while they're home, she doesn't start about the small things: a late routine or chore, the seasons, batteries, what she's taken over, her getting-to-know-you questions. Worries, promises, reminders and the morning briefing still come, in gentler words.
 - **Asking how you are:** once, three hours or more later, when you're home, it isn't night and someone comes into a room with a display. She doesn't say what was wrong, since others may be in the room. With **Ask and listen for the answer** ticked, she listens.
 - **How long:** until the house's morning time, at least twelve hours off (said in the evening, the whole next day counts). "I'm feeling better" ends it sooner.
@@ -396,7 +417,7 @@ data:
 ## Known limitations
 
 - **One Lena per Home Assistant.** She's one character with one memory; a second entry can't be added.
-- **No voice recognition.** She knows who's talking from the Home Assistant user asking; a shared wall display talks to the household.
+- **Voices are told apart on Lena's own displays only.** A voice satellite in Assist sends no voiceprint, so there she knows who's talking only from the user. Short commands are often "not sure", and children's voices are harder to tell apart than adults' ([Who's talking](#whos-talking)).
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
 - **No sampling settings of her own.** Home Assistant's llama.cpp agent sends its own temperature (0.7 with Recommended settings on).
 - **History needs the recorder,** and only goes back as far as it keeps (10 days by default), so routines take that long to learn.
@@ -441,6 +462,24 @@ POST /api/lena/cut_in   {"conversation_id": "<the conversation>", "heard": "It's
 ```
 
 Someone cut in on her answer in that conversation, having heard this much of it (`""` if she hadn't said anything yet). See [Quick answers](#quick-answers).
+
+## /api/lena/display/voice
+
+```
+POST /api/lena/display/voice   {"id": "<the app's own id>", "model": "...", "print": [256 numbers], "seconds": 2.4}
+```
+
+Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. Without a `print`, nobody was heard (a typed question). Returns `{"person": "Alex"}`, or null when she isn't sure.
+
+## /api/lena/voices
+
+```
+GET /api/lena/voices                      {"on": true, "me": "Alex", "people": [{"name": "Alex", "learned": "2026-12-22T..."}, ...]}
+POST /api/lena/voices                     {"person": "Alex", "model": "...", "prints": [[256 numbers], ...]}
+DELETE /api/lena/voices?person=Alex
+```
+
+Whose voices she knows, learning one from a few sentences, and forgetting one. Never returns a voiceprint. An admin's token works, or one of a user chosen under **Who may use Lena**.
 
 ## /api/lena/media
 

@@ -74,6 +74,7 @@ from .const import (
     CONF_TIDY_DAYS,
     CONF_TIDY_TASK,
     CONF_UPKEEP,
+    CONF_VOICES,
     CONF_WAKE_ONE,
     CONF_WAKE_WINDOW,
     CONF_WEATHER,
@@ -284,6 +285,11 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         ),
                     }
                 ),
+                {"collapsed": True},
+            ),
+            # Telling people apart by their voice (speaker.py): off until it's turned on, since voices are personal.
+            probatio.Required("whos_talking"): section(
+                probatio.Schema({switch(CONF_VOICES): BooleanSelector()}),
                 {"collapsed": True},
             ),
             # The newer ways of speaking first (each off until chosen), how often, and what to check on leaving.

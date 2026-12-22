@@ -125,7 +125,7 @@ class CutInListener(
         runCatching(open).onFailure { Logs.e("Ask", "Couldn't load the model that listens for $what while she talks", it) }.getOrNull()
 
     /** The microphone passed on to the sheet, after [lead]; null when it can't be (the sheet then opens its own). */
-    private fun handOff(lead: Collection<ShortArray> = emptyList()): HandOff? = runCatching { HandOff(lead) }
+    private fun handOff(lead: Collection<ShortArray> = emptyList()): HandOff? = runCatching { HandOff(VoiceId.begin(context), lead) }
         .onFailure { Logs.w("Ask", "Couldn't pass the microphone on; the sheet opens it itself", it) }.getOrNull()
 
     private fun loop(mic: AudioRecord, phrase: WakePhrase, name: WakeEngine?, stop: WakeEngine?, voice: SpeechCheck?) {

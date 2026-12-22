@@ -166,9 +166,10 @@ def set_reminder(
     in_seconds: int | None = None,
     device_id: str | list[str] | None = None,
     room: str | None = None,
+    person: str | None = None,
 ) -> dict[str, Any]:
     """A reminder: [message] said on the display at a time ([at]: "19:00" for the next 7 PM, or a date and
-    time like 2026-11-08T07:30) or after [in_seconds].
+    time like 2026-11-08T07:30) or after [in_seconds]. [person] is who asked for it, when she knows.
     """
     message = _label(message)
     if not message:
@@ -192,7 +193,9 @@ def set_reminder(
     if when - now > timedelta(days=7):
         raise AbilityError("A reminder can be at most a week away; put it on the calendar instead")
     devices = _targets(core, device_id, room)
-    core.hub.send(devices, "reminder", {"at": int(when.timestamp() * 1000), "message": message})
+    moment = int(when.timestamp() * 1000)
+    core.hub.send(devices, "reminder", {"at": moment, "message": message})
+    core.reminder_set(moment, message, person)
     soon = when - now < timedelta(hours=1)
     said = (
         f"in {_spoken(int((when - now).total_seconds()))}"
@@ -290,6 +293,12 @@ def _describe(item: dict[str, Any]) -> str:
     return f"reminder at {clock} {_day(at)}: {label}"
 
 
+def _asked_by(core: LenaCore, item: dict[str, Any]) -> str:
+    """ ", asked for by Mia" for a reminder she knows someone asked for, so "what are my reminders?" is theirs."""
+    person = core.reminder_of(item.get("at", 0), item.get("label") or "") if item["kind"] == "reminder" else None
+    return f", asked for by {person}" if person else ""
+
+
 async def list_countdowns(
     core: LenaCore,
     device_id: str | list[str] | None = None,
@@ -311,7 +320,7 @@ async def list_countdowns(
         except AbilityError:
             pass
     items = [c for c in core.hub.countdowns(devices) if c["kind"] in ("alarm", "reminder")]
-    lines += [f"{_describe(c)} (on {c['display']})" for c in items]
+    lines += [f"{_describe(c)} (on {c['display']}{_asked_by(core, c)})" for c in items]
     return {"set": lines or ["Nothing is set."]}
 
 

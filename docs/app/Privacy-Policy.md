@@ -2,7 +2,7 @@
 
 [← Back to README](../../README.md)
 
-*Last changed December 21, 2026.*
+*Last changed December 22, 2026.*
 
 This is the privacy policy of the Lena app for Android phones, tablets and TVs (`io.github.soullink9.lena`), published by soullink9 on [GitHub](https://github.com/soullink9/HA-Marketplace-Lena_Assistant). Lena is a voice assistant for your own Home Assistant. [Privacy and Security](Privacy-and-Security.md) explains the same things in more technical detail.
 
@@ -19,6 +19,7 @@ This is the privacy policy of the Lena app for Android phones, tablets and TVs (
 | **Your voice**, from the microphone | To hear what you ask | Your Home Assistant, which turns it into text. With **On this phone** chosen for hearing you, Android's own on-device recognizer does it and the recording stays on the device. |
 | **What you type or say**, and her answers | To answer you | Your Home Assistant and the assistant you've set up in it. The app keeps no conversation. |
 | **The sound around you**, while the wake word is on, and while Lena is answering you | To notice her name, or that you're cutting in | Nowhere. The device listens for the wake word by itself and throws the sound away; only what you say after her name is sent, as above. The wake word is off until you turn it on. |
+| **What a voice is like** (a voiceprint: numbers, not a recording), only once your household has turned on **Who's talking** and someone has taught Lena their voice | To know who's talking on a display you share | Worked out on the device from what you ask her, and sent only to your Home Assistant, which compares it with the voices it was taught. Only the voices people taught her are kept, until they're forgotten there. The recording is dropped. |
 | **Your Home Assistant's address and access token** | To connect to it | Kept on the device, the token encrypted. Sent only to your Home Assistant. |
 | **Camera pictures, photos, dashboards and her memory list** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
 | **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
@@ -45,7 +46,7 @@ The app never asks for your location, contacts, files or the device's camera.
 
 ## Keeping and deleting
 
-Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there, or in the app under **What she remembers**. We hold nothing about you beyond any issue you've posted on GitHub, which you can edit there, or ask us to delete.
+Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there, or in the app under **What she remembers** and **Who's talking**. We hold nothing about you beyond any issue you've posted on GitHub, which you can edit there, or ask us to delete.
 
 ## Security
 

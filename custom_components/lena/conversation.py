@@ -85,9 +85,12 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_agent_to_talk_with")
         entry, subentry = behind
         self._core.talking.put_right(chat_log)
+        asking = user_input.as_llm_context(DOMAIN)
+        if self._core.voices.someone_new(chat_log.conversation_id, self._core.asker(asking)):
+            chat_log.llm_api = None  # Home Assistant keeps a conversation's prompt; this has it written for them
         try:
             await chat_log.async_provide_llm_data(
-                user_input.as_llm_context(DOMAIN),
+                asking,
                 subentry.data.get(CONF_LLM_HASS_API),
                 subentry.data.get(CONF_PROMPT),
                 user_input.extra_system_prompt,

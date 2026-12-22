@@ -37,10 +37,10 @@ Play counts anything [sent off the device](https://support.google.com/googleplay
 | Question | Answer |
 |---|---|
 | Does the app collect data? | Yes |
-| Which | Audio → Voice or sound recordings. Messages → Other in-app messages (what people type to her, and a reply they choose to report). |
+| Which | Audio → Voice or sound recordings. Messages → Other in-app messages (what people type to her, and a reply they choose to report). Personal info → Other info (a voiceprint, only of people who teach her their voice). |
 | Shared with third parties? | No |
 | Processed ephemerally? | No (the person's own server decides what it keeps) |
-| Required or optional? | Optional: both are only sent when someone talks or types to her |
+| Required or optional? | Optional: they're only sent when someone talks or types to her, a voiceprint only once the household turns on **Who's talking** |
 | Why | App functionality |
 | Encrypted in transit? | Yes |
 | Can people ask for deletion? | They delete it on their own Home Assistant; we hold none |

@@ -72,6 +72,7 @@ from .replies import as_dict, as_str
 from .rough_days import SOFTLY, RoughDays
 from .routines import Routines
 from .seeing import Seeing
+from .speaker import Voices
 from .takeover import TakeOver
 from .talking import Talking
 from .thinking import Thinking
@@ -169,16 +170,18 @@ class LenaCore:
         self.talking = Talking()  # where she was cut off, until the next question
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
+        self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
-        # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), and who's having a bad day
-        # (rough_days.py).
+        # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day
+        # (rough_days.py), and who asked for which reminder ([{"at", "message", "person"}], reminder_set).
         self.presence: dict[str, Any] = {
             "talks": {},
             "spoken": {},
             "do_not_disturb": False,
             "snoozed": {},
             "rough": {},
+            "reminders": [],
         }
         self.welcomes: dict[str, datetime] = {}  # people who just came home, to welcome (briefing.py)
         self.away_since: dict[str, datetime] = {}  # when they left, for "while you were out"
@@ -264,6 +267,7 @@ class LenaCore:
             "do_not_disturb": bool(presence.get("do_not_disturb")),
             "snoozed": {e: t for e, t in (presence.get("snoozed") or {}).items() if e in self.worries},
             "rough": presence.get("rough") or {},
+            "reminders": [r for r in presence.get("reminders") or [] if isinstance(r, dict)],
         }
         saved_memory = await self._memory_store.async_load() or {}
         self.memory = saved_memory.get("items", [])
@@ -677,6 +681,8 @@ class LenaCore:
             )
         if person:
             right_now += "\n" + brain.talk_line(person, self.presence["talks"].get(person), now)
+        if voice := self.voices.lines(device_id, person):
+            right_now += "\n" + voice
         if rough := self.rough_days.context(person):
             right_now += "\n" + rough
         area_id, area = self.area_of(device_id)
@@ -694,7 +700,7 @@ class LenaCore:
             parts.append(brain.snoozed_line(snoozes))
         if memory:
             present = list(dict.fromkeys(home + ([person] if person else [])))
-            text = brain.remembered_items(self.memory, present, now.date())
+            text = brain.remembered_items(self.memory, present, now.date(), person)
             if hers := brain.hers_line(self.todays_hers()):
                 text += "\n" + hers
             parts.append(text)
@@ -731,11 +737,40 @@ class LenaCore:
         return next((s for s in self.hass.states.async_all("person") if name and s.name == name), None)
 
     def asker(self, llm_context: llm.LLMContext) -> str | None:
-        """Who's talking to her in a conversation: the household person whose Home Assistant user it is. None
-        when she can't tell (a shared wall display), so whatever needs a name asks for it or leaves it out.
+        """Who's asking, for her tools and her context: the person whose voice the display just heard, when she
+        recognized it (speaker.py), else the person of the Home Assistant user who's signed in. None when it's
+        nobody she knows; never a guess.
+
+        On a wall display, which the household shares, a voice she doesn't recognize is nobody she knows, whoever
+        its app is signed in as. Someone's own phone is theirs, whatever their voice sounds like today.
         """
         user = llm_context.context.user_id if llm_context.context else None
-        return self.person_for(user_id=user) if user else None
+        signed_in = self.person_for(user_id=user) if user else None
+        turn = self.voices.turn(llm_context.device_id)
+        if turn is None:
+            return signed_in
+        if turn.person is not None:
+            return turn.person
+        return None if self.hub.shared(llm_context.device_id) else signed_in
+
+    @callback
+    def reminder_set(self, at: int, message: str, person: str | None) -> None:
+        """Notes who asked for a reminder ([at] in milliseconds), so she can say whose it is. The reminder itself
+        lives on its display (hub.py), which knows only when and what.
+        """
+        now = dt_util.utcnow().timestamp() * 1000
+        kept = [r for r in self.presence["reminders"] if r.get("at", 0) >= now]
+        if person:
+            kept.append({"at": at, "message": message, "person": person})
+        self.presence["reminders"] = kept
+        self.presence_changed()
+
+    def reminder_of(self, at: int, message: str) -> str | None:
+        """Who asked for a reminder a display has, when she knows."""
+        return next(
+            (r.get("person") for r in self.presence["reminders"] if r.get("at") == at and r.get("message") == message),
+            None,
+        )
 
     @callback
     def talked(self, person: str | None) -> None:
