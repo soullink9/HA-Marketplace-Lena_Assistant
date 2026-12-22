@@ -2,7 +2,7 @@
 
 Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
 
-## [Unreleased]
+## 2026.12.21.7
 
 Live cameras on the TV and the tablets, H.265 ones too. **Update the app.**
 
@@ -13,6 +13,11 @@ Live cameras on the TV and the tablets, H.265 ones too. **Update the app.**
 - **The TV's Home page** no longer has the **Full page** card at the bottom.
 - **"Couldn't list …: The coroutine scope left the composition"** is gone from the log. It only meant the slideshow had closed while it was reading its album. Nothing that's merely stopped because its screen closed is logged as a problem any more.
 - **A snoozed worry stays in sight.** Snoozing a worry from the red banner no longer makes it vanish: the bar at the top shows it beside the timers, counting down like one (the snooze icon, the time left and what it's about, "+1" when more than one is snoozed). Tap it to worry about it again now, say once the builders have left.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.21.6)
+- Lena Android App: Need to update
 
 ## 2026.12.21.6
 
