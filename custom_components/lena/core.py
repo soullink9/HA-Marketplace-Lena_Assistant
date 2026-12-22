@@ -34,6 +34,7 @@ import yaml
 
 from . import brain, tidy
 from .around import AroundTheHouse
+from .asks import Asks
 from .briefing import PREPARE_MINUTES, Briefings
 from .chores import Chores
 from .const import (
@@ -159,6 +160,7 @@ class LenaCore:
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
         self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
         self.chores = Chores(hass, self)  # who did which chore, and whose turn it is
+        self.asks = Asks(hass, self)  # what she's asked on the phones, with Yes and Leave it
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
@@ -681,6 +683,8 @@ class LenaCore:
             parts.append(taken)
         if looked_after := self.duties.context(talking):
             parts.append(looked_after)
+        if asked := self.asks.context():
+            parts.append(asked)
         if promised := self.promises.context(talking):
             parts.append(promised)
         if chores := self.chores.context(talking):

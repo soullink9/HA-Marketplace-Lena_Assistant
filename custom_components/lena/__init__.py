@@ -12,7 +12,7 @@ they're doing (hub.py), /api/lena/display/briefing, where they ask whether to sp
 to her is answered by conversation.lena_talking, without thinking first (conversation.py, talking.py), and
 /api/lena/cut_in is where a display says she was talked over. Her Spoke
 first, Routines (routines.py) and Taken over (takeover.py: what she does herself now) sensors and her Do not
-disturb switch come with her, the promises she keeps (promises.py), whose turn the chores are (chores.py), and what she knows around the house (around.py: goodnight, celebrations, the seasons, the shopping list, upkeep, the photo on
+disturb switch come with her, the promises she keeps (promises.py), what she asks on your phone (asks.py), whose turn the chores are (chores.py), and what she knows around the house (around.py: goodnight, celebrations, the seasons, the shopping list, upkeep, the photo on
 the wall, nicknames).
 """
 
@@ -83,6 +83,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.routines.async_start()
     await core.takeover.async_start()
     await core.duties.async_start()
+    await core.asks.async_start()
     await core.promises.async_start()
     await core.chores.async_start()
     # Up to 0.6.9 each display had an Announcement event entity; its Assist satellite does that now.
@@ -96,6 +97,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.routines.async_stop)
     entry.async_on_unload(core.takeover.async_stop)
     entry.async_on_unload(core.duties.async_stop)
+    entry.async_on_unload(core.asks.async_stop)
     entry.async_on_unload(core.promises.async_stop)
     entry.async_on_unload(core.around.async_stop)
     entry.async_on_unload(core.hub.async_stop)

@@ -20,6 +20,7 @@ Talking to Lena is a conversation: quicker answers, and you can cut in. **Update
 - **Late announcements aren't said.** An announcement a wall display couldn't take within a minute (it was off, or another app was in front) is dropped, where it used to be said up to 15 minutes later. Timers, alarms and phones work as before.
 - **She keeps promises.** "Tell me when Sam gets home", "let me know when the washer is done", "if it rains, close the blinds": she watches for it, does it once, and tells you, on a display in the room you're in or on your phone when you're out. She never promises to touch locks, doors or the garage ([Promises](docs/home-assistant/Integration.md#promises)).
 - **Whose turn is it?** Say "I fed Yuki" and she remembers who and when, so "has anyone fed Yuki?" gets an answer, and she tells you when someone already did. Chores can have turns ("Alex and Sam take turns with the dishes") and times ("Yuki eats at 8 and 6"); one that nobody ticked off gets one light nudge ([Whose turn is it?](docs/home-assistant/Integration.md#whose-turn-is-it)).
+- **She asks on your phone.** When everyone's out and the TV is still on, your phone gets a question with two buttons, **Yes** and **Leave it**. Yes turns it off and says so. If she only asks first (Taking over), it's about the lights and fans too. It goes to the phones chosen for alerts; switch it off under Configure → Taking over → **Ask on your phone** ([Taking over](docs/home-assistant/Integration.md#taking-over)).
 
 ## 2026.12.22
 

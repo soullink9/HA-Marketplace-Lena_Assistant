@@ -1,6 +1,8 @@
 """Looking after the house: what she does on her own, beside the habits she's taken over (takeover.py).
 
-- Closing up (close_up): everyone's been out for ten minutes, so she turns off the lights and fans left on.
+- Closing up (close_up): everyone's been out for ten minutes, so she turns off the lights and fans left on. A TV
+  or speaker still playing may be for the pet, and so may the lights while she only asks first: about those she
+  asks on the phones (ask_left_on, asks.py).
 - Comfort (comfort): the blinds chosen in Configure close by 11 AM when today's forecast is hot, and at
   sunset before a freezing night. She leaves the thermostat alone: a setpoint from a forecast is a guess.
 - Winding down (wind_down): she learns when the house goes to bed (the last light someone switches off at
@@ -86,6 +88,7 @@ BED_LEAST = 7  # evenings needed before she trusts what she learned
 DID_HOURS = 24  # what she did stays in her context this long (or until told)
 PRESENCE_CLASSES = {"motion", "occupancy", "presence"}
 BUSY_MEDIA = {"playing", "paused", "buffering", "on"}
+LEFT_PLAYING = {"playing", "buffering", "on"}  # a player left on when everyone's out
 MOVIE_PERCENT = 20  # lights brighter than this dim to it for a film
 MOVIE_ENDED = {"idle", "off", "standby", "unavailable"}  # a pause isn't the end
 ON_A_CALL = "offhook"  # the companion app's Phone state while a call is taken (incoming or outgoing)
@@ -303,12 +306,15 @@ class Duties:
         if self._close_up:
             self._close_up()
             self._close_up = None
-        if self.core._home_counts()[0] == 0:
+        if self.core._home_counts()[0] != 0:
+            self.hass.async_create_task(self.core.asks.withdraw("left_on"))  # they can see for themselves
+        else:
             self._close_up = async_call_later(self.hass, timedelta(minutes=CLOSE_UP_MINUTES), self._on_everyone_out)
 
     async def _on_everyone_out(self, now: datetime) -> None:
         self._close_up = None
         await self.close_up()
+        await self.ask_left_on()
 
     async def close_up(self) -> list[str]:
         """Turns off the lights and fans left on, if everyone's still out. Returns their names."""
@@ -318,6 +324,23 @@ class Duties:
         if names:
             self._did(f"everyone was out, so you turned off {brain.joined(names)}")
         return names
+
+    async def ask_left_on(self) -> bool:
+        """Everyone's out: asks on the phones about what's still on that closing up left alone. Whether she asked."""
+        if not self.chosen("close_up") or self.core._home_counts()[0] != 0:
+            return False
+        left = [] if self.allowed("close_up") else self._on_now()
+        left += [
+            s.entity_id
+            for s in self.hass.states.async_all("media_player")
+            if s.state in LEFT_PLAYING and self.core.takeover.may_do(s.entity_id, "turn_off")
+        ]
+        names = [s.name for e in left if (s := self.hass.states.get(e))]
+        if not names:
+            return False
+        question = f"Everyone's out, and {brain.joined(names)} {'are' if len(names) > 1 else 'is'} still on. Turn "
+        question += "them off?" if len(names) > 1 else "it off?"
+        return await self.core.asks.ask("left_on", question, [(e, "turn_off") for e in left])
 
     # ---- Comfort -----------------------------------------------------------------------------
 

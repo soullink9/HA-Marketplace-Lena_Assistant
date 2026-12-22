@@ -8,10 +8,10 @@ are reminders; for something every day, habits (takeover.py) or an automation.
   (the weather entity chosen in Configure); the sun; and anything exposed to Assist: a door, a light, an
   appliance's status, a number going above or below something. [Watched] is what a promise waits for, checked
   against each new state. Something that's already so isn't promised: she's told, and says so.
-- What she can do then: turn on or off, open or close what she may touch on her own (TakeOver.may_touch: lights,
-  switches, fans, covers, exposed to Assist; never locks, doors, garages or anything on the never-touch list,
-  even when asked, because nobody's there to say yes when it happens). It goes through a Deed, so Home
-  Assistant's Activity shows it as hers.
+- What she can do then: turn on or off, open or close what she may touch on her own (TakeOver.may_do: lights,
+  switches, fans, covers, and a media player off, exposed to Assist; never locks, doors, garages or anything on
+  the never-touch list, even when asked, because nobody's there to say yes when it happens). It goes through a
+  Deed, so Home Assistant's Activity shows it as hers.
 - Telling them: on a display in a room where someone is right now (seeing.here_now), the one they asked on first;
   not in a bedroom at night, while someone's talking there, or with Do not disturb on. When whoever asked is out,
   or no display sees anyone, on their phone (their person's device trackers), else on the phones for alerts. With
@@ -23,7 +23,6 @@ and what happened while Home Assistant was off is noticed when it's back.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import logging
 import re
 import time
 from typing import TYPE_CHECKING, Any
@@ -45,8 +44,6 @@ from .hub import OFFLINE_SECONDS
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module
 
-
-_LOGGER = logging.getLogger(__name__)
 
 MAX_OPEN = 30  # promises waiting at once: each one is a line in every prompt
 MAX_DAYS = 30
@@ -407,6 +404,7 @@ class Promises:
             "cover": "blind blinds curtain curtains shade shades shutter shutters cover covers",
             "fan": "fan fans",
             "switch": "switch switches plug plugs",
+            "media_player": "tv television speaker speakers player",
         }
         entities, areas = er.async_get(self.hass), ar.async_get(self.hass)
         devices = dr.async_get(self.hass)
@@ -425,7 +423,7 @@ class Promises:
                 same = state.entity_id == name.strip() or any(wanted == _words(c) - {"the"} for c in called)
                 if not same and not (wanted and wanted <= full):
                     continue
-                if not self.core.takeover.may_touch(state.entity_id) or not service_for(state.entity_id, action):
+                if not self.core.takeover.may_do(state.entity_id, action):
                     off_limits.append(state.name)
                 elif same:
                     exact.append(state.entity_id)
@@ -584,37 +582,18 @@ class Promises:
         """Does what was promised and tells them; what couldn't be done is said as it is."""
         what = promise["watch"]["words"]
         what = what[0].upper() + what[1:]
-        failed = await self._do(promise)
+        do = promise.get("do") or {"action": "", "things": []}
+        _, failed = await self.core.takeover.do_all(
+            [(e, do["action"]) for e in do["things"]], f"keeping a promise: {promise['watch']['words']}"
+        )
         if failed:
             # Not the message made then: it may say it's done.
-            promise["said"] = (
-                f"{what}, but I couldn't {promise['do']['action'].replace('_', ' ')} {brain.joined(failed)}."
-            )
+            promise["said"] = f"{what}, but I couldn't {brain.joined(failed)}."
         elif not promise["said"]:
             doing = self._doing(promise.get("do"))
             promise["said"] = f"{what}. You asked me to {doing}: done." if doing else f"{what}."
         promise["told"] = await self._tell(promise)
         self._changed()
-
-    async def _do(self, promise: dict[str, Any]) -> list[str]:
-        """The promised action, as herself. Returns the names of what didn't work."""
-        do = promise.get("do")
-        if not do:
-            return []
-        deed = self.core.takeover.deed(f"keeping a promise: {promise['watch']['words']}")
-        failed = []
-        for entity_id in do["things"]:
-            state = self.hass.states.get(entity_id)
-            service = service_for(entity_id, do["action"])
-            try:
-                # Looked at again: it may have been put on the never-touch list, or renamed, since.
-                if service is None or state is None or not self.core.takeover.may_touch(entity_id):
-                    raise PromiseError("she may not touch it any more")  # noqa: TRY301 - told like any failure
-                await deed.act(entity_id.split(".", 1)[0], service, {"entity_id": entity_id})
-            except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
-                _LOGGER.warning("Couldn't keep a promise to %s %s: %s", do["action"], entity_id, err)
-                failed.append(state.name if state else entity_id)
-        return failed
 
     # ---- Telling them ------------------------------------------------------------------------------
 
@@ -675,14 +654,3 @@ class Promises:
         """She's told someone."""
         promise["told"] = True
         self._changed()
-
-
-def service_for(entity_id: str, action: str) -> str | None:
-    """The Home Assistant service for one of SERVICES on this thing ("close" on a cover is close_cover), or
-    None when it can't do that.
-    """
-    domain = entity_id.split(".", 1)[0]
-    if domain == "cover":
-        # "Turn off the blinds" isn't clear enough to act on when nobody's there to ask.
-        return {"open": "open_cover", "close": "close_cover"}.get(action)
-    return action if action in ("turn_on", "turn_off") else None

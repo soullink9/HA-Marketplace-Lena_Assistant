@@ -30,6 +30,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.const import ATTR_ENTITY_ID, EVENT_STATE_CHANGED, STATE_HOME
 from homeassistant.core import CALLBACK_TYPE, Context, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -179,6 +180,50 @@ class TakeOver:
         if state is not None and state.attributes.get("device_class") in brain.TAKE_OVER_NEVER_CLASSES:
             return False
         return history._exposed(self.hass, entity_id)
+
+    def may_do(self, entity_id: str, action: str) -> str | None:
+        """The Home Assistant service for doing [action] (turn_on, turn_off, open, close) to this thing when nobody's
+        there to say yes, or None when she may not or it can't: what she may take over, and switching off a media
+        player (exposed, not on the never-touch list).
+        """
+        domain = entity_id.split(".", 1)[0]
+        if domain == "media_player":
+            state = self.hass.states.get(entity_id)
+            features = int(state.attributes.get("supported_features") or 0) if state else 0
+            mine = entity_id not in self.never_touch() and history._exposed(self.hass, entity_id)
+            return (
+                "turn_off" if action == "turn_off" and mine and features & MediaPlayerEntityFeature.TURN_OFF else None
+            )
+        if not self.may_touch(entity_id):
+            return None
+        if domain == "cover":
+            # "Turn off the blinds" isn't clear enough to act on when nobody's there to ask.
+            return {"open": "open_cover", "close": "close_cover"}.get(action)
+        return action if action in ("turn_on", "turn_off") else None
+
+    async def do_all(self, things: list[tuple[str, str]], why: str) -> tuple[list[str], list[str]]:
+        """Does these (entity and action) as one deed of hers ([why], for Activity). Returns what she did and what
+        didn't work, as words: "turn off Kitchen light". Each is looked at again right before ([may_do]): what was
+        decided earlier may have been put on the never-touch list, or renamed, since.
+        """
+        deed = self.deed(why)
+        did, failed = [], []
+        for entity_id, action in things:
+            state = self.hass.states.get(entity_id)
+            words = f"{action.replace('_', ' ')} {state.name if state else entity_id}"
+            service = self.may_do(entity_id, action) if state else None
+            if service is None:
+                _LOGGER.warning("Couldn't %s: it's gone, or she may not touch it any more", words)
+                failed.append(words)
+                continue
+            try:
+                await deed.act(entity_id.split(".", 1)[0], service, {ATTR_ENTITY_ID: entity_id})
+            except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
+                _LOGGER.warning("Couldn't %s: %s", words, err)
+                failed.append(words)
+                continue
+            did.append(words)
+        return did, failed
 
     @callback
     def _on_change(self, event: Event[EventStateChangedData]) -> None:

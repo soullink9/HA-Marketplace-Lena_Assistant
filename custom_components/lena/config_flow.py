@@ -60,6 +60,7 @@ from .const import (
     CONF_NEVER_TOUCH,
     CONF_PEOPLE,
     CONF_PET_LAMP,
+    CONF_PHONE_ASKS,
     CONF_QUICK_ANSWERS,
     CONF_ROUTINE_WATCH_DAYS,
     CONF_ROUTINES,
@@ -358,6 +359,7 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         probatio.Optional(CONF_PET_LAMP, description=default(CONF_PET_LAMP)): EntitySelector(
                             EntitySelectorConfig(domain=["light", "switch"])
                         ),
+                        switch(CONF_PHONE_ASKS): BooleanSelector(),
                         probatio.Optional(CONF_NEVER_TOUCH, description=default(CONF_NEVER_TOUCH)): EntitySelector(
                             EntitySelectorConfig(domain=sorted(brain.TAKE_OVER_DOMAINS), multiple=True)
                         ),
