@@ -33,18 +33,22 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -87,6 +91,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -116,6 +121,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -219,6 +225,18 @@ class AskActivity : ComponentActivity() {
     private val STUCK_LISTENING_MS = 90_000L
     private val STUCK_SPEAKING_MS = 5 * 60_000L
     private val STUCK_THINKING_MS = 15 * 60_000L
+
+    /** Less height than this above the keyboard and the looks leave out what can be missed ([cramped]). */
+    private val CRAMPED = 320.dp
+
+    /**
+     * The orb look: what her name, her words and the text box need beside the orb, what her answer needs on top of that
+     * while you type, the smallest orb, and when her name goes.
+     */
+    private val ORB_REST = 260.dp
+    private val ORB_ANSWER = 140.dp
+    private val ORB_LEAST = 120.dp
+    private val ORB_NAME = 220.dp
 
     /** Once she's stopped for someone cutting in, how long she waits for them: after her name, and after only a voice. */
     private val CUT_IN_NAME_MS = 4_000L
@@ -1249,12 +1267,29 @@ class AskActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Whether the keyboard leaves little room (a small tablet or a phone on its side). The looks then leave out what
+     * can be missed, so that the text box and her answer are both on the screen. The text box itself never gives way:
+     * her answer takes the room that's left (the weights in each look) and scrolls.
+     */
+    @Composable
+    private fun cramped(): Boolean {
+        val density = LocalDensity.current
+        val keyboard = WindowInsets.ime
+        val height = LocalWindowInfo.current.containerSize.height
+        // Derived: the keyboard's height changes with every frame as it slides in, this once.
+        val cramped by remember(density, keyboard, height) {
+            derivedStateOf { with(density) { (height - keyboard.getBottom(this)).toDp() } < CRAMPED }
+        }
+        return cramped
+    }
+
     /** A rounded box to type in, with your quick prompts above it before you've said anything. */
     @Composable
     private fun TypeBar(a: AskUi, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (a.turns.isEmpty() && a.prompts.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chips = @Composable {
                     a.prompts.forEach { p ->
                         AssistChip(
                             onClick = { a.sendPrompt(p) },
@@ -1263,6 +1298,9 @@ class AskActivity : ComponentActivity() {
                         )
                     }
                 }
+                // One row to swipe through when there's little room: more would leave none for the text box.
+                if (cramped()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { chips() }
+                else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             }
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                 TextField(
@@ -1353,6 +1391,7 @@ class AskActivity : ComponentActivity() {
     @Composable
     private fun SheetLook(a: AskUi) {
         val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+        val cramped = cramped()
         val codeBg = MaterialTheme.colorScheme.surfaceVariant
         val length = a.last?.answer?.length ?: 0
         LaunchedEffect(a.turns.size, length) { a.scroll.animateScrollTo(a.scroll.maxValue) }
@@ -1361,13 +1400,13 @@ class AskActivity : ComponentActivity() {
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 tonalElevation = 3.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().keepsTaps(),
+                modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().fillMaxWidth().keepsTaps(),
             ) {
                 Column(
                     Modifier.navigationBarsPadding().imePadding().heightIn(max = maxHeight)
                         .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
                 ) {
-                    Box(
+                    if (!cramped) Box(
                         Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp)
                             .size(width = 32.dp, height = 4.dp)
                             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp)),
@@ -1386,7 +1425,7 @@ class AskActivity : ComponentActivity() {
                             Icon(if (a.typing) Icons.Rounded.Mic else Icons.Outlined.Keyboard, if (a.typing) "Talk" else "Type")
                         }
                         // Less-used actions, out of the way so her name and mood have room.
-                        MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant, everything = false)
+                        MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant, everything = cramped)
                     }
 
                     if (a.lockedHint) {
@@ -1416,7 +1455,7 @@ class AskActivity : ComponentActivity() {
                     }
 
                     // Continue / copy once there's an answer
-                    if (a.answered) {
+                    if (a.answered && !cramped) { // in the menu then
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
                             TextButton(onClick = a.copy) {
                                 Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
@@ -1544,7 +1583,7 @@ class AskActivity : ComponentActivity() {
                 if (showCard) Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                    modifier = Modifier.fillMaxWidth().keepsTaps(),
+                    modifier = Modifier.weight(1f, fill = false).fillMaxWidth().keepsTaps(),
                 ) {
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val last = a.last
@@ -1553,7 +1592,7 @@ class AskActivity : ComponentActivity() {
                                 color = if (a.heard.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                             last != null -> {
                                 Text(last.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                                FollowingScroll(a, Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.4f).dp)) {
+                                FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.4f).dp)) {
                                     Answer(last, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surfaceVariant)
                                 }
                             }
@@ -1602,6 +1641,7 @@ class AskActivity : ComponentActivity() {
     /** The Bar look: a compact bar at the bottom, her answer in a card above it. */
     @Composable
     private fun BarLook(a: AskUi) {
+        val cramped = cramped()
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).closesOnTap(a)) {
             Surface(
                 shape = RoundedCornerShape(32.dp),
@@ -1614,17 +1654,21 @@ class AskActivity : ComponentActivity() {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // Her answer, in a card that grows above the bar.
                     val last = a.last
-                    if (last != null) Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    if (last != null) Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LenaAvatar(22.dp)
                                 Text(last.question, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             }
-                            FollowingScroll(a, Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)) {
+                            FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)) {
                                 Answer(last, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surfaceVariant)
                             }
-                            if (a.answered) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (a.answered && !cramped) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AssistChip(onClick = a.copy, label = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) })
                                 AssistChip(onClick = a.newConversation, label = { Text("New") },
                                     leadingIcon = { Icon(Icons.Outlined.AddComment, null, Modifier.size(18.dp)) })
@@ -1657,7 +1701,7 @@ class AskActivity : ComponentActivity() {
                                 if (a.phase == Phase.SPEAKING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                                 if (a.phase == Phase.SPEAKING) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                             )
-                            MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant, everything = false)
+                            MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant, everything = cramped)
                         }
                     }
                 }
@@ -1687,64 +1731,69 @@ class AskActivity : ComponentActivity() {
         val accent = glowColors[2]
 
         Box(Modifier.fillMaxSize().background(Color(0xE6050513)).closesOnTap(a)) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp),
-            ) {
-                // Who, and how she feels
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 24.dp)) {
-                    Text("Lena", style = MaterialTheme.typography.titleLarge, color = white)
-                    a.feelings?.let { f ->
-                        Text(listOfNotNull(f.mood, f.energy.ifBlank { null }, f.moment).joinToString(" · "),
-                            style = MaterialTheme.typography.labelLarge, color = dim)
-                    }
-                }
-                Spacer(Modifier.weight(0.8f))
-
-                // The orb, with rings that spread while she listens or speaks; smaller on a narrow screen
-                val scale = displayScale()
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp * scale)) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        val base = 70.dp.toPx() * scale * grow
-                        val active = a.phase == Phase.LISTENING || a.phase == Phase.SPEAKING
-                        drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent), radius = base * 1.9f), base * 1.9f)
-                        if (active) for (k in 0..1) {
-                            val p = (ripple + k * 0.5f) % 1f
-                            drawCircle(glowColors[k * 3].copy(alpha = (1 - p) * 0.5f), base * (1f + p * 0.8f), style = Stroke(2.dp.toPx()))
+            BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp)) {
+                val room = maxHeight
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
+                    // Who, and how she feels
+                    if (room >= ORB_NAME) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = if (cramped()) 8.dp else 24.dp)) {
+                        Text("Lena", style = MaterialTheme.typography.titleLarge, color = white)
+                        a.feelings?.let { f ->
+                            Text(listOfNotNull(f.mood, f.energy.ifBlank { null }, f.moment).joinToString(" · "),
+                                style = MaterialTheme.typography.labelLarge, color = dim)
                         }
                     }
-                    Box(
-                        Modifier.size(140.dp * scale).graphicsLayer { scaleX = grow; scaleY = grow }.clip(CircleShape)
-                            .clickable(enabled = a.phase != Phase.THINKING, onClickLabel = "Talk or stop", onClick = a.tapOrb),
-                    ) { LenaAvatar(140.dp * scale, label = "Lena") }
-                }
-                Spacer(Modifier.height(24.dp))
 
-                // Her words, as captions
-                val last = a.last
-                FollowingScroll(a, Modifier.weight(1f).fillMaxWidth()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        when {
-                            a.phase == Phase.LISTENING -> Text(a.heard.ifBlank { "Listening…" }, style = MaterialTheme.typography.headlineSmall,
-                                color = if (a.heard.isBlank()) dim else white, textAlign = TextAlign.Center)
-                            last != null -> Answer(last, MaterialTheme.typography.titleLarge, white, Color.White.copy(alpha = 0.12f), TextAlign.Center)
-                            else -> Text(if (a.typing) "Type to Lena" else "Tap me to talk", style = MaterialTheme.typography.titleMedium,
-                                color = dim, textAlign = TextAlign.Center)
+                    // The orb, with rings that spread while she listens or speaks; smaller on a narrow screen, and when
+                    // the keyboard leaves less room, so her words and the text box keep theirs. Too small to be one, it's
+                    // left out while you type; otherwise it's what you tap to talk.
+                    val fits = room - ORB_REST - if (a.typing && a.last != null) ORB_ANSWER else 0.dp
+                    val orb = (260.dp * displayScale()).coerceAtMost(maxOf(fits, ORB_LEAST))
+                    val scale = orb / 260.dp
+                    val shown = fits >= ORB_LEAST || !a.typing
+                    if (shown) Spacer(Modifier.weight(0.8f))
+                    if (shown) Box(contentAlignment = Alignment.Center, modifier = Modifier.size(orb)) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val base = 70.dp.toPx() * scale * grow
+                            val active = a.phase == Phase.LISTENING || a.phase == Phase.SPEAKING
+                            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent), radius = base * 1.9f), base * 1.9f)
+                            if (active) for (k in 0..1) {
+                                val p = (ripple + k * 0.5f) % 1f
+                                drawCircle(glowColors[k * 3].copy(alpha = (1 - p) * 0.5f), base * (1f + p * 0.8f), style = Stroke(2.dp.toPx()))
+                            }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Notes(a, white, Color(0xFFFFB4AB), TextAlign.Center)
+                        Box(
+                            Modifier.size(140.dp * scale).graphicsLayer { scaleX = grow; scaleY = grow }.clip(CircleShape)
+                                .clickable(enabled = a.phase != Phase.THINKING, onClickLabel = "Talk or stop", onClick = a.tapOrb),
+                        ) { LenaAvatar(140.dp * scale, label = "Lena") }
                     }
-                }
+                    Spacer(Modifier.height(if (cramped()) 8.dp else 24.dp))
 
-                if (a.typing) TypeBar(a, Modifier.padding(bottom = 12.dp).keepsTaps(), leading = { MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant) })
-                else Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                    modifier = Modifier.padding(bottom = 16.dp).keepsTaps(),
-                ) {
-                    IconButton(onClick = a.toggleTyping) { Icon(Icons.Outlined.Keyboard, "Type", tint = white) }
-                    IconButton(onClick = a.close) { Icon(Icons.Outlined.Close, "Close", tint = white) }
-                    MoreMenu(a, white)
+                    // Her words, as captions
+                    val last = a.last
+                    FollowingScroll(a, Modifier.weight(1f).fillMaxWidth()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                            when {
+                                a.phase == Phase.LISTENING -> Text(a.heard.ifBlank { "Listening…" }, style = MaterialTheme.typography.headlineSmall,
+                                    color = if (a.heard.isBlank()) dim else white, textAlign = TextAlign.Center)
+                                last != null -> Answer(last, MaterialTheme.typography.titleLarge, white, Color.White.copy(alpha = 0.12f), TextAlign.Center)
+                                else -> Text(if (a.typing) "Type to Lena" else "Tap me to talk", style = MaterialTheme.typography.titleMedium,
+                                    color = dim, textAlign = TextAlign.Center)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Notes(a, white, Color(0xFFFFB4AB), TextAlign.Center)
+                        }
+                    }
+
+                    if (a.typing) TypeBar(a, Modifier.padding(bottom = 12.dp).keepsTaps(), leading = { MoreMenu(a, MaterialTheme.colorScheme.onSurfaceVariant) })
+                    else Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        modifier = Modifier.padding(bottom = 16.dp).keepsTaps(),
+                    ) {
+                        IconButton(onClick = a.toggleTyping) { Icon(Icons.Outlined.Keyboard, "Type", tint = white) }
+                        IconButton(onClick = a.close) { Icon(Icons.Outlined.Close, "Close", tint = white) }
+                        MoreMenu(a, white)
+                    }
                 }
             }
         }
@@ -1758,12 +1807,15 @@ class AskActivity : ComponentActivity() {
         val ink = Color.White
         val last = a.last
         val expanded = last != null || a.note != null || a.lockedHint
+        val cramped = cramped()
         Box(Modifier.fillMaxSize().closesOnTap(a)) {
             Surface(
                 shape = RoundedCornerShape(if (expanded) 32.dp else 28.dp),
                 color = Color.Black,
                 shadowElevation = 12.dp,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp, start = 12.dp, end = 12.dp)
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                    // Never down to the text box, which is at the bottom, or above the keyboard.
+                    .navigationBarsPadding().imePadding().padding(top = 8.dp, start = 12.dp, end = 12.dp, bottom = if (a.typing) 80.dp else 8.dp)
                     .animateContentSize().then(if (expanded) Modifier.fillMaxWidth() else Modifier.widthIn(min = 220.dp)).keepsTaps(),
             ) {
                 Column(Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)) {
@@ -1781,16 +1833,16 @@ class AskActivity : ComponentActivity() {
                         MoreMenu(a, ink)
                     }
                     if (expanded) Column(
-                        Modifier.padding(start = 6.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
+                        Modifier.weight(1f, fill = false).padding(start = 6.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (last != null) FollowingScroll(a, Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)) {
+                        if (last != null) FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)) {
                             Text(last.question, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f), maxLines = 2)
                             Spacer(Modifier.height(6.dp))
                             Answer(last, MaterialTheme.typography.bodyLarge, ink, Color.White.copy(alpha = 0.14f))
                         }
                         Notes(a, ink, Color(0xFFFFB4AB))
-                        if (a.answered) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (a.answered && !cramped) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = a.tapOrb) { Text("Reply", color = glowColors[0]) }
                             TextButton(onClick = a.copy) { Text("Copy", color = glowColors[0]) }
                         }
@@ -1811,16 +1863,17 @@ class AskActivity : ComponentActivity() {
         val ink = Color.White
         val shadow = Shadow(Color.Black, Offset(0f, 2f), 8f)
         val last = a.last
+        val cramped = cramped()
         Box(Modifier.fillMaxSize().closesOnTap(a)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.88f))))
-                    .navigationBarsPadding().imePadding().padding(start = 24.dp, end = 24.dp, top = 96.dp, bottom = 12.dp),
+                    .background(Brush.verticalGradient(listOf(if (cramped) Color.Black.copy(alpha = 0.5f) else Color.Transparent, Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.88f))))
+                    .navigationBarsPadding().imePadding().padding(start = 24.dp, end = 24.dp, top = if (cramped) 24.dp else 96.dp, bottom = 12.dp),
             ) {
                 Text("LENA", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 3.sp, shadow = shadow), color = glowColors[0])
-                FollowingScroll(a, Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.4f).dp).fillMaxWidth()) {
+                FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.4f).dp).fillMaxWidth()) {
                     val big = MaterialTheme.typography.titleLarge.copy(shadow = shadow, lineHeight = 30.sp)
                     when {
                         a.phase == Phase.LISTENING -> Text(

@@ -2,12 +2,15 @@
 
 ## [Unreleased]
 
+On a small tablet held sideways, you can see what you type and what she answers. **Update the integration and the app.**
+
+- **The keyboard no longer covers the text box or her answer** on a small tablet or a phone held sideways, in any of her six looks. The text box always stays above the keyboard, her answer gets the room that's left and scrolls, and what you can do without while typing (the orb, her name, the buttons under her answer) steps aside until the keyboard closes. On an upright phone the orb makes room for her answer too.
 - **The example voice server for her voice with feeling is gone.** The setup page pointed to a small, little-used server that had never been run with Lena. **If you installed `wyoming-chatterbox-turbo` from there, stop it and remove its image.** There's no server we recommend yet, and the page says so. The feature stays off unless you choose an engine, and Lena's own voice isn't touched ([Her voice with feeling](docs/voice/Chatterbox.md)).
 
 ### What to update
 
 - Lena HA Integration: Need to update
-- Lena Android App: No update needed (oldest working v2026.12.22.2)
+- Lena Android App: Need to update
 
 ## 2026.12.22.2
 
