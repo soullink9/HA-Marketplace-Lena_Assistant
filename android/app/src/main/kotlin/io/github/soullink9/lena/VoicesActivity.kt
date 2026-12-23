@@ -125,6 +125,19 @@ class VoicesActivity : ComponentActivity() {
         setContent { LenaTheme { Screen() } }
     }
 
+    /** Whether she goes by the voice on this very device, and how that went last time. */
+    private fun here(): String {
+        val device = Tv.thisDevice(this)
+        return when {
+            !DashboardActivity.isWallDisplay(this) -> "On $device she goes by who's signed in, not by the voice: it counts as " +
+                "someone's own. She goes by the voice on TVs and on tablets where Lena is the home app."
+            !PhoneEar.givesSound(this) && Prefs.hearing(this) == Hearing.PHONE -> "On $device she can't go by the voice: its own speech " +
+                "recognition keeps the sound to itself. Choose Home Assistant in Settings → How she looks and sounds → Hearing you."
+            else -> VoiceId.lastTime?.let { "The last time someone talked to her on $device, $it." }
+                ?: "Nobody has talked to her on $device since Lena started. Ask her something and look here again."
+        }
+    }
+
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     /** What went wrong, in words: the integration's own when it gave a reason. */
@@ -199,6 +212,7 @@ class VoicesActivity : ComponentActivity() {
                         }
                         Footnote("She can be wrong, and a few words like \"lights off\" are often too short to tell. So a voice " +
                             "never unlocks or opens anything.")
+                        Footnote(here())
                     }
                 }
             }

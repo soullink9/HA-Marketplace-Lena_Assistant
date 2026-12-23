@@ -17,7 +17,7 @@ How Lena tells people apart by their voice (Configure → **Who's talking**, off
 1. **The sound** (`VoiceId.kt`). While she listens, a copy of the turn is kept in memory, up to 15 seconds, from her name on. What was heard while she herself was still speaking is left out.
 2. **The speech** (`VoiceFeatures.speech`). Only the parts clearly louder than the room, up to 8 seconds.
 3. **What the model hears** (`VoiceFeatures.features`). 80 log-mel numbers every 10 ms, exactly as Kaldi computes them, since the model was trained on those. `tests/app/voice_check` compares them with Kaldi's own; `gen.py` there makes the reference again.
-4. **The voiceprint** (`SpeakerModel.kt`). WeSpeaker's ResNet34, run with LiteRT, turns three seconds into 256 numbers. Shorter speech is repeated to fill the three seconds; longer speech is taken in stretches and averaged.
+4. **The voiceprint** (`SpeakerModel.kt`). WeSpeaker's ResNet34, run with LiteRT, turns three seconds into 256 numbers. Shorter speech is repeated to fill the three seconds; longer speech is taken in stretches and averaged. Your words don't wait long for it: after half a second the first stretch will do, and a display that has none a second later says that it couldn't tell (`VoiceId.Turn.inTime`).
 5. **Whose it is** (`speaker.py`). The app sends the voiceprint just before the question, and it's compared with the middle of each person's six. The closest person is the answer if they're close enough (`SURE`) and clearly closer than anyone else (`MARGIN`).
 6. **Who's asking** (`core.asker`). Her context, her reminders and anything else that needs a person ask there. On a phone it's the signed-in user; on a shared wall display it's whoever's voice that was, or nobody.
 

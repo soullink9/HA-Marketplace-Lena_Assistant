@@ -211,7 +211,7 @@ async def test_whos_talking(hass: HomeAssistant, hass_client, freezer) -> None:
     assert await hear(5) is None
     assert core.asker(asking) is None
     text = core.context(person=None, device_id=kitchen)
-    assert "You don't recognize the voice" in text and "you were talking with Sam here" in text
+    assert "this time you couldn't tell whose it is" in text and "you were talking with Sam here" in text
     assert "You're talking with" not in text
     # On Alex's own phone the same voice is still Alex: who's signed in says it.
     await _sync(client, "kitchen-tab", wall=False)
@@ -236,6 +236,51 @@ async def test_whos_talking(hass: HomeAssistant, hass_client, freezer) -> None:
     freezer.tick(timedelta(minutes=6))
     assert core.asker(asking) == "Alex"
     assert (await client.post("/api/lena/display/voice", json={"id": "gone"})).status == 404
+
+
+async def test_does_she_know_your_voice(hass: HomeAssistant, hass_client) -> None:
+    """What she's told when there's no voice to go by, so she never says she can't when it's only switched off, when
+    nobody has taught her theirs, or when she couldn't tell this time.
+    """
+    core, client, kitchen = await _lena(hass, hass_client, on=False)
+    hass.states.async_set("person.alex", "home", {"friendly_name": "Alex", "user_id": "u-alex"})
+    asking = _asking(kitchen, "u-alex")
+
+    async def prompt() -> str:
+        return (await llm.async_get_api(hass, "lena", asking)).api_prompt
+
+    off = await prompt()
+    assert "You take it to be Alex only because this display is signed in as Alex" in off
+    assert "you can learn to, but it's switched off" in off
+    assert "know them by their voice" not in core.context(person="Alex", device_id=kitchen)  # nobody's asking
+
+    hass.config_entries.async_update_entry(core.entry, options={**core.entry.options, "know_voices": True})
+    await hass.config_entries.async_reload(core.entry.entry_id)
+    core = loaded_core(hass)
+    assert core is not None
+    await _sync(client, "kitchen-tab", wall=True)
+    assert "nobody has taught you their voice yet; they can teach you theirs in the Lena app" in await prompt()
+
+    await core.voices.async_learn("Alex", MODEL, sentences(1))
+    assert "you know the voice of Alex, but no voice came with this message" in await prompt()
+    await core.voices.async_learn("Sam", MODEL, sentences(2))
+    assert core.voices.hear(kitchen, MODEL, voice(1), 3) == "Alex"
+    known = await prompt()
+    assert "You know it's Alex by their voice." in known and "signed in as" not in known
+
+    # Spoken, but the display had no voiceprint in time: she couldn't tell, so it isn't whoever is signed in.
+    response = await client.post("/api/lena/display/voice", json={"id": "kitchen-tab", "spoken": True})
+    assert (await response.json())["person"] is None
+    assert core.asker(asking) is None
+    unsure = await prompt()
+    assert "know the voices of Alex and Sam, but this time you couldn't tell whose it is" in unsure
+    assert "you were talking with Alex here" in unsure and "You're talking with" not in unsure
+
+    # On someone's own phone she goes by who's signed in, and says so.
+    await _sync(client, "kitchen-tab", wall=False)
+    own = await prompt()
+    assert "On this device you don't go by the voice" in own and "You're talking with Alex." in own
+    assert "signed in as" not in own
 
 
 async def llm_tool(hass: HomeAssistant, asking: llm.LLMContext, name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -267,12 +312,22 @@ async def test_whose_reminder(hass: HomeAssistant, hass_client, freezer) -> None
 
 async def test_someone_new_in_a_conversation(hass: HomeAssistant) -> None:
     """Whether her prompt has to be written again: only when somebody else is talking than last time."""
-    voices = speaker.Voices(hass, SimpleNamespace(opt=lambda key: True))
-    assert not voices.someone_new("c1", "Alex")
+    hub = SimpleNamespace(shared=lambda device_id: True)
+    voices = speaker.Voices(hass, SimpleNamespace(opt=lambda key: True, hub=hub, names=lambda: ["Alex"]))
+    assert voices.someone_new("c1", "Alex")  # nothing noted yet: she may have started again in the middle of it
     assert not voices.someone_new("c1", "Alex")
     assert voices.someone_new("c1", "Sam")
     assert voices.someone_new("c1", None)
+    assert voices.someone_new("c2", None)
     assert not voices.someone_new("c2", None)
+    # The same person, known another way: she has just learned their voice, and then she hears it.
+    assert voices.someone_new("c3", "Alex", "kitchen")
+    await voices.async_learn("Alex", MODEL, sentences(1))
+    assert voices.someone_new("c3", "Alex", "kitchen")
+    assert not voices.someone_new("c3", "Alex", "kitchen")
+    voices.hear("kitchen", MODEL, voice(1), 3)
+    assert voices.someone_new("c3", "Alex", "kitchen")
+    assert not voices.someone_new("c3", "Alex", "kitchen")
     for n in range(60):
         voices.someone_new(f"more-{n}", None)
     assert len(voices._asked) == 50

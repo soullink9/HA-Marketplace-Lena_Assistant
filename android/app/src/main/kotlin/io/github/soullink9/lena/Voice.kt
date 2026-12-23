@@ -121,6 +121,12 @@ class PhoneEar(private val context: Context) : Ear {
         @androidx.annotation.ChecksSdkIntAtLeast(api = android.os.Build.VERSION_CODES.S)
         fun onDevice(c: Context): Boolean = Compat.onDeviceRecognizer && !Tv.isTv(c)
 
+        /**
+         * Whether Lena hears the sound herself while the recognizer listens, and so whose voice it is ([VoiceId]):
+         * only when it can listen through her microphone (see [listen]).
+         */
+        fun givesSound(c: Context): Boolean = Compat.recognizerTakesAudio && onDevice(c)
+
         /** Gives the phone's recognizer another chance (choosing On this phone again in Settings). */
         fun trustAgain(c: Context) {
             c.getSharedPreferences("lena_voice", Context.MODE_PRIVATE).edit().remove("phone_unreliable").apply()

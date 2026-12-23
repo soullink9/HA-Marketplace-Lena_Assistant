@@ -690,7 +690,7 @@ class LenaCore:
             )
         if person:
             right_now += "\n" + brain.talk_line(person, self.presence["talks"].get(person), now)
-        if voice := self.voices.lines(device_id, person):
+        if voice := self.voices.lines(device_id, person, talking):
             right_now += "\n" + voice
         if rough := self.rough_days.context(person):
             right_now += "\n" + rough

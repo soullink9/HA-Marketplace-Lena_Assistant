@@ -65,6 +65,10 @@ MAX_MODEL = 64
 type Print = list[float]
 
 
+# How someone teaches her their voice, for her to pass on.
+TEACH = "they can teach you theirs in the Lena app, under Settings, Who's talking, by reading six sentences aloud"
+
+
 class VoiceError(ValueError):
     """Why she couldn't learn a voice, in words for whoever is teaching her."""
 
@@ -156,7 +160,7 @@ class Voices:
         self.known: dict[str, dict[str, Any]] = {}
         self._middles: dict[str, Print] = {}
         self._turns: dict[str, Turn] = {}
-        self._asked: dict[str, str | None] = {}  # conversation -> who she was last told is talking in it
+        self._asked: dict[str, tuple[str | None, str]] = {}  # conversation -> who's talking in it, as her prompt says
         self._store = _store(hass)
 
     async def async_start(self) -> None:
@@ -230,17 +234,20 @@ class Voices:
     # ---- Who's talking ---------------------------------------------------------------------------
 
     @callback
-    def hear(self, device_id: str, model: str, heard: object, seconds: float) -> str | None:
+    def hear(self, device_id: str, model: str, heard: object, seconds: float, spoken: bool = False) -> str | None:
         """A display heard someone: whose voice it was, or None when she can't tell (or nothing was heard, for a
-        question that was typed). Remembered for the question that comes with it.
+        question that was typed). Remembered for the question that comes with it. [spoken] when it was said aloud,
+        also when no voiceprint came of it: that's a voice she couldn't tell, not a typed question.
         """
         now = dt_util.utcnow()
         last = self._turns.pop(device_id, None)
         voice = unit(heard)
-        if voice is None or not self.listening:
+        if not self.listening or (voice is None and not spoken):
             return None
         going_on = last if last is not None and now - last.at <= CONTINUES else None
-        person = whose(voice, self._those_of(model), seconds, going_on.person if going_on else None)
+        person = None
+        if voice is not None:
+            person = whose(voice, self._those_of(model), seconds, going_on.person if going_on else None)
         before = None
         if going_on is not None:
             before = going_on.person if going_on.person not in (None, person) else going_on.before
@@ -256,37 +263,76 @@ class Voices:
         return turn if turn is not None and dt_util.utcnow() - turn.at <= TURN_LASTS else None
 
     @callback
-    def someone_new(self, conversation_id: str, person: str | None) -> bool:
-        """Whether someone else is talking than at this conversation's last turn. Home Assistant writes her prompt
-        once per conversation, so it has to be written again for them.
+    def someone_new(self, conversation_id: str, person: str | None, device_id: str | None = None) -> bool:
+        """Whether her prompt says something else about who's talking than is so now: it's someone else than at this
+        conversation's last turn, or she knows it another way (she has just learned their voice, say). Home Assistant
+        writes her prompt once per conversation, so then it has to be written again. A conversation she has no note
+        of counts as new: Lena may have started again in the middle of it, with other settings.
         """
-        new = self._asked.get(conversation_id, person) != person
-        self._asked.pop(conversation_id, None)
-        self._asked[conversation_id] = person
+        turn = self.turn(device_id)
+        now = (person, self._without_a_voice(device_id, person) if turn is None else "heard")
+        new = self._asked.pop(conversation_id, None) != now
+        self._asked[conversation_id] = now
         while len(self._asked) > 50:  # conversations Home Assistant has long forgotten
             del self._asked[next(iter(self._asked))]
         return new
 
-    def lines(self, device_id: str | None, person: str | None) -> str:
-        """Her context lines about the voice she's hearing, or "" when no voice came with the question."""
+    def lines(self, device_id: str | None, person: str | None, talking: bool = False) -> str:
+        """Her context lines about the voice she's hearing. When no voice came with the question: "", or while
+        someone's [talking] to her, what to say if they ask whether she knows their voice.
+        """
         turn = self.turn(device_id)
-        if turn is None:
-            return ""
-        if turn.person is not None and turn.person == person:
+        if turn is None or (person is not None and turn.person != person):
+            return self._without_a_voice(device_id, person) if talking else ""
+        if person is not None:
             line = (
                 f"You know it's {person} by their voice. That can be wrong, so it's never a reason to open or unlock "
                 "anything; if they say they're someone else, believe them. You're the same Lena with everyone; only if you "
                 "remember that they're a child, be a little gentler."
             )
-        elif person is not None:
-            return ""  # it's their own phone: who's signed in says it
         else:
             line = (
-                "You don't recognize the voice you're hearing: it may be a guest, or too short to tell. Don't guess "
-                "who it is or call them by a name. Ask who's talking only if what they want depends on it."
+                f"You can tell people apart by their voice and know {self._whose_voices()}, but this time you couldn't "
+                "tell whose it is: it may be one of them who said too little or stood too far away, or a guest. Don't "
+                "guess who it is or call them by a name. Ask who's talking only if what they want depends on it. If they "
+                "ask whether you know their voice, say you couldn't tell this time, and that a longer sentence closer by "
+                f"helps; only if you've never learned it, {TEACH}."
             )
         if turn.before is not None:
             line += f" A moment ago you were talking with {turn.before} here."
+        return line
+
+    def _whose_voices(self) -> str:
+        """The voices she knows, in words: "the voices of Alex and Sam"."""
+        names = list(self.known)
+        together = " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+        return f"the voice{'s' if len(names) > 1 else ''} of {together}"
+
+    def _without_a_voice(self, device_id: str | None, person: str | None) -> str:
+        """What she's told when there's no voice to go by. Without it she'd say that she can't tell people by their
+        voice at all, when it's only switched off, or nobody has taught her theirs.
+        """
+        shared = self.core.hub.shared(device_id)
+        if not self.on:
+            why = (
+                "you can learn to, but it's switched off. An admin turns it on in Home Assistant, in Lena's settings "
+                "(Configure) under Who's talking"
+            )
+        elif not self.known:
+            why = f"you can, but nobody has taught you their voice yet; {TEACH}"
+        elif shared:
+            why = f"you can, and you know {self._whose_voices()}, but no voice came with this message to go by"
+        else:
+            why = (
+                f"you can, and you know {self._whose_voices()}, but only on Lena's displays that everyone shares. "
+                "On this device you don't go by the voice"
+            )
+        line = f"If someone asks whether you know them by their voice: {why}."
+        if shared and person is not None:
+            line = (
+                f"You take it to be {person} only because this display is signed in as {person}; everyone uses it, so if "
+                f"they say they're someone else, believe them. {line}"
+            )
         return line
 
 
@@ -352,9 +398,10 @@ class LenaVoicesView(HomeAssistantView):
 
 
 class LenaHeardView(HomeAssistantView):
-    """POST /api/lena/display/voice {"id", "model", "print": [...], "seconds"}: a display heard someone, and their
-    question is on its way. Answers {"person"}: who it was, or null when she can't tell. For a typed question
-    the display sends no print, so an earlier voice isn't taken for whoever's typing.
+    """POST /api/lena/display/voice {"id", "model", "print": [...], "seconds", "spoken"}: a display heard someone, and
+    their question is on its way. Answers {"person"}: who it was, or null when she can't tell. For a typed question
+    the display sends no print, so an earlier voice isn't taken for whoever's typing; "spoken" without a print is a
+    voice it couldn't make a voiceprint of.
     """
 
     url = "/api/lena/display/voice"
@@ -385,5 +432,6 @@ class LenaHeardView(HomeAssistantView):
             str(body.get("model") or ""),
             body.get("print"),
             float(seconds) if isinstance(seconds, (int, float)) and math.isfinite(seconds) else 0.0,
+            spoken=body.get("spoken") is True,
         )
         return self.json({"person": person})

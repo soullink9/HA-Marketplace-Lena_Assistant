@@ -520,11 +520,12 @@ class HomeAssistant(
 
     /**
      * This display heard someone, and their question is about to follow: whose voice it was, or null when the
-     * integration can't tell (speaker.py). Without a [print] (a typed question) it's told nobody was heard.
+     * integration can't tell (speaker.py). Without a [print] it's told nobody was heard (a typed question), or,
+     * when it was [spoken], a voice that couldn't be told.
      * Asked once: it's only worth anything right before the question.
      */
-    suspend fun heardVoice(displayId: String, print: Voiceprint?): String? {
-        val body = JSONObject().put("id", displayId)
+    suspend fun heardVoice(displayId: String, print: Voiceprint?, spoken: Boolean): String? {
+        val body = JSONObject().put("id", displayId).put("spoken", spoken)
         if (print != null) body.put("model", SpeakerModel.NAME).put("print", numbers(print)).put("seconds", print.seconds.toDouble())
         val answer = JSONObject(callOnce("POST", "/api/lena/display/voice", body, readTimeoutMs = 1_500))
         return if (answer.isNull("person")) null else answer.optString("person")

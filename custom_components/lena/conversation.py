@@ -94,9 +94,9 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
         self._core.talking.put_right(chat_log)
         # Home Assistant keeps a conversation's prompt. It's written again for someone else, and in the middle of a
         # story, whose place in it isn't in the prompt it started from (stories.py).
-        if self._core.voices.someone_new(chat_log.conversation_id, who) or self._core.stories.telling_on(
-            user_input.device_id
-        ):
+        if self._core.voices.someone_new(
+            chat_log.conversation_id, who, user_input.device_id
+        ) or self._core.stories.telling_on(user_input.device_id):
             chat_log.llm_api = None
         try:
             await chat_log.async_provide_llm_data(

@@ -28,9 +28,12 @@ object SpeakerModel {
 
     private var model: Interpreter? = null
 
-    /** The voiceprint of whoever speaks in [sound] (16 kHz), or null when there's hardly any speech in it. */
+    /**
+     * The voiceprint of whoever speaks in [sound] (16 kHz), or null when there's hardly any speech in it. More than
+     * three seconds of speech takes several rounds; [soFar] gets the voiceprint after each, for whoever can't wait.
+     */
     @Synchronized
-    fun of(context: Context, sound: ShortArray): Voiceprint? {
+    fun of(context: Context, sound: ShortArray, soFar: (Voiceprint) -> Unit = {}): Voiceprint? {
         val speech = VoiceFeatures.speech(sound)
         val seconds = speech.size.toFloat() / VoiceFeatures.RATE
         if (seconds < LEAST_SECONDS) return null
@@ -54,8 +57,15 @@ object SpeakerModel {
             interpreter.run(input, output)
             val one = unit(output[0])
             for (i in sum.indices) sum[i] += one[i]
+            soFar(Voiceprint(unit(sum), seconds))
         }
         return Voiceprint(unit(sum), seconds)
+    }
+
+    /** Loads the model, if it isn't yet. */
+    @Synchronized
+    fun ready(context: Context) {
+        if (model == null) model = load(context)
     }
 
     @Synchronized

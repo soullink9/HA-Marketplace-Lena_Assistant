@@ -265,6 +265,10 @@ Then, when you ask her something on a wall display, she knows it's you:
 
 **When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: she carries on the same conversation, knowing who said what's next (with [quick answers](#quick-answers) off, a new conversation starts for them).
 
+**Ask her whether she knows your voice.** She says how it stands: that it's switched off, that nobody has taught her theirs yet, whose voices she knows, or that she didn't recognize yours this time. Until she goes by voices, she takes whoever talks to a display to be the person its app is signed in as.
+
+**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. With **Hearing you: On this phone**, it needs Android 13 or later and doesn't work on a TV, because the device's own speech recognition keeps the sound to itself there. **Settings → Who's talking** on a display says how it went the last time someone talked to her there.
+
 **A voice proves nothing.** A recording, or a brother or sister, can sound like you. So nothing is allowed because of a voice: the display can do exactly what its Home Assistant user can, for anyone, and she asks before opening the house as she always does. Don't ask her for secrets on a shared display.
 
 **It stays in your house.** The display works out the voiceprint itself, and the recording isn't kept. A voiceprint is a few hundred numbers saying what a voice is like; it can't be turned back into speech. They're kept in Home Assistant's private storage, her model never sees them, and they're in no diagnostics. They're deleted when someone picks **Forget** in the app, when the setting is turned off, and when Lena is removed. They are in Home Assistant's own backups while she knows a voice.
@@ -627,10 +631,10 @@ Someone cut in on her answer in that conversation, having heard this much of it 
 ## /api/lena/display/voice
 
 ```
-POST /api/lena/display/voice   {"id": "<the app's own id>", "model": "...", "print": [256 numbers], "seconds": 2.4}
+POST /api/lena/display/voice   {"id": "<the app's own id>", "model": "...", "print": [256 numbers], "seconds": 2.4, "spoken": true}
 ```
 
-Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. Without a `print`, nobody was heard (a typed question). Returns `{"person": "Alex"}`, or null when she isn't sure.
+Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. Without a `print`, nobody was heard (a typed question), or, with `spoken`, a voice the display couldn't make a voiceprint of. Returns `{"person": "Alex"}`, or null when she isn't sure.
 
 ## /api/lena/voices
 

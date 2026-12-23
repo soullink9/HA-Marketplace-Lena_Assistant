@@ -7,6 +7,12 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -25,8 +31,11 @@ object VoiceId {
     private const val TAG = "Who's talking"
     private const val PREFS = "lena_room"
 
-    /** The longest she waits for the voiceprint once your words are ready; without it she doesn't know who it is. */
+    /** How long she waits for the whole voiceprint once your words are ready; after that a first part of it will do. */
     private const val WAIT_MS = 500L
+
+    /** And how much longer when there's no part of it yet (a slow tablet); then she doesn't know who it is. */
+    private const val WAIT_LONGER_MS = 1_000L
 
     private const val MOST = 15 * VoiceFeatures.RATE // the first 15 seconds of a turn are plenty
 
@@ -40,11 +49,29 @@ object VoiceId {
     /** Who asked last, as the integration said; null when it wasn't sure. */
     @Volatile private var asked: String? = null
 
+    /** How it went with the last question here, for Settings → Who's talking; null before the first. */
+    @Volatile var lastTime: String? = null
+        private set
+
     /** One turn's sound, and its voiceprint once it has ended. */
     class Turn internal constructor(private val context: Context) {
         private var sound = ShortArray(4 * VoiceFeatures.RATE)
         private var size = 0
         private var print: Deferred<Voiceprint?>? = null
+        private val soFar = MutableStateFlow<Voiceprint?>(null)
+
+        /** The turn's voiceprint: all of it, or what there is of it when that takes too long; null without any. */
+        internal suspend fun inTime(): Voiceprint? {
+            val whole = ended()
+            withTimeoutOrNull(WAIT_MS) { whole.await() }?.let { return it }
+            // The first part of it, unless it's over without one: hardly anything was said, or it failed.
+            return soFar.value ?: withTimeoutOrNull(WAIT_LONGER_MS) {
+                select {
+                    whole.onAwait { it }
+                    async { soFar.filterNotNull().first() }.onAwait { it }
+                }.also { coroutineContext.cancelChildren() }
+            }
+        }
 
         /** Adds [count] samples of sound (16 kHz) from [from]. */
         @Synchronized
@@ -62,7 +89,7 @@ object VoiceId {
             val whole = sound.copyOf(size)
             sound = ShortArray(0)
             work.async {
-                runCatching { SpeakerModel.of(context, whole) }
+                runCatching { SpeakerModel.of(context, whole) { soFar.value = it } }
                     .onFailure { Logs.w(TAG, "Couldn't work out whose voice it is", it) }
                     .getOrNull()
             }.also { print = it }
@@ -92,13 +119,15 @@ object VoiceId {
         return Turn(c.applicationContext).also { new ->
             before.forEach { new.heard(it) }
             turn = new
+            // Loaded while you're still talking, so the first voiceprint isn't late.
+            work.launch { runCatching { SpeakerModel.ready(c.applicationContext) } } // of() says what's wrong
         }
     }
 
     /**
      * Tells the integration whose voice it was, just before the question goes to her. A typed question ([spoken]
-     * false), or a voiceprint that isn't ready in time, is told as nobody's, so an earlier voice isn't taken for
-     * whoever's asking now. Returns whether it's someone else than last time. Never fails, and never holds a question
+     * false) is told as nobody's, so an earlier voice isn't taken for whoever's asking now; one that was spoken but
+     * has no voiceprint (not ready in time, say) as a voice she couldn't tell. Returns whether it's someone else than last time. Never fails, and never holds a question
      * up for long.
      */
     suspend fun tell(c: Context, spoken: Boolean): Boolean {
@@ -106,16 +135,21 @@ object VoiceId {
         turn = null
         if (!isWanted(c) || Room.info(c).value == null) return false
         val ha = HomeAssistant.from(c) ?: return false
-        val print = if (spoken && last != null) withTimeoutOrNull(WAIT_MS) { last.ended().await() } else null
+        val print = if (spoken && last != null) last.inTime() else null
         val before = asked
         asked = try {
-            ha.heardVoice(Room.id(c), print)
+            ha.heardVoice(Room.id(c), print, spoken)
         } catch (e: CancellationException) {
             throw e // someone cut in: this question isn't sent
         } catch (e: Exception) {
             // An unreachable Home Assistant is about to be noticed by the question itself.
             Logs.i(TAG, "Couldn't tell Home Assistant whose voice it was: ${e.message}")
             null
+        }
+        if (spoken) lastTime = when {
+            print == null -> "she couldn't make out a voice"
+            asked == null -> "she wasn't sure whose voice it was, from %.1f seconds of speech".format(print.seconds)
+            else -> "she knew it was $asked"
         }
         return asked != before
     }
