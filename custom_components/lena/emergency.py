@@ -60,6 +60,7 @@ from .const import (
     CONF_EMERGENCY_SENSORS,
     CONF_EMERGENCY_SPEAKERS,
     CONF_EMERGENCY_VALVES,
+    CONF_FEELING_VOICE,
     DOMAIN,
     EVENT_EMERGENCY,
     OPEN_LENA,
@@ -786,13 +787,22 @@ class Emergency:
         return [e for e in chosen if self._state(e) not in (None, STATE_UNAVAILABLE)]
 
     def _voice(self) -> str | None:
-        """The text-to-speech that speaks on speakers: the one her displays' assistant uses, or the first there is."""
+        """The text-to-speech that speaks on speakers: the one her displays' assistant uses, or the first there is.
+        Never her voice with feeling, which can start seconds late (tts.py): the everyday one, unless it's all there is.
+        """
+        from .tts import everyday_voice, her_voice  # tts.py loads core.py, which loads this module
+
         pipeline = next(
             (p for p in assist_pipeline.async_get_pipelines(self.hass) if p.name == "Lena"), None
         ) or assist_pipeline.async_get_pipeline(self.hass)
-        if pipeline.tts_engine and self.hass.states.get(pipeline.tts_engine):
-            return pipeline.tts_engine
-        return next(iter(self.hass.states.async_entity_ids("tts")), None)
+        with_feeling = {her_voice(self.hass), self.core.opt(CONF_FEELING_VOICE)}
+        usable = [
+            e
+            for e in (pipeline.tts_engine, everyday_voice(self.hass, self.core))
+            if e and self._state(e) not in (None, STATE_UNAVAILABLE)
+        ]
+        plain = next((e for e in usable if e not in with_feeling), None)
+        return plain or next(iter([*usable, *self.hass.states.async_entity_ids("tts")]), None)
 
     async def _speakers(self, incident: Incident, text: str) -> None:
         """The chosen speakers say it, loudly."""

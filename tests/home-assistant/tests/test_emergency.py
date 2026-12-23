@@ -2,7 +2,9 @@
 and rehearsing it.
 """
 
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import Context, HomeAssistant
@@ -378,6 +380,30 @@ async def test_switched_off(hass: HomeAssistant, house: House, hass_client) -> N
 
 
 # ---- Speakers, satellites and phones ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("everyday", "speaks"),
+    [
+        ({"tts.piper": "unknown"}, "tts.piper"),
+        ({"tts.piper": "unavailable"}, "tts.lena_voice"),  # better late than silent
+    ],
+)
+async def test_speakers_dont_wait_for_feeling(
+    hass: HomeAssistant, house: House, everyday: dict[str, str], speaks: str
+) -> None:
+    """In an emergency the speakers get the everyday voice, though her assistant speaks with feeling, which can start
+    seconds late.
+    """
+    hass.states.async_set("tts.chatterbox", "unknown")
+    for engine, state in everyday.items():
+        hass.states.async_set(engine, state)
+    hass.states.async_set("media_player.sonos", "idle", {"volume_level": 0.9})
+    await house.start(emergency_speakers=["media_player.sonos"], feeling_voice="tts.chatterbox")
+    hers = SimpleNamespace(name="Lena", tts_engine="tts.lena_voice")
+    with patch("custom_components.lena.emergency.assist_pipeline.async_get_pipelines", return_value=[hers]):
+        await house.set(SMOKE, "on")
+    assert house.calls["speak"][0].data["entity_id"] == speaks
 
 
 async def test_speakers_and_satellites(hass: HomeAssistant, house: House) -> None:
@@ -986,7 +1012,6 @@ async def test_nothing_to_reach(hass: HomeAssistant, house: House) -> None:
 
 def test_activity_lines(hass: HomeAssistant) -> None:
     """Home Assistant's Activity says when it started, was answered and was over."""
-    from types import SimpleNamespace
 
     from custom_components.lena import logbook
 
