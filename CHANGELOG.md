@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.23.3
 
 Her volume no longer dips while she's talking. **Update the app.**
 
