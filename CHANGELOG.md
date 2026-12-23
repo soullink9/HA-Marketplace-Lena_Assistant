@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.23
 
-Lena tells stories: made up for whoever's listening, and carried on the next night. She hears you over her own voice when you cut in. On a small tablet held sideways, the keyboard no longer covers what she says. And she knows whether she can tell your voice. **Update the integration and the app.**
+Lena tells stories: made up for whoever's listening, and carried on the next night. She hears you over her own voice when you cut in. On a small tablet held sideways, the keyboard no longer covers what she says. She knows whether she can tell your voice, and her voice with feeling has its own server. **Update the integration and the app.**
 
 - **"Tell me a story."** She makes one up, tells it aloud on the display you asked on, or in the room you name, and goes on with it the next night from where you stopped listening. It suits who's listening: what happens, the words and the length of the sentences go by their age, and what she remembers about them may turn up in it. She's the same Lena; the story is what changes ([Stories](docs/home-assistant/Integration.md#stories)).
 - **It starts soon and keeps going.** She plans the story and writes the first chapter straight away, then thinks each next chapter through while she's telling the one before. The next night's beginning is written in advance, so it starts at once.
