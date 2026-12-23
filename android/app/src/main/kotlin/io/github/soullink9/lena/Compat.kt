@@ -27,6 +27,14 @@ object Compat {
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val onDeviceRecognizer: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    /** Whether Android asks before an app may see paired Bluetooth devices (Android 12). */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+    val asksForBluetooth: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /** Whether an app can choose where a call's sound goes, the car say (Android 12). */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+    val choosesCallDevice: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     /** Whether Android can say if an app may set exact alarms, which it can refuse (Android 12). */
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val asksForExactAlarms: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

@@ -34,10 +34,13 @@ object Tv {
      * when its theme is left on the default. Android keeps it through configuration changes.
      */
     fun darkOnTv(screen: ContextThemeWrapper, base: Context) {
-        if (!isTv(base)) return
-        screen.applyOverrideConfiguration(Configuration().apply { uiMode = Configuration.UI_MODE_NIGHT_YES })
+        if (isTv(base)) darkAlways(screen)
     }
 }
+
+/** Makes a screen dark whatever the device is set to: a TV's ([Tv.darkOnTv]), in the car at night, or on a watch. */
+fun darkAlways(screen: ContextThemeWrapper) =
+    screen.applyOverrideConfiguration(Configuration().apply { uiMode = Configuration.UI_MODE_NIGHT_YES })
 
 /**
  * The TV remote on one of Lena's screens: OK held down, or the remote's search / voice button when Android

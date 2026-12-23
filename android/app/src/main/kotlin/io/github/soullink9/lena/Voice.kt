@@ -3,6 +3,7 @@ package io.github.soullink9.lena
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -389,9 +390,9 @@ class PhoneEar(private val context: Context) : Ear {
  * An ear that records until you stop talking and then has the recording turned into text somewhere else:
  * Home Assistant ([HaEar]). The text appears all at once, after you stop,
  * unlike on the phone. With a [context], what's said is a question for her, so whose voice it is matters
- * ([VoiceId]).
+ * ([VoiceId]). [through]: the microphone to use, when it isn't the device's own (the car's).
  */
-abstract class RecordingEar(private val context: Context? = null) : Ear {
+abstract class RecordingEar(private val context: Context? = null, private val through: AudioDeviceInfo? = null) : Ear {
 
     override var patienceMs = PATIENCE_MS
 
@@ -438,6 +439,7 @@ abstract class RecordingEar(private val context: Context? = null) : Ear {
         var speaking = false
         var silentMs = 0
         var totalMs = 0
+        if (through != null) rec?.setPreferredDevice(through)
         rec?.startRecording()
         try {
             while (currentCoroutineContext().isActive && !finishNow) {
@@ -509,7 +511,8 @@ abstract class RecordingEar(private val context: Context? = null) : Ear {
  * its voice assistants use: Whisper, Speech-to-Phrase, Home Assistant Cloud. Like a Home Assistant Voice
  * satellite, the display only records; Home Assistant does the hearing.
  */
-class HaEar(context: Context, private val ha: HomeAssistant, private val engine: String) : RecordingEar(context) {
+class HaEar(context: Context, private val ha: HomeAssistant, private val engine: String, through: AudioDeviceInfo? = null) :
+    RecordingEar(context, through) {
     /** The chosen engine, or Home Assistant's first when none is chosen. */
     override suspend fun transcribe(pcm: ByteArray): String {
         val use = engine.ifBlank { ha.sttEngines().firstOrNull()?.entityId }
@@ -581,6 +584,12 @@ private val speechAttributes: AudioAttributes = AudioAttributes.Builder()
     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
     .build()
 
+/** Her voice as a phone call's sound: what goes through the car while its voice button has her listening ([CarLink]). */
+val callAttributes: AudioAttributes = AudioAttributes.Builder()
+    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+    .build()
+
 /** Splits a reply into short pieces so speaking can start before the whole reply is turned into audio. */
 private fun pieces(text: String): List<String> {
     val sentences = text.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.trim() }.filter { it.isNotEmpty() }
@@ -602,9 +611,15 @@ private fun pieces(text: String): List<String> {
 /**
  * Home Assistant's text-to-speech on this device (Her voice → Home Assistant's voice): the voice its voice
  * assistants use (Piper, Home Assistant Cloud...), made there and played here, so she sounds the same on
- * every display and speaker. [voice] is a tts entity, or "" for Home Assistant's first.
+ * every display and speaker. [voice] is a tts entity, or "" for Home Assistant's first. [attributes]: what kind of
+ * sound it is to Android, which decides where it plays.
  */
-class HaMouth(private val context: Context, private val ha: HomeAssistant, private val voice: String) : Mouth {
+class HaMouth(
+    private val context: Context,
+    private val ha: HomeAssistant,
+    private val voice: String,
+    private val attributes: AudioAttributes = speechAttributes,
+) : Mouth {
 
     private companion object {
         const val HUSHED = 0.25f // of her usual volume
@@ -647,7 +662,7 @@ class HaMouth(private val context: Context, private val ha: HomeAssistant, priva
                 suspendCancellableCoroutine { cont ->
                     val p = MediaPlayer()
                     player = p
-                    p.setAudioAttributes(speechAttributes)
+                    p.setAudioAttributes(attributes)
                     p.setDataSource(file.path)
                     p.setOnCompletionListener { if (cont.isActive) cont.resume(Unit) }
                     p.setOnErrorListener { _, _, _ -> if (cont.isActive) cont.resume(Unit); true }
@@ -699,7 +714,7 @@ class HaMouth(private val context: Context, private val ha: HomeAssistant, priva
 }
 
 /** The phone's own text-to-speech voice. */
-class PhoneMouth(context: Context) : Mouth {
+class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttributes) : Mouth {
 
     private val ready = CompletableDeferred<Boolean>()
     override var tone = VoiceTone()
@@ -707,7 +722,7 @@ class PhoneMouth(context: Context) : Mouth {
     private val tts = TextToSpeech(context.applicationContext) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
 
     init {
-        tts.setAudioAttributes(speechAttributes)
+        tts.setAudioAttributes(attributes)
     }
 
     /** Speaks with the phone's engine at her tone's speed and pitch, waiting for the utterance to finish. */

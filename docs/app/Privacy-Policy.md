@@ -2,7 +2,7 @@
 
 [← Back to README](../../README.md)
 
-*Last changed December 22, 2026.*
+*Last changed December 23, 2026.*
 
 This is the privacy policy of the Lena app for Android phones, tablets and TVs (`io.github.soullink9.lena`), published by soullink9 on [GitHub](https://github.com/soullink9/HA-Marketplace-Lena_Assistant). Lena is a voice assistant for your own Home Assistant. [Privacy and Security](Privacy-and-Security.md) explains the same things in more technical detail.
 
@@ -22,6 +22,7 @@ This is the privacy policy of the Lena app for Android phones, tablets and TVs (
 | **What a voice is like** (a voiceprint: numbers, not a recording), only once your household has turned on **Who's talking** and someone has taught Lena their voice | To know who's talking on a display you share | Worked out on the device from what you ask her, and sent only to your Home Assistant, which compares it with the voices it was taught. Only the voices people taught her are kept, until they're forgotten there. The recording is dropped. |
 | **Your Home Assistant's address and access token** | To connect to it | Kept on the device, the token encrypted. Sent only to your Home Assistant. |
 | **Camera pictures, photos, dashboards and her memory list** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
+| **Which paired device is your car**, only if you choose one | To answer its voice button, and to keep it short while you drive | The device's name and address are kept on the phone. Your Home Assistant is told only that you're talking from a car. |
 | **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
 | **A reply you report**, with what you asked | So something offensive or harmful she said can be fixed | GitHub, once you've looked it over and tapped **Continue to GitHub**. It's posted as a public issue only if you submit it there, with your own GitHub account. |
 | **A log of problems** | So you can see what went wrong | Kept on the device, without messages or passwords. It leaves only if you copy or share it. |
@@ -40,6 +41,7 @@ Your Home Assistant is a server you, or someone you know, run. What it keeps, an
 - **Microphone:** talking to Lena, and the wake word. Android shows its indicator whenever it's in use, and the app doesn't listen in the background.
 - **Notifications:** scheduled prompts, timers and alarms, and house alerts.
 - **Alarms, and showing over the lock screen:** so a timer or alarm rings on time and you can stop it.
+- **Nearby devices** (Bluetooth): only if you choose your car in Settings, to find it among your paired devices. The app doesn't look for other devices around you.
 - **Installing apps:** only for installing Lena's own updates, when you tap Install.
 
 The app never asks for your location, contacts, files or the device's camera.

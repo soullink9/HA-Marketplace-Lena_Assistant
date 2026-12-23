@@ -90,6 +90,12 @@ A scheduled prompt's notification shows the start of her answer. On a locked scr
 
 Off by default. With it off, Android asks you to unlock before the sheet opens. With **Talk to Lena on the lock screen** on, the sheet opens over the lock screen in a private mode: a fresh conversation, no reasons behind her mood, and nothing opens without unlocking. She's also told the person may not be you and not to unlock, open or disarm anything or share personal details. That's an instruction to the model, not a lock, so anyone holding your phone can still ask her things. Leave it off if she can control locks, doors or alarms.
 
+## Your car
+
+Off until you choose your car in Settings → **Your car**. Until then Android isn't told that Lena can answer a voice button at all. Android asks whether Lena may see nearby devices; she uses that only to list your paired devices when you open that page, and to check that the button pressed was your car's. The car's name and Bluetooth address stay in Lena's private settings, and nothing about it goes to Home Assistant except that you're talking to her from a car.
+
+Choosing a car lets her answer it over the lock screen, so anyone in the car with your phone can talk to her, and she can do what she can at home. Her screen there never shows what's said. Choose **None** to undo it. What you say goes to Home Assistant's speech-to-text, whatever **Hearing you** is set to.
+
 ## The microphone
 
 When you talk to Lena in the sheet:

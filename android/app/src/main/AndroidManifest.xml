@@ -23,12 +23,17 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Installing an update you downloaded in Settings > Software version > Updates (Android asks you to confirm each time). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Your car's voice button (Settings > Your car): which paired device it is, and its microphone. Asked for only
+         when you choose a car. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 
     <!-- Android TV (docs/app/Android-TV.md): Lena runs there as the wall display, driven by the remote. None of
          these is needed, so phones, tablets and TVs all install the same app. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <!-- Lets Lena find the phone's speech recognizer and text-to-speech engine, and (dashboard
          mode's Apps button) the apps you can open. -->
@@ -47,6 +52,10 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Which app the car's voice button opens (Settings > Your car). -->
+        <intent>
+            <action android:name="android.intent.action.VOICE_COMMAND" />
         </intent>
     </queries>
 
@@ -149,6 +158,24 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- The voice button of your car or headset. Off (so Android never offers Lena for it) until you choose your
+             car in Settings (Car.offer). -->
+        <activity
+            android:name=".CarActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Lena"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Lena.Sheet">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 

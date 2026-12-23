@@ -137,6 +137,8 @@ object DisplaySync {
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.
             .put("wall", DashboardActivity.isWallDisplay(c))
+            // With someone rather than in a room: what you were talking about comes along, and she keeps it short.
+            .put("place", if (Car.talking) "car" else JSONObject.NULL)
         val reply = try {
             ha.syncDisplay(body)
         } catch (e: HaHttpException) {

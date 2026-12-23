@@ -61,6 +61,7 @@ tests/app/commands_check/run.sh            # timers and alarms by voice (needs k
 tests/app/camera_check/run.sh              # camera mode's choices (needs kotlinc or Gradle)
 tests/app/home_check/run.sh                # the TV's Home page (needs kotlinc or Gradle)
 tests/app/connection_check/run.sh          # when failed requests are tried again (needs kotlinc or Gradle)
+tests/app/onthego_check/run.sh            # conversations in the car (needs Gradle)
 tests/app/presence_check/run.sh            # wake word loudness and display state (needs kotlinc or Gradle)
 tests/app/voice_check/run.sh               # what the voice model hears, against Kaldi (needs kotlinc or Gradle)
 tests/app/pairing_check/run.sh             # Set up from your phone: QR codes, the page, its cipher (kotlinc or Gradle; Node for the cipher)

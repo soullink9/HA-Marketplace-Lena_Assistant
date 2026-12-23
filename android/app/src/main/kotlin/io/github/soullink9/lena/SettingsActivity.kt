@@ -122,7 +122,9 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Crop
@@ -170,6 +172,7 @@ class SettingsActivity : ComponentActivity() {
         HOME_ASSISTANT("Home Assistant", Area.CONNECTIONS), AGENT("Her agent", Area.CONNECTIONS),
         WALL_IDLE("Screensaver", Area.WALL), WALL_DASHBOARDS("Dashboards", Area.WALL), CAMERAS("Cameras", Area.WALL),
         WAKE("Wake word", Area.TALKING), LOOK_SOUND("How she looks and sounds", Area.TALKING), GESTURE("Interacting with Lena", Area.TALKING),
+        CAR("Your car", Area.TALKING),
         NOTIFICATIONS("Notifications", Area.DEVICE), PHONE("Widgets and tile", Area.DEVICE),
         QUICK("Quick prompts", Area.DEVICE), SCHEDULED("Scheduled prompts", Area.DEVICE), SCHEDULE("Scheduled prompt", Area.DEVICE),
         ALARMS("Alarms and timers", Area.DEVICE),
@@ -311,6 +314,7 @@ class SettingsActivity : ComponentActivity() {
                             Page.HOME_ASSISTANT -> HomeAssistantPage(s, ::set) { page = it }
                             Page.AGENT -> AgentPage(s, ::set) { page = it }
                             Page.GESTURE -> GesturePage(s, ::set)
+                            Page.CAR -> CarPage()
                             Page.LOOK_SOUND -> LookSoundPage(s, ::set)
                             Page.QUICK -> QuickPage(s, ::set)
                             Page.SCHEDULED -> ScheduledPage(s, ::set) { id -> editing = id; page = Page.SCHEDULE }
@@ -407,6 +411,8 @@ class SettingsActivity : ComponentActivity() {
             Item(Icons.Outlined.TouchApp, "Interacting with Lena", gestureLabel(s.assist) + if (s.lockScreen) " · on the lock screen" else "") {
                 open(Page.GESTURE)
             }
+            if (hasCarPage()) Item(Icons.Outlined.DirectionsCar, "Your car", Car.chosen(this@SettingsActivity)?.let { "Answers the voice button of ${it.name}" }
+                ?: "Talk to her with the car's voice button") { open(Page.CAR) }
             Item(Icons.Outlined.Psychology, "What she remembers", if (house) "Fix, forget or add a memory" else "Needs Home Assistant") {
                 if (house) startActivity(Intent(this@SettingsActivity, MemoryActivity::class.java)) else open(Page.HOME_ASSISTANT)
             }
@@ -755,7 +761,7 @@ class SettingsActivity : ComponentActivity() {
                 Text(
                     "Timings, the wake word's options, how she looks and sounds, notifications and the screensaver's " +
                         "options go back to how a new install starts.\n\nKept: your Home Assistant connection and her agent, " +
-                        "your dashboards, the screensaver's album, whether she listens for her name, and your quick and " +
+                        "your dashboards, the screensaver's album, your car, whether she listens for her name, and your quick and " +
                         "scheduled prompts."
                 )
             },
@@ -914,6 +920,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("Keep listening", "follow-up continue conversation listen again mic", Page.LOOK_SOUND),
             Findable("The assistant gesture opens", "assistant gesture talk type interacting", Page.GESTURE),
             Findable("On the lock screen", "locked privacy unlock lockscreen", Page.GESTURE),
+            Findable("Your car", "bluetooth steering wheel voice button headset hands-free drive driving android auto", Page.CAR),
             Findable("Alerts on ${Tv.thisDevice(this@SettingsActivity)}", "worried leak alarm house warning notify", Page.NOTIFICATIONS),
             Findable("Widget", "home screen launcher mood on widget", Page.PHONE),
             Findable("Quick Settings tile", "notification shade pull-down tile talk", Page.PHONE),
@@ -1354,6 +1361,62 @@ class SettingsActivity : ComponentActivity() {
                 "your phone can talk to her. Leave it off if she controls locks, doors or alarms."
         )
         Footnote("For the gesture to open her at all, make Lena your digital assistant (Settings → Talking to Lena).")
+    }
+
+    /** Your car is for phones and tablets with Bluetooth: a TV has no car. */
+    private fun hasCarPage() = !Tv.isTv(this) && packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+
+    /**
+     * Your car: which paired Bluetooth device's voice button she answers ([Car]), and whether Android opens her for it,
+     * which only you can choose, on Android's own list.
+     */
+    @Composable
+    private fun CarPage() {
+        var car by remember { mutableStateOf(Car.chosen(this)) }
+        var allowed by remember { mutableStateOf(Car.allowed(this)) }
+        var opens by remember { mutableStateOf(Car.buttonOpens(this)) }
+        var refused by remember { mutableStateOf(false) }
+        OnResume {
+            allowed = Car.allowed(this)
+            opens = Car.buttonOpens(this)
+        }
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            allowed = Car.allowed(this)
+            refused = !allowed
+        }
+        Group {
+            if (!allowed) {
+                Item(Icons.Outlined.Bluetooth, "Choose your car", "Android asks first: for your paired devices and the microphone") { ask.launch(Car.permissions) }
+            } else {
+                val paired = remember(allowed, opens) { Car.paired(this@SettingsActivity) }
+                // The chosen one stays on the list while Bluetooth is off, or once it's no longer paired.
+                val choices = (listOfNotNull(car?.takeIf { c -> paired.none { it.address == c.address } }) + paired)
+                    .map<Car.Paired, Pair<Car.Paired?, String>> { it to it.name }
+                PickItem<Car.Paired?>(Icons.Outlined.DirectionsCar, "Choose your car", listOf<Pair<Car.Paired?, String>>(null to "None") + choices, choices.firstOrNull { it.first?.address == car?.address }?.first) {
+                    Car.choose(this@SettingsActivity, it)
+                    car = it
+                    opens = Car.buttonOpens(this@SettingsActivity)
+                }
+            }
+            if (car != null) Item(
+                Icons.Outlined.TouchApp, "Give her the voice button",
+                when (opens) {
+                    Car.Opens.LENA -> "She has it: the button opens her"
+                    Car.Opens.ASKS -> "Android asks which app: pick Lena, then Always"
+                    Car.Opens.SOMETHING_ELSE -> "Another app has it. Tap to see which"
+                },
+            ) { Car.tryButton(this@SettingsActivity) }
+        }
+        if (refused) Footnote("Android didn't allow it. Allow Nearby devices and Microphone for Lena in Android's settings, under Apps.")
+        else if (allowed && Car.paired(this).isEmpty()) Footnote("No paired device with sound here. Pair ${Tv.thisDevice(this)} with your car first, with Bluetooth on.")
+        Footnote(
+            "Hold the voice button on the steering wheel or the dashboard, and talk to her through the car. Press it again to stop " +
+                "her. Not while Android Auto is running: there the button always belongs to Google's assistant."
+        )
+        Footnote(
+            "She answers your car while ${Tv.thisDevice(this)} is locked, so you can leave it in your pocket. That also means anyone in the car " +
+                "with it can talk to her, and she can do there what she can at home. Choose None if that's not what you want."
+        )
     }
 
     /**

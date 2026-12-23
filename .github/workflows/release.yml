@@ -204,6 +204,10 @@ jobs:
       - name: Check wake word claims and display state
         run: tests/app/presence_check/run.sh
 
+      # Whole conversations away from the sheet (the car), with a pretend microphone, voice and Home Assistant.
+      - name: Check conversations in the car
+        run: tests/app/onthego_check/run.sh
+
       # Who's talking: what the voice model hears has to be exactly what it was trained on.
       - name: Check what the voice model hears
         run: tests/app/voice_check/run.sh

@@ -58,9 +58,10 @@ object Commands {
      * Handles [question] if it's one of hers, and returns what she says back; null when it isn't, so it
      * goes to whoever answers. With [timersHere] false (the display is an Assist satellite, so Home
      * Assistant keeps its timers), timers go on to Assist or her tools, which use Home Assistant's own; the
-     * copy that rings here comes back from Home Assistant.
+     * copy that rings here comes back from Home Assistant. With [screens] false (in the car, on a watch), nothing
+     * that would open a screen is hers.
      */
-    fun handle(c: Context, question: String, timersHere: Boolean = true): String? {
+    fun handle(c: Context, question: String, timersHere: Boolean = true, screens: Boolean = true): String? {
         val words = words(question)
         if (words.isEmpty() || words.size > MAX_WORDS) return null
         val text = words.joinToString(" ")
@@ -80,7 +81,7 @@ object Commands {
         // "Show the cameras", "show me the front door camera": camera mode, when it's on here (Settings →
         // Cameras), with the camera named in the spotlight.
         if (words.any { it == "camera" || it == "cameras" } && words.any { it in setOf("show", "open", "see", "view") }) {
-            if (!Cameras.available(c)) return null // Home Assistant or her may have something to say about cameras
+            if (!screens || !Cameras.available(c)) return null // Home Assistant or her may have something to say about cameras
             Cameras.open(c, asked = text)
             return "Here are the cameras."
         }
