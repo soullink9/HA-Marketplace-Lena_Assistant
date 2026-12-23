@@ -596,7 +596,8 @@ interface Mouth {
     fun release()
 }
 
-private val speechAttributes: AudioAttributes = AudioAttributes.Builder()
+/** Her voice as an assistant's sound, which Android puts on the media volume. */
+val speechAttributes: AudioAttributes = AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_ASSISTANT)
     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
     .build()

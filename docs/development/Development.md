@@ -111,6 +111,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
 │   │   ├── story_check/           telling a story: stopping in the middle, going on, and what someone says in between
 │   │   ├── echo_check/            hearing someone while she speaks: her own voice taken out, theirs left alone
+│   │   ├── room_check/            tuning her to a room: what's best comes out, and nothing that lets her stop herself
 │   │   ├── figure_check/          her 3D figure: where she is and flies, and which expression goes with a feeling (in Node)
 │   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
 │   │   ├── commands_check/        what she understands on her own, on example sentences

@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/echo_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -120,6 +120,10 @@ jobs:
       # Cutting in: her own voice has to go from the microphone, and yours has to stay.
       - name: Check that she hears you while she speaks
         run: tests/app/echo_check/run.sh
+
+      # Tuning her to a room: the best way to listen there has to come out, and nothing that lets her stop herself.
+      - name: Check how she's tuned to a room
+        run: tests/app/room_check/run.sh
 
       # Where her 3D figure is and flies, and which expression goes with a feeling.
       - name: Check her 3D figure

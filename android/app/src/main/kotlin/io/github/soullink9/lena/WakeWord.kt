@@ -38,7 +38,10 @@ interface WakeEngine : Closeable {
 enum class WakeSensitivity(val label: String, val detail: String) {
     STRICT("Fewer false starts", "She needs to be surer, for longer. Speak clearly and a little louder."),
     BALANCED("Balanced", "The model's own setting"),
-    RELAXED("Easier to wake", "Hears you more easily from across the room, but starts by mistake more often"),
+    RELAXED("Easier to wake", "Hears you more easily from across the room, but starts by mistake more often");
+
+    /** One step easier, or null when there's none. */
+    val easier: WakeSensitivity? get() = entries.getOrNull(ordinal + 1)
 }
 
 /** The wake words: picking one, and whether this build of the app has its model. */

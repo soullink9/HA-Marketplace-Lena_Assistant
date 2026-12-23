@@ -208,6 +208,11 @@
             android:name=".VoicesActivity"
             android:exported="false" />
 
+        <!-- Tuning her to this room: how well she hears someone while she speaks, where this display hangs. -->
+        <activity
+            android:name=".RoomActivity"
+            android:exported="false" />
+
         <!-- Report this reply: what goes in the report, before GitHub opens with it. -->
         <activity
             android:name=".ReportActivity"

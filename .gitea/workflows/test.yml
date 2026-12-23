@@ -253,6 +253,10 @@ jobs:
       - name: Check that she hears you while she speaks
         run: tests/app/echo_check/run.sh
 
+      # Tuning her to a room: the best way to listen there has to come out, and nothing that lets her stop herself.
+      - name: Check how she's tuned to a room
+        run: tests/app/room_check/run.sh
+
       # Where her 3D figure is and flies, and which expression goes with a feeling.
       - name: Check her 3D figure
         run: tests/app/figure_check/run.sh

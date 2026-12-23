@@ -926,6 +926,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("Her voice", "text-to-speech tts read aloud piper speak mute sounds", Page.LOOK_SOUND),
             Findable("Her voice follows her mood", "mood voice pitch speed", Page.LOOK_SOUND),
             Findable("Cutting in", "interrupt barge in talk over stop her", Page.LOOK_SOUND),
+            Findable("Tune her to this room", "calibrate acoustics echo frame loud microphone hear measure adjust", null, Area.TALKING) { RoomActivity.open(this) },
             Findable("Keep listening", "follow-up continue conversation listen again mic", Page.LOOK_SOUND),
             Findable("The assistant gesture opens", "assistant gesture talk type interacting", Page.GESTURE),
             Findable("On the lock screen", "locked privacy unlock lockscreen", Page.GESTURE),
@@ -1586,6 +1587,7 @@ class SettingsActivity : ComponentActivity() {
                         CuttingIn.OFF -> if (s.wakeWord) "Only \u201Cstop\u201D or a tap stops her" else "Only a tap stops her"
                     }
                 }) { set(s.copy(cuttingIn = it)) }
+            Item(Icons.Outlined.Tune, "Tune her to this room", RoomActivity.summary(this@SettingsActivity)) { RoomActivity.open(this@SettingsActivity) }
         }
     }
 

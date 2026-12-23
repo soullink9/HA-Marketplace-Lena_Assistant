@@ -27,6 +27,13 @@ fun main() {
     expect("Show the cameras", "-")
     Cameras.on = true
 
+    // Tuning her to the room; anything else to adjust is Home Assistant's or hers.
+    expect("Tune yourself to this room", "tune")
+    expect("Lena, can you calibrate yourself for the kitchen please?", "tune")
+    expect("Tune yourself", "tune")
+    expect("Tune the radio to this room", "-")
+    expect("Adjust the lights in this room", "-")
+
     // Timers
     expect("Set a 10 minute timer", "timer 600000")
     expect("set a timer for 10 minutes", "timer 600000")

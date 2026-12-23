@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Call another room and talk with whoever is there, and she still does the simple things by voice when her AI server is down. **Update the integration and the app.**
+Call another room and talk with whoever is there, and she still does the simple things by voice when her AI server is down. Each display can tune itself to its room, and all of them hear you better over Lena's voice. **Update the integration and the app.**
 
 - **Calls between rooms.** Ask her to call a room, or choose **Call another room** in her menu. The display there rings and says who's calling, and once somebody answers you talk with each other, with video if you want it ([Calls between rooms](docs/home-assistant/Integration.md#calls-between-rooms)).
 - **Nobody can listen in.** A display that's called only rings: its microphone opens when someone there taps **Answer**, or says her name and "answer". There's no setting for answering automatically, and no action or automation can start a call. Each person turns on their own camera, the screen says the whole time what's on, and leaving it hangs up ([Privacy and Security](docs/app/Privacy-and-Security.md#calls-between-rooms)).
@@ -12,6 +12,9 @@ Call another room and talk with whoever is there, and she still does the simple 
 - **She doesn't leave you in the dark when it's busy.** If her model hasn't started to answer after 8 seconds, a plain command ("turn off the kitchen lights") is done without it. Anything else waits for her, as before.
 - **Nothing is done twice.** If the server stops in the middle of doing something, she says so and asks you to check, instead of trying again.
 - Simple things without the server work wherever **Lena Talking** answers: the Lena app when you speak, your watch, the car, and a Home Assistant Voice device that uses it. What you type still needs the server.
+- **Tune her to this room.** A frame, a wall or a loud speaker can make Lena drown you out. On a display, open **Settings → How she looks and sounds → Tune her to this room**, or say "tune yourself to this room". You say her name three times, she talks for about a minute at a few volumes, and the display works out how to hear you best where it is. It tells you how often she'd catch her name at each volume and offers a quieter one when that helps; the volume only changes if you tap it. The sound stays in the display's memory and is dropped at the end ([Going back and forth](docs/app/How-It-Works.md#going-back-and-forth)).
+- **She hears you better over herself, without tuning too.** What's left of her own voice in the microphone is taken out more firmly. In simulation, with a loud speaker that distorts, she catches her name the first time in 50 of 100 tries instead of 29, and in 83 instead of 75 with one that's even louder but doesn't distort ([how it was measured](docs/development/Cutting-In.md#how-well-it-works)).
+- **She remembers how a display sounds.** What she learns about its speaker and its room is kept when the app or the display restarts, so you can cut in from her first answer on.
 
 ### What to update
 

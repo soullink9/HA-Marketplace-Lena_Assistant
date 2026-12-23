@@ -14,7 +14,7 @@ Android can take a device's own sound out of its microphone, but on many tablets
 
 1. **What she's playing** (`VoicePlayer.kt`). Her voice is played sample by sample instead of handed to Android's media player, which doesn't tell what comes out of the speaker when. Every sample is also kept as 16 kHz sound (`Played`).
 2. **How far apart the two are** (`Delay` in `OwnVoice.kt`). Android says roughly which sample is sounding. Laying what she played over what the microphone heard gives the exact distance, and it's looked at again every two seconds.
-3. **Taking her out** (`EchoFilter`). A filter learns the way from the speaker to the microphone, a quarter of a second of the room included, and subtracts what it predicts. It weighs what it doesn't know yet against how much else there is in the microphone, so it doesn't learn your voice as hers. What a small speaker's distortion leaves over is then turned down pitch by pitch. What it learned is kept for her next answer, as long as the app runs.
+3. **Taking her out** (`EchoFilter`). A filter learns the way from the speaker to the microphone, a quarter of a second of the room included, and subtracts what it predicts. It weighs what it doesn't know yet against how much else there is in the microphone, so it doesn't learn your voice as hers. What a small speaker's distortion leaves over is then turned down pitch by pitch. What it learned is kept on the device (`KnownRoom.kt`), so it helps from her first answer on, also after a restart.
 4. **You cut in** (`CutInListener.kt`). Her name and "stop" are listened for all along, in what's left without her. Until she has heard her name, her volume stays as it is.
 5. **You just talk** (`Interrupted` in `CutIn.kt`), with **By just talking** only. When there's clearly a voice in the microphone that isn't hers, she lowers hers to a quarter. Someone who goes on for about half a second after that has cut in. If nobody does, she's back at her usual volume after two seconds and leaves it there for at least five, longer each time.
 
@@ -26,13 +26,15 @@ Simulated, with the app's own wake word models and Kotlin code: 24 people saying
 
 | How much louder she is | A speaker that hardly distorts: first try / by the second | One turned up until it distorts: first try / by the second |
 |---|---|---|
-| 15 dB | 87% / 91% | 29% / 62% |
-| 20 dB | 75% / 79% | 4% / 29% |
-| 28 dB | 20% / 33% | 0% / 0% |
+| 15 dB | 91% / 95% | 50% / 70% |
+| 20 dB | 83% / 83% | 16% / 45% |
+| 28 dB | 29% / 50% | 4% / 8% |
 
-Without any of this it's 0% everywhere in the table. These are for **Fewer false starts**, the default for how sure she must be; **Balanced** hears a few more. The very first answer after the app starts does a little worse when she's very loud, because the filter is still learning.
+Without any of this it's 0% everywhere in the table. These are for **Fewer false starts**, the default for how sure she must be; **Balanced** hears a few more. Her very first answer on a new device does worse when she's very loud, because the filter is still learning.
 
-**By just talking**, with her 15 dB louder than 24 people: all of them cut in, about a second after they started. At 20 dB through a distorting speaker it's 19, and with other people talking in the room 13 (their talk alone also stopped her, in 5 of 8 stretches of 40 seconds). In 5 minutes of her speaking alone she didn't interrupt herself, but through a speaker that evens out loud and quiet sounds, as many small ones do, she did in half of those stretches. That's why her name is the default.
+How firmly what's left of her is turned down (`Way.firmness` and `Way.least`) was chosen on the same scenes. It was gentler in 2026.12.23, and the table then said 87%, 75% and 20% for the first try on the left, and 29%, 4% and 0% on the right. Twice as firm again gained nothing on average.
+
+**By just talking**, with her 15 dB louder than 24 people: all of them cut in, about a second after they started. At 20 dB through a distorting speaker it's 19, and with other people talking in the room 13 (their talk alone also stopped her, in 5 of 8 stretches of 40 seconds). In 5 minutes of her speaking alone she didn't interrupt herself, but through a speaker that evens out loud and quiet sounds, as many small ones do, she did in half of those stretches. With the tablet in a frame that sends her voice back, she interrupted herself in half of them too. That's why her name is the default.
 
 ## Why she doesn't lower her voice for a sound
 
@@ -42,6 +44,24 @@ Lowering it only for something a little like her name was tried too. It gained a
 
 **What this doesn't show.** It hasn't been measured on a real tablet in a real kitchen. How much a real speaker distorts matters most, and that isn't known. Turning a loud display down helps twice: she's less loud, and her speaker distorts less.
 
+## Tuning her to a room
+
+How loud she is in her own microphone, what a frame or a wall sends back and how much the speaker distorts can't be looked up, so **Tune her to this room** (`RoomActivity.kt`) tries it out:
+
+1. Someone says her name three times while it's quiet, and the app keeps that sound.
+2. She says two sentences at each of up to four volumes: the one she has, one step louder and two quieter. The app keeps what the microphone hears and what was playing when. There's no test sound, because her own voice is what has to be taken out.
+3. A microphone simply adds sounds together. So the names are laid over her sentences afterwards, at different places, which gives what it would have heard if they had been said at once (`RoomTuning.kt`). Every way of listening then looks for them, with the same code and the same wake word model that listen for real: two settings of the filter (`RoomTuning.WAYS`), each with the wake word as it's set and a step easier.
+
+What comes of it (`KnownRoom.kt`):
+
+- **What the filter learned** is what she goes on with.
+- **Another setting or an easier wake word** is used only where it finds the name clearly more often (8 more in 100), or where she would set off her own name the usual way. The easier wake word also needs her own voice to stay below half of its limit, so she can't stop herself. It counts only while she's speaking, and only as long as the wake word and **How sure she must be** stay the same.
+- **Her volume** changes only when someone taps **Use 40%**. The screen says how often she'd catch her name at each volume, and offers the loudest one at which it's 8 times in 10.
+
+In 11 of 14 simulated rooms the usual way of listening was as good as any; in the other three another one found about 10 more names in 100. What differed a lot from room to room was the volume from which she no longer hears her name. So that's mainly what the screen is for.
+
+What this leaves out: someone talking over her speaks up a little, which helps, and stands somewhere else tomorrow. About ten names for each volume are also few, so the times in 10 are a rough figure.
+
 ## Checking a change
 
-`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, and when she lowers her voice. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.
+`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, and when she lowers her voice. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, and that what she learned can be kept. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.

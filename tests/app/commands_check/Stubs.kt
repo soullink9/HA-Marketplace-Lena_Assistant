@@ -68,3 +68,8 @@ object Cameras {
     fun available(c: Context) = on
     fun open(c: Context, asked: String = "") { did += "cameras" }
 }
+
+/** Tuning her to a room: opening it is recorded. */
+object RoomActivity {
+    fun open(c: Context) { did += "tune" }
+}

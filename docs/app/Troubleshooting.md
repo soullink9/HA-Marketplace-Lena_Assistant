@@ -86,7 +86,7 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 ## She stops in the middle of an answer, or won't be interrupted
 
 - **She stops by herself:** with **Cutting in** on **By just talking**, she may be hearing the TV or someone else in the room, or on a very loud display herself. Choose **By saying her name**, or turn her volume down.
-- **She doesn't hear you over her own voice:** say it once more. If it happens often, turn that display down a little: a small speaker turned up high distorts, and that part of her voice can't be taken out of the microphone.
+- **She doesn't hear you over her own voice:** say it once more. If it happens often, do **Settings → How she looks and sounds → Tune her to this room** on that display: it shows from which volume on she stops hearing you. A small speaker turned up high distorts, and that part of her voice can't be taken out of the microphone, so a little quieter can help a lot.
 - **She gets quieter for a moment** in the middle of an answer: with **Cutting in** on **By just talking**, she thought someone was talking to her. With **By saying her name** her volume stays the same.
 - **Saying her name does nothing:** the wake word has to be on (Settings → Wake word), also if you started with a tap. While she's saying that word herself it doesn't count. She hears it best with **Lena's voice** on **Home Assistant**, on the display's own speaker.
 - **She answers before you've finished:** go straight on; saying her name while she's thinking stops her, and the rest of your sentence becomes a new question.

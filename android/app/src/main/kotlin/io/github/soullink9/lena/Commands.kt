@@ -40,6 +40,9 @@ object Commands {
     private val QUIETER = setOf("quieter", "softer", "lower", "down", "decrease", "reduce")
     private val LOUDER = setOf("louder", "higher", "up", "raise", "increase")
 
+    /** Asking her to find out how she hears best where this display hangs ([RoomActivity]). */
+    private val TUNE = Regex("(hey |lena |please |can you |could you )*(tune|calibrate|adjust) yourself( (to|for|in) (this|the) (room|kitchen|bedroom|living room|office|hallway|bathroom))?( please)?")
+
     /** Every word such a sentence may have, besides a number. */
     private val VOLUME_TALK = RINGS + VOLUME + QUIETER + LOUDER + setOf(
         "loud", "quiet", "too", "percent", "turn", "set", "make", "change", "put", "ring", "rings", "ringing", "sound",
@@ -84,6 +87,12 @@ object Commands {
             if (!screens || !Cameras.available(c)) return null // Home Assistant or her may have something to say about cameras
             Cameras.open(c, asked = text)
             return "Here are the cameras."
+        }
+
+        // "Tune yourself to this room": the screen where she does.
+        if (screens && TUNE.matches(text)) {
+            RoomActivity.open(c)
+            return "Let's see how well I can hear you in here."
         }
 
         ringVolume(c, words)?.let { return it }

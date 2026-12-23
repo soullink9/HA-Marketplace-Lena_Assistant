@@ -182,7 +182,7 @@ object Loudness {
      * ([EmergencyActivity]). Her limits, quiet hours and Adjust her volume don't count then.
      */
     suspend fun <T> atFullVolume(c: Context, block: suspend () -> T): T {
-        runCatching { loudest(c) }.onFailure { Logs.w("Volume", "Couldn't turn the volume up for an emergency", it) }
+        runCatching { exactly(c, 100) }.onFailure { Logs.w("Volume", "Couldn't turn the volume up for an emergency", it) }
         try {
             return block()
         } finally {
@@ -190,13 +190,23 @@ object Loudness {
         }
     }
 
-    /** Full volume, remembering what it was; from before the reply she's still speaking, if she is. */
-    private fun loudest(c: Context) {
+    /** Runs [block] at just this volume, then puts it back: for trying out how well she hears you at each ([RoomActivity]). */
+    suspend fun <T> atVolume(c: Context, percent: Int, block: suspend () -> T): T {
+        exactly(c, percent)
+        try {
+            return block()
+        } finally {
+            runCatching { done(c) }.onFailure { Logs.w("Volume", "Couldn't put the volume back", it) }
+        }
+    }
+
+    /** Sets the volume, remembering what it was; from before the reply she's still speaking, if she is. */
+    private fun exactly(c: Context, percent: Int) {
         synchronized(lock) {
             speaking++
             if (speaking == 1) putBack(c)
             val before = saved(c).getInt("put_back", level(c))
-            val step = setExactly(c, 100, log = false) ?: return
+            val step = setExactly(c, percent, log = false) ?: return
             saved(c).edit().putInt("put_back", before).putInt("set_step", step).apply()
         }
     }

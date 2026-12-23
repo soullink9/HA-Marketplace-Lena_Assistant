@@ -54,12 +54,6 @@ class CutInListener(
         /** After another display took her name, it's ignored for a moment. */
         private const val DEAF_MS = 2_000L
 
-        /**
-         * What she's learned of the way from this device's speaker to its microphone, kept while the app runs: it's
-         * mostly the device itself, so in her next answer she can be cut in on from the start.
-         */
-        private val learned = EchoFilter()
-
         /** Whether there's anything to listen for: the wake word is on, or talking over her is enough. */
         fun wanted(c: Context): Boolean = Prefs.wakeWord(c) || Prefs.cuttingIn(c) == CuttingIn.TALKING
     }
@@ -99,7 +93,9 @@ class CutInListener(
         if (!running) return
         val phrase = Prefs.wakePhrase(context)
         val wake = Prefs.wakeWord(context)
-        val name = if (wake && by != CuttingIn.OFF && WakeWord.available(context, phrase)) opened("her name") { WakeWord.open(context) } else null
+        // Tuned to the room, it may be a step easier; that was tried with her voice taken out, so only then.
+        val sure = if (player == null) Prefs.wakeSensitivity(context) else KnownRoom.sensitivity(context)
+        val name = if (wake && by != CuttingIn.OFF && WakeWord.available(context, phrase)) opened("her name") { WakeWord.open(context, phrase, sure) } else null
         val stop = if (wake && StopWord.available(context)) opened("“stop”") { StopWord.engine(context) } else null
         val voice = if (by == CuttingIn.TALKING) opened("a voice") { SpeechCheck(context) } else null
         val mic = if (name != null || stop != null || voice != null) microphone() else null
@@ -124,6 +120,7 @@ class CutInListener(
             echo?.release()
             mic.release()
             WakeListener.closed()
+            if (player != null) KnownRoom.keep(context)
             name?.close()
             stop?.close()
             voice?.close()
@@ -142,7 +139,7 @@ class CutInListener(
         val chunk = ShortArray(WakeWord.CHUNK)
         val lead = ArrayDeque<ShortArray>()
         val talked = TalkedOver()
-        val own = player?.let { OwnVoice(learned) }
+        val own = player?.let { OwnVoice(KnownRoom.filter(context)) }
         val interrupted = Interrupted()
         var lowered = false
         val loudness = WakeLevel()

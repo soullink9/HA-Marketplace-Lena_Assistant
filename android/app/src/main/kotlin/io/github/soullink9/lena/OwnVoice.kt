@@ -203,6 +203,14 @@ private class Delay {
     }
 }
 
+/** How her voice is taken out. What suits one device and room best isn't best in another ([RoomTuning]). */
+data class Way(
+    /** How many times over what's probably left of her is turned down. More hides more of her, and a little more of you. */
+    val firmness: Float = 8f,
+    /** Her pitches are never turned down further than this. */
+    val least: Float = 0.01f,
+)
+
 /**
  * The echo canceller: a filter that learns the way from the speaker to the microphone (the direct sound and a quarter
  * of a second of the room) and subtracts what it predicts, then turns down what's left of her pitch by pitch.
@@ -211,7 +219,7 @@ private class Delay {
  * doesn't know yet against how much else is in the microphone, so it keeps still while you talk over her instead of
  * learning your voice as hers.
  */
-class EchoFilter {
+class EchoFilter(val way: Way = Way()) {
     companion object {
         const val BLOCK = 256
         private const val SIZE = 2 * BLOCK
@@ -222,12 +230,14 @@ class EchoFilter {
         /** How much of what it knows it trusts from one block to the next; the rest lets it follow a changing room. */
         private const val KEEP = 0.9995f * 0.9995f
 
-        private const val LEAST = 0.03f // her pitches are never turned down further than this
         private const val LOW = 6 // 190 Hz to 3.4 kHz, where voices are
         private const val HIGH = 110
 
         /** Blocks of her speaking to learn from before it says anything about someone else. */
         private const val LEARN = 60
+
+        /** How many numbers [learned] is. */
+        const val STATE = 3 * PARTS * BINS + 2 * BINS
         private const val CLEARLY = 1.5
         private const val EVERY = 5 // blocks (80 ms) between two answers to that
     }
@@ -267,7 +277,10 @@ class EchoFilter {
     // Someone else
     private val smooth = FloatArray(BINS)
     private val room = FloatArray(BINS) { 1e12f }
-    private var learned = 0
+    /** Blocks of her speaking it has learned from; 0 while it knows nothing about this device and room. */
+    @Volatile
+    var heardHer = 0
+        private set
     private val more = ArrayDeque<Float>()
     private var blocks = 0
     private var usual = 0.0
@@ -280,12 +293,47 @@ class EchoFilter {
     var someoneElse = false
         private set
 
+    /**
+     * What it knows about the way from the speaker to the microphone, as plain numbers, to go on from later
+     * ([goOnFrom]): how sound travels in this device and room, not what was said there.
+     */
+    @Synchronized
+    fun learned(): FloatArray {
+        val all = FloatArray(STATE)
+        var at = 0
+        for (part in listOf(wRe, wIm, unsure)) for (p in part) {
+            p.copyInto(all, at)
+            at += BINS
+        }
+        for (k in 0 until BINS) {
+            all[at + k] = together[k].toFloat()
+            all[at + BINS + k] = spread[k].toFloat()
+        }
+        return all
+    }
+
+    /** Starts from what another one had [learned]; anything that isn't that is left alone, and it learns afresh. */
+    @Synchronized
+    fun goOnFrom(learned: FloatArray) {
+        if (learned.size != STATE || learned.any { !it.isFinite() }) return
+        var at = 0
+        for (part in listOf(wRe, wIm, unsure)) for (p in part) {
+            learned.copyInto(p, 0, at, at + BINS)
+            at += BINS
+        }
+        for (k in 0 until BINS) {
+            together[k] = learned[at + k].toDouble()
+            spread[k] = learned[at + BINS + k].toDouble()
+        }
+        heardHer = LEARN + 1
+    }
+
     /** One block: [mic] becomes what's in it besides [her], what she was playing. */
     @Synchronized // the last listener may still be handing its microphone on when the next one starts
     fun next(mic: FloatArray, her: FloatArray) {
         if (her.any { it != 0f }) {
             silentFor = 0
-            learned++
+            heardHer++
         } else silentFor++
         remember(her)
         if (silentFor <= PARTS) subtract(mic) else {
@@ -426,7 +474,7 @@ class EchoFilter {
             }
             val leak = (together[k] / (spread[k] + 1)).coerceIn(0.0003, 1.0).toFloat()
             rest[k] = max(leak * predicted[k], 0.6f * rest[k])
-            val g = max(1 - 2 * rest[k] / (power + 1), LEAST)
+            val g = max(1 - way.firmness * rest[k] / (power + 1), way.least)
             gain[k] = if (g > gain[k]) (g + gain[k]) / 2 else g
             smooth[k] = 0.7f * smooth[k] + 0.3f * power
             room[k] = min(room[k] * 1.003f, smooth[k])
@@ -455,7 +503,7 @@ class EchoFilter {
         while (more.size > 2 * EVERY) more.removeFirst()
         if (++blocks % EVERY != 0 || silentFor > EVERY) return
         val now = more.average()
-        someoneElse = learned > LEARN && now > max(1.0, usual + CLEARLY * sqrt(varies))
+        someoneElse = heardHer > LEARN && now > max(1.0, usual + CLEARLY * sqrt(varies))
         // Someone talking shouldn't become usual, but what stays that way does in the end.
         val step = if (someoneElse) 0.005 else 0.02
         varies += step * ((now - usual) * (now - usual) - varies)
