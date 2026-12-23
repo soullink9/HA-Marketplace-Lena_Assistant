@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+Her volume no longer dips while she's talking. **Update the app.**
+
+- **Her volume stays the same while she speaks.** Since 2026.12.23 she lowered her voice for two seconds whenever something else seemed to be in the room, to hear you better. On a real wall display that was nearly anything: the kitchen, the TV, or what was left of her own voice in the microphone, so she started at the right volume and then got hard to hear. Now, with **Cutting in** on **By saying her name** (the default), her volume stays as it is until she has heard her name. She still takes her own voice out of what the microphone hears, so you don't have to yell. When she's very loud and misses you, a second try no longer gets the help of a softer voice; turning that display down a little does more ([Going back and forth](docs/app/How-It-Works.md#going-back-and-forth)).
+- **By just talking** still lowers her voice for someone who talks over her, for two seconds at most, and then leaves it alone for a while. A TV or a conversation nearby can't keep her quiet.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.23)
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.23)
+
 ## 2026.12.23.2
 
 Your own Gitea can publish the voice server's image too when its runner reaches it over plain HTTP. **Nothing to update.**

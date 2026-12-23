@@ -95,53 +95,49 @@ class TalkedOver {
 }
 
 /**
- * What she does about someone speaking while she does, from the microphone without her own voice ([OwnVoice]). Like
- * anyone who's talked over, she first lowers her voice: that alone makes her name far easier to hear, and if it was
- * nothing, all that happened is a softer word or two. With [CuttingIn.TALKING], someone who keeps talking then has cut
- * in.
+ * When someone who's just talking over her has cut in ([CuttingIn.TALKING]), from the microphone without her own voice
+ * ([OwnVoice]). She first lowers her voice, as anyone would: that makes them easier to hear, and if they go on, they've
+ * cut in. If they don't, it wasn't for her: she's back at her usual volume after two seconds and stays there for a
+ * while, longer each time, so a TV or someone talking to somebody else can't keep her down.
+ *
+ * Only for that setting. When it takes her name to cut in, her volume stays as it is until she's heard it: the
+ * microphone always has something in it that isn't her, and she'd be hard to hear for no reason.
  *
  * Fed every 80 ms by [CutInListener].
  */
 class Interrupted {
     private companion object {
-        const val LOWERED = 25 // pieces she keeps her voice down after the last sign of someone: two seconds
+        const val LOWERED = 25 // pieces she keeps her voice down: two seconds
         const val SETTLED = 3 // pieces until her lower voice has reached the microphone
         const val WINDOW = 10
         const val ENOUGH = 6
-        const val MOST = 4
+        const val FIRST = 2 // pieces of talking, out of one more, that make her lower her voice
+        const val REST = 60 // pieces before she does it again when it was nothing
+        const val LONGEST_REST = 8 * REST
     }
 
-    private val signs = ArrayDeque<Boolean>()
     private val talk = ArrayDeque<Boolean>()
-    private var needed = 2
-    private var since = 0
-    private var down = 0
+    private var left = 0 // pieces until her voice comes back up
+    private var rest = 0 // pieces until she may lower it again
+    private var nextRest = REST
 
     /** Whether she should be speaking softly now. */
-    var lower = false
-        private set
+    val lower: Boolean get() = left > 0
 
-    /**
-     * One piece: whether there's more in it than her ([OwnVoice.someoneElse]), and whether the voice check hears
-     * speech in what's left without her. True when someone has clearly been talking over her for a while.
-     */
-    fun hear(someone: Boolean, voice: Boolean): Boolean {
-        signs.addLast(someone)
-        while (signs.size > needed + 1) signs.removeFirst()
-        if (signs.count { it } >= needed) {
-            if (!lower) down = 0
-            lower = true
-            since = 0
-        } else if (lower && ++since >= LOWERED) {
-            lower = false
-            talk.clear()
-            // It was nothing: she's a little harder to bother for the rest of this answer.
-            needed = minOf(needed + 1, MOST)
-        }
-        if (!lower || ++down <= SETTLED) return false
-        talk.addLast(someone && voice)
+    /** One piece: whether there's a voice in it that isn't hers. True when someone has clearly cut in. */
+    fun hear(talking: Boolean): Boolean {
+        talk.addLast(talking)
         while (talk.size > WINDOW) talk.removeFirst()
-        return talk.count { it } >= ENOUGH
+        if (left > 0) {
+            // What was said until her lower voice arrived isn't looked at.
+            if (left > LOWERED - SETTLED) talk.clear()
+            if (--left > 0) return talk.count { it } >= ENOUGH
+            talk.clear()
+            rest = nextRest
+            nextRest = minOf(2 * nextRest, LONGEST_REST)
+        } else if (rest > 0) rest--
+        else if (talk.takeLast(FIRST + 1).count { it } >= FIRST) left = LOWERED
+        return false
     }
 }
 

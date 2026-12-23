@@ -88,7 +88,7 @@ private fun listen(filter: EchoFilter, her: FloatArray, echo: FloatArray, other:
         own.remove(chunk, played, (off + start + OwnVoice.CHUNK - late + wrong).toLong())
         for (i in chunk.indices) out[start + i] = chunk[i].toFloat()
         someone += own.someoneElse
-        if (interrupted.hear(own.someoneElse, true) && cutIn < 0) cutIn = c
+        if (interrupted.hear(own.someoneElse) && cutIn < 0) cutIn = c
         lowered += interrupted.lower
     }
     return Heard(out, someone, lowered, cutIn)
@@ -166,17 +166,19 @@ fun main() {
     check(same, "while she's silent, the microphone is left as it is")
 
     val nothing = Interrupted()
-    repeat(3) { nothing.hear(true, true) }
-    check(nothing.lower, "she lowers her voice at the first sign of someone")
-    repeat(24) { nothing.hear(false, false) }
+    repeat(3) { nothing.hear(true) }
+    check(nothing.lower, "when talking over her is enough, she lowers her voice at the first sign of someone")
+    repeat(20) { nothing.hear(false) }
     check(nothing.lower, "keeps it down for a moment")
-    repeat(3) { nothing.hear(false, false) }
+    repeat(6) { nothing.hear(false) }
     check(!nothing.lower, "and goes back when it was nothing")
-    nothing.hear(true, true)
-    nothing.hear(true, true)
-    check(!nothing.lower, "after that it takes a little more")
-    val music = Interrupted()
-    check((1..60).none { music.hear(true, false) }, "a sound that isn't a voice doesn't cut in")
+    repeat(3) { nothing.hear(true) }
+    check(!nothing.lower, "after that she leaves it for a while")
+    // A TV that says something now and then, for a minute: never enough to cut in, and never what keeps her down.
+    val tv = Interrupted()
+    var soft = 0
+    check((0 until 750).none { c -> tv.hear(c % 5 < 2).also { if (tv.lower) soft++ } }, "a TV in the room doesn't cut in")
+    check(soft < 750 / 5, "or keep her voice down ($soft of 750 pieces)")
 
     if (failures > 0) {
         println("$failures check(s) failed")

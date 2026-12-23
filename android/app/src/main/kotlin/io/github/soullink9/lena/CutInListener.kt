@@ -18,10 +18,10 @@ import android.os.Looper
  * lost.
  *
  * She's talking meanwhile, right beside the microphone, so her own voice is taken out of what it hears ([OwnVoice]),
- * and she lowers it as soon as there seems to be someone ([Interrupted]). Both need to know exactly what comes out of
- * the speaker, which only Lena's own player can say ([VoicePlayer]). With the phone's voice, or a speaker elsewhere, it
- * records the way a phone call does instead, with Android's echo cancelling where the device has it, and [TalkedOver]
- * notices you. Either way her name or "stop" doesn't count while she's saying that word herself.
+ * and when talking over her is enough, she lowers it for someone who does ([Interrupted]). Taking it out needs to know
+ * exactly what comes out of the speaker, which only Lena's own player can say ([VoicePlayer]). With the phone's voice,
+ * or a speaker elsewhere, it records the way a phone call does instead, with Android's echo cancelling where the device
+ * has it, and [TalkedOver] notices you. Either way her name or "stop" doesn't count while she's saying that word herself.
  *
  * Her name goes through [WakeClaim] like any wake word, so someone calling her in another room doesn't stop her
  * here. How loud the room was is taken from before she spoke, so her own voice doesn't count as this room's noise.
@@ -36,7 +36,7 @@ class CutInListener(
     private val player: VoicePlayer?,
     /** What she's saying right now, "" while she isn't ([Speech.saying]). */
     private val saying: () -> String,
-    /** Someone seems to be talking to her, or it's being decided whether her name was meant for this display: she lowers her voice. */
+    /** Someone's talking over her, or it's being decided whether her name was meant for this display: she lowers her voice. */
     private val onSomeone: (Boolean) -> Unit,
     /** You cut in; true when you just started talking. Your voice waits in [MicRelay]. */
     private val onCutIn: (byTalking: Boolean) -> Unit,
@@ -206,14 +206,14 @@ class CutInListener(
                 main.post { onSomeone(true) }
                 continue
             }
-            val speech = voice?.hear(chunk) == true
-            val over = own != null && now.isNotEmpty() && interrupted.hear(own.someoneElse, speech)
+            if (voice == null) continue // only her name or "stop" stops her, so nothing else changes her volume
+            val speech = voice.hear(chunk)
+            val over = own != null && now.isNotEmpty() && interrupted.hear(own.someoneElse && speech)
             if (interrupted.lower != lowered) {
                 lowered = interrupted.lower
                 val lower = lowered
                 main.post { onSomeone(lower) }
             }
-            if (voice == null) continue
             lead.addLast(chunk.copyOf())
             while (lead.size > LEAD_CHUNKS) lead.removeFirst()
             if (now.isEmpty()) talked.reset()
