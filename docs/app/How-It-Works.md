@@ -133,6 +133,8 @@ Ask about something you're holding, on a phone or a tablet with a camera: "what'
 
 The first time, Android asks whether Lena may use the camera. She looks only when you ask, and the picture isn't kept ([Privacy and Security](Privacy-and-Security.md#showing-her-things)). A TV has no camera, so there she tells you to ask on a display that has one. To switch it off on a device: **Settings → Interacting with Lena → Show her things**.
 
+**A paper with dates or a list on it** (a school flyer, an invitation, an appointment card) she can take care of: "can you put this on the calendar?" She reads out what she found and asks, and after your yes the dates are on your calendar and the things to bring on your shopping list ([Papers](../home-assistant/Integration.md#papers)). Hold it so it fills most of the screen, with light on it.
+
 She can't see everything in a picture: whether food is still safe to eat, for one. Then she tells you what she sees, and what to check.
 
 It needs the model's vision file on your llama.cpp server ([Showing her things](../home-assistant/Integration.md#showing-her-things)).

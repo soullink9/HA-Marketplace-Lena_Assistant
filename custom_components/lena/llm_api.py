@@ -24,8 +24,8 @@ stories.py), when there's another room to talk with from here, call_room (a two-
 calls.py), when she takes over the household's daily habits (Configure > Taking over), taken_over_tasks, when
 there's a calendar she may write to, add_calendar_event, when there are cameras she may look at (Configure >
 Cameras), look_at_camera and, on a device with a camera of its own, look_at_this (what someone's showing her:
-showing.py). None of their names is one of Assist's, so Home Assistant gives them to the model as they are, without
-a prefix.
+showing.py) and add_from_paper (what was on a paper they showed her, once they've said yes: papers.py). None of
+their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
 Timers are Assist's own tools, there for every Lena display (an Assist satellite with timers).
 """
 
@@ -48,6 +48,7 @@ from . import (
     events,
     feeling,
     history,
+    papers,
     promises,
     seeing,
     stories,
@@ -277,6 +278,8 @@ class AddEventTool(llm.Tool):
         name in any case, times it can read, an error saying what to change).
         """
         args = tool_input.tool_args
+        if _core(hass).papers.unanswered(llm_context.device_id, current_chat_log.get()):
+            return llm.ToolResult(data={"added": None, "error": papers.NOT_YET}, error=True)
         try:
             added = await events.add_event(
                 hass,
@@ -886,16 +889,21 @@ class ShownTool(llm.Tool):
     description = (
         "Look through the camera of the display or phone they're talking to you on, at what they're holding up or "
         'pointing it at: "what\'s wrong with this plant?", "is this milk still good?", "what does this letter '
-        'say?", "help me with this homework". Use it straight away when they ask about something you\'d have to see: '
+        'say?", "help me with this homework", "can you take care of this?". Use it straight away when they ask about something you\'d have to see: '
         "the screen shows them the camera, counts down and takes one picture. Only when they ask you to look at "
         "something, never on your own and never to find out who's there. You get a description of the picture. It "
-        "isn't one of the house's cameras."
+        "isn't one of the house's cameras. A paper with dates or a list on it comes back sorted as well, to add once "
+        "they've said yes."
     )
     parameters = probatio.Schema(
         {
             probatio.Required(
                 "question", description="What they want to know, with anything they said about what they're showing"
             ): cv.string,
+            probatio.Optional(
+                "paper",
+                description="Optional. True for a flyer, invitation, appointment card, letter or list, or when they want what's on it taken care of",
+            ): cv.boolean,
         }
     )
 
@@ -905,7 +913,11 @@ class ShownTool(llm.Tool):
         """Looks, or tells her why there's no picture (closed, not allowed, a model that can't see pictures)."""
         args = checked(self, tool_input)
         try:
-            return llm.ToolResult(data=await _core(hass).showing.look(llm_context.device_id, args["question"]))
+            return llm.ToolResult(
+                data=await _core(hass).showing.look(
+                    llm_context.device_id, args["question"], args.get("paper", False), current_chat_log.get()
+                )
+            )
         except seeing.LookError as error:
             return llm.ToolResult(data={"looked": False, "error": str(error)}, error=True)
 
@@ -968,6 +980,61 @@ class CallTool(llm.Tool):
         )
 
 
+class PaperTool(llm.Tool):
+    """add_from_paper: what was on a paper someone showed her, onto the calendar and the shopping list, once they've
+    said yes (papers.py). There beside look_at_this, when there's a calendar or a list to add to.
+    """
+
+    name = "add_from_paper"
+    title = "Add what was on a paper"
+    annotations = llm.ToolAnnotations(destructive=False)
+    integration = DOMAIN
+    description = (
+        "Put what was on the paper they showed you on the calendar and the shopping list. Only after you've told them "
+        "what's on it and they've said yes. Leave out dates and things to add all of it; when they want only part of "
+        "it, give the numbers they want. Say what you added only after this succeeds."
+    )
+
+    def __init__(self, calendars: list[str]) -> None:
+        """Built per request with the calendars she may add to, as for add_calendar_event."""
+        numbers = probatio.All(cv.ensure_list, [probatio.Coerce(int)])
+        self.parameters = probatio.Schema(
+            {
+                probatio.Optional("dates", description="Optional. The numbers of the dates they want"): numbers,
+                probatio.Optional("things", description="Optional. The numbers of the things they want"): numbers,
+                **(
+                    {
+                        probatio.Optional(
+                            "calendar",
+                            description="The calendar's exact name; ask them which when there's more than one and it isn't clear",
+                        ): probatio.In(calendars)
+                    }
+                    if calendars
+                    else {}
+                ),
+            }
+        )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Adds it, or tells her why not (nobody has said yes yet, no paper, which calendar)."""
+        args = checked(self, tool_input)
+        try:
+            return llm.ToolResult(
+                data=await _core(hass).papers.add(
+                    llm_context.device_id,
+                    current_chat_log.get(),
+                    llm_context.context,
+                    args.get("dates"),
+                    args.get("things"),
+                    args.get("calendar"),
+                )
+            )
+        except papers.PaperError as error:
+            return llm.ToolResult(data={"added": None, "error": str(error)}, error=True)
+
+
 class LenaAPI(llm.API):
     """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
     character, her context and her own tools (see the top of this file for how the two fit together).
@@ -1006,6 +1073,8 @@ class LenaAPI(llm.API):
             tools.append(LookTool(cameras))
         if core.showing.can_look(llm_context.device_id):
             tools.append(ShownTool())
+            if core.papers.can_add():
+                tools.append(PaperTool(sorted(events.writable_calendars(self.hass))))
         calendars = sorted(events.writable_calendars(self.hass))
         if calendars:
             tools.append(AddEventTool(calendars))

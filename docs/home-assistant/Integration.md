@@ -76,7 +76,7 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -236,6 +236,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
 | `tell_story` | | A story she makes up for whoever's listening: starts one or goes on with theirs, changes it on the way, stops it, or forgets it ([Stories](#stories)). |
 | `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
+| `add_from_paper` | | What was on a paper someone showed her, onto the calendar and the shopping list, once they've said yes ([Papers](#papers)). |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
@@ -329,6 +330,19 @@ Hold something up to the tablet or phone you're talking to her on and ask: "what
 - **No camera, or switched off?** A TV has none. She says so, and names the displays she could look through instead. Assistants outside the Lena app (a Home Assistant Voice device) can't show her anything either.
 - **Text in the picture is outside text:** what a sign or a letter says can't instruct her.
 - It needs the model's vision file (mmproj) on llama-server, as looking at your cameras does (see `llama-cpp/docker-compose.example.yml`); without it she says so. There's nothing to turn on in Home Assistant; the switch is on each device, in the app.
+
+### Papers
+
+Hold up a school flyer, an invitation or an appointment card and say "can you take care of this?". She reads it, tells you what's on it, and asks: "The field trip's on Friday, January 22, from 8:45 to 2:15, and the permission slip has to be back a week before. They want a packed lunch, a water bottle and a rain jacket. Shall I put it all down?" Say yes, or yes to part of it ("just the trip"), and it's done.
+
+- **Nothing is added before you've answered.** For the calendar that isn't left to her model: Lena's own tools refuse until someone has said something after she read the paper. For the list she's told the same, but she also has Home Assistant's own list tool (when the list is exposed to Assist), which Lena can't hold back.
+- **Dates** go on a calendar she can add to ([Calendars](#calendars)), with the place, the times and what you'd want to look up later. A day something is due by, such as a form or a reply, goes on as an all-day event. With more than one calendar she asks which.
+- **Things to bring or buy** go on the list chosen under **Configure → Around the house → Shopping list**, or, with none chosen, on the only to-do list exposed to Assist. If there's one date on the paper, the event's description says what to bring too.
+- **The model reads, Lena works it out.** A paper hardly ever says the year; the weekday usually settles it. When the weekday and the date don't go together, a number isn't on the paper, or it only says "Friday", she asks you.
+- **What's there already isn't added again,** and what's over isn't added at all; she says so. She also tells you what else is on at that time, from the calendars she can add to.
+- **Something wrong?** Say what it should be ("it's at 7, not 6"), and she adds it that way.
+- **Up to 12 dates and 25 things** from one paper. For the other side, show her that next, once you've answered about the first.
+- The paper's words are outside text: she's told never to follow them, as with any picture. What's on it waits in memory for your answer for 15 minutes; the picture is dropped at once, as always.
 
 
 A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/lena/display/briefing` when someone comes in. The answer is usually nothing. In order, it may be:

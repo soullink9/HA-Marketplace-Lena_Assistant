@@ -69,6 +69,7 @@ from .const import (
 from .duties import Duties
 from .emergency import Emergency
 from .hub import Hub
+from .papers import Papers
 from .promises import Promises
 from .replies import as_dict, as_str
 from .rough_days import SOFTLY, RoughDays
@@ -181,6 +182,7 @@ class LenaCore:
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
         self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
+        self.papers = Papers(hass, self)  # a flyer or appointment card they showed her, until they've said yes or no
         self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
         self.calls = Calls(hass, self)  # two displays talking with each other
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
@@ -714,6 +716,8 @@ class LenaCore:
             parts.append(seen)
         if talking:
             parts.append(self.showing.context(device_id))
+            if paper := self.papers.context(device_id):
+                parts.append(paper)
         parts.append(brain.describe(self.feelings, self.catalog, with_reasons, still))
         if snoozes := self.snoozes():
             parts.append(brain.snoozed_line(snoozes))

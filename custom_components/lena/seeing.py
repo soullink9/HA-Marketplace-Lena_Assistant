@@ -522,6 +522,24 @@ async def describe_picture(
     through the llama.cpp server's own address and API key. The picture goes nowhere else and isn't kept. Raises
     LookError, in words she can pass on.
     """
+    data = base64.b64encode(picture).decode("ascii")
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": instructions},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": f"The question: {question}"},
+                {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{data}"}},
+            ],
+        },
+    ]
+    return await ask_model(hass, messages, LOOK_SECONDS)
+
+
+async def ask_model(hass: HomeAssistant, messages: list[dict[str, Any]], seconds: float, **more: Any) -> str:
+    """llama-server's answer to one request about a picture, or about what was on one (papers.py). [more] goes into
+    the request as it is. Raises LookError, in words she can pass on.
+    """
     found = assistant.vision_server(hass)
     if found is None:
         _LOGGER.warning("Couldn't look at a picture: no llama.cpp conversation agent ticks Lena")
@@ -531,7 +549,6 @@ async def describe_picture(
     base = str(server.get("base_url") or "").rstrip("/").removesuffix("/v1")
     key = server.get(CONF_API_KEY)
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    data = base64.b64encode(picture).decode("ascii")
     body = {
         "model": model,
         "max_tokens": LOOK_MAX_TOKENS,
@@ -539,23 +556,15 @@ async def describe_picture(
         # turns it off for this request only; the server's own setting, for everything else, stays as it is.
         "reasoning_effort": "none",
         "temperature": 0.2,
-        "messages": [
-            {"role": "system", "content": instructions},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": f"The question: {question}"},
-                    {"type": "image_url", "image_url": {"url": f"data:{content_type};base64,{data}"}},
-                ],
-            },
-        ],
+        "messages": messages,
+        **more,
     }
     try:
         async with async_get_clientsession(hass).post(
             f"{base}/v1/chat/completions",
             json=body,
             headers=headers,
-            timeout=aiohttp.ClientTimeout(total=LOOK_SECONDS),
+            timeout=aiohttp.ClientTimeout(total=seconds),
         ) as response:
             answer = await response.json(content_type=None)
             status = response.status

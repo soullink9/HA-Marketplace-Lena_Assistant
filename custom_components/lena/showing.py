@@ -10,7 +10,8 @@ Only ever because someone asked, on the device they asked on:
 3. The app shows its camera on the whole screen, with a sign that it's on and a countdown, takes one picture,
    closes the camera and sends the picture (POST /api/lena/show/<look>, LenaShownView), or says why there's none.
 4. llama-server, the one her agent already uses, says what the picture shows (seeing.describe_picture), and she
-   answers from its words.
+   answers from its words. What's on a paper (a flyer, an appointment card) is sorted too, so its dates and things
+   can be added once they've said yes (papers.py).
 
 The picture is only ever in memory, here and in the app, and is dropped as soon as it's been described. It goes to
 nobody but that llama-server. What a picture can't settle (whether food is safe, what a pill is) is said along with
@@ -27,10 +28,11 @@ from typing import TYPE_CHECKING, Any
 import uuid
 
 from aiohttp import web
+from homeassistant.components.conversation.chat_log import ChatLog
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
-from . import access, assistant, seeing
+from . import access, assistant, papers, seeing
 from .displays import display_id_of, displays
 from .runtime import loaded_core
 from .seeing import LookError
@@ -92,7 +94,9 @@ NOTE = (
 CAN_SEE = (
     "You can see what someone shows you on this device (look_at_this opens its camera). When they ask about "
     "something in their hands or in front of them, look before you answer: don't say you can't see, and don't ask "
-    "them to describe it."
+    'them to describe it. When they say "this" and you haven\'t been talking about anything it could be ("can you '
+    'handle this?", "what\'s this?", "put this on the calendar"), they\'re holding it up: look, don\'t ask what '
+    "they mean."
 )
 
 
@@ -209,9 +213,13 @@ class Showing:
 
     # ---- Her side ----------------------------------------------------------------------------
 
-    async def look(self, device_id: str | None, question: str) -> dict[str, Any]:
-        """What someone's showing her on [device_id], in llama-server's words. Raises LookError, in words she can
-        pass on, when there's no camera, no picture, or no model that can look.
+    async def look(
+        self, device_id: str | None, question: str, paper: bool = False, log: ChatLog | None = None
+    ) -> dict[str, Any]:
+        """What someone's showing her on [device_id], in llama-server's words. With [paper], or when there's a day on
+        it, what's on it is sorted for the calendar and the shopping list too (papers.py); [log] is the conversation
+        they're having. Raises LookError, in words she can pass on, when there's no camera, no picture, or no model
+        that can look.
         """
         if device_id is None or not self.can_look(device_id):
             raise LookError("The device you're talking through has no camera you can use")
@@ -224,7 +232,12 @@ class Showing:
         # Outside text, like a camera's: without quote marks that could close the quote. Its lines stay, since
         # they're how a letter or an exercise is laid out.
         lines = (" ".join(line.split()) for line in text.replace("«", "").replace("»", "").splitlines())
-        return {"sees": f"«{'\n'.join(line for line in lines if line)[:MOST_TEXT]}»", "note": NOTE}
+        text = "\n".join(line for line in lines if line)[:MOST_TEXT]
+        seen: dict[str, Any] = {"sees": f"«{text}»", "note": NOTE}
+        sort_it = paper or papers.looks_dated(text)
+        if sort_it and (sorted_out := await self.core.papers.read(device_id, text, log)):
+            seen |= sorted_out  # with its own note: what a picture can't settle about food isn't the point here
+        return seen
 
     async def _picture(self, device_id: str) -> bytes:
         """One picture from the device's camera, taken now."""

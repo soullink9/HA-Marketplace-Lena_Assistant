@@ -29,6 +29,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── simple_commands.py         lights, timers and lists by voice while her AI server is down or busy
 │   ├── tts.py, feeling.py         Lena Voice: her voice with feeling in front of the everyday one, and how she sounds when
 │   ├── events.py                  adding calendar events (her tool and lena.add_event)
+│   ├── papers.py                  a flyer or appointment card someone shows her: sorting it, checking it, adding it after a yes (add_from_paper)
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)
 │   ├── history.py                 the house's history from the recorder (house_history, lena.history)
 │   ├── displays.py, hub.py        displays registering and syncing: what's asked of each, what each reports
@@ -148,7 +149,7 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | An entity ID the integration creates | The [integration](../home-assistant/Integration.md) and [installation](../home-assistant/Installation.md) pages, and `DEFAULT_MEMORY_LIST` in the app's `Prefs.kt` |
 | What `/api/lena/context` returns | `view.py`, `HomeAssistant.kt` in the app, and the [integration](../home-assistant/Integration.md) page |
 | How `forget_fact` and `update_fact` pick a memory (only when it's clear) | `find_memory` in `brain.py` |
-| How calendar events are added | `events.py` (shared by `add_calendar_event` and `lena.add_event`), `services.yaml` and `strings.json`, and [Calendars](../home-assistant/Integration.md#calendars) |
+| How calendar events are added | `events.py` (shared by `add_calendar_event`, `lena.add_event` and `papers.py`), `services.yaml` and `strings.json`, and [Calendars](../home-assistant/Integration.md#calendars) |
 | Her agent's context window (`CONTEXT_WINDOW` in `assistant.py`) | `LLAMA_ARG_CTX_SIZE` in `llama-cpp/docker-compose.example.yml` (`tools/check.py` checks it's at least as big), the setup text in `strings.json` and `translations/en.json`, and [Personality](../personality/Personality.md) and [Performance tuning](../home-assistant/Performance-Tuning.md) |
 | The version | One version for the whole project: `versionName` in `android/app/build.gradle.kts` (and a higher `versionCode`), `version` in the integration's `manifest.json`, and a section in `CHANGELOG.md`. `tools/check.py` checks they match (the list is `project_versions` in `scripts/release_notes.py`), and the release workflows check the tag against them. |
 | A setting in the app | `Settings` and `Prefs` in `Prefs.kt` (its default comes from `Defaults.kt`, written from `adjustments/defaults.env` by `tools/defaults.py`; add an entry to its `SETTINGS` for a new one), its page in `SettingsActivity.kt`, a line in that file's `findable` list (so **Search settings** finds it), and the [app guide](../app/How-It-Works.md#settings) |
