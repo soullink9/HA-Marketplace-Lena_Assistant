@@ -47,6 +47,9 @@ ANNOUNCE_SECONDS = 60
 KINDS = ("timer", "alarm", "reminder")
 # What a display can be doing, in the words of Home Assistant's Assist satellite states.
 PHASES = ("idle", "listening", "processing", "responding")
+# How long a phone counts as being in the car after it last said so: it says so before each question there, so one
+# that lost its connection on the way isn't still in the car an hour later.
+CAR_SECONDS = 15 * 60
 
 
 class TargetError(ValueError):
@@ -78,6 +81,7 @@ class Reported:
     seen: float = 0.0
     wake_word: str | None = None  # the phrase it listens for (WakePhrase name), or None when it doesn't listen
     phase: str | None = None  # what it's doing: idle, listening, processing or responding (PHASES)
+    place: str | None = None  # brain.WATCH or brain.CAR: with someone rather than in a room (with_them)
     wall: bool = False  # a wall display, which syncs every few seconds while it shows her (OFFLINE_SECONDS)
 
 
@@ -225,6 +229,7 @@ class Hub:
         wake_word: str | None = None,
         phase: str | None = None,
         wall: bool = False,
+        place: str | None = None,
     ) -> None:
         """A display's own list, volume, wake word and what it's doing, as it just reported them. A change
         in what it's doing goes to its Assist satellite at once (SIGNAL_PHASE), so a light can follow it.
@@ -233,7 +238,7 @@ class Hub:
         is unavailable until it does. Phones sync only after an answer, so they're never marked.
         """
         before = self.reported.get(device_id)
-        self.reported[device_id] = Reported(countdowns, volume, time.time(), wake_word, phase, wall)
+        self.reported[device_id] = Reported(countdowns, volume, time.time(), wake_word, phase, place, wall)
         if phase is not None and (before is None or before.phase != phase):
             async_dispatcher_send(self.hass, SIGNAL_PHASE, device_id, phase)
         if cancel := self._quiet_timers.pop(device_id, None):
@@ -270,6 +275,16 @@ class Hub:
         someone's own phone.
         """
         return device_id is not None and self.reported.get(device_id, Reported()).wall
+
+    @callback
+    def with_them(self, device_id: str | None) -> str | None:
+        """Where someone has this device with them, as its app last said: brain.WATCH on their wrist, brain.CAR for a
+        phone answering their car, None for anything in a room.
+        """
+        reported = self.reported.get(device_id) if device_id else None
+        if reported is None or (reported.place == brain.CAR and time.time() - reported.seen > CAR_SECONDS):
+            return None
+        return reported.place
 
     def _name(self, device_id: str) -> str:
         """A display's name, for the log."""
@@ -311,8 +326,9 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo"}: a display reports what it has and what it's doing (and the photo its slideshow shows, as
-    its address on Home Assistant), and collects what it's been asked to do.
+    "phase", "photo", "place"}: a display reports what it has and what it's doing (and the photo its slideshow shows,
+    as its address on Home Assistant; and "watch" or "car" when it's with someone rather than in a room), and
+    collects what it's been asked to do.
     Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency"}: quiet is true while it's a bedroom
     at night, voices while it's a wall display that should say whose voice it hears (speaker.py), and emergency is
     what a wall display fills its screen with and says in one (emergency.py), else null.
@@ -364,6 +380,7 @@ class LenaSyncView(HomeAssistantView):
             str(wake) if isinstance(wake, str) and wake else None,
             phase if phase in PHASES else None,
             body.get("wall") is True,
+            place if (place := body.get("place")) in brain.PLACES else None,
         )
         photo = body.get("photo")
         core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)

@@ -28,6 +28,7 @@ Talking to Lena is a conversation: quicker answers, and you can cut in. She spea
 - **She can shut the water off in a leak.** Choose the valve under **Configure → Emergencies → Water shut-off in a leak**; without one she only tells everyone. She checks that it closed, says so, and never opens it again herself ([Shutting the water off](docs/home-assistant/Integration.md#shutting-the-water-off)).
 - **She keeps her hands off** locks, doors, the garage and every other valve, and switches nothing at all with gas about. Your own automation can act on the new `lena_emergency` event.
 - **Rehearse it** with the action **Lena: Rehearse an emergency**: all of it for real, called a rehearsal each time, and afterwards a list of who was reached and what's missing. Do it once with your phones on silent: each phone has to allow this once ([Calling the phones](docs/home-assistant/Integration.md#calling-the-phones)).
+- **She comes with you.** What you were talking about at home, she still knows on your watch or in the car, and the other way round when you come home. It's the last few things you both said, for three hours, and only ever with the same person; from room to room stays a new conversation ([She comes with you](docs/home-assistant/Integration.md#she-comes-with-you)).
 - **Releases are named with a lowercase v** (`v2026.12.23`), like their tags.
 
 ### What to update

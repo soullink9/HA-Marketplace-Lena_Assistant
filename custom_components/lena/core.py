@@ -78,6 +78,7 @@ from .takeover import TakeOver
 from .talking import Talking
 from .thinking import Thinking
 from .wake import Arbiter
+from .with_you import WithYou
 
 _LOGGER = logging.getLogger(__name__)
 FEELINGS_FILE = Path(__file__).parent / "feelings.yaml"
@@ -170,6 +171,7 @@ class LenaCore:
         self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
+        self.with_you = WithYou(self)  # one conversation from home to your watch or car, and back
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
@@ -691,6 +693,8 @@ class LenaCore:
         wake, bed = self._wake_bed()
         if manner := brain.room_manner(area, self.is_bedroom(area_id), now, wake, bed):
             right_now += "\n" + manner
+        if place := self.hub.with_them(device_id):
+            right_now += "\n" + brain.with_them_line(place, person, person is not None and person not in home)
         for line in self.routines.late_lines(now):
             right_now += "\n" + line
         still = brain.afterglow_line(self.glows, now) if with_reasons else ""
@@ -994,6 +998,7 @@ class LenaCore:
         if len(lasting := brain.lingering(self.glows, dt_util.now())) != len(self.glows):
             self.glows = lasting
             self._changed()
+        self.with_you.forget_old()
         self.apply(change, "hourly")
 
     @callback

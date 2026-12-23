@@ -64,7 +64,7 @@ Checking happens when you open the Updates page or tap **Check for updates**, an
 
 All of it stays on the phone. Lena turns off Android backups and phone-to-phone transfer for all of its data, so your token never reaches Google's cloud or a new phone. Uninstalling Lena deletes everything.
 
-What you say to her goes to Home Assistant's Assist like any other voice assistant conversation. Home Assistant keeps a conversation only a few minutes after its last message; the app keeps none.
+What you say to her goes to Home Assistant's Assist like any other voice assistant conversation. Home Assistant keeps a conversation only a few minutes after its last message; the app keeps none. The Lena integration keeps each person's last conversation for three hours, in memory only and never on disk, so it can be [carried on from a watch or the car](../home-assistant/Integration.md#she-comes-with-you).
 
 ## Who can make Lena send a prompt
 

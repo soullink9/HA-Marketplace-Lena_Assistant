@@ -30,6 +30,7 @@ from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
+from homeassistant.components.conversation.chat_log import current_chat_log
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
@@ -816,9 +817,13 @@ class LenaAPI(llm.API):
         # Someone's talking to her: her model answers them before writing anything ahead (briefing.py).
         core.briefings.hold(core)
         context = core.context(person=person, device_id=llm_context.device_id, talking=True)
+        # What they were just talking about with her somewhere else, when they've come along with it (with_you.py).
+        # Only here: her context over HTTP (view.py) never has what was said.
+        log = current_chat_log.get()
+        carried = core.with_you.begins(person, llm_context.device_id, log) if log is not None else ""
         # Her character right after the line saying it's her; the reminder last: it only works there (see
         # HOUSE_REMINDER in brain.py).
-        parts = [WHO_YOU_ARE, core.character, SPOKEN, context, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
+        parts = [WHO_YOU_ARE, core.character, SPOKEN, context, carried, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
         prompt = "\n\n".join(part for part in parts if part)
         return llm.APIInstance(
             api=self,

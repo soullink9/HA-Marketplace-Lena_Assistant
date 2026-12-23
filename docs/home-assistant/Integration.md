@@ -71,6 +71,7 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today (Configure → Routines);
    - what she takes care of in the house (Configure → Taking over): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
+   - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
 4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
@@ -233,7 +234,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
-Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
+Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there, and whether they're a watch or a phone in the car. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
 
 ## Rooms and household
 
@@ -265,6 +266,17 @@ Then, when you ask her something on a wall display, she knows it's you:
 **It stays in your house.** The display works out the voiceprint itself, and the recording isn't kept. A voiceprint is a few hundred numbers saying what a voice is like; it can't be turned back into speech. They're kept in Home Assistant's private storage, her model never sees them, and they're in no diagnostics. They're deleted when someone picks **Forget** in the app, when the setting is turned off, and when Lena is removed. They are in Home Assistant's own backups while she knows a voice.
 
 **Ask people first.** Everyone teaches her their own voice, or nobody does: a guest or a child is only recognized if they (and a parent) want to be, and everyone else is simply "not sure". In some places a voiceprint counts as biometric data with rules of its own.
+
+## She comes with you
+
+Start talking to her at home, carry on from your watch or in the car, and she still knows what you were talking about: "and Saturday?" makes sense to her there. It works the other way round too, when you come home. There's nothing to turn on; you need the Lena app on your watch or phone.
+
+- **What comes along** is the last few things you both said in your last conversation, for three hours after its last word. She also knows you're on a watch or in the car, keeps it short there, and knows from Home Assistant whether you're home, so "is the garage closed?" is about the house you've left.
+- **Only from or to a watch or the car.** One room to the next stays a new conversation.
+- **Only with the same person.** Your watch and your phone are yours, so there it's the person whose Home Assistant user they're signed in with. A shared wall display is everyone's: what you say there comes along when she [knows your voice](#whos-talking), or when you're the only person home and nobody is listed under **Also in the household**. When she can't tell, nothing comes along.
+- **Kept in memory only,** one conversation per person. It's gone after three hours, or when Home Assistant restarts.
+
+Give everyone's watch and phone their own Home Assistant user. If two people's phones are signed in as the same user, she takes them for the same person.
 
 ## Cameras
 
