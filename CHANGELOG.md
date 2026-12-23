@@ -1,7 +1,5 @@
 # Changelog
 
-Everything in this repository (the Android app and the Home Assistant integration; before 0.7.0 also the Open WebUI filter and tool, the Modelfile and the voice bridge) shares one version. Newest first. Versions are release dates (`2026.12.5`, and `2026.12.5.2` for a second release that day), as Home Assistant's are; until 0.7.2 they were 0.x numbers.
-
 ## [Unreleased]
 
 Talking to Lena is a conversation: quicker answers, and you can cut in. She speaks in time or not at all, keeps promises, knows whose turn it is, asks on your phone, is gentler on a bad day, takes charge in an emergency, looks at what you show her, comes with you to your watch and the car, can speak with feeling, and starts thinking for herself. She knows people by their voice, if you want that. **Update the integration and the app.**
