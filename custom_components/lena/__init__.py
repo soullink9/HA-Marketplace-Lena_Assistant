@@ -47,6 +47,7 @@ PLATFORMS = [
     Platform.SENSOR,
     Platform.SWITCH,
     Platform.TODO,
+    Platform.TTS,
 ]
 
 # Lena is set up in the UI only; nothing in configuration.yaml.

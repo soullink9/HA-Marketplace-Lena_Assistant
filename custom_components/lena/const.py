@@ -25,6 +25,10 @@ CONF_LOCAL_WEATHER = "local_weather"
 CONF_TIDY_TASK = "memory_tidy_task"
 # Recognizing people by their voice (Configure > Who's talking; speaker.py). Off until it's turned on.
 CONF_VOICES = "know_voices"
+# Her voice with feeling (Configure > Her voice with feeling; tts.py): an expressive text-to-speech engine, off until
+# one is chosen, and the ordinary one that speaks when it can't.
+CONF_FEELING_VOICE = "feeling_voice"
+CONF_EVERYDAY_VOICE = "everyday_voice"
 # Rooms and household (Configure > Rooms and household).
 CONF_BEDROOMS = "bedrooms"
 CONF_ENTRANCES = "entrances"
@@ -105,6 +109,7 @@ SECTIONS = {
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
     "cameras": (CONF_SEEING, CONF_LOOK_CAMERAS),
     "access": (CONF_ACCESS_USERS,),
+    "her_voice": (CONF_FEELING_VOICE, CONF_EVERYDAY_VOICE),
     "voice_assistant": (CONF_ASSISTANT_SET_UP, CONF_ASSISTANT_SERVER, CONF_ASSISTANT_MODEL, CONF_QUICK_ANSWERS),
 }
 

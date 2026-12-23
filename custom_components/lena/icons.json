@@ -39,6 +39,11 @@
       "memory": {
         "default": "mdi:head-heart-outline"
       }
+    },
+    "tts": {
+      "voice": {
+        "default": "mdi:waveform"
+      }
     }
   },
   "services": {

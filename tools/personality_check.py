@@ -25,7 +25,8 @@ which should be CONTEXT_WINDOW. --no-reminder leaves the reminder out.
 It also times how long she takes to her first word, tools included, and gives the middle of all of them at the
 top. --quick asks the way her spoken answers do (custom_components/lena/talking.py): without the model thinking
 first. Run it with and without --quick to see what that saves with your model and graphics card, and whether she
-still uses her tools and sounds like herself.
+still uses her tools and sounds like herself. --sounds adds the line that lets her laugh and sigh in what's spoken
+to her, as while her voice with feeling is on (docs/voice/Chatterbox.md): most answers should have none of them.
 
 Nothing here touches a real house: when she uses a tool, the script answers for it (everything works,
 except the living room curtains, which never answer, to see how she reports a failure) and writes down
@@ -105,6 +106,13 @@ WHO_YOU_ARE = (
 ASSIST_HEADER = 'Follow these instructions for tools from "assist" (intent__HassTurnOn, intent__HassTurnOff):'
 LENA_HEADER = 'Follow these instructions for tools from "lena" (record_feeling):'
 SPOKEN = "You're talking through Home Assistant, so your replies are usually spoken aloud through the house's speakers."
+# The line about her laughs and sighs, sent while her voice with feeling is on (SOUNDS_LINE in the integration's
+# feeling.py), in the same words: tools/check.py fails if the two differ.
+SOUNDS = (
+    "Your voice can make a few sounds. When one really comes over you, write it in square brackets where it happens: "
+    "[laugh], [chuckle], [sigh], [gasp] or [groan]. Most replies have none, and never more than one. No other sounds, "
+    "and no stage directions."
+)
 
 # The pretend tools, shaped and named like the ones Home Assistant 2026.12 gives her.
 TOOLS = [
@@ -347,6 +355,11 @@ def main() -> int:
         action="store_true",
         help="Ask without the model thinking first, as the integration does for what's spoken to her",
     )
+    parser.add_argument(
+        "--sounds",
+        action="store_true",
+        help="Let her laugh and sigh in what's spoken to her, as with her voice with feeling on",
+    )
     args = parser.parse_args()
     base = args.url.rstrip("/")
     places = [Path(args.character)] if args.character else list(CHARACTER_PLACES)
@@ -378,6 +391,7 @@ def main() -> int:
         f"- Her character: {found}",
         "- The integration's reminder (Before you answer): " + ("left out" if args.no_reminder else "sent, last"),
         "- Thinking first: " + ("off, as for her spoken answers (--quick)" if args.quick else "as llama-server is set"),
+        "- Laughs and sighs: " + ("asked for when spoken to (--sounds)" if args.sounds else "not mentioned"),
     ]
     summary = len(lines)  # where the time to her first word goes, once it's known
     lines.append("")
@@ -385,7 +399,9 @@ def main() -> int:
     for number, (title, spoken, question) in enumerate(QUESTIONS, start=1):
         # Assist's part first, then hers, as Home Assistant joins the two APIs her agent ticks.
         parts = [INSTRUCTIONS, ASSIST_HEADER + "\n" + HOME, LENA_HEADER + "\n" + WHO_YOU_ARE, character]
-        parts += ([SPOKEN] if spoken else []) + [RIGHT_NOW, FEELINGS]
+        parts += [SPOKEN] if spoken else []
+        parts += [SOUNDS] if spoken and args.sounds else []
+        parts += [RIGHT_NOW, FEELINGS]
         parts += [] if args.no_reminder else [HOUSE_REMINDER]
         print(f"{number}/{len(QUESTIONS)} {title}...", flush=True)
         lines += [f"## {number}. {title}" + (" (spoken)" if spoken else ""), "", f"**Asked:** {question}", ""]

@@ -558,6 +558,11 @@ data class VoiceTone(val speed: Float = 1f, val pitch: Float = 1f) {
 interface Mouth {
     /** Set before [say]; neutral unless "Her voice follows her mood" is on. */
     var tone: VoiceTone
+    /**
+     * Whether she says it the way she feels, with her voice with feeling when it's on ([FeelingVoice]). Off unless it's
+     * set before speaking, so what has to be plain and quick is said with the ordinary voice.
+     */
+    var withFeeling: Boolean
     /** Told each piece of what she's saying as it starts to sound, for how much of it was heard ([Speech]). */
     var onPiece: ((String) -> Unit)?
     /** Speaks the text and returns when she's finished (or was stopped). */
@@ -608,6 +613,11 @@ private fun pieces(text: String): List<String> {
     return out
 }
 
+/** How her voice with feeling should sound here because of the room: hushed in a bedroom at night, else as she feels. */
+private object NightVoice {
+    val now: String? get() = if (Loudness.roomWantsQuiet) "night" else null
+}
+
 /**
  * Home Assistant's text-to-speech on this device (Her voice → Home Assistant's voice): the voice its voice
  * assistants use (Piper, Home Assistant Cloud...), made there and played here, so she sounds the same on
@@ -628,24 +638,35 @@ class HaMouth(
     private var player: MediaPlayer? = null
     private var hushed = false
     override var tone = VoiceTone()
+    override var withFeeling = false
     override var onPiece: ((String) -> Unit)? = null
 
+    /** Her voice with feeling, while that's the one speaking; then how she sounds is its business, not [tone]'s. */
+    private var feeling: String? = null
+
     /** The chosen voice, or Home Assistant's first when none is chosen. */
-    private suspend fun engine(): String = voice.ifBlank { ha.voices().firstOrNull()?.entityId }
-        ?: throw IllegalStateException("Home Assistant has no text-to-speech set up (Settings → Voice assistants).")
+    private suspend fun engine(): String {
+        feeling = if (withFeeling) ha.feelingVoice(voice) else null
+        return feeling ?: voice.ifBlank { ha.voices().firstOrNull()?.entityId }
+            ?: throw IllegalStateException("Home Assistant has no text-to-speech set up (Settings → Voice assistants).")
+    }
+
+    /** One piece as audio: with her [VoiceSounds] in her voice with feeling, without them in any other. */
+    private suspend fun speech(engine: String, piece: String): ByteArray =
+        if (feeling != null) ha.speech(engine, piece, NightVoice.now) else ha.speech(engine, VoiceSounds.without(piece))
 
     /**
      * Speaks a reply piece by piece: while one piece plays, the next is already being turned into audio, so
      * long replies start quickly and don't pause between sentences.
      */
     override suspend fun say(text: String) = coroutineScope {
-        val parts = pieces(text)
+        val parts = pieces(text).filter { VoiceSounds.without(it).isNotBlank() }
         if (parts.isEmpty()) return@coroutineScope
         val engine = engine()
-        var next = async { ha.speech(engine, parts[0]) }
+        var next = async { speech(engine, parts[0]) }
         for (i in parts.indices) {
             val audio = next.await()
-            if (i + 1 < parts.size) next = async { ha.speech(engine, parts[i + 1]) }
+            if (i + 1 < parts.size) next = async { speech(engine, parts[i + 1]) }
             play(audio, parts[i])
         }
     }
@@ -669,8 +690,8 @@ class HaMouth(
                     p.prepare()
                     if (hushed) p.setVolume(HUSHED, HUSHED)
                     p.start()
-                    onPiece?.invoke(piece)
-                    if (!tone.neutral) runCatching { p.playbackParams = PlaybackParams().setSpeed(tone.speed).setPitch(tone.pitch) }
+                    onPiece?.invoke(VoiceSounds.without(piece))
+                    if (!tone.neutral && feeling == null) runCatching { p.playbackParams = PlaybackParams().setSpeed(tone.speed).setPitch(tone.pitch) }
                     cont.invokeOnCancellation { runCatching { p.stop() } }
                 }
             }
@@ -689,7 +710,7 @@ class HaMouth(
         val engine = engine()
         val audio = Channel<Pair<String, Deferred<ByteArray>>>(Channel.UNLIMITED)
         launch {
-            for (piece in pieces) audio.send(piece to async { ha.speech(engine, piece) })
+            for (piece in pieces) if (VoiceSounds.without(piece).isNotBlank()) audio.send(piece to async { speech(engine, piece) })
             audio.close()
         }
         for ((piece, sound) in audio) play(sound.await(), piece)
@@ -718,6 +739,7 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
 
     private val ready = CompletableDeferred<Boolean>()
     override var tone = VoiceTone()
+    override var withFeeling = false // it has only the one voice
     override var onPiece: ((String) -> Unit)? = null
     private val tts = TextToSpeech(context.applicationContext) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
 
@@ -728,7 +750,7 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
     /** Speaks with the phone's engine at her tone's speed and pitch, waiting for the utterance to finish. */
     override suspend fun say(text: String) {
         if (!ready.await()) return
-        for (part in pieces(text)) speakPiece(part)
+        for (part in pieces(VoiceSounds.without(text))) speakPiece(part)
     }
 
     /** Speaks each piece as it's written, in order. */
@@ -737,7 +759,7 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
             pieces.consumeEach { } // nothing to speak with: let the reply finish
             return
         }
-        for (piece in pieces) speakPiece(piece)
+        for (piece in pieces) VoiceSounds.without(piece).let { if (it.isNotBlank()) speakPiece(it) }
     }
 
     /** One piece, at her tone's speed and pitch, returning when it's been said (or skipped on an error). */
@@ -827,12 +849,15 @@ suspend fun <T> withEmergencyFocus(context: Context, block: suspend () -> T): T 
  */
 class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String, private val voice: String) : Mouth {
     override var tone: VoiceTone = VoiceTone()
+    override var withFeeling = false
     override var onPiece: ((String) -> Unit)? = null
 
     override suspend fun say(text: String) {
-        if (text.isBlank()) return
-        ha.speak(voice, speaker, text)
-        onPiece?.invoke(text)
+        val plain = VoiceSounds.without(text)
+        if (plain.isBlank()) return
+        val feeling = if (withFeeling) ha.feelingVoice(voice) else null
+        if (feeling != null) ha.speak(feeling, speaker, text, NightVoice.now) else ha.speak(voice, speaker, plain)
+        onPiece?.invoke(plain)
         // Wait for it to start (the voice is made first), then to finish.
         var started = false
         val begin = System.currentTimeMillis()

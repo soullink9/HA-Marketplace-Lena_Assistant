@@ -189,6 +189,7 @@ class LenaCore:
         }
         self.welcomes: dict[str, datetime] = {}  # people who just came home, to welcome (briefing.py)
         self.away_since: dict[str, datetime] = {}  # when they left, for "while you were out"
+        self.talking_on: tuple[str | None, datetime] | None = None  # the device she was last spoken to on, and when
         self.tidied: datetime | None = None  # when she last tidied her memory
         self.memory_backup: dict[str, Any] | None = None  # {"at", "items"}: the list before her last tidy
         self._rng = random.Random()
@@ -781,8 +782,11 @@ class LenaCore:
         )
 
     @callback
-    def talked(self, person: str | None) -> None:
-        """Notes that [person] is talking to her now, for "you last talked yesterday evening"."""
+    def talked(self, person: str | None, device_id: str | None = None) -> None:
+        """Notes that [person] is talking to her now, for "you last talked yesterday evening", and through which
+        device, for how her answer should sound there (tts.py).
+        """
+        self.talking_on = (device_id, dt_util.utcnow())
         if not person:
             return
         talks = self.presence["talks"]
@@ -814,6 +818,11 @@ class LenaCore:
         area_id, _ = self.area_of(device_id)
         wake, bed = self._wake_bed()
         return brain.quiet_now(self.is_bedroom(area_id), dt_util.now(), wake, bed)
+
+    def outside_waking_hours(self) -> bool:
+        """Whether the house is asleep: after her wind-down time and before her wake-up time."""
+        wake, bed = self._wake_bed()
+        return not brain.awake_hours(dt_util.now(), wake, bed)
 
     def todays_hers(self) -> dict[str, Any] | None:
         """Today's opinion or running joke of hers (one a day, rotated: brain.pick_hers), marked as offered

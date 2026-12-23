@@ -227,6 +227,18 @@
               "access_users": "Home Assistant users who aren't admins but sign in the Lena app. Leave out children's and guests' accounts."
             }
           },
+          "her_voice": {
+            "name": "Her voice with feeling",
+            "description": "Lena sounds the way she feels: amused, worried, sleepy, soft at night, with a laugh or a sigh now and then. It needs an expressive text-to-speech engine at home, such as Chatterbox Turbo (voice/chatterbox in Lena's repository). Off while none is chosen, and her voice stays as it is.",
+            "data": {
+              "feeling_voice": "Voice with feeling",
+              "everyday_voice": "Everyday voice"
+            },
+            "data_description": {
+              "feeling_voice": "The expressive engine. Lena's displays switch to it by themselves; for a voice satellite, choose Lena Voice as the text-to-speech of its assistant. Clear it to turn this off.",
+              "everyday_voice": "The ordinary engine, such as Piper. It speaks when the expressive one doesn't start within a few seconds, is off, or doesn't know the language. Empty: the first one."
+            }
+          },
           "voice_assistant": {
             "name": "Her voice assistant",
             "description": "The llama.cpp agents (Lena and Lena writing) and the Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
@@ -291,6 +303,11 @@
     "switch": {
       "do_not_disturb": {
         "name": "Do not disturb"
+      }
+    },
+    "tts": {
+      "voice": {
+        "name": "Voice"
       }
     }
   },
@@ -713,6 +730,12 @@
     }
   },
   "exceptions": {
+    "no_everyday_voice": {
+      "message": "Lena has no everyday voice to speak with: add a text-to-speech engine such as Piper to Home Assistant, or choose one in Configure > Her voice with feeling."
+    },
+    "no_sound": {
+      "message": "The text-to-speech engine made no sound."
+    },
     "unknown_moment": {
       "message": "{moment} isn't one of her moments in feelings.yaml."
     },

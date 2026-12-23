@@ -1,11 +1,13 @@
 // Checks which failed requests Lena tries again (Retry.kt), away from Android.
 // The rule that matters most: nothing that may have reached the server is sent twice unless it's a GET.
 // Run by run.sh next to this file.
+import io.github.soullink9.lena.FeelingVoice
 import io.github.soullink9.lena.HaAuthException
 import io.github.soullink9.lena.HaForbiddenException
 import io.github.soullink9.lena.HaHttpException
 import io.github.soullink9.lena.Retry
 import io.github.soullink9.lena.Sentences
+import io.github.soullink9.lena.VoiceSounds
 import io.github.soullink9.lena.SlideProblems
 import io.github.soullink9.lena.explained
 import java.io.EOFException
@@ -72,6 +74,14 @@ fun main() {
     val early = Sentences { if (first == null) first = it }
     early.add("The garage door is closed and locked. ")
     check(first == "The garage door is closed and locked." && early.started, "the first sentence goes before the reply is finished")
+
+    // The sounds her voice with feeling makes (VoiceSounds.kt): never shown, nor said by another voice.
+    check(VoiceSounds.without("Ha. [laugh] Three alarms. [Sigh]").trim() == "Ha. Three alarms.", "her sounds are taken out")
+    check(VoiceSounds.without("Track [4] and [laughter]") == "Track [4] and [laughter]", "other brackets stay")
+    check(VoiceSounds.withoutYet("Ha. [chu") == "Ha. " && VoiceSounds.withoutYet("Track [4") == "Track [4", "half a sound never shows")
+    val hers = FeelingVoice("tts.lena_voice", "tts.piper")
+    check(hers.instead("") == "tts.lena_voice" && hers.instead("tts.piper") == "tts.lena_voice", "her voice with feeling replaces the everyday one")
+    check(hers.instead("tts.cloud") == null, "another voice someone chose stays")
 
     // The slideshow's photos that can't be shown: one entry for each reason, and no rushing through them.
     val slides = SlideProblems("Holidays")

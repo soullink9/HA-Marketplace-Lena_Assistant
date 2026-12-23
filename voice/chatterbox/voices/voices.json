@@ -1,0 +1,14 @@
+{
+  "lena": {
+    "ref": "lena.flac"
+  },
+  "lena-bright": {
+    "ref": "lena-bright.flac"
+  },
+  "lena-sleepy": {
+    "ref": "lena-sleepy.flac"
+  },
+  "lena-night": {
+    "ref": "lena-night.flac"
+  }
+}

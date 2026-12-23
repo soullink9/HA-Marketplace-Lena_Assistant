@@ -51,6 +51,8 @@ from .const import (
     CONF_EMERGENCY_VALVES,
     CONF_EMPTY_HOURS,
     CONF_ENTRANCES,
+    CONF_EVERYDAY_VOICE,
+    CONF_FEELING_VOICE,
     CONF_FOLLOW_UP_LISTEN,
     CONF_GOODNIGHT,
     CONF_HERS_DAYS,
@@ -89,6 +91,7 @@ from .const import (
     NAME,
     SECTIONS,
 )
+from .tts import her_voice
 
 
 def _assistant_fields(hass: HomeAssistant, server: str | None, model: str | None, set_up: bool) -> dict[Any, Any]:
@@ -466,6 +469,19 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                 {"collapsed": True},
             ),
         }
+        # Her voice with feeling (tts.py): off while no expressive engine is chosen. Her own voice, which stands for
+        # both of them, can't be one of the two.
+        hers = her_voice(self.hass)
+        engine = EntitySelector(EntitySelectorConfig(domain="tts", exclude_entities=[hers] if hers else []))
+        fields_schema[probatio.Required("her_voice")] = section(
+            probatio.Schema(
+                {
+                    probatio.Optional(CONF_FEELING_VOICE, description=default(CONF_FEELING_VOICE)): engine,
+                    probatio.Optional(CONF_EVERYDAY_VOICE, description=default(CONF_EVERYDAY_VOICE)): engine,
+                }
+            ),
+            {"collapsed": True},
+        )
         # Her voice assistant: the llama.cpp agent and pipeline (assistant.py), only made or put back when ticked.
         if fields := _assistant_fields(self.hass, o.get(CONF_ASSISTANT_SERVER), o.get(CONF_ASSISTANT_MODEL), False):
             fields[switch(CONF_QUICK_ANSWERS)] = BooleanSelector()  # not asked when adding her: on to start with

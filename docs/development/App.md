@@ -107,7 +107,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | Call | What for |
 |---|---|
 | `GET /api/` | **Test connection** in settings |
-| `GET /api/lena/context?memory=0` | How she feels, the weather and which agents are hers, from the Lena integration (the sheet, the wall display, house alerts) |
+| `GET /api/lena/context?memory=0` | How she feels, the weather, which agents are hers and her voice with feeling, from the Lena integration (the sheet, the wall display, house alerts) |
 | `POST /api/conversation/process` | Talking to her and scheduled prompts, to her agent with this display's device |
 | `GET /api/states` | Settings → Her agent (the `conversation.*` entities), the speech engines, cameras and sensors |
 | `GET /api/states/{entity}` | The wall display's motion sensor, while it's idle |

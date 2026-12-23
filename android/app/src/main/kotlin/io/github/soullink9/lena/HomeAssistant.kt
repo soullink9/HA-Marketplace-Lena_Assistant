@@ -53,8 +53,9 @@ data class AssistReply(val speech: String, val conversationId: String?)
 /**
  * Lena's conversation agents, as the Lena integration names them: [agent], the one its setup made, and [talking], the
  * one that answers what's spoken to her without thinking first, which stands for [talkingFor]. Null when there's none.
+ * With them, her voice with feeling ([voice]), null while it's off.
  */
-data class LenaAgents(val agent: String?, val talking: String?, val talkingFor: String?) {
+data class LenaAgents(val agent: String?, val talking: String?, val talkingFor: String?, val voice: FeelingVoice? = null) {
     /**
      * Whom to ask: the agent [chosen] in Settings, else hers; and for something [spoken], the one that answers it
      * quickly, unless another agent than the one it stands for was chosen.
@@ -421,22 +422,25 @@ class HomeAssistant(
 
     /**
      * Says [text] on a media player with Home Assistant's text-to-speech (tts.speak with the [voice], a TTS
-     * entity). Returns once Home Assistant has started it; the speaker plays it from there.
+     * entity). Returns once Home Assistant has started it; the speaker plays it from there. [feeling]: as in [speech].
      */
-    suspend fun speak(voice: String, speaker: String, text: String) {
+    suspend fun speak(voice: String, speaker: String, text: String, feeling: String? = null) {
         call("POST", "/api/services/tts/speak", JSONObject()
-            .put("entity_id", voice).put("media_player_entity_id", speaker).put("message", text).put("cache", true),
+            .put("entity_id", voice).put("media_player_entity_id", speaker).put("message", text).put("cache", true)
+            .apply { if (feeling != null) put("options", JSONObject().put("feeling", feeling)) },
             readTimeoutMs = 60_000)
     }
 
     /**
      * [text] spoken by Home Assistant's text-to-speech [voice] (a tts entity: Piper, Cloud...), as audio for
      * this device to play: Home Assistant makes it (POST /api/tts_get_url) and the file comes from its own
-     * address ([bytes]).
+     * address ([bytes]). [feeling] is only for her voice with feeling ([FeelingVoice]): how to say it, where this
+     * device knows better than Home Assistant (hushed in a bedroom at night); null leaves it to how she feels.
      */
-    suspend fun speech(voice: String, text: String): ByteArray {
+    suspend fun speech(voice: String, text: String, feeling: String? = null): ByteArray {
         val r = JSONObject(call("POST", "/api/tts_get_url", JSONObject()
-            .put("engine_id", voice).put("message", text).put("cache", true), readTimeoutMs = 60_000))
+            .put("engine_id", voice).put("message", text).put("cache", true)
+            .apply { if (feeling != null) put("options", JSONObject().put("feeling", feeling)) }, readTimeoutMs = 60_000))
         val path = r.optString("path").takeIf { it.startsWith("/") }
             ?: throw IOException("Home Assistant's text-to-speech didn't give an address")
         return bytes(path)
@@ -468,16 +472,23 @@ class HomeAssistant(
         stateWithAttributes(speaker)?.optJSONObject("attributes")?.takeIf { it.has("volume_level") }
             ?.let { (it.optDouble("volume_level") * 100).toInt() }
 
-    /** Home Assistant's text-to-speech voices (tts entities), by name, for Speak through. */
+    /**
+     * Home Assistant's text-to-speech voices (tts entities), by name, for Speak through. Her voice with feeling isn't
+     * one to choose: it's used by itself in place of the everyday voice ([feelingVoice]). While it's on, that everyday
+     * voice comes first, as it's the one that speaks where none is chosen, and the engine behind the feeling last.
+     */
     suspend fun voices(): List<Speaker> {
         val states = JSONArray(call("GET", "/api/states"))
-        return List(states.length()) { states.getJSONObject(it) }
-            .filter { it.optString("entity_id").startsWith("tts.") }
+        val all = List(states.length()) { states.getJSONObject(it) }.filter { it.optString("entity_id").startsWith("tts.") }
+        val (hers, voices) = all.partition { it.optJSONObject("attributes")?.has("feeling_voice") == true }
+        val behind = hers.firstOrNull()?.optJSONObject("attributes")
+        return voices
             .map { o ->
                 val id = o.optString("entity_id")
                 Speaker(id, o.optJSONObject("attributes")?.optString("friendly_name")?.ifBlank { null } ?: id, false)
             }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareBy<Speaker>({ it.entityId != behind?.optString("everyday_voice") }, { it.entityId == behind?.optString("feeling_voice") },
+                { it.name.lowercase() }))
     }
 
     /**
@@ -657,9 +668,18 @@ class HomeAssistant(
         }
         fun JSONObject.id(name: String) = if (isNull(name)) null else optString(name).ifBlank { null }
         val talking = body.optJSONObject("talking")
-        val found = LenaAgents(body.id("agent"), talking?.id("agent"), talking?.id("for"))
+        val voice = body.optJSONObject("voice")
+        val found = LenaAgents(body.id("agent"), talking?.id("agent"), talking?.id("for"),
+            voice?.id("engine")?.let { FeelingVoice(it, voice.id("for")) })
         lenaAgentsFound = System.currentTimeMillis() to found
         return found
+    }
+
+    /** Her voice with feeling where the voice [chosen] is set, or null when it's off, not to be used there or can't be asked. */
+    suspend fun feelingVoice(chosen: String): String? = try {
+        lenaAgents()?.voice?.instead(chosen)
+    } catch (e: IOException) {
+        null
     }
 
     /**

@@ -24,6 +24,7 @@ are easy to make when editing:
 Exit code 0 means every check passed.
 """
 
+import ast
 from datetime import datetime, time, timedelta
 import importlib.util
 import json
@@ -550,6 +551,28 @@ _personality = sys.modules["lena_personality_check"]
 check(
     f"WHO_YOU_ARE = (\n    {json.dumps(_personality.WHO_YOU_ARE)}\n)" in (LENA / "llm_api.py").read_text(),
     "tools/personality_check.py sends the same first line of her part as the integration (WHO_YOU_ARE in llm_api.py)",
+)
+# Built from the list of sounds just above it in feeling.py, so those two assignments are run to read it.
+_sounds: dict[str, object] = {}
+_wanted = ("SOUNDS", "SOUNDS_LINE")
+exec(
+    compile(
+        ast.Module(
+            [
+                node
+                for node in ast.parse((LENA / "feeling.py").read_text()).body
+                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in _wanted
+            ],
+            [],
+        ),
+        "feeling.py",
+        "exec",
+    ),
+    _sounds,
+)
+check(
+    _sounds.get("SOUNDS_LINE") == _personality.SOUNDS,
+    "tools/personality_check.py sends the same line about her laughs and sighs as the integration (SOUNDS_LINE in feeling.py)",
 )
 _assistant = (LENA / "assistant.py").read_text()
 check(

@@ -32,6 +32,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | AI choice | **Lena** under *Control Home Assistant* | Her character, her context and her own tools. Tick it beside Home Assistant's **Device control**, which brings your devices and the tools to control them; Lena doesn't copy any of that. |
 | Conversation agent | **Lena**, on your llama.cpp server | Made by setup's **Set up Lena's voice assistant** box, with her settings (see [Installation](Installation.md#3-add-lena)). |
 | Conversation agent | **Lena Talking**, `conversation.lena_talking` | Answers what's said to her out loud, as the agent above does but without the model thinking first ([Quick answers](#quick-answers)). There unless **Answer quickly when spoken to** is off. |
+| Text-to-speech | **Lena Voice**, `tts.lena_voice` | Her voice with feeling, only while an expressive engine is chosen (Configure → Her voice with feeling). Option `feeling`: `usual`, `bright`, `soft`, `sleepy`, `night` or `plain`; left out, it's how she feels. Attributes: the two engines behind it, `feeling_voice` and `everyday_voice`. |
 | Writing agent | **Lena writing**, on the same server | Also made by that box: nothing ticked, room for a thinking model (Maximum tokens 16384). Tidies her memory and writes her alerts, briefings and greetings; chosen under **Write alerts in her words with** when nothing else is. |
 | Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Also made by that box. |
 | Address | `GET /api/lena/context` | Her context as text and JSON, and which agent is hers, for the Lena app. Admins, and the users chosen under **Who may use Lena**. |
@@ -437,6 +438,12 @@ A model that thinks before it answers makes you wait before every reply. **Lena 
 
 **Cutting in.** When someone cuts in on a display, the app sends `POST /api/lena/cut_in` with the conversation and what they'd heard of her answer. Before her next reply, her last one in that conversation becomes just that, ending in a dash, so she knows where she was stopped. It's forgotten with the conversation.
 
+## Her voice with feeling
+
+Off until you choose an expressive text-to-speech engine under **Configure → Her voice with feeling**. Then **Lena Voice** (`tts.lena_voice`) speaks for her: it asks that engine for the variant of her voice that fits how she feels, and has the everyday voice (Piper, say) say it when the other doesn't start within 5 seconds, is off, or doesn't know the language. Lena's displays and phones switch to it by themselves; for a Home Assistant Voice device, choose **Lena Voice** as the text-to-speech of its assistant.
+
+What it needs, how to set it up, what each feeling sounds like and what it costs your graphics card: [Her voice with feeling](../voice/Chatterbox.md).
+
 ## Listening, thinking, speaking
 
 Each display's `assist_satellite` entity shows what it's doing: **idle**, **listening**, **processing** (thinking) or **responding** (speaking), like a Voice Preview Edition. Use it in automations, or import the **Lena thinking light** blueprint.
@@ -548,11 +555,12 @@ Returns:
   "memory": ["Alex likes the office at seventy degrees."],
   "weather": {"condition": "rainy", "temperature": 52, "unit": "°F"},
   "agent": "conversation.lena",
-  "talking": {"agent": "conversation.lena_talking", "for": "conversation.lena"}
+  "talking": {"agent": "conversation.lena_talking", "for": "conversation.lena"},
+  "voice": {"engine": "tts.lena_voice", "for": "tts.piper"}
 }
 ```
 
-`agent` is the conversation entity of the agent her setup made (null if there's none), which the app talks to unless told otherwise. `talking` is the one that answers what's spoken without thinking first, and the agent it stands in for (null when that's turned off, or there's no agent of hers on a llama.cpp server). Add `?memory=0` to leave her memory out of `context`, or `?reasons=0` to leave out the reasons. An admin's token works, or one of a user chosen under **Who may use Lena** in Lena's options.
+`agent` is the conversation entity of the agent her setup made (null if there's none), which the app talks to unless told otherwise. `talking` is the one that answers what's spoken without thinking first, and the agent it stands in for (null when that's turned off, or there's no agent of hers on a llama.cpp server). `voice` is her voice with feeling, and the everyday voice it speaks for (null while it's off). Add `?memory=0` to leave her memory out of `context`, or `?reasons=0` to leave out the reasons. An admin's token works, or one of a user chosen under **Who may use Lena** in Lena's options.
 
 ## /api/lena/display
 

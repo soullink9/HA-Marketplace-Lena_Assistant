@@ -109,6 +109,13 @@ object DisplaySync {
         runCatching { sync(c, null) }
     }
 
+    /** Whether what she says here is made by Home Assistant's text-to-speech, for this device or for a speaker. */
+    private fun speaksThroughHa(c: Context): Boolean = when (Prefs.speaking(c)) {
+        Speaking.HOME_ASSISTANT -> true
+        Speaking.PHONE -> Room.speaksThroughSpeaker(c)
+        Speaking.OFF -> false
+    }
+
     /**
      * Reports what's set here and does what's waiting. Throws when Home Assistant can't be reached. Only
      * one sync at a time, so a command is never done twice.
@@ -139,6 +146,8 @@ object DisplaySync {
             .put("wall", DashboardActivity.isWallDisplay(c))
             // With someone rather than in a room: what you were talking about comes along, and she keeps it short.
             .put("place", when { Watch.isWatch(c) -> "watch"; Car.talking -> "car"; else -> JSONObject.NULL })
+            // Whether she speaks here with her voice with feeling, so she may laugh or sigh in what she says.
+            .put("feeling", speaksThroughHa(c) && ha.feelingVoice(Room.voiceEngine(c)) != null)
         val reply = try {
             ha.syncDisplay(body)
         } catch (e: HaHttpException) {

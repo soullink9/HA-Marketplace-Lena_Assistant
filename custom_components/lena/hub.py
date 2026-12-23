@@ -83,6 +83,7 @@ class Reported:
     phase: str | None = None  # what it's doing: idle, listening, processing or responding (PHASES)
     place: str | None = None  # brain.WATCH or brain.CAR: with someone rather than in a room (with_them)
     wall: bool = False  # a wall display, which syncs every few seconds while it shows her (OFFLINE_SECONDS)
+    feeling: bool = False  # it says her answers with her voice with feeling (tts.py), so she may laugh in them
 
 
 class Hub:
@@ -230,6 +231,7 @@ class Hub:
         phase: str | None = None,
         wall: bool = False,
         place: str | None = None,
+        feeling: bool = False,
     ) -> None:
         """A display's own list, volume, wake word and what it's doing, as it just reported them. A change
         in what it's doing goes to its Assist satellite at once (SIGNAL_PHASE), so a light can follow it.
@@ -238,7 +240,9 @@ class Hub:
         is unavailable until it does. Phones sync only after an answer, so they're never marked.
         """
         before = self.reported.get(device_id)
-        self.reported[device_id] = Reported(countdowns, volume, time.time(), wake_word, phase, place, wall)
+        self.reported[device_id] = Reported(
+            countdowns, volume, time.time(), wake_word, phase, place=place, wall=wall, feeling=feeling
+        )
         if phase is not None and (before is None or before.phase != phase):
             async_dispatcher_send(self.hass, SIGNAL_PHASE, device_id, phase)
         if cancel := self._quiet_timers.pop(device_id, None):
@@ -286,6 +290,11 @@ class Hub:
             return None
         return reported.place
 
+    @callback
+    def speaks_with_feeling(self, device_id: str) -> bool:
+        """Whether a display said it speaks her answers with her voice with feeling."""
+        return self.reported.get(device_id, Reported()).feeling
+
     def _name(self, device_id: str) -> str:
         """A display's name, for the log."""
         device = dr.async_get(self.hass).async_get(device_id)
@@ -326,9 +335,9 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo", "place"}: a display reports what it has and what it's doing (and the photo its slideshow shows,
-    as its address on Home Assistant; and "watch" or "car" when it's with someone rather than in a room), and
-    collects what it's been asked to do.
+    "phase", "photo", "place", "wall", "feeling"}: a display reports what it has and what it's doing (the photo its
+    slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone rather than in a room;
+    whether it speaks with feeling), and collects what it's been asked to do.
     Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency"}: quiet is true while it's a bedroom
     at night, voices while it's a wall display that should say whose voice it hears (speaker.py), and emergency is
     what a wall display fills its screen with and says in one (emergency.py), else null.
@@ -380,7 +389,8 @@ class LenaSyncView(HomeAssistantView):
             str(wake) if isinstance(wake, str) and wake else None,
             phase if phase in PHASES else None,
             body.get("wall") is True,
-            place if (place := body.get("place")) in brain.PLACES else None,
+            place=place if (place := body.get("place")) in brain.PLACES else None,
+            feeling=body.get("feeling") is True,
         )
         photo = body.get("photo")
         core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)

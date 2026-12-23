@@ -26,6 +26,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── llm_api.py                 the "Lena" API for her agent: her character, Assist, her context and her tools
 │   ├── assistant.py               setup's agent on the llama.cpp integration and the Assist pipeline that uses it
 │   ├── talking.py, conversation.py   Lena Talking: spoken answers without thinking first, and where she was cut off
+│   ├── tts.py, feeling.py         Lena Voice: her voice with feeling in front of the everyday one, and how she sounds when
 │   ├── events.py                  adding calendar events (her tool and lena.add_event)
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)
 │   ├── history.py                 the house's history from the recorder (house_history, lena.history)
@@ -156,7 +157,7 @@ The script checks that:
 - each of the brain's events (morning, bedtime, every hour, arrivals, an empty house, weather, worries, fading) chooses only defined feelings, over many random runs;
 - her description includes only her current feelings, and forgetting picks the right memory;
 - her character (`character.md`) is there whole, with nothing of the old Modelfile around it, and the llama.cpp example's context size is at least her agent's;
-- the reminder sent last is the same in the integration and in `tools/personality_check.py`;
+- the reminder sent last, and the line about her laughs and sighs, are the same in the integration and in `tools/personality_check.py`;
 - the Python files compile, and no obvious private data (home IP addresses, tokens, passwords) has crept in;
 - the release scripts work: `tests/release/test_release.py` (see [tests/README.md](../../tests/README.md)).
 

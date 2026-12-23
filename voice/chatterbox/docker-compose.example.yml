@@ -1,0 +1,42 @@
+# =============================================================================
+# Chatterbox Turbo (text-to-speech with feeling) - example Docker Compose file
+# =============================================================================
+# The voice server behind "Her voice with feeling": Lena sounds amused, sleepy
+# or hushed, and can laugh or sigh. Optional; Piper keeps speaking when this is
+# off. English only. Home Assistant connects to it through the Wyoming
+# integration on port 10304. What to expect and how to set it up:
+# docs/voice/Chatterbox.md
+#
+# The server is someone else's project (MIT):
+# https://github.com/wilbowes/wyoming-chatterbox-turbo
+# =============================================================================
+services:
+  chatterbox:
+    # On the processor: 2.7 GB, needs an x86-64 processor with AVX2, and leaves the graphics card to her model.
+    image: ghcr.io/wilbowes/wyoming-chatterbox-turbo:0.3.0-cpu
+    # On an NVIDIA card instead (18 GB to download, and 2 GB or more of the card's memory beside her model): use this
+    # image, and the "deploy" lines below.
+    # image: ghcr.io/wilbowes/wyoming-chatterbox-turbo:0.3.0
+    container_name: chatterbox
+    restart: unless-stopped
+    ports:
+      - "10304:10304"                     # Wyoming port Home Assistant connects to. It has no password: keep it at home
+    volumes:
+      - ./voices:/voices:ro               # her voice: copy the voices folder beside this file here
+      - ./hf-cache:/root/.cache/huggingface  # the model, downloaded once (from Hugging Face)
+      - ./models:/models                  # the processor's version of it, made at the first start
+    environment:
+      # No usage statistics, from the server's libraries either.
+      - HF_HUB_DISABLE_TELEMETRY=1
+      - OPENVINO_TELEMETRY_OPTOUT=1
+      # Once it has started for the first time, this keeps it from going online at all.
+      # - HF_HUB_OFFLINE=1
+      # Processor threads. Left out: one for each core, 8 at most.
+      # - THREADS=6
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]

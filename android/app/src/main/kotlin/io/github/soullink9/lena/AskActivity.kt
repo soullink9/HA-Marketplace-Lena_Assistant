@@ -576,6 +576,7 @@ class AskActivity : ComponentActivity() {
             phase = Phase.SPEAKING
             val tone = if (Prefs.moodVoice(this@AskActivity)) VoiceTone.of(feelings) else VoiceTone()
             voice.tone = tone
+            voice.withFeeling = true
             voice.hush(false)
             voice.onPiece = speech::starts
             answering = Answering(voice, answer, listenAfter)
@@ -624,7 +625,7 @@ class AskActivity : ComponentActivity() {
                 }
                 return
             }
-            speakThen(voice, CompletableDeferred(answer), listenAfter) { it.say(plain) }
+            speakThen(voice, CompletableDeferred(answer), listenAfter) { it.say(Markdown.spoken(answer)) }
         }
 
         /**
@@ -648,9 +649,9 @@ class AskActivity : ComponentActivity() {
             val whole = CompletableDeferred<String>()
             var started = false
             val sentences = Sentences { piece ->
-                val plain = Markdown.plain(piece)
-                if (plain.isNotBlank()) {
-                    pieces.trySend(plain)
+                val said = Markdown.spoken(piece)
+                if (said.isNotBlank()) {
+                    pieces.trySend(said)
                     if (!started && cutting == null) {
                         started = true
                         speakThen(voice, whole, null) { it.sayAsWritten(pieces) }

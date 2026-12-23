@@ -12,8 +12,11 @@ import androidx.compose.ui.unit.sp
 /** Just enough Markdown for short answers in the Ask sheet and notifications. */
 object Markdown {
 
-    /** Plain text for notifications and for speaking. */
-    fun plain(text: String): String = text.trim()
+    /** Plain text for notifications, and for any voice that can't make her [VoiceSounds]. */
+    fun plain(text: String): String = VoiceSounds.without(spoken(text)).trim()
+
+    /** Plain text to speak, with her [VoiceSounds] still in it: a voice that can't make them takes them out itself. */
+    fun spoken(text: String): String = text.trim()
         .replace(Regex("```[a-zA-Z0-9]*\\n?"), "")
         .replace(Regex("[*_`#>]+"), "")
         .replace(Regex("\\n{3,}"), "\n\n")
@@ -27,7 +30,7 @@ object Markdown {
      */
     fun render(text: String, codeBackground: androidx.compose.ui.graphics.Color): AnnotatedString = buildAnnotatedString {
         var inCode = false
-        val lines = text.trim().lines()
+        val lines = VoiceSounds.withoutYet(text).trim().lines()
         lines.forEachIndexed { index, raw ->
             if (raw.trimStart().startsWith("```")) {
                 inCode = !inCode

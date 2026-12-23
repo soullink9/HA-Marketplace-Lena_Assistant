@@ -35,7 +35,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, chores, emergency, events, history, promises, seeing, takeover
+from . import abilities, actions, brain, chores, emergency, events, feeling, history, promises, seeing, takeover, tts
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -813,7 +813,7 @@ class LenaAPI(llm.API):
         # Who's talking (by their voice or the signed-in Home Assistant user, core.asker) and through which device
         # (a display or any voice satellite), for who and where in her context.
         person = core.asker(llm_context)
-        core.talked(person)
+        core.talked(person, llm_context.device_id)
         # Someone's talking to her: her model answers them before writing anything ahead (briefing.py).
         core.briefings.hold(core)
         context = core.context(person=person, device_id=llm_context.device_id, talking=True)
@@ -823,7 +823,17 @@ class LenaAPI(llm.API):
         carried = core.with_you.begins(person, llm_context.device_id, log) if log is not None else ""
         # Her character right after the line saying it's her; the reminder last: it only works there (see
         # HOUSE_REMINDER in brain.py).
-        parts = [WHO_YOU_ARE, core.character, SPOKEN, context, carried, brain.MEMORY_RULES, brain.HOUSE_REMINDER]
+        sounds = feeling.SOUNDS_LINE if tts.may_use_sounds(self.hass, core, llm_context) else ""
+        parts = [
+            WHO_YOU_ARE,
+            core.character,
+            SPOKEN,
+            sounds,
+            context,
+            carried,
+            brain.MEMORY_RULES,
+            brain.HOUSE_REMINDER,
+        ]
         prompt = "\n\n".join(part for part in parts if part)
         return llm.APIInstance(
             api=self,
