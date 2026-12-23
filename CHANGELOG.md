@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.23.4
 
 Call another room and talk with whoever is there, show her a paper and it's handled, and she still does the simple things by voice when her AI server is down. Each display can tune itself to its room, and all of them hear you better over Lena's voice. **Update the integration and the app.**
 
