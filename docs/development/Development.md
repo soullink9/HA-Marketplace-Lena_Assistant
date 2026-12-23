@@ -26,6 +26,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── llm_api.py                 the "Lena" API for her agent: her character, Assist, her context and her tools
 │   ├── assistant.py               setup's agent on the llama.cpp integration and the Assist pipeline that uses it
 │   ├── talking.py, conversation.py   Lena Talking: spoken answers without thinking first, and where she was cut off
+│   ├── simple_commands.py         lights, timers and lists by voice while her AI server is down or busy
 │   ├── tts.py, feeling.py         Lena Voice: her voice with feeling in front of the everyday one, and how she sounds when
 │   ├── events.py                  adding calendar events (her tool and lena.add_event)
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)

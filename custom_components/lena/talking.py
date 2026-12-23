@@ -14,6 +14,7 @@ put_right): in it she said that much and no more. Without this she'd take for gr
 """
 
 from collections import OrderedDict
+from collections.abc import AsyncGenerator, AsyncIterable, Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
@@ -21,7 +22,6 @@ from aiohttp import web
 from homeassistant.components.conversation import AssistantContent, ChatLog, UserContent
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access, assistant
@@ -63,15 +63,27 @@ class _StraightAnswers:
     create), and asks the real one the same thing with thinking turned off for that request.
     """
 
-    def __init__(self, client: Any) -> None:
-        """Asks through [client], the llama.cpp server's own."""
+    def __init__(self, client: Any, first_word: Callable[[], None] | None = None) -> None:
+        """Asks through [client], the llama.cpp server's own. [first_word] is called as something of a streamed
+        answer arrives: until then the model hasn't begun (simple_commands.py).
+        """
         self._client = client
+        self._first_word = first_word
         self.chat = self
         self.completions = self
 
     async def create(self, **request: Any) -> Any:
         """The same request, answered without thinking first."""
-        return await self._client.chat.completions.create(**{**request, "reasoning_effort": "none"})
+        answer = await self._client.chat.completions.create(**{**request, "reasoning_effort": "none"})
+        if self._first_word is None or not request.get("stream"):
+            return answer
+        return self._noticed(answer, self._first_word)
+
+    async def _noticed(self, answer: AsyncIterable[Any], first_word: Callable[[], None]) -> AsyncGenerator[Any]:
+        """The streamed [answer], unchanged, saying when it arrives."""
+        async for chunk in answer:
+            first_word()
+            yield chunk
 
 
 class _Server:
@@ -79,25 +91,29 @@ class _Server:
     from it: its settings, always streaming (so she can start speaking after her first sentence), and its client.
     """
 
-    def __init__(self, entry: ConfigEntry) -> None:
+    def __init__(self, entry: ConfigEntry, first_word: Callable[[], None] | None) -> None:
         """The server [entry], which has to be loaded."""
         self.data = {**entry.data, "streaming": True}
-        self.runtime_data = _StraightAnswers(entry.runtime_data)
+        self.runtime_data = _StraightAnswers(entry.runtime_data, first_word)
 
 
 async def async_answer(
-    hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, entity_id: str, chat_log: ChatLog
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    subentry: ConfigSubentry,
+    entity_id: str,
+    chat_log: ChatLog,
+    first_word: Callable[[], None] | None = None,
 ) -> None:
-    """Answers the last message in [chat_log] as the agent [subentry] on the server [entry] would, tools
-    included, without thinking first. What she says is added to the chat log as it's written, as
-    [entity_id]'s. Raises HomeAssistantError when the server isn't connected or doesn't answer.
+    """Answers the last message in [chat_log] as the agent [subentry] on the server [entry], which has to be
+    connected (SimpleCommands.is_up), would, tools included, without thinking first. What she says is added to the
+    chat log as it's written, as [entity_id]'s. [first_word] is called as the model's answers arrive. Raises
+    HomeAssistantError when the server doesn't answer.
     """
-    if entry.state is not ConfigEntryState.LOADED:
-        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="server_not_connected")
     # Imported here: it needs the OpenAI package, which only an install with a llama.cpp server has.
     from homeassistant.components.llama_cpp.entity import LlamaCppBaseLLMEntity
 
-    agent = LlamaCppBaseLLMEntity(cast("LlamaCppConfigEntry", _Server(entry)), subentry)
+    agent = LlamaCppBaseLLMEntity(cast("LlamaCppConfigEntry", _Server(entry, first_word)), subentry)
     agent.hass = hass
     agent.entity_id = entity_id
     await agent._async_handle_chat_log(chat_log)

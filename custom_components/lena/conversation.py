@@ -2,11 +2,13 @@
 (talking.py says how and why).
 
 The Lena app sends what it hears here (/api/lena/context names it) and what's typed to her usual agent. It can
-also be picked as the conversation agent of an Assist pipeline, for a voice satellite. It's there while
+also be picked as the conversation agent of an Assist pipeline, for a voice satellite. When her model can't answer,
+simple things are still done (simple_commands.py). It's there while
 **Configure → Her voice assistant → Answer quickly when spoken to** is on, and available while there's a llama.cpp
 agent of hers to take its settings from.
 """
 
+from functools import partial
 from typing import Literal
 
 from homeassistant.components import conversation
@@ -80,7 +82,8 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
         """Answers one thing said to her: her prompt and tools as her agent ticks them, then her answer. A call for
-        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py).
+        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py). With her
+        server down or busy, Home Assistant does what it understands itself (simple_commands.py).
         """
         asking = user_input.as_llm_context(DOMAIN)
         who = self._core.asker(asking)
@@ -92,6 +95,10 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_agent_to_talk_with")
         entry, subentry = behind
         self._core.talking.put_right(chat_log)
+        simple = self._core.simple_commands
+        if not await simple.is_up(entry):
+            self._core.talked(who, user_input.device_id)  # as her prompt would (llm_api.py)
+            return await simple.without_her_model(user_input, chat_log)
         # Home Assistant keeps a conversation's prompt. It's written again for someone else, and in the middle of a
         # story, whose place in it isn't in the prompt it started from (stories.py).
         if self._core.voices.someone_new(
@@ -107,7 +114,9 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             )
         except conversation.ConverseError as error:
             return error.as_conversation_result()
-        await talking.async_answer(self.hass, entry, subentry, self.entity_id, chat_log)
+        her_model = partial(talking.async_answer, self.hass, entry, subentry, self.entity_id, chat_log)
+        if done := await simple.ask(her_model, user_input, chat_log):
+            return done
         last = chat_log.content[-1]
         if isinstance(last, AssistantContent) and last.content:
             self._core.stories.told_in_answer(user_input.device_id, last.content)

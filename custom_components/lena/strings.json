@@ -818,9 +818,6 @@
     "no_agent_to_talk_with": {
       "message": "There's no Lena agent on a llama.cpp server to answer with. Set up her voice assistant under Lena's Configure."
     },
-    "server_not_connected": {
-      "message": "Home Assistant isn't connected to the llama.cpp server Lena runs on."
-    },
     "emergencies_off": {
       "message": "Taking charge in an emergency is switched off (Lena > Configure > Emergencies)."
     },

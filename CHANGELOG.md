@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Lights, timers and the shopping list still work by voice when her AI server is down. **Update the integration.**
+
+- **She still does the simple things without her AI server.** When llama-server is off, restarting or can't be reached, Home Assistant's own understanding of commands steps in for what you say to her: switching and dimming lights and other devices, timers, adding to your lists, the time and the weather. She tells you once that it's only simple things for now, and says so when something needs the server. As soon as it answers again, she's back by herself, and knows what was done meanwhile ([Without her AI server](docs/home-assistant/Integration.md#without-her-ai-server)).
+- **She doesn't leave you in the dark when it's busy.** If her model hasn't started to answer after 8 seconds, a plain command ("turn off the kitchen lights") is done without it. Anything else waits for her, as before.
+- **Nothing is done twice.** If the server stops in the middle of doing something, she says so and asks you to check, instead of trying again.
+- It works wherever **Lena Talking** answers: the Lena app when you speak, your watch, the car, and a Home Assistant Voice device that uses it. What you type still needs the server.
+
 ## 2026.12.23.3
 
 Her volume no longer dips while she's talking. **Update the app.**

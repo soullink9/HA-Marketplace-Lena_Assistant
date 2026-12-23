@@ -479,6 +479,18 @@ A model that thinks before it answers makes you wait before every reply. **Lena 
 
 **Cutting in.** When someone cuts in on a display, the app sends `POST /api/lena/cut_in` with the conversation and what they'd heard of her answer. Before her next reply, her last one in that conversation becomes just that, ending in a dash, so she knows where she was stopped. It's forgotten with the conversation.
 
+## Without her AI server
+
+Her character, her answers and most of her tools need llama-server. The simple things don't: Home Assistant understands plain commands by itself, and does them when her model can't. This is part of **Lena Talking** ([Quick answers](#quick-answers)), so it covers what you say to the app, your watch and the car, and a Home Assistant Voice device that uses Lena Talking as its conversation agent.
+
+- **When the server is down** (off, restarting, unreachable, or Home Assistant isn't connected to it), Home Assistant does what it understands: switching and dimming devices, timers, adding to your lists, the time, the weather, and whether something is on. The first time she adds that her AI server isn't answering; after that she just does it. For anything else she says what's wrong. Before each question she checks whether the server is back, so nothing has to be restarted.
+- **When the server is busy** and her model hasn't started to answer after 8 seconds, only a plain command that Home Assistant understands word for word is done without it, and the question to the model is dropped first. Everything else waits for her.
+- **Nothing is done twice.** Once her model has started to answer, nothing is tried again. If the server stops halfway through, she says to check whether it went through.
+- **The words are Home Assistant's** ("Turned off the lights"), not hers. She knows afterwards what was done, as long as the conversation lasts.
+- **"The shopping list"** is the list chosen under **Configure → Around the house**, whatever it's called. It has to be exposed to Assist, like the devices.
+
+It doesn't cover what you type to her, or voice assistants whose conversation agent is her llama.cpp agent itself (Home Assistant's own agent has no such thing). She also has to hear you: if your speech-to-text runs on the same machine as llama-server and that machine is off, choose **Hearing you: On this phone** in the app, where the device can.
+
 ## Her voice with feeling
 
 Off until you choose an expressive text-to-speech engine under **Configure → Her voice with feeling**. Then **Lena Voice** (`tts.lena_voice`) speaks for her: it asks that engine for the variant of her voice that fits how she feels, and has the everyday voice (Piper, say) say it when the other doesn't start within 5 seconds, is off, or doesn't know the language. Lena's displays and phones switch to it by themselves; for a Home Assistant Voice device, choose **Lena Voice** as the text-to-speech of its assistant.
@@ -571,6 +583,7 @@ data:
 ## Known limitations
 
 - **A story is only as good as the model that writes it,** and one that takes longer to write than to tell has pauses in it. She can't tell whether somebody has fallen asleep; she only never takes them for gone.
+- **Without her AI server she only does simple things** by voice, in Home Assistant's words ([Without her AI server](#without-her-ai-server)). Her memory, reminders, stories and everything else wait for it.
 - **One Lena per Home Assistant.** She's one character with one memory; a second entry can't be added.
 - **Voices are told apart on Lena's own displays only.** A voice satellite in Assist sends no voiceprint, so there she knows who's talking only from the user. Short commands are often "not sure", and children's voices are harder to tell apart than adults' ([Who's talking](#whos-talking)).
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.

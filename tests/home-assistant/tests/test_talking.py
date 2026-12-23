@@ -157,13 +157,9 @@ async def test_context_names_who_answers(hass: HomeAssistant, hass_client: Any) 
 
 
 async def test_problems_are_said(hass: HomeAssistant) -> None:
-    """A server that isn't connected, and an agent that ticks something Home Assistant doesn't have any more."""
+    """An agent that ticks something Home Assistant doesn't have any more."""
     llama = server(hass, Model(), her_agent())
     await setup_with_assist(hass)
-    llama.mock_state(hass, ConfigEntryState.SETUP_RETRY)
-    assert "isn't connected to the llama.cpp server" in said(await say(hass, "Hello"))
-
-    llama.mock_state(hass, ConfigEntryState.LOADED)
     subentry = next(iter(llama.subentries.values()))
     hass.config_entries.async_update_subentry(llama, subentry, data={**subentry.data, "llm_hass_api": ["lena", "gone"]})
     result = await say(hass, "Hello")

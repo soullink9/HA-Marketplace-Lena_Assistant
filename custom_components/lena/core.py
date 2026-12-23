@@ -74,6 +74,7 @@ from .rough_days import SOFTLY, RoughDays
 from .routines import Routines
 from .seeing import Seeing
 from .showing import Showing
+from .simple_commands import SimpleCommands
 from .speaker import Voices
 from .stories import Stories
 from .takeover import TakeOver
@@ -173,6 +174,7 @@ class LenaCore:
         self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
+        self.simple_commands = SimpleCommands(hass, self)  # lights and timers while her AI server doesn't answer
         self.with_you = WithYou(self)  # one conversation from home to your watch or car, and back
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection

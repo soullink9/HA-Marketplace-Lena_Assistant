@@ -99,6 +99,12 @@ Give every exposed entity a distinct name. Several entities called "Light Switch
 
 See [Piper](../voice/Piper.md).
 
+## She says her AI server isn't answering
+
+Home Assistant can't get an answer from llama-server, so she only does simple things ([Without her AI server](Integration.md#without-her-ai-server)). Check that its container runs, and its log. Under Settings → Devices & services → **llama.cpp**, Home Assistant says whether it's connected; it keeps trying by itself. If the server is fine but behind a reverse proxy, open the address in the llama.cpp integration with `/models` after it. She's back with the next thing you say once it answers.
+
+If she's still slow or silent while the server runs, it's busy: something else is using it, or it's loading the model. See [Performance tuning](Performance-Tuning.md).
+
 ## Replies are slow
 
 See [Performance tuning](Performance-Tuning.md).
