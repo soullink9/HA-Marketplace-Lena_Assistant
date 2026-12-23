@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.23.2
 
 Your own Gitea can publish the voice server's image too when its runner reaches it over plain HTTP. **Nothing to update.**
 
