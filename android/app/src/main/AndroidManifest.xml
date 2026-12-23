@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Showing her something you're holding (Showing.kt): asked for the first time she wants to look. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Scheduled-prompt and update notifications; asked for when you turn them on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Sets scheduled prompts again after the phone restarts. -->
@@ -37,6 +39,10 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <!-- The CAMERA permission would otherwise ask for all three, and a TV has none. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <!-- Lets Lena find the phone's speech recognizer and text-to-speech engine, and (dashboard
          mode's Apps button) the apps you can open. -->

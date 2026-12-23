@@ -66,6 +66,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
@@ -87,6 +88,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -487,6 +489,27 @@ class AskActivity : ComponentActivity() {
         var inConversation by remember { mutableStateOf(false) } // that answer is Assist's, in the ongoing conversation
         var cutting by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) } // you may be cutting in; done if you didn't
 
+        // Showing her something ([Showing]): the camera is open while there's a picture to come.
+        var showing by remember { mutableStateOf<CompletableDeferred<Seen>?>(null) }
+        var allowing by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) } // Android is asking about the camera
+        val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowing?.complete(it) }
+
+        /** Opens the camera over the sheet for one picture, once Android lets Lena use it (it asks the first time). */
+        suspend fun show(): Seen {
+            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                val allowed = CompletableDeferred<Boolean>().also { allowing = it }
+                cameraPermission.launch(Manifest.permission.CAMERA)
+                if (!allowed.await()) return Seen.notAllowed()
+            }
+            val shown = CompletableDeferred<Seen>().also { showing = it }
+            try {
+                return shown.await()
+            } finally {
+                showing = null
+                WallDisplay.touched() // you were there just now: the sheet stays for her answer
+            }
+        }
+
         lateinit var listen: (followUp: Boolean) -> Unit
 
         // Called from a wall screen: when the conversation's over, she goes back to it by herself.
@@ -519,7 +542,7 @@ class AskActivity : ComponentActivity() {
             while (true) {
                 delay(2_000)
                 val now = SystemClock.elapsedRealtime()
-                if (phase != seen) {
+                if (phase != seen || showing != null) { // showing her something takes as long as it takes
                     seen = phase
                     since = now
                 }
@@ -728,13 +751,16 @@ class AskActivity : ComponentActivity() {
                         unlessCutIn { Connections.ensure(this@AskActivity) }
                         inConversation = ongoing
                         working = true
-                        if (spoken) {
-                            val (answer, speaking) = unlessCutIn { askSpeaking(turn) }
-                            turn.answer = answer
-                            alreadySpeaking = speaking
-                        } else {
-                            VoiceId.tell(this@AskActivity, spoken = false)
-                            turn.answer = askAssist(turn.question)
+                        // Should she want to see what you're holding, the camera opens while the question is.
+                        Showing.during(this@AskActivity, this, ::show) {
+                            if (spoken) {
+                                val (answer, speaking) = unlessCutIn { askSpeaking(turn) }
+                                turn.answer = answer
+                                alreadySpeaking = speaking
+                            } else {
+                                VoiceId.tell(this@AskActivity, spoken = false)
+                                turn.answer = askAssist(turn.question)
+                            }
                         }
                     }
                     turn.done = true
@@ -951,7 +977,8 @@ class AskActivity : ComponentActivity() {
         }
 
         // While she thinks about something you said, or speaks, you can cut in, or stop her with "stop".
-        val hers = phase == Phase.SPEAKING || (phase == Phase.THINKING && !typing)
+        // Not while the camera's open: what you say to someone beside you as you hold something up isn't for her.
+        val hers = showing == null && (phase == Phase.SPEAKING || (phase == Phase.THINKING && !typing))
         DisposableEffect(hers) {
             val listener = if (hers && CutInListener.wanted(this@AskActivity)) CutInListener(
                 this@AskActivity, Prefs.cuttingIn(this@AskActivity), handheld = !wall,
@@ -1025,6 +1052,7 @@ class AskActivity : ComponentActivity() {
             speakThenMaybeListen(message, listenAfter)
         }
 
+        val canShow = remember(phase) { Showing.camera(this) == "on" }
         val f = feelings
         val ui = AskUi(
             phase = phase,
@@ -1046,6 +1074,7 @@ class AskActivity : ComponentActivity() {
             send = { if (phase == Phase.IDLE) send(text, spoken = false) },
             sendPrompt = { send(it, spoken = false) },
             tapOrb = { tapOrb() },
+            show = if (!canShow) null else ({ send("Take a look at this.", spoken = !typing) }),
             toggleTyping = {
                 if (typing) listen(false) else {
                     job?.takeIf { phase == Phase.LISTENING }?.cancel()
@@ -1097,6 +1126,7 @@ class AskActivity : ComponentActivity() {
             AskStyle.ISLAND -> IslandLook(ui)
             AskStyle.SUBTITLES -> SubtitlesLook(ui)
         }
+        showing?.let { wanted -> key(wanted) { Viewfinder { wanted.complete(it) } } } // over any look
     }
 
     /** Everything a look needs: what's happening, and what it can do. All six looks share it. */
@@ -1118,6 +1148,8 @@ class AskActivity : ComponentActivity() {
         val send: () -> Unit,
         val sendPrompt: (String) -> Unit,
         val tapOrb: () -> Unit,
+        /** Shows her something through the camera, or null when this device has none she may use. */
+        val show: (() -> Unit)?,
         val toggleTyping: () -> Unit,
         val newConversation: () -> Unit,
         val open: () -> Unit,
@@ -1198,6 +1230,11 @@ class AskActivity : ComponentActivity() {
                         onClick = { open = false; a.copy() },
                     )
                 }
+                if (a.show != null && a.phase == Phase.IDLE) DropdownMenuItem(
+                    text = { Text("Show her something") },
+                    leadingIcon = { Icon(Icons.Outlined.PhotoCamera, null) },
+                    onClick = { open = false; a.show() },
+                )
                 if (a.answered) DropdownMenuItem(
                     text = { Text("Report this reply") },
                     leadingIcon = { Icon(Icons.Outlined.Flag, null) },

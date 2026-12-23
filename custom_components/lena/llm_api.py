@@ -21,8 +21,9 @@ or do something, when something happens: promises.py), household_chores
 (who did which chore, and whose turn it is: chores.py), emergency (someone needs help now, or answers her during one:
 emergency.py; not with that switched off), when she takes over
 the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
-to, add_calendar_event and, when there are cameras she may look at (Configure > Cameras), look_at_camera. None
-of their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
+to, add_calendar_event, when there are cameras she may look at (Configure > Cameras), look_at_camera and, on a
+device with a camera of its own, look_at_this (what someone's showing her: showing.py). None of their names is one
+of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
 Timers are Assist's own tools, there for every Lena display (an Assist satellite with timers).
 """
 
@@ -774,6 +775,42 @@ class LookTool(llm.Tool):
             return llm.ToolResult(data={"looked": False, "error": str(error)}, error=True)
 
 
+class ShownTool(llm.Tool):
+    """look_at_this: a picture of what someone's showing her, from the camera of the device they're talking to her
+    on (showing.py). Only there when that device has one she may use.
+    """
+
+    name = "look_at_this"
+    title = "Look at what you're shown"
+    annotations = llm.ToolAnnotations(read_only=True, destructive=False, idempotent=False, open_world=False)
+    integration = DOMAIN
+    description = (
+        "Look through the camera of the display or phone they're talking to you on, at what they're holding up or "
+        'pointing it at: "what\'s wrong with this plant?", "is this milk still good?", "what does this letter '
+        'say?", "help me with this homework". Use it straight away when they ask about something you\'d have to see: '
+        "the screen shows them the camera, counts down and takes one picture. Only when they ask you to look at "
+        "something, never on your own and never to find out who's there. You get a description of the picture. It "
+        "isn't one of the house's cameras."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "question", description="What they want to know, with anything they said about what they're showing"
+            ): cv.string,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Looks, or tells her why there's no picture (closed, not allowed, a model that can't see pictures)."""
+        args = checked(self, tool_input)
+        try:
+            return llm.ToolResult(data=await _core(hass).showing.look(llm_context.device_id, args["question"]))
+        except seeing.LookError as error:
+            return llm.ToolResult(data={"looked": False, "error": str(error)}, error=True)
+
+
 class LenaAPI(llm.API):
     """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
     character, her context and her own tools (see the top of this file for how the two fit together).
@@ -807,6 +844,8 @@ class LenaAPI(llm.API):
             tools.append(FeelTool(moments))
         if cameras := sorted(core.seeing.camera_names()):
             tools.append(LookTool(cameras))
+        if core.showing.can_look(llm_context.device_id):
+            tools.append(ShownTool())
         calendars = sorted(events.writable_calendars(self.hass))
         if calendars:
             tools.append(AddEventTool(calendars))

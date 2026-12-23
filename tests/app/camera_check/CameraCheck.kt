@@ -7,7 +7,9 @@ import io.github.soullink9.lena.CameraGrid
 import io.github.soullink9.lena.CameraView
 import io.github.soullink9.lena.HaEntity
 import io.github.soullink9.lena.MotionKind
+import io.github.soullink9.lena.PictureSize
 import io.github.soullink9.lena.PictureStream
+import io.github.soullink9.lena.ShowPicture
 
 private var failures = 0
 
@@ -120,6 +122,21 @@ fun main() {
         "a picture without its length is read to the JPEG's end; then the stream ends")
     val cut = PictureStream(part(jpegA, true).copyOf(30).inputStream())
     check(cut.next() == null, "a picture cut off is no picture")
+
+    // Showing her something through the device's own camera: how large, and which way up.
+    val phone = listOf(PictureSize(4000, 3000), PictureSize(4000, 2250), PictureSize(1920, 1080), PictureSize(2048, 1536), PictureSize(1440, 1080), PictureSize(640, 480))
+    check(ShowPicture.taken(phone) == PictureSize(2048, 1536), "the smallest picture that's sharp enough, with nothing cut off its sides")
+    check(ShowPicture.taken(listOf(PictureSize(1280, 720), PictureSize(640, 480))) == PictureSize(1280, 720), "a small camera's largest picture")
+    check(ShowPicture.taken(emptyList()) == null, "no sizes, no picture")
+    check(ShowPicture.shown(phone, PictureSize(2048, 1536)) == PictureSize(1440, 1080), "the live picture has the shape of the one she gets")
+    check(ShowPicture.shown(listOf(PictureSize(1280, 720), PictureSize(320, 180)), PictureSize(2048, 1536)) == PictureSize(1280, 720),
+        "without that shape, the largest live picture")
+    check(ShowPicture.turn(90, 0, front = false) == 90 && ShowPicture.turn(270, 0, front = true) == 270, "a phone held upright, both cameras")
+    check(ShowPicture.turn(90, 270, front = false) == 0 && ShowPicture.turn(270, 270, front = true) == 0, "a phone on its left side, both cameras")
+    check(ShowPicture.turn(0, 0, front = true) == 0 && ShowPicture.turn(0, 180, front = true) == 180, "a tablet on the wall, and upside down")
+    check(ShowPicture.quarter(350, 90) == 0 && ShowPicture.quarter(100, 0) == 90 && ShowPicture.quarter(-1, 270) == 270,
+        "which way it's held, and the last way known while it lies flat")
+    check(ShowPicture.scale(PictureSize(2048, 1536)) == 1600f / 2048 && ShowPicture.scale(PictureSize(1280, 720)) == 1f, "pictures shrink, and never grow")
 
     println()
     if (failures > 0) {

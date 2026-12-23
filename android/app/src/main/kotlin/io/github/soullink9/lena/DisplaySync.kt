@@ -140,6 +140,8 @@ object DisplaySync {
             // What it's doing (idle, listening, processing, responding), which its Assist satellite shows.
             .put("phase", DisplayPhase.now.ha)
             .put("photo", OnScreen.photo)
+            // Whether she may look through this device's camera at what someone shows her.
+            .put("camera", Showing.camera(c))
             // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.

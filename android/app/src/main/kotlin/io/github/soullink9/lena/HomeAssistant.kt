@@ -11,6 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -386,11 +389,12 @@ class HomeAssistant(
 
     /**
      * Registers this app as one of Lena's displays (or reads it, once registered) with the Lena integration's
-     * /api/lena/display: its device, room, the room's speakers and its Announcement entity. Throws
+     * /api/lena/display: its device, room, the room's speakers and its Announcement entity. [camera]: whether it
+     * has one she may look through ([Showing.camera]). Throws
      * IOException("HTTP 404") without the integration.
      */
-    suspend fun registerDisplay(id: String, name: String): JSONObject =
-        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name)))
+    suspend fun registerDisplay(id: String, name: String, camera: String): JSONObject =
+        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera)))
 
     /**
      * Asks Lena to tidy her memory now (lena.tidy_memory): returns whether anything changed and what. Her
@@ -573,6 +577,56 @@ class HomeAssistant(
     suspend fun wakeClaim(displayId: String, level: Double, score: Float, handheld: Boolean): Boolean {
         val body = JSONObject().put("id", displayId).put("level", level).put("score", score.toDouble()).put("handheld", handheld)
         return JSONObject(callOnce("POST", "/api/lena/display/wake", body, readTimeoutMs = 2_000)).optBoolean("answer", true)
+    }
+
+    /**
+     * Waits, while a question is open, for her to want to see something ([Showing]): returns the look she wants, or
+     * null when she hasn't in the integration's while, to be asked again. Cancelling it drops the connection at
+     * once, so the integration knows nobody's waiting. A failure isn't logged: the question it goes with says what's wrong.
+     */
+    suspend fun waitToLook(displayId: String, camera: String): String? = coroutineScope {
+        val conn = URL("$base/api/lena/show").openConnection() as HttpURLConnection
+        val dropper = launch(Dispatchers.IO) { try { awaitCancellation() } finally { conn.disconnect() } }
+        try {
+            withContext(Dispatchers.IO) {
+                conn.readTimeout = 60_000 // longer than the integration waits (showing.py's WAIT_SECONDS)
+                val code = post(conn, "application/json", JSONObject().put("id", displayId).put("camera", camera).toString().toByteArray())
+                if (code !in 200..299) throw HaHttpException(code, null)
+                val body = JSONObject(conn.inputStream.use { String(it.readBytes()) })
+                if (body.isNull("look")) null else body.optString("look").ifBlank { null }
+            }
+        } finally {
+            dropper.cancel()
+        }
+    }
+
+    /**
+     * Sends her what she asked to see for [look]: the picture, or why there's none. Never tried again, and one that
+     * comes too late (a 404) is nobody's any more.
+     */
+    suspend fun showPicture(look: String, shown: Seen) = withContext(Dispatchers.IO) {
+        val conn = URL("$base/api/lena/show/${enc(look)}").openConnection() as HttpURLConnection
+        try {
+            conn.readTimeout = 30_000
+            val code = if (shown.picture != null) post(conn, "image/jpeg", shown.picture)
+                else post(conn, "application/json", JSONObject().put("problem", shown.problem).toString().toByteArray())
+            if (code !in 200..299 && code != 404) throw HaHttpException(code, null)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Sends [body] on [conn] with the token, and returns the status of the answer. Blocking. */
+    private fun post(conn: HttpURLConnection, type: String, body: ByteArray): Int {
+        conn.requestMethod = "POST"
+        conn.instanceFollowRedirects = false
+        conn.connectTimeout = 8_000
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.setRequestProperty("Content-Type", type)
+        conn.doOutput = true
+        conn.setFixedLengthStreamingMode(body.size)
+        conn.outputStream.use { it.write(body) }
+        return conn.responseCode
     }
 
     /** Every media player in Home Assistant, by name, for choosing where music plays. */

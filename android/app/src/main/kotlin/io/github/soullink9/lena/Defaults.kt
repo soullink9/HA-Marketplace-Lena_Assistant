@@ -68,6 +68,8 @@ object Defaults {
     val ASSIST: AssistAction = AssistAction.ASK
     /** Talking to Lena › Interacting with Lena › On the lock screen: Off */
     const val LOCK_SCREEN: Boolean = false
+    /** Talking to Lena › Interacting with Lena › Show her things: On */
+    const val SHOW_THINGS: Boolean = true
     /** Device customization › Notifications › Alerts on this device: Off */
     const val ALERTS: Boolean = false
     /** Device customization › Widgets and tile › Her mood on the widget: Off */

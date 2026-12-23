@@ -335,9 +335,10 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo", "place", "wall", "feeling"}: a display reports what it has and what it's doing (the photo its
-    slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone rather than in a room;
-    whether it speaks with feeling), and collects what it's been asked to do.
+    "phase", "photo", "place", "wall", "feeling", "camera"}: a display reports what it has and what it's
+    doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
+    rather than in a room; whether it speaks with feeling, and whether it has a camera she may look through,
+    showing.py), and collects what it's been asked to do.
     Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency"}: quiet is true while it's a bedroom
     at night, voices while it's a wall display that should say whose voice it hears (speaker.py), and emergency is
     what a wall display fills its screen with and says in one (emergency.py), else null.
@@ -392,6 +393,7 @@ class LenaSyncView(HomeAssistantView):
             place=place if (place := body.get("place")) in brain.PLACES else None,
             feeling=body.get("feeling") is True,
         )
+        core.showing.report(device.id, body.get("camera"))
         photo = body.get("photo")
         core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)
         try:

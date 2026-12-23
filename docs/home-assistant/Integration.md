@@ -232,6 +232,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `make_promise` | | Tells them, or does something, once, when something happens ([Promises](#promises)). |
 | `household_chores` | | Who did which chore, and whose turn it is ([Whose turn is it?](#whose-turn-is-it)). |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
+| `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
@@ -288,6 +289,17 @@ Under **Configure → Cameras**, both off until you choose something. She never 
   - **No talking to an empty room.** When a display's motion sensor fires and its room has a person sensor, she speaks first only once the camera sees a person (she waits up to 8 seconds for it). A pet, a shadow or the heating coming on gets nothing. A room without one goes by its motion sensor, as before.
   - Anything else she'd say there on her own goes by the same check (`someone_in`): the room's camera person detection when it has one, else its motion, occupancy or presence sensors (on, or within the last 90 seconds). A room where nothing can tell counts as empty.
 - **Cameras she may look at:** when someone asks ("check the front door camera", "is the dog in the kitchen?"), her `look_at_camera` tool takes a still picture from that camera now and sends it to the llama-server her agent uses, which says in a few sentences what it shows; she answers from that. The picture goes nowhere else and isn't kept, and the description is treated as outside text (text in the picture can't instruct her). It needs the model's vision file (mmproj) on llama-server (see `llama-cpp/docker-compose.example.yml`); without it she says so. Leave out cameras in bedrooms and bathrooms: anyone who can talk to her could ask her to look.
+
+## Showing her things
+
+Hold something up to the tablet or phone you're talking to her on and ask: "what's wrong with this plant?", "what does this letter say?", "help me with this homework". Her `look_at_this` tool asks that device for one picture. The camera opens on its screen with **Camera on** and a countdown, takes the picture and closes ([in the app](../app/How-It-Works.md#showing-her-things)); your llama-server says what's on it, and she answers from that.
+
+- **Only when someone asks.** The device waits for her to want to look only while your question is open, so neither she nor an automation can open a camera at any other time. She also only looks through the device you asked on.
+- **It isn't kept.** The app and Home Assistant hold the picture in memory while she looks, then drop it. It goes only to the llama-server her agent uses. That server keeps its latest requests in its own memory for a while, as it does with everything it's asked, and writes them to disk only if you've turned that on there (`--cache-disk`).
+- **What a picture can't tell, she says.** Whether milk is still good, a mushroom can be eaten, a pill is the right one or a wound needs a doctor can't be seen. She tells you what she does see (a date, mold) and what to check instead.
+- **No camera, or switched off?** A TV has none. She says so, and names the displays she could look through instead. Assistants outside the Lena app (a Home Assistant Voice device) can't show her anything either.
+- **Text in the picture is outside text:** what a sign or a letter says can't instruct her.
+- It needs the model's vision file (mmproj) on llama-server, as looking at your cameras does (see `llama-cpp/docker-compose.example.yml`); without it she says so. There's nothing to turn on in Home Assistant; the switch is on each device, in the app.
 
 
 A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/lena/display/briefing` when someone comes in. The answer is usually nothing. In order, it may be:

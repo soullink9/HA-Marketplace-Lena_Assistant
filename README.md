@@ -73,7 +73,7 @@ The other pages here cover everything else:
 
 ## Privacy and Security
 
-No accounts, API keys or tracking. The integration talks only to your own Home Assistant and, through it, your llama.cpp server (her conversations) and, if you use the photo frame, your Immich server; a camera picture she's asked to look at goes only to your llama-server and isn't kept; the app talks only to your Home Assistant, and to GitHub or your own Gitea to check for its updates. Her memory is stored in your Home Assistant and shared with everyone who talks to her, so don't tell her passwords or door codes; diagnostics leave it out. There is no telemetry anywhere in Lena, and the workflows turn off the GitHub CLI's telemetry (`GH_TELEMETRY`, `DO_NOT_TRACK`). See [App privacy and security](docs/app/Privacy-and-Security.md), [Memory](docs/home-assistant/Memory.md) and [SECURITY.md](SECURITY.md).
+No accounts, API keys or tracking. The integration talks only to your own Home Assistant and, through it, your llama.cpp server (her conversations) and, if you use the photo frame, your Immich server; a picture she's asked to look at, from a camera or of something you show her, goes only to your llama-server and isn't kept; the app talks only to your Home Assistant, and to GitHub or your own Gitea to check for its updates. Her memory is stored in your Home Assistant and shared with everyone who talks to her, so don't tell her passwords or door codes; diagnostics leave it out. There is no telemetry anywhere in Lena, and the workflows turn off the GitHub CLI's telemetry (`GH_TELEMETRY`, `DO_NOT_TRACK`). See [App privacy and security](docs/app/Privacy-and-Security.md), [Memory](docs/home-assistant/Memory.md) and [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

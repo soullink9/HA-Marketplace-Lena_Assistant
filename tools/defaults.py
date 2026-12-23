@@ -323,6 +323,7 @@ SETTINGS = [
         {"Talk to Lena": "AssistAction.ASK", "Type to Lena": "AssistAction.TYPE"},
     ),
     Setting("Talking to Lena › Interacting with Lena › On the lock screen", "LOCK_SCREEN", "Boolean", ON_OFF),
+    Setting("Talking to Lena › Interacting with Lena › Show her things", "SHOW_THINGS", "Boolean", ON_OFF),
     Setting("Device customization › Notifications › Alerts on this device", "ALERTS", "Boolean", ON_OFF),
     Setting("Device customization › Widgets and tile › Her mood on the widget", "WIDGET_MOOD", "Boolean", ON_OFF),
 ]

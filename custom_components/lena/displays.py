@@ -110,9 +110,9 @@ def describe(hass: HomeAssistant, device: dr.BaseDeviceEntry) -> dict[str, Any]:
 
 
 class LenaDisplayView(HomeAssistantView):
-    """POST /api/lena/display {"id": "<the app's own id>", "name": "Kitchen tablet"}: registers the app
-    as a display (once; afterwards it only reads), and answers with describe(). Any signed-in user may
-    call it, the same token the app already uses.
+    """POST /api/lena/display {"id": "<the app's own id>", "name": "Kitchen tablet", "camera": "on"}: registers
+    the app as a display (once; afterwards it only reads), notes whether it has a camera she may look through
+    (showing.py), and answers with describe(). Any signed-in user may call it, the same token the app already uses.
     """
 
     url = "/api/lena/display"
@@ -143,6 +143,7 @@ class LenaDisplayView(HomeAssistantView):
         device = registry.async_get_or_create_from_info(
             config_entry_id=core.entry.entry_id, device_info=display_info(display_id, name)
         )
+        core.showing.report(device.id, body.get("camera"))
         if existing is None:
             async_dispatcher_send(hass, SIGNAL_NEW_DISPLAY, device.id)
             # Its satellite is added a moment later; wait briefly so the answer can name it.

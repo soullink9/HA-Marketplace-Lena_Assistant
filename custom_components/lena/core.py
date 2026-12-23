@@ -73,6 +73,7 @@ from .replies import as_dict, as_str
 from .rough_days import SOFTLY, RoughDays
 from .routines import Routines
 from .seeing import Seeing
+from .showing import Showing
 from .speaker import Voices
 from .takeover import TakeOver
 from .talking import Talking
@@ -175,6 +176,7 @@ class LenaCore:
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
+        self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day
@@ -704,6 +706,8 @@ class LenaCore:
             parts.insert(0, emergency)  # before anything else
         if seen := self.seeing.context():
             parts.append(seen)
+        if talking:
+            parts.append(self.showing.context(device_id))
         parts.append(brain.describe(self.feelings, self.catalog, with_reasons, still))
         if snoozes := self.snoozes():
             parts.append(brain.snoozed_line(snoozes))

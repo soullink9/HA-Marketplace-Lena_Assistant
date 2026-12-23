@@ -27,7 +27,7 @@
 #     look for n_ctx.
 #   - Put the model file in ./models first, for example Gemma 4 12B QAT Q4_0
 #     from Hugging Face. Nothing is downloaded by the server itself.
-#   - Seeing pictures (Lena looking at a camera, Configure -> Cameras): the
+#   - Seeing pictures (what you show Lena, or a camera, Configure -> Cameras): the
 #     model also needs its vision file, mmproj, from the same Hugging Face page.
 #     Put both in a folder named like the model, and the name stays the same:
 #       ./models/gemma-4-12b-it-qat-q4_0/gemma-4-12b-it-qat-q4_0.gguf

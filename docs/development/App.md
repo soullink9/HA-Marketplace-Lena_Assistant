@@ -56,6 +56,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `CameraLook.kt` | Camera mode's look, after UniFi Protect's live view (its colors, the labels on the pictures), shared with its card on the TV home. How the grid fills the screen is `CameraGrid`, in `CameraDirector.kt`. |
 | `CameraLive.kt`, `assets/camera/live.html` | The spotlight's live picture, all of it through Home Assistant: its WebRTC in a small page (not on a TV), signalled by the app so the page never holds the token, then its HLS (`CameraVideo.kt`), then its picture stream, then still pictures. Live only counts once a frame is drawn. |
 | `CameraVideo.kt` | Plays a camera's HLS stream with Media3's ExoPlayer on a surface of its own, and looks at the surface so a black picture never counts as live. The player's reports to Android's media metrics are turned off (no telemetry). |
+| `Showing.kt`, `ShowCamera.kt`, `ShowPicture.kt` | Showing her something: waiting, only while a question is open, for her to want to look, and the screen with the live picture, the red light and the countdown (`Showing`, `Viewfinder`); this device's camera, opened for one picture and closed, with Android's own camera calls (`ShowCamera`); and which size to take and which way is up, in plain Kotlin checked by `tests/app/camera_check` (`ShowPicture`). |
 | `PictureStream.kt` | Reads Home Assistant's camera picture stream (MJPEG) one picture at a time, for the live picture's last way. |
 | `Cameras.kt` | Which cameras are included and selected on this device, sensors picked by hand, opening camera mode, and listing Home Assistant's cameras. |
 | `HaSocket.kt` | A Home Assistant WebSocket connection that stays open (camera mode): calls, subscriptions and pings, on `MiniWebSocket`. |
@@ -117,6 +118,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `POST /api/lena/display`, `/display/sync`, `/display/wake`, `/display/briefing` | This display: registering, its room, what her tools asked of it, One display answers, Speaking first |
 | `POST /api/services/lena/cancel_timer`, `pause_timer`, `resume_timer`, `tidy_memory`, `undo_memory_tidy`, `snooze_worries`, `answer_emergency` | Cancelling, pausing or resuming a Home Assistant timer from the display; tidying her memory from Settings; the worried banner's Snooze; an answer during an emergency |
 | `POST /api/services/todo/get_items?return_response`, `add_item`, `update_item`, `remove_item` | Her shared memory list, `todo.lena_memory` |
+| `POST /api/lena/show`, then `/api/lena/show/{look}` | While a question is open: whether she wants to see something, held open until she does; then the picture, or why there's none |
 | `POST /api/lena/cut_in` | Someone cut in on her answer, and how much of it they'd heard |
 | `GET /api/lena/media`, `?photos=1` | Picking the slideshow's album, and its photos |
 | The photos' own paths (`/immich/…`, `/media/…`) | The slideshow; only paths on your Home Assistant, never another address |

@@ -168,6 +168,8 @@ data class Settings(
     val loudestVolume: Int? = null,
     val widgetMood: Boolean = Defaults.WIDGET_MOOD,
     val lockScreen: Boolean = Defaults.LOCK_SCREEN,
+    /** She may open this device's camera when you ask about something you're holding ([Showing]). */
+    val showThings: Boolean = Defaults.SHOW_THINGS,
     val askStyle: AskStyle = Defaults.ASK_STYLE,
     val alerts: Boolean = Defaults.ALERTS,
     val wakeWord: Boolean = Defaults.WAKE_WORD,
@@ -221,6 +223,16 @@ object Prefs {
 
     /** The widget shows how she feels (needs Home Assistant). */
     fun widgetMood(c: Context): Boolean = p(c).getBoolean("widget_mood", Defaults.WIDGET_MOOD)
+
+    /** She may open this device's camera when you ask about something you're holding. */
+    fun showThings(c: Context): Boolean = p(c).getBoolean("show_things", Defaults.SHOW_THINGS)
+
+    /**
+     * Which camera showing her something starts with: the last one you switched to; at first the one that faces you
+     * on a tablet (it's on a wall or a counter), and the one on the back on a phone.
+     */
+    fun showFront(c: Context): Boolean = p(c).getBoolean("show_front", c.resources.configuration.smallestScreenWidthDp >= 600)
+    fun setShowFront(c: Context, front: Boolean) = p(c).edit().putBoolean("show_front", front).apply()
 
     /** The assistant gesture opens the sheet over the lock screen, in its private mode. */
     fun lockScreen(c: Context): Boolean = p(c).getBoolean("lock_screen", Defaults.LOCK_SCREEN)
@@ -306,6 +318,7 @@ object Prefs {
         loudestVolume = chosenVolume(c, "loudest_volume"),
         widgetMood = widgetMood(c),
         lockScreen = lockScreen(c),
+        showThings = showThings(c),
         askStyle = askStyle(c),
         alerts = alerts(c),
         wakeWord = wakeWord(c),
@@ -341,6 +354,7 @@ object Prefs {
             .putInt("loudest_volume", s.loudestVolume ?: -1)
             .putBoolean("widget_mood", s.widgetMood)
             .putBoolean("lock_screen", s.lockScreen)
+            .putBoolean("show_things", s.showThings)
             .putString("ask_style", s.askStyle.name)
             .putBoolean("alerts", s.alerts)
             .putBoolean("wake_word", s.wakeWord)

@@ -474,11 +474,11 @@ async def test_look_around_looks_everywhere(hass: HomeAssistant, aioclient_mock:
         b"camera.porch": "People: no. Animals: no. An empty porch.",
     }
 
-    async def ask(hass: HomeAssistant, server: Any, model: str, kind: str, picture: bytes, question: str) -> str:
+    async def describe(hass: HomeAssistant, kind: str, picture: bytes, question: str, instructions: str) -> str:
         return answers[picture]
 
     picture.side_effect = get
-    with patch.object(seeing, "_ask_llama_server", ask):
+    with patch.object(seeing, "describe_picture", describe):
         result = await _call_look(hass, question="is anyone home?")
     # Every camera, even after the first sighting: there may be people in more than one room.
     assert [each["camera"] for each in result.data["cameras"]] == ["Den", "Hall", "Porch"]

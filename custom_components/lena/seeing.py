@@ -102,6 +102,10 @@ LOOK_INSTRUCTIONS = (
 )
 
 
+# Why she can't look at any picture, a camera's or one someone shows her (showing.py).
+NO_MODEL = "No llama.cpp agent ticks Lena, so there's no model to look with"
+
+
 class LookError(HomeAssistantError):
     """Why she couldn't look, in words she can pass on."""
 
@@ -453,13 +457,8 @@ class Seeing:
         except HomeAssistantError as error:
             _LOGGER.warning("The %s camera (%s) gave no picture to look at: %s", name, entity_id, error)
             raise LookError(f"The {name} camera didn't give a picture just now") from error
-        server = assistant.vision_server(self.hass)
-        if server is None:
-            _LOGGER.warning("Couldn't look at a camera: no llama.cpp conversation agent ticks Lena")
-            raise LookError("No llama.cpp agent ticks Lena, so there's no model to look with")
-        entry, model = server
         ask = question.strip() if question else "What's there?"
-        text = await _ask_llama_server(self.hass, entry.data, model, image.content_type, image.content, ask)
+        text = await describe_picture(self.hass, image.content_type, image.content, ask, LOOK_INSTRUCTIONS)
         # What it saw is outside text: on one line, without quote marks that could close the quote.
         cleaned = " ".join(text.replace("«", "").replace("»", "").split())[:LOOK_MAX_TEXT]
         return {
@@ -512,12 +511,19 @@ class Seeing:
         }
 
 
-async def _ask_llama_server(
-    hass: HomeAssistant, server: Any, model: str, content_type: str, picture: bytes, question: str
+async def describe_picture(
+    hass: HomeAssistant, content_type: str, picture: bytes, question: str, instructions: str
 ) -> str:
-    """llama-server's description of [picture] (OpenAI chat completions with an image), through the
-    llama.cpp server's own address and API key. Raises LookError.
+    """What [picture] shows, in llama-server's words, by [instructions] (OpenAI chat completions with an image),
+    through the llama.cpp server's own address and API key. The picture goes nowhere else and isn't kept. Raises
+    LookError, in words she can pass on.
     """
+    found = assistant.vision_server(hass)
+    if found is None:
+        _LOGGER.warning("Couldn't look at a picture: no llama.cpp conversation agent ticks Lena")
+        raise LookError(NO_MODEL)
+    entry, model = found
+    server = entry.data
     base = str(server.get("base_url") or "").rstrip("/").removesuffix("/v1")
     key = server.get(CONF_API_KEY)
     headers = {"Authorization": f"Bearer {key}"} if key else {}
@@ -530,7 +536,7 @@ async def _ask_llama_server(
         "reasoning_effort": "none",
         "temperature": 0.2,
         "messages": [
-            {"role": "system", "content": LOOK_INSTRUCTIONS},
+            {"role": "system", "content": instructions},
             {
                 "role": "user",
                 "content": [
@@ -550,11 +556,11 @@ async def _ask_llama_server(
             answer = await response.json(content_type=None)
             status = response.status
     except (aiohttp.ClientError, TimeoutError, ValueError) as error:
-        _LOGGER.warning("Couldn't ask llama-server about a camera picture: %s", error)
+        _LOGGER.warning("Couldn't ask llama-server about a picture: %s", error)
         raise LookError("Your model didn't answer about the picture in time") from error
     if status != 200:
         message = str((answer.get("error") or {}).get("message") if isinstance(answer, dict) else answer)
-        _LOGGER.warning("llama-server refused a camera picture (%s): %s", status, message)
+        _LOGGER.warning("llama-server refused a picture (%s): %s", status, message)
         if "image" in message.lower() or "mmproj" in message.lower() or "multimodal" in message.lower():
             raise LookError(
                 "Your model can't see pictures yet: llama-server needs the model's vision file (mmproj) beside it"

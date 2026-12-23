@@ -81,6 +81,7 @@ import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material.icons.outlined.Assistant
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoAlbum
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Slideshow
@@ -887,7 +888,7 @@ class SettingsActivity : ComponentActivity() {
      * goes here too, under the page it's on.
      */
     private val findable by lazy {
-        listOf(
+        listOfNotNull(
             Findable("Home Assistant address and token", "ha url connect long-lived access token test connection integration", Page.HOME_ASSISTANT),
             Findable("This display's room", "area room satellite voice preview where location", Page.HOME_ASSISTANT),
             Findable("Set up from your phone", "qr code phone scan type password token address sign in remote keyboard", null, Area.CONNECTIONS) {
@@ -926,6 +927,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("The assistant gesture opens", "assistant gesture talk type interacting", Page.GESTURE),
             Findable("On the lock screen", "locked privacy unlock lockscreen", Page.GESTURE),
             Findable("Your car", "bluetooth steering wheel voice button headset hands-free drive driving android auto", Page.CAR),
+            Findable("Show her things", "camera picture photo look see hold up plant", Page.GESTURE).takeIf { Showing.camera(this) != "none" },
             Findable("Alerts on ${Tv.thisDevice(this@SettingsActivity)}", "worried leak alarm house warning notify", Page.NOTIFICATIONS),
             Findable("Widget", "home screen launcher mood on widget", Page.PHONE),
             Findable("Quick Settings tile", "notification shade pull-down tile talk", Page.PHONE),
@@ -1350,11 +1352,13 @@ class SettingsActivity : ComponentActivity() {
     }
 
     /**
-     * Interacting with Lena: what the assistant gesture opens, and whether it works on the lock screen, with
-     * what that means for privacy.
+     * Interacting with Lena: what the assistant gesture opens, whether it works on the lock screen, and whether
+     * she may look through this device's camera when you ask, with what each means for privacy.
      */
     @Composable
     private fun GesturePage(s: Settings, set: (Settings) -> Unit) {
+        val scope = rememberCoroutineScope()
+        val camera = remember { Showing.camera(this) != "none" }
         Group {
             PickItem(Icons.Outlined.TouchApp, "The assistant gesture opens", AssistAction.entries.map { it to gestureLabel(it) }, s.assist,
                 detail = { gestureDetail(it) }) { set(s.copy(assist = it)) }
@@ -1366,6 +1370,21 @@ class SettingsActivity : ComponentActivity() {
                 "your phone can talk to her. Leave it off if she controls locks, doors or alarms."
         )
         Footnote("For the gesture to open her at all, make Lena your digital assistant (Settings → Talking to Lena).")
+        if (camera) {
+            Group {
+                SwitchItem(Icons.Outlined.PhotoCamera, "Show her things", "Ask about something you're holding, and she looks", s.showThings) {
+                    set(s.copy(showThings = it))
+                    scope.launch { DisplaySync.now(this@SettingsActivity) } // so she knows whether she may look
+                    if (it && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), 3)
+                    }
+                }
+            }
+            Footnote(
+                "The camera opens only when you ask her something she needs to see. It fills the screen, counts down, takes one " +
+                    "picture and closes. The picture goes to your Home Assistant and your llama.cpp server, and isn't kept."
+            )
+        }
     }
 
     /** Your car is for phones and tablets with Bluetooth: a TV has no car. */

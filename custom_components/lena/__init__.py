@@ -35,6 +35,7 @@ from .displays import LenaDisplayView, display_id_of, displays
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .runtime import LenaConfigEntry, require_core
+from .showing import LenaShownView, LenaShowView
 from .speaker import LenaHeardView, LenaVoicesView, async_forget_all
 from .talking import LenaCutInView
 from .view import LenaContextView, LenaMediaView
@@ -71,6 +72,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaCutInView(),
         LenaVoicesView(),
         LenaHeardView(),
+        LenaShowView(),
+        LenaShownView(),
     ):
         hass.http.register_view(view)
     return True
@@ -112,6 +115,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.promises.async_stop)
     entry.async_on_unload(core.around.async_stop)
     entry.async_on_unload(core.hub.async_stop)
+    entry.async_on_unload(core.showing.async_stop)
     entry.async_on_unload(llm.async_register_api(hass, LenaAPI(hass=hass, id="lena", name="Lena")))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

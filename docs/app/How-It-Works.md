@@ -26,7 +26,7 @@ Below it, the settings are in sections, and every row says how it's set and open
 |---|---|
 | **Connections** | **Set up from your phone**, **Home Assistant** (address, token, test, this display's room, speaking through a Home Assistant speaker), **Her agent** ([above](#talking-to-her)) and **Refresh all connections** (checks Home Assistant, and reloads your dashboards when you go back to them). Under Home Assistant, how it answered its last check: working, and when, or what went wrong. |
 | **Wall display** | **Make it this device's home screen** ↗ (dashboard mode), **Make it this device's screensaver** ↗ (Android's screen saver while charging), **Screensaver** (what shows when no one's around, when, and what wakes it), **Dashboards** and **Cameras**. |
-| **Talking to Lena** | **Make Lena your digital assistant** ↗, **Wake word** (on or off, her name, how sure she must be, and whether she listens only on the wall display or whenever Lena is open), **How she looks and sounds** (her look, who hears you, her voice, keep listening, cutting in), **Interacting with Lena** (what the assistant gesture opens, and the lock screen), **Your car** (its voice button, see [In the car](In-the-Car.md)), **What she remembers** (her memory, from the Lena integration) and **Who's talking** (the people whose voices she knows). |
+| **Talking to Lena** | **Make Lena your digital assistant** ↗, **Wake word** (on or off, her name, how sure she must be, and whether she listens only on the wall display or whenever Lena is open), **How she looks and sounds** (her look, who hears you, her voice, keep listening, cutting in), **Interacting with Lena** (what the assistant gesture opens, the lock screen, and showing her things), **Your car** (its voice button, see [In the car](In-the-Car.md)), **What she remembers** (her memory, from the Lena integration) and **Who's talking** (the people whose voices she knows). |
 | **Device customization** | **Notifications** (house alerts), **Widgets and tile**, **Quick prompts**, **Scheduled prompts** and **Alarms and timers**. |
 | **About** | The **software version**. Tap it for **Development**, a page with no row of its own: **Updates**, **Logs** and **Return to defaults**. |
 
@@ -118,6 +118,21 @@ You say her name once. After each answer she listens again (**Keep listening**),
   - **Off:** only "stop" or a tap stops her.
 - **She knows where you cut her off.** She's told how much of her answer you heard (as near as can be worked out from how long she'd been speaking), so she doesn't take for granted that you heard the rest. Anything she'd already done, like switching a light, stays done.
 - **If nobody was talking to her after all,** she goes on from the sentence she was in.
+
+### Showing her things
+
+Ask about something you're holding, on a phone or a tablet with a camera: "what's wrong with this plant?", "is this the right screw?", "help me with this homework". The camera opens on the whole screen with **Camera on** and counts down from 5; hold it up, she gets one picture, and the camera closes. Then she answers.
+
+- **Tap the countdown** to take the picture now. The button on its right stops the countdown while you get ready.
+- **The button on its left** switches between the front and back camera, and she remembers which you used. A tablet starts with the front one, a phone with the back one.
+- **The close button**, or Back, closes the camera without a picture.
+- **Show her something**, in the sheet's menu (⋮), shows her something without a question.
+
+The first time, Android asks whether Lena may use the camera. She looks only when you ask, and the picture isn't kept ([Privacy and Security](Privacy-and-Security.md#showing-her-things)). A TV has no camera, so there she tells you to ask on a display that has one. To switch it off on a device: **Settings → Interacting with Lena → Show her things**.
+
+She can't see everything in a picture: whether food is still safe to eat, for one. Then she tells you what she sees, and what to check.
+
+It needs the model's vision file on your llama.cpp server ([Showing her things](../home-assistant/Integration.md#showing-her-things)).
 
 ### Reporting a reply
 
@@ -249,10 +264,11 @@ What she was doing (the wake word hearing her, a remote's buttons, a camera tryi
 |---|---|
 | Internet | To reach your Home Assistant, and GitHub or Gitea for updates. |
 | Microphone | Talking to Lena and the wake word. Asked the first time. Web pages (your dashboards) can't use it. |
+| Camera | [Showing her things](#showing-her-things). Asked the first time she wants to look. Web pages can't use it. |
 | Notifications | Scheduled prompts, timers and alarms, and house alerts. Asked the first time you open Lena. |
 | Alarms and full-screen notifications | Timers and alarms ring on time, with Stop over the lock screen. Android allows both by itself, but asks about notifications, which Stop needs; if any of them is off, Settings → Alarms and timers says so and opens the setting. |
 | Run at startup | Sets your scheduled prompts again after the phone restarts. |
 | Change audio settings | Handing the microphone between the wake word and the sheet. It never prompts. |
 | Install apps | Installing an update you downloaded in Settings → Software version → Updates. You allow it in Android's settings, and every install asks you to confirm. |
 
-WorkManager, the Jetpack library that runs the background checks, also adds its own no-prompt permissions for network status and keeping the phone awake during a check. Lena never asks for camera, location, contacts or storage.
+WorkManager, the Jetpack library that runs the background checks, also adds its own no-prompt permissions for network status and keeping the phone awake during a check. Lena never asks for location, contacts or storage.
