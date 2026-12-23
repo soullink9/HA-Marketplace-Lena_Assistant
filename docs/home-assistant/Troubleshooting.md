@@ -59,6 +59,7 @@ Run **Lena: Rehearse an emergency** and read the notification afterwards: it say
 
 - **A phone gets it without a sound:** allow critical notifications (iPhone), or let the Home Assistant app's **alarm_stream** category override Do not disturb and check the alarm volume (Android). See [Calling the phones](Integration.md#calling-the-phones).
 - **A display said nothing:** its screen was off, or another app was in front. As the tablet's home screen, Lena stays in front.
+- **The water isn't shut off:** choose the valve under **Configure → Emergencies → Water shut-off in a leak**, and try it by hand from Home Assistant. She leaves it open with smoke or gas about, and in a rehearsal.
 - **A sensor does nothing:** it has to be under **Things that worry her** with the right device class, or under **More emergency sensors**, and it counts only once it has been off.
 
 ## A display shows unavailable

@@ -52,6 +52,7 @@ CONF_PHONE_ASKS = "phone_asks"  # she may ask on the alert phones, with Yes and 
 CONF_EMERGENCIES = "emergencies_on"
 CONF_EMERGENCY_SENSORS = "emergency_sensors"
 CONF_EMERGENCY_LIGHTS = "emergency_lights"
+CONF_EMERGENCY_VALVES = "emergency_valves"
 CONF_EMERGENCY_SPEAKERS = "emergency_speakers"
 # Her own opinions, and her curiosity (Configure > Personality).
 CONF_HERS_DAYS = "hers_days"
@@ -93,7 +94,13 @@ SECTIONS = {
         CONF_PHONE_ASKS,
         CONF_NEVER_TOUCH,
     ),
-    "emergencies": (CONF_EMERGENCIES, CONF_EMERGENCY_SENSORS, CONF_EMERGENCY_LIGHTS, CONF_EMERGENCY_SPEAKERS),
+    "emergencies": (
+        CONF_EMERGENCIES,
+        CONF_EMERGENCY_SENSORS,
+        CONF_EMERGENCY_LIGHTS,
+        CONF_EMERGENCY_SPEAKERS,
+        CONF_EMERGENCY_VALVES,
+    ),
     "personality": (CONF_HERS_DAYS, CONF_CURIOUS),
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
     "cameras": (CONF_SEEING, CONF_LOOK_CAMERAS),

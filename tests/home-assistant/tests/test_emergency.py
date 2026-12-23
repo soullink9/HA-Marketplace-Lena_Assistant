@@ -195,6 +195,7 @@ def test_her_own_words_are_no_answer() -> None:
     whole or in any part a microphone catches.
     """
     kinds = [emergency.TITLES[k] + " in the Kitchen. " + emergency.ADVICE[k] for k in emergency.KINDS if k != "help"]
+    kinds += [*emergency.WATER.values(), emergency.WATER_REHEARSED, emergency.STAY_DRY + emergency.OPEN_IT_YOURSELF]
     for line in kinds:
         sentences = f"This is only a rehearsal. {line} {emergency.QUESTION}".split(". ")
         for start in range(len(sentences)):
@@ -596,6 +597,140 @@ async def test_false_alarm(house: House, hass_client) -> None:
     await house.wait(65)
     await house.set(SMOKE, "on")
     assert len(house.loud) == loud + 1
+
+
+# ---- Shutting the water off ------------------------------------------------------------------
+
+VALVE = "valve.main_water"
+
+
+def _valves(hass: HomeAssistant, valve: str = "open") -> dict[str, list[Any]]:
+    """A water valve and a switch that runs another one, and what they're asked to do."""
+    hass.states.async_set(VALVE, valve, {"friendly_name": "Main water"})
+    hass.states.async_set("switch.garden_water", "on", {"friendly_name": "Garden water"})
+    return {
+        "close_valve": async_mock_service(hass, "valve", "close_valve"),
+        "open_valve": async_mock_service(hass, "valve", "open_valve"),
+        "turn_off": async_mock_service(hass, "switch", "turn_off"),
+        "turn_on": async_mock_service(hass, "switch", "turn_on"),
+    }
+
+
+async def test_shuts_the_water_off(hass: HomeAssistant, house: House, hass_client) -> None:
+    """A leak closes the chosen valve and switch at once, and nothing else; she says how that goes, and at the end
+    that the water is still off. She never opens it.
+    """
+    await house.start(hass_client, emergency_valves=[VALVE, "switch.garden_water"])
+    asked = _valves(hass)
+    await house.set(LEAK, "on")
+    assert [c.data["entity_id"] for c in asked["close_valve"]] == [[VALVE]]
+    assert [c.data["entity_id"] for c in asked["turn_off"]] == [["switch.garden_water"]]
+    shown = await house.shown("kitchen-tab")
+    assert shown is not None
+    assert shown["advice"] == "I'm shutting the water off. Keep away from anything electric that's wet."
+    assert shown["advice"] in shown["say"] and "I'm shutting the water off." in house.told
+
+    hass.states.async_set(VALVE, "closed", {"friendly_name": "Main water"})
+    hass.states.async_set("switch.garden_water", "off")
+    await house.wait(35)
+    shown = await house.shown("kitchen-tab")
+    assert shown is not None and shown["advice"].startswith("The water is off. Keep away")
+    assert len(asked["close_valve"]) == 1
+
+    # Someone opens it again to look for the leak: she leaves it, and doesn't claim that it's off.
+    hass.states.async_set(VALVE, "open", {"friendly_name": "Main water"})
+    await house.wait(60)
+    assert len(asked["close_valve"]) == 1 and "The water is off" not in house.told
+    await house.core.emergency.answer(OKAY)
+    await house.set(LEAK, "off")
+    await house.wait(65)
+    assert (
+        house.told
+        == "It's clear again: Water leak (leak). The water is still off. Open it again when you know it's dry."
+    )
+    assert asked["open_valve"] == asked["turn_on"] == []
+
+
+async def test_the_valve_does_not_close(hass: HomeAssistant, house: House, hass_client, caplog) -> None:
+    """A valve that doesn't close: tried again each round, and everyone hears that the water may still be on, also
+    after someone answered.
+    """
+    await house.start(hass_client, emergency_valves=[VALVE])
+    asked = _valves(hass)
+    await house.set(LEAK, "on")
+    await house.shown("kitchen-tab")
+    await house.wait(65)
+    assert len(asked["close_valve"]) == 3
+    assert "The water may still be on: Main water didn't close" in caplog.text
+    shown = await house.shown("kitchen-tab")
+    assert shown is not None
+    assert shown["advice"] == f"{emergency.WATER[emergency.FAILED]} {emergency.ADVICE['water']}"
+    hass.states.async_set(VALVE, "closed")  # slowly, but it did
+    await house.wait(30)
+    assert "The water is off." in house.told
+    await house.core.emergency.answer(FALSE_ALARM, "Sam")
+    assert house.told.startswith("False alarm, said Sam. The water is still off.")
+
+
+async def test_answered_before_the_valve_closed(hass: HomeAssistant, house: House, hass_client) -> None:
+    """Whoever answered at once still hears how the valve did; from outside, with the button to quiet the rooms."""
+    await house.start(hass_client, emergency_valves=[VALVE])
+    _valves(hass)
+    await house.set(LEAK, "on")
+    await house.shown("kitchen-tab")
+    await house.core.emergency.answer(OKAY, "Alex", at_home=False)
+    await house.wait(50)
+    assert house.told == f"{emergency.WATER[emergency.FAILED]} {emergency.ADVICE['water']}"
+    assert house.calls[PHONE][-1].data["data"]["actions"][0]["title"] == "Quiet the rooms"
+    await house.core.emergency.answer(FALSE_ALARM)
+    await house.set(LEAK, "off")
+    await house.wait(65)
+
+    await house.set(LEAK, "on")
+    await house.core.emergency.answer(OKAY, "Sam")
+    assert house.told.endswith("Water leak (leak). I'm shutting the water off.")
+    # Even a restart in between doesn't lose it.
+    assert await hass.config_entries.async_reload(house.entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(VALVE, "closed")
+    await house.wait(50)
+    assert house.told == "The water is off."
+
+
+@pytest.mark.parametrize("first", [SMOKE, GAS])
+async def test_no_water_off_in_a_fire(hass: HomeAssistant, house: House, first: str) -> None:
+    """With smoke or gas about she leaves the water on: it may be the sprinklers'."""
+    await house.start(emergency_valves=[VALVE, "switch.garden_water"])
+    asked = _valves(hass)
+    await house.set(first, "on")
+    await house.set(LEAK, "on")
+    assert asked["close_valve"] == asked["turn_off"] == []
+    assert "shutting" not in house.told
+
+
+async def test_water_off_already(hass: HomeAssistant, house: House) -> None:
+    """A valve that was closed before stays someone else's: she says the water is off, and nothing about opening."""
+    await house.start(emergency_valves=[VALVE])
+    asked = _valves(hass, "closed")
+    await house.set(LEAK, "on")
+    assert asked["close_valve"] == [] and "The water is off." in house.told
+    await house.core.emergency.answer(FALSE_ALARM, "Sam")
+    assert house.told == "False alarm, said Sam."
+
+
+async def test_rehearsing_a_leak(hass: HomeAssistant, house: House, hass_client) -> None:
+    """A rehearsal closes nothing; it says what she would do, and which valve can't be reached."""
+    await house.start(hass_client, emergency_valves=[VALVE, "valve.gone"])
+    asked = _valves(hass)
+    plan = house.core.emergency.rehearse("water")
+    await hass.async_block_till_done()
+    assert plan["water_valves"] == ["Main water", "valve.gone"]
+    assert "valve.gone can't be reached, so she can't shut the water off with it" in plan["missing"]
+    shown = await house.shown("kitchen-tab")
+    assert shown is not None and "In a real leak I'd shut the water off now." in shown["say"]
+    await house.wait(80)
+    assert asked["close_valve"] == []
+    assert "**Water valve she'd close in a leak:** Main water, valve.gone" in _report(hass)
 
 
 # ---- Calling for help ------------------------------------------------------------------------

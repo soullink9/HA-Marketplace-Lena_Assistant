@@ -22,8 +22,12 @@ turns it into a call for help. "False alarm" ends it and puts the lights back. W
 SETTLE_SECONDS, she says so and it's over; a sensor that's unavailable (it may have burned) isn't clear.
 
 While it lasts nothing else of hers happens: what she does on her own holds off (takeover.Deed), and she doesn't
-start about anything else (briefing.py). She never touches locks, doors, the garage or valves, here neither. An
-automation of your own can, on the lena_emergency event.
+start about anything else (briefing.py). She never touches locks, doors or the garage, here neither. An automation of
+your own can, on the lena_emergency event.
+
+The one valve she touches is the water shut-off chosen in Configure, if there is one: a real leak closes it
+(_shut_water), and she looks whether it did. Not with smoke or gas about, when the water may be a sprinkler's or the
+fire department's, and a motor may spark. She never opens it again: only someone who has seen the leak can tell.
 
 It's kept in a store, so a restart in the middle of one goes on calling. A rehearsal (lena.rehearse_emergency) does all
 of it for real, saying each time that it's only a rehearsal, ends by itself, and reports which rooms and phones it
@@ -55,6 +59,7 @@ from .const import (
     CONF_EMERGENCY_LIGHTS,
     CONF_EMERGENCY_SENSORS,
     CONF_EMERGENCY_SPEAKERS,
+    CONF_EMERGENCY_VALVES,
     DOMAIN,
     EVENT_EMERGENCY,
     OPEN_LENA,
@@ -89,6 +94,7 @@ HOLD_MINUTES = 60  # she leaves the house alone for this long once it's answered
 REHEARSAL_ROUNDS = 2
 REHEARSAL_SECONDS = 75
 REHEARSAL_ENDS_SECONDS = 5  # after everyone has answered
+VALVE_SECONDS = 45  # how long a water valve gets to close before she says that the water may still be on
 SPEAKER_VOLUME = 0.8  # the speakers chosen for it: loud, but some are far louder than a tablet at full
 TAG = "lena-emergency"  # her emergency notification, so each one takes the place of the last
 REPORT = "lena_rehearsal"
@@ -98,6 +104,7 @@ NOT_SHOWING = "isn't showing Lena right now, so it can't say it"
 
 OKAY, NEED_HELP, FALSE_ALARM = "okay", "need_help", "false_alarm"
 QUIET_ROOMS = "quiet_rooms"  # on the phones of whoever's out, once one of them has answered
+ANSWERED_OUT = {QUIET_ROOMS: "Quiet the rooms", FALSE_ALARM: "False alarm"}
 ANSWERS = (OKAY, NEED_HELP, FALSE_ALARM)
 
 # What's wrong, as a title, and as a sentence with its place ("in the Kitchen", or the sensor's name).
@@ -125,6 +132,16 @@ ADVICE = {
     "help": "If you can hear this, go to them now.",
     "water": "Shut the water off if you can, and keep away from anything electric that's wet.",
 }
+# Instead of the water advice, once she has the shut-off in hand herself, and what she says about it (_water).
+STAY_DRY = "Keep away from anything electric that's wet."
+SHUTTING, SHUT, FAILED = "shutting", "shut", "failed"
+WATER = {
+    SHUTTING: "I'm shutting the water off.",
+    SHUT: "The water is off.",
+    FAILED: "I tried to shut the water off, but it may still be on.",
+}
+WATER_REHEARSED = "In a real leak I'd shut the water off now."
+OPEN_IT_YOURSELF = " The water is still off. Open it again when you know it's dry."
 QUESTION = "How is everyone?"
 CANNOT_CALL = "I can't call emergency services myself. If you need them, someone has to call."
 
@@ -243,6 +260,7 @@ class Incident:
     lights: dict[str, float | None] = field(default_factory=dict)  # light -> its brightness before, None: it was off
     paused: list[str] = field(default_factory=list)  # the players she paused
     volumes: dict[str, float] = field(default_factory=dict)  # speaker -> its volume before
+    water: str = ""  # how shutting it off goes (SHUTTING, SHUT, FAILED); "": she hasn't
 
     @property
     def kinds(self) -> list[str]:
@@ -344,6 +362,8 @@ class Emergency:
                 del incident.on[entity_id]  # no longer one of her sensors
             self.incident = incident
             self._settle_later()
+            if incident.water == SHUTTING:
+                self._later("water", VALVE_SECONDS, self._water_checked)
             if incident.calling:
                 _LOGGER.warning(
                     "Still in an emergency after a restart (%s): she goes on calling", self._about(incident)
@@ -535,6 +555,7 @@ class Emergency:
         if incident is None or not incident.calling:
             return
         incident.round += 1
+        self._shut_water(incident)  # before she says how that stands
         if not incident.rehearsal:
             self._save()
             self._next_round(self._wait(incident.round))
@@ -570,8 +591,26 @@ class Emergency:
 
     def spoken(self, incident: Incident) -> str:
         """What the rooms hear, each time: whoever just woke up needs all of it."""
-        about = f"{self._rehearsing(incident)}{self._about(incident)} {ADVICE[incident.kinds[0]]}"
+        about = f"{self._rehearsing(incident)}{self._about(incident)} {self._advice(incident)}"
         return about if incident.kinds == ["help"] else f"{about} {QUESTION}"
+
+    def _water(self, incident: Incident) -> str:
+        """How the water shut-off stands, in a sentence, or "" when that says nothing."""
+        if "water" not in incident.kinds or not (valves := self._valves()):
+            return ""
+        if incident.rehearsal:
+            return WATER_REHEARSED
+        if all(self._closed(e) for e in valves):
+            return WATER[SHUT]
+        # Closed by her and open now: someone opened it again, and knows.
+        return "" if incident.water == SHUT else WATER.get(incident.water, "")
+
+    def _advice(self, incident: Incident) -> str:
+        """What to do, for the most dangerous kind there is, and how the water stands when there's a leak."""
+        water, advice = self._water(incident), ADVICE[incident.kinds[0]]
+        if incident.kinds[0] == "water" and water and water != WATER[FAILED]:
+            advice = STAY_DRY
+        return f"{water} {advice}".strip()
 
     def for_display(self, device_id: str) -> dict[str, Any] | None:
         """What a wall display shows and says now, or None when there's nothing (or the rooms have answered). It says it
@@ -599,7 +638,7 @@ class Emergency:
             "kind": incident.kinds[0],
             "title": TITLES[incident.kinds[0]],
             "about": self._about(incident),
-            "advice": ADVICE[incident.kinds[0]],
+            "advice": self._advice(incident),
             "say": say,
             "sound": not called_here,  # the alarm first, but not over whoever called: they need to hear her
             "rehearsal": incident.rehearsal,
@@ -643,6 +682,63 @@ class Emergency:
                 incident.lights[entity_id] = float(state.attributes.get("brightness") or 255) if on else None
         why = f"turning on the lights for the way out: {self._about(incident)}"
         await self._do("light", "turn_on", {"entity_id": lights, "brightness_pct": 100}, why)
+
+    def _valves(self) -> list[str]:
+        """The water shut-off chosen in Configure, as far as it's in Home Assistant."""
+        return [e for e in self.core.opt(CONF_EMERGENCY_VALVES) or [] if self.hass.states.get(e)]
+
+    def _closed(self, entity_id: str) -> bool:
+        """Whether a water valve is closed for sure; a switch that runs one is off then."""
+        return self._state(entity_id) == (STATE_OFF if entity_id.startswith("switch.") else "closed")
+
+    @callback
+    def _shut_water(self, incident: Incident) -> None:
+        """Closes the chosen water valves in a leak; called each round, so one that didn't close is tried again. Once
+        they've been closed she leaves them, whatever someone does with them after.
+        """
+        if incident.rehearsal or incident.water == SHUT or "water" not in incident.kinds:
+            return
+        if {"smoke", "gas"} & {s["kind"] for s in incident.seen.values()}:
+            return  # a sprinkler's water, or the fire department's; and nothing switches with gas about
+        still_open = [e for e in self._valves() if not self._closed(e)]
+        if not still_open:
+            if incident.water:
+                self._water_checked()
+            return
+        if not incident.water:
+            incident.water = SHUTTING
+            self._later("water", VALVE_SECONDS, self._water_checked)
+        why = f"shutting the water off: {self._about(incident)}"
+        for domain, service in (("valve", "close_valve"), ("switch", "turn_off")):
+            if entities := [e for e in still_open if e.startswith(f"{domain}.")]:
+                self.hass.async_create_task(self._do(domain, service, {"entity_id": entities}, why))
+
+    @callback
+    def _water_checked(self) -> None:
+        """The valves have had their time: is the water off? Whoever answered already hears it too."""
+        incident = self.incident
+        if incident is None or incident.water not in (SHUTTING, FAILED):
+            return
+        before, valves = incident.water, self._valves()
+        incident.water = SHUT if valves and all(self._closed(e) for e in valves) else FAILED
+        self._save()
+        if incident.water == before:
+            return
+        self._cancel("water")
+        if incident.water == FAILED:
+            _LOGGER.warning("The water may still be on: %s didn't close", brain.joined([self._name(e) for e in valves]))
+        said = WATER[incident.water] + (f" {ADVICE['water']}" if incident.water == FAILED else "")
+        if incident.phones_answered:
+            buttons = None if incident.rooms_answered else ANSWERED_OUT
+            self.hass.async_create_task(self._tell_phones(said, buttons))
+        if incident.rooms_answered:
+            self.hass.async_create_task(self._tell_rooms(said))
+
+    def _still_off(self, incident: Incident) -> str:
+        """For the end of a leak: that the water she shut off is still off."""
+        if incident.rehearsal or not incident.water or not any(self._closed(e) for e in self._valves()):
+            return ""
+        return OPEN_IT_YOURSELF
 
     async def _hush(self, incident: Incident) -> None:
         """Pauses what's playing, so she's heard."""
@@ -746,6 +842,8 @@ class Emergency:
             f"{about} Since {since.strftime('%I:%M %p').lstrip('0')}. "
             f"At home: {brain.joined(home) if home else 'nobody'}. "
         )
+        if water := self._water(incident):
+            message += f"{water} "
         if "gas" in incident.kinds:
             message += "Don't switch anything on or off at home, not from here either. "
         message += CANNOT_CALL
@@ -867,10 +965,10 @@ class Emergency:
         if not incident.rooms_answered:
             await self._tell_phones(
                 f"{by} answered. I'm still telling every room, until someone at home answers. {self._about(incident)}",
-                {QUIET_ROOMS: "Quiet the rooms", FALSE_ALARM: "False alarm"},
+                ANSWERED_OUT,
             )
             return "Good. I'm still telling every room, until someone there answers."
-        still = f" It's still going: {self._about(incident)}" if incident.on else ""
+        still = f" It's still going: {self._about(incident)} {self._water(incident)}".rstrip() if incident.on else ""
         await self._tell_phones(f"{by} answered.{still}")
         if incident.rehearsal:
             self._later("rehearsal", REHEARSAL_ENDS_SECONDS, self._rehearsed)
@@ -883,9 +981,10 @@ class Emergency:
         self._cancel("round")
         self._tell_automations("false_alarm")
         _LOGGER.warning("The emergency was a false alarm, said %s", by)
+        self._cancel("water")
         await self._put_back(incident)
-        await self._tell_phones(f"False alarm, said {by}.")
-        await self._tell_rooms("It was a false alarm.")
+        await self._tell_phones(f"False alarm, said {by}.{self._still_off(incident)}")
+        await self._tell_rooms(f"It was a false alarm.{self._still_off(incident)}")
         if incident.rehearsal:
             self._report(incident, by)
         if incident.rehearsal or not incident.on:
@@ -958,6 +1057,7 @@ class Emergency:
             return
         self._cancel("round")
         nobody = "" if incident.rooms_answered or incident.phones_answered else " Nobody answered me, so please check."
+        nobody += self._still_off(incident)
         message = f"It's clear again: {self._about(incident)}"
         self._tell_automations("over")
         await self._tell_phones(message + nobody)
@@ -1056,6 +1156,12 @@ class Emergency:
         if self._chosen_speakers() and self._voice() is None:
             missing.append("No text-to-speech for the speakers")
         missing += [f"{n} {NOT_SHOWING}" for n in walls.values() if n not in ready]
+        valves = list(self.core.opt(CONF_EMERGENCY_VALVES) or [])
+        missing += [
+            f"{self._name(e)} can't be reached, so she can't shut the water off with it"
+            for e in valves
+            if self._state(e) in (None, STATE_UNAVAILABLE)
+        ]
         missing += [
             f"{self._name(e)} was on already when she started watching it: it counts once it has been off"
             for e in self.sensors()
@@ -1068,6 +1174,7 @@ class Emergency:
             "speakers": [self._name(e) for e in self._chosen_speakers()],
             "phones": phones,
             "lights": 0 if kind in ("gas", "water") else len(self._way_out()),
+            "water_valves": [self._name(e) for e in valves],
             "missing": missing,
         }
 
@@ -1109,6 +1216,7 @@ class Emergency:
             f"**Phones that took it:** {', '.join(p for p in phones if p in self.phoned) or 'none'}",
             f"**Phones that didn't:** {', '.join(p for p in phones if p not in self.phoned) or 'none'}",
             f"**Lights turned on:** {len(incident.lights)}",
+            f"**Water valve she'd close in a leak:** {', '.join(plan['water_valves']) or 'none'}",
             f"**Answered by:** {by or 'nobody'}",
             f"**Sensors she watches:** {', '.join(plan['watching']) or 'none'}",
             *(f"- {line}" for line in plan["missing"] if not line.endswith(NOT_SHOWING)),  # they're above

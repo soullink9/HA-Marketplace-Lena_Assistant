@@ -109,7 +109,18 @@ All of it starts the moment a sensor does, without the two minutes a worry waits
 - **The phones** under **Tell these phones when she's worried** ring with a critical notification that has buttons to answer; Android phones say it out loud too.
 - **Again, until someone answers.** Every half minute for five minutes, then every two, five and at last fifteen.
 
-She does nothing else on her own meanwhile, and doesn't bring up anything else. **She never unlocks a door, opens the garage or closes a valve.** An automation of yours can, on the `lena_emergency` event:
+She does nothing else on her own meanwhile, and doesn't bring up anything else.
+
+### Shutting the water off
+
+Choose your water valve under **Water shut-off in a leak**, and she closes it the moment a leak sensor finds water. Without one she only tells everyone. It can be a valve, or a switch that runs one; she turns the switch off, so check that off means closed.
+
+- **She looks whether it closed.** She says "I'm shutting the water off", then "The water is off", or after 45 seconds that it may still be on. She tries again each time she calls everyone.
+- **She never opens it again.** At the end she says that the water is still off, also after a false alarm.
+- **Not with smoke or gas about.** The water may come from a sprinkler then, and with gas she switches nothing.
+- **A rehearsal leaves it alone.** The report says which valve she'd close, and whether it can be reached. Try the valve itself once by hand from Home Assistant.
+
+That valve is the only one she touches, and **she never unlocks a door or opens the garage**. An automation of yours can, on the `lena_emergency` event:
 
 ```yaml
 triggers:
@@ -117,13 +128,15 @@ triggers:
     event_type: lena_emergency
     event_data:
       status: started
-      kind: water
+      kind: smoke
       rehearsal: false
 actions:
-  - action: valve.close_valve
+  - action: lock.unlock
     target:
-      entity_id: valve.main_water
+      entity_id: lock.front_door
 ```
+
+A false smoke alarm would unlock it as well, also while you're out.
 
 ### Calling the phones
 
@@ -143,7 +156,7 @@ On a display, press a button or just say it: "we're okay", "we need help", "fals
 | Someone at home, on a display, by voice or on their phone | She stops calling, and tells the phones who answered. |
 | Someone who's out, on their phone | The phones stop. The rooms go on, so nobody sleeps through it because of a tap at work. That phone gets **Quiet the rooms**, in case nobody's home. |
 | "We need help" | She calls everyone again, now for help, with the room it came from. |
-| "False alarm" | Lights, music and volume go back as they were. It doesn't start again until that sensor has been clear for a minute. |
+| "False alarm" | Lights, music and volume go back as they were; water she shut off stays off. It doesn't start again until that sensor has been clear for a minute. |
 
 When every sensor has been clear for a minute she says so, and says it too if nobody ever answered. A sensor that becomes **unavailable** isn't clear: it may have burned. If something else starts, she begins again for everyone, whoever answered before. For an hour after an answer she leaves the house alone.
 
@@ -381,7 +394,7 @@ She tells you what she did, once, in passing: the next time she speaks first on 
 
 **In Home Assistant's Activity,** what she does on her own is hers: the curtains she closed say **Via Lena**, where they used to say only "Via Cover", and she has a line of her own there with what she did and why ("Lena: closing the blinds: it's going down to 20°F tonight"). It covers everything in this section and the scene or script she celebrates with. What you ask her for is a request of yours, not something she did on her own, so it isn't marked. Something slow, such as curtains that take a while to close, can lose its cause for the last step: Home Assistant only ties a change to what caused it for a few seconds. For automations, the event is `lena_acted`, with the same text as `message`.
 
-**What she never touches:** locks, alarms, valves, cameras and anything not listed above (media players only pause and play again for a call, and go off when you said yes on your phone or asked for it in a promise), covers that are doors, garage doors or gates, anything not exposed to Assist, and whatever you choose under **Never touch these**. What she does herself is never counted as a habit of yours.
+**What she never touches:** locks, alarms, valves (except the [water shut-off](#shutting-the-water-off) you chose, in a leak), cameras and anything not listed above (media players only pause and play again for a call, and go off when you said yes on your phone or asked for it in a promise), covers that are doors, garage doors or gates, anything not exposed to Assist, and whatever you choose under **Never touch these**. What she does herself is never counted as a habit of yours.
 
 ## When a display is unavailable
 

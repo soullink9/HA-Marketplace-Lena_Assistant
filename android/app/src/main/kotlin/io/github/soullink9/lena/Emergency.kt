@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -209,7 +210,7 @@ class EmergencyActivity : ComponentActivity() {
         super.onResume()
         Emergencies.showing = true
         Busy.set(this, true) // no screensaver over it, and no speaking first
-        telling = lifecycleScope.launch { Emergencies.now.collectLatest { if (it != null) tell(it) } }
+        telling = lifecycleScope.launch { rounds() }
     }
 
     override fun onPause() {
@@ -224,6 +225,10 @@ class EmergencyActivity : ComponentActivity() {
         WallDisplay.touched()
         super.onDestroy()
     }
+
+    /** Tells each round as it comes. What changes within one (the water is off now) shows on screen, and is said the next time. */
+    private suspend fun rounds() =
+        Emergencies.now.distinctUntilChangedBy { it?.let { now -> now.id to now.round } }.collectLatest { if (it != null) tell(it) }
 
     /**
      * One round: the alarm, what she says, then listening until the next round takes its place (which cancels this).
@@ -367,7 +372,7 @@ class EmergencyActivity : ComponentActivity() {
         telling = lifecycleScope.launch {
             answer(button = answer)
             // It may still be going: someone needs help, or it's a rehearsal.
-            Emergencies.now.collectLatest { if (it != null) tell(it) }
+            rounds()
         }
     }
 

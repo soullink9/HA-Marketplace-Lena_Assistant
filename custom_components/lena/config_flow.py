@@ -48,6 +48,7 @@ from .const import (
     CONF_EMERGENCY_LIGHTS,
     CONF_EMERGENCY_SENSORS,
     CONF_EMERGENCY_SPEAKERS,
+    CONF_EMERGENCY_VALVES,
     CONF_EMPTY_HOURS,
     CONF_ENTRANCES,
     CONF_FOLLOW_UP_LISTEN,
@@ -399,6 +400,9 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         probatio.Optional(
                             CONF_EMERGENCY_SPEAKERS, description=default(CONF_EMERGENCY_SPEAKERS)
                         ): EntitySelector(EntitySelectorConfig(domain="media_player", multiple=True)),
+                        probatio.Optional(
+                            CONF_EMERGENCY_VALVES, description=default(CONF_EMERGENCY_VALVES)
+                        ): EntitySelector(EntitySelectorConfig(domain=["valve", "switch"], multiple=True)),
                     }
                 ),
                 {"collapsed": True},

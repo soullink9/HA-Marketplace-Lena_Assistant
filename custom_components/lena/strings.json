@@ -164,13 +164,15 @@
               "emergencies_on": "Take charge in an emergency",
               "emergency_sensors": "More emergency sensors",
               "emergency_lights": "Lights for the way out",
-              "emergency_speakers": "Speakers for the rooms without a display"
+              "emergency_speakers": "Speakers for the rooms without a display",
+              "emergency_valves": "Water shut-off in a leak"
             },
             "data_description": {
               "emergencies_on": "She doesn't wait or ask first, and Do not disturb doesn't hold it back. Snoozing a worry doesn't either.",
               "emergency_sensors": "The smoke, gas, carbon monoxide and water sensors under Things that worry her count already. Add others here, such as a camera that hears a smoke alarm (UniFi Protect's Smoke alarm detected). Put each one in its room (Area), so she can say where.",
               "emergency_lights": "Turned on at full for smoke, carbon monoxide and a call for help. Empty: every light exposed to Assist, except the ones under Never touch these. Never for gas, since a switch can spark.",
-              "emergency_speakers": "They say it too, with Home Assistant's text-to-speech, at 80% volume, and go back to their volume after. Voice satellites say it without being chosen here."
+              "emergency_speakers": "They say it too, with Home Assistant's text-to-speech, at 80% volume, and go back to their volume after. Voice satellites say it without being chosen here.",
+              "emergency_valves": "The water valve she closes when a leak sensor finds water, and the only one she ever touches. A switch that runs a valve is turned off, so check that off means closed. Not with smoke or gas about: the water may be a sprinkler's. She never opens it again; that's up to you. Empty: she only tells everyone."
             }
           },
           "personality": {
