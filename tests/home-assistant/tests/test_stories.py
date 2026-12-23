@@ -356,8 +356,9 @@ async def test_talking_in_the_middle(hass: HomeAssistant, lena_app: Client, writ
         assert error.error and "aren't telling a story" in error.data["error"]
 
 
-async def test_a_wish_before_and_late(hass: HomeAssistant, lena_app: Client, writer: Writer) -> None:
+async def test_a_wish_before_and_late(hass: HomeAssistant, lena_app: Client, writer: Writer, freezer) -> None:
     """A wish while it's still being thought up is thought up with it; one in the last chapter still gets in."""
+    freezer.move_to(ordinary_day(hass).replace(hour=14))  # by day: at night the room is quiet anyway
     core, app, device_id = await _bedroom(hass, lena_app)
     writer.go.clear()
     await _ask(hass, device_id, bedtime=False, minutes=3)
@@ -425,8 +426,9 @@ async def test_the_app_goes_quiet(hass: HomeAssistant, lena_app: Client, writer:
     assert await _next(app, telling.id, 0, over="stopped") == {} and telling.over == "stopped"
 
 
-async def test_an_emergency_ends_it(hass: HomeAssistant, lena_app: Client, writer: Writer) -> None:
+async def test_an_emergency_ends_it(hass: HomeAssistant, lena_app: Client, writer: Writer, freezer) -> None:
     """Smoke: the story is over at once, and the room isn't taken for one to keep quiet in."""
+    freezer.move_to(ordinary_day(hass).replace(hour=14))  # by day: at night the room is quiet anyway
     core, app, device_id = await _bedroom(hass, lena_app)
     await _ask(hass, device_id, bedtime=True)
     await _settle(hass)
