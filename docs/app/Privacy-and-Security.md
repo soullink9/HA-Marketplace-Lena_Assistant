@@ -139,13 +139,14 @@ Lena uses Google's Android Jetpack libraries, Google's LiteRT (to run the wake w
 
 ## No telemetry
 
-Lena never sends usage data, analytics or crash reports, in any of her parts: the app and the Home Assistant integration. That's a rule of the project, not a setting. The servers she runs on are other people's software, and some of them have telemetry or outside checks of their own. Turn them off:
+Lena never sends usage data, analytics or crash reports, in any of her parts: the app, the Home Assistant integration and the voice server. That's a rule of the project, not a setting. The servers she runs on are other people's software, and some of them have telemetry or outside checks of their own. Turn them off:
 
 | Where | What to set |
 |---|---|
 | llama.cpp | No telemetry. llama-server serves only the model files in its folder; leave its downloading options (`-hf`, `LLAMA_ARG_HF_REPO`) unset once the model is there ([the example compose file](../../llama-cpp/docker-compose.example.yml)). |
 | Home Assistant | Its analytics are off unless you ticked them while setting it up. Check under Settings → System → Analytics and leave every box unticked. |
 | Piper | No telemetry. It downloads its voice once; `LOCAL_ONLY=true` stops it going online afterwards ([Piper](../voice/Piper.md)). |
+| Lena's voice server | No telemetry: Hugging Face's usage statistics are switched off in the image. It downloads its model once; `HF_HUB_OFFLINE=1` stops it going online afterwards ([Her voice with feeling](../voice/Chatterbox.md#whats-in-it-and-what-it-sends)). |
 
 ## Your signing key
 

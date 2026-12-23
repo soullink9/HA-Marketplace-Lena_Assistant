@@ -11,12 +11,14 @@ Lena tells stories: made up for whoever's listening, and carried on the next nig
 - **Talk to her in the middle of it.** She stops, answers, and goes on with the sentence she was in. "Can there be a dragon?" changes what's still to come, "wait" pauses, and "stop" ends it. An emergency ends it at once, too.
 - On a watch, in the car and on a Home Assistant Voice device she tells a short one as her answer.
 - **The keyboard no longer covers the text box or her answer** on a small tablet or a phone held sideways, in any of her six looks. The text box always stays above the keyboard, her answer gets the room that's left and scrolls, and what you can do without while typing (the orb, her name, the buttons under her answer) steps aside until the keyboard closes. On an upright phone the orb makes room for her answer too.
-- **The example voice server for her voice with feeling is gone.** The setup page pointed to a small, little-used server that had never been run with Lena. **If you installed `wyoming-chatterbox-turbo` from there, stop it and remove its image.** There's no server we recommend yet, and the page says so. The feature stays off unless you choose an engine, and Lena's own voice isn't touched ([Her voice with feeling](docs/voice/Chatterbox.md)).
+- **Her voice with feeling has its own voice server.** It's part of Lena now, for an NVIDIA graphics card: the releases build it and publish it as a Docker image (`ghcr.io/soullink9/lena-voice`), so you only pull it. It takes about 2 GB of the card, always gives way to her model, sends nothing, and starts speaking after 0.3 to 1 second on an RTX 4070 Ti Super. Still optional and off until you set it up ([Her voice with feeling](docs/voice/Chatterbox.md)).
+- **The voice server that page used to point to is gone.** It was a small, little-used one that had never been run with Lena. **If you installed `wyoming-chatterbox-turbo`, stop it and remove its image.**
 
 ### What to update
 
 - Lena HA Integration: Need to update
 - Lena Android App: Need to update
+- Lena Voice Server: Need to update
 
 ## 2026.12.22.2
 

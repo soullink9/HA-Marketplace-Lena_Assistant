@@ -42,6 +42,7 @@ FEELINGS = LENA / "feelings.yaml"
 COMPOSE_FILES = [
     ROOT / "llama-cpp" / "docker-compose.example.yml",
     ROOT / "voice" / "piper" / "docker-compose.example.yml",
+    ROOT / "voice" / "chatterbox" / "docker-compose.example.yml",
 ]
 # GitHub's workflows and Gitea's (.gitea/workflows, run on the owner's own runner; see CONTRIBUTING.md).
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml")) + sorted(
@@ -602,8 +603,9 @@ for path in [
 # fine, since they only name a secret. Edit these to match what you must never publish.
 SKIP_DIRS = {".git", ".gradle", "build", ".idea", "__pycache__"}
 SCANNED = {".md", ".txt", ".yml", ".yaml", ".py", ".kt", ".kts", ".xml", ".properties", ".pro", ".json", ".ini", ""}
+# (after == it's a package's version: nvidia-curand-cu12==10.3.5.147)
 private_ip = re.compile(
-    r"\b(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
+    r"(?<!==)\b(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
 )
 secret = re.compile(r"(password|passwd|token|api[_-]?key|secret)\s*[:=]\s*[\"']?([A-Za-z0-9_\-+/]{16,})", re.I)
 hits = []
@@ -994,6 +996,30 @@ for workflow in WORKFLOWS:
             not unpinned,
             f"{rel(workflow)} pins every action by commit SHA" + (f" ({', '.join(unpinned)})" if unpinned else ""),
         )
+
+# ---- 13aa. The voice server: pinned, from the image the releases publish ----------------------------
+# Its Dockerfile's image by digest, every package by hash and Chatterbox by commit, and the example pulls the image
+# scripts/publish_voice_image.sh publishes, so nobody has to build it.
+chatterbox = ROOT / "voice" / "chatterbox"
+dockerfile = (chatterbox / "Dockerfile").read_text()
+bases = re.findall(r"^FROM\s+(\S+)", dockerfile, re.M)
+check(
+    bases and all(re.search(r"@sha256:[0-9a-f]{64}$", base) for base in bases),
+    "voice/chatterbox/Dockerfile pins its image by digest",
+)
+check(re.search(r"^ARG CHATTERBOX=[0-9a-f]{40}$", dockerfile, re.M), "…and Chatterbox by commit")
+packages = re.split(r"\n(?=[a-z0-9])", (chatterbox / "requirements.txt").read_text())
+packages = [package for package in packages if re.match(r"[a-z0-9]", package)]
+unhashed = [p.split()[0] for p in packages if not re.match(r"\S+==\S+ ", p) or "--hash=sha256:" not in p]
+check(
+    packages and not unhashed,
+    f"…and its {len(packages)} packages by version and hash" + (f" {unhashed}" * bool(unhashed)),
+)
+voice_service = yaml.safe_load(COMPOSE_FILES[2].read_text())["services"]["voice"]
+check(
+    voice_service["image"] == "ghcr.io/soullink9/lena-voice:latest" and "build" not in voice_service,
+    "voice/chatterbox/docker-compose.example.yml pulls the published image and builds nothing",
+)
 
 # ---- 14. The wall display debloat script ------------------------------------------------------------
 # tools/devices/wall-display-debloat.sh must parse, and its lists (written by tools/devices/debloat_lists.py) must never

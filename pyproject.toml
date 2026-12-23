@@ -4,6 +4,7 @@
 [tool.ruff]
 line-length = 120
 target-version = "py314"  # Home Assistant 2026.12's Python
+per-file-target-version = { "voice/chatterbox/server.py" = "py312" }  # the voice server's own image (its Dockerfile)
 
 [tool.ruff.lint]
 # pyflakes, pycodestyle, bugbear, import order, simplifications, comprehensions, and a docstring on everything

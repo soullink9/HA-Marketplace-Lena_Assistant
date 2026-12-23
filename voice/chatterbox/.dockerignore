@@ -1,0 +1,6 @@
+# Only what the Dockerfile copies
+*
+!requirements.txt
+!install.sh
+!server.py
+!voices

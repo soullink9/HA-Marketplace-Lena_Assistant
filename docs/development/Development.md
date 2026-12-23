@@ -66,7 +66,8 @@ How the repository is organized and how to change it without breaking things. Th
 ├── android/                       the Lena app (Gradle project)
 │   └── app/src/main/kotlin/io/github/soullink9/lena/
 ├── voice/
-│   └── piper/docker-compose.example.yml text-to-speech example
+│   ├── piper/docker-compose.example.yml text-to-speech example
+│   └── chatterbox/                her voice server: server.py, its Dockerfile and packages, her recordings, and an example that pulls the image
 ├── tools/
 │   ├── check.py                   offline checks (also runs tests/release/test_release.py)
 │   ├── defaults.py                applies adjustments/defaults.env to the app's Defaults.kt
@@ -83,6 +84,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── release_notes.py           checks the tag against every part's version; writes the release notes
 │   ├── check_apk.py               checks the APK before it's published (signed, Lena's version, SHA256SUMS)
 │   ├── publish_gitea_release.py   publishes the release on Gitea through its API
+│   ├── publish_voice_image.sh     builds the voice server's image when it changed, and publishes it under the release's version
 │   ├── missing_releases.py        which versions GitHub has a tag but no release for (catch-up-releases.yml)
 │   ├── build_apk.sh               builds and names the APK, writes SHA256SUMS
 │   ├── build_package.py, check_package.py   builds and checks lena.zip, the integration for installing by hand
@@ -115,11 +117,11 @@ How the repository is organized and how to change it without breaking things. Th
 │   └── personality/, home-assistant/, app/, voice/   for people setting Lena up
 ├── .gitea/workflows/              the project's own CI, on the Gitea runner (no GitHub needed)
 │   ├── test.yml                   every test, on every push and pull request
-│   └── release.yml                every test, then the signed APK published as a Gitea release
+│   └── release.yml                every test, then the signed APK published as a Gitea release (and the voice server's image)
 └── .github/                       GitHub, the public mirror
-    ├── workflows/release.yml      the same release on GitHub, from the tag Gitea's mirror pushes
+    ├── workflows/release.yml      the same release on GitHub, from the tag Gitea's mirror pushes, and the voice server's image on ghcr.io
     ├── workflows/build.yml        a test build of the app for each change to it
-    ├── workflows/ci.yml           ruff, the zip, the integration on Home Assistant 2026.12 and the latest, a start-up check, and hassfest
+    ├── workflows/ci.yml           ruff, the zip, the integration on Home Assistant 2026.12 and the latest, a start-up check, hassfest, and that the voice server's image builds
     ├── workflows/validate.yml     the Marketplace's own check
     └── ISSUE_TEMPLATE/
 ```
@@ -146,6 +148,18 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | A Home Assistant call the app makes | `HomeAssistant.kt`, and the call list in [App development](App.md) |
 | A new screen (activity) in the app | `WallDisplay.watch(this)` in its `onCreate` and `WallDisplay.touched()` in `onUserInteraction`, so the wall display keeps the screen on and its screen saver comes on there too |
 
+## The voice server
+
+`voice/chatterbox/` is the one part that runs neither in Home Assistant nor in the app: a Docker image with its own Python (3.12, which `pyproject.toml` tells ruff). To try a change, build and measure it on a machine with an NVIDIA card:
+
+```
+cd voice/chatterbox
+docker build --tag lena-voice:try .
+docker run --rm --gpus all --volume lena-voice-models:/models lena-voice:try --measure
+```
+
+Without a card, add `--device cpu` and leave out `--gpus all`: slow, but it speaks. `requirements.txt` is made from `requirements.in` with `uv pip compile --python-version 3.12 --python-platform x86_64-unknown-linux-gnu --generate-hashes requirements.in -o requirements.txt`. GitHub's CI builds the image whenever the folder isn't what's published; nothing tests how it sounds, so listen to it.
+
 ## Running the checks
 
 ```
@@ -161,6 +175,7 @@ The script checks that:
 - her description includes only her current feelings, and forgetting picks the right memory;
 - her character (`character.md`) is there whole, with nothing of the old Modelfile around it, and the llama.cpp example's context size is at least her agent's;
 - the reminder sent last, and the line about her laughs and sighs, are the same in the integration and in `tools/personality_check.py`;
+- the voice server's image, packages and Chatterbox are pinned, and its example pulls the published image;
 - the Python files compile, and no obvious private data (home IP addresses, tokens, passwords) has crept in;
 - the release scripts work: `tests/release/test_release.py` (see [tests/README.md](../../tests/README.md)).
 
@@ -179,6 +194,7 @@ Everything shares one version and one changelog.
 
 - **Releasing:** set the new version everywhere (see the table above; `tools/check.py` catches a mismatch), turn `## [Unreleased]` in `CHANGELOG.md` into the version's section, then on Gitea **Actions → Release → Run workflow** with the version (`2026.12.5`). That runs every test, builds and signs the app, and publishes the release and its tag on Gitea; the push mirror takes the tag to GitHub, where the same release is published. Details in [CONTRIBUTING](../../CONTRIBUTING.md#releasing).
 - **The integration** ships in the same release as the app. People update it from Home Assistant's Marketplace (or by copying the new folder in) and restarting; the changelog's **What to update** says whether a release needs it, the app, or both.
+- **The voice server's image** gets every release's version, but is built only when `voice/chatterbox/` changed, so nobody downloads it again for nothing.
 
 - **Google Play:** Lena isn't there yet; what's left and the answers for Play Console are in [Publishing on Google Play](Google-Play.md).
 

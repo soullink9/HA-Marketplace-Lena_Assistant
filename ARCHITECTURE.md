@@ -36,7 +36,8 @@ flowchart LR
 | Lena integration | `custom_components/lena/` | Her character (`character.md`), her feelings, her memory list, her context text, her tools (including adding calendar events, which Home Assistant's own tools can't), alerts, the setup that makes her agent and pipeline (`assistant.py`), and HTTP views for the app. |
 | Home Assistant | (yours) | The llama.cpp agent that talks to the model, Assist's tools for your devices, the conversation history, speech-to-text and text-to-speech. Lena adds to these and replaces none of them. |
 | Android app | `android/` | The phone and tablet experience, and on Android TV the wall display only, driven by the remote (`Tv.kt`). Holds no server state of its own beyond settings. |
-| Examples | `llama-cpp/`, `voice/` | A llama-server setup with her context window, and a Piper container. Not part of Lena. |
+| Voice server | `voice/chatterbox/` | Optional: her voice with feeling, on an NVIDIA graphics card. Resemble AI's Chatterbox behind the Wyoming protocol, published as a Docker image by each release. |
+| Examples | `llama-cpp/`, `voice/piper/` | A llama-server setup with her context window, and a Piper container. Not part of Lena. |
 
 ## The Home Assistant integration
 
@@ -70,6 +71,7 @@ flowchart TB
 - **Setup makes her agent.** `assistant.py` adds a conversation agent to Home Assistant's llama.cpp integration (a subentry, found again by its unique id) with her settings, and an Assist pipeline that uses it, through Home Assistant's public calls. Running it again puts her settings back and touches nothing else.
 - **What's spoken is answered without thinking first.** `talking.py` runs Home Assistant's own llama.cpp conversation code with her agent's subentry, and only stands between it and the server's client to add `reasoning_effort: none` to each request. So the prompt, tools and settings are always her agent's, nothing is copied, and the server's own setting is never touched. `conversation.py` offers it as an agent of its own, **Lena Talking**, which the app picks for spoken questions.
 - **Her voice with feeling stands in front of two engines, and makes no sound itself.** `tts.py` is a text-to-speech entity that passes what she says to Home Assistant's own engines: an expressive one, asked for the variant of her voice that fits her feelings (`feeling.py`, plain rules), or the everyday one when that doesn't start in time. The text is kept while it's written, so the second engine can say all of it. Off (no expressive engine chosen) there's no entity and nothing in her prompt changes; what has to be plain and quick (`Mouth.withFeeling` off, the option `feeling: plain`) never waits for it.
+- **The voice server gives way to her model.** They share one graphics card, and her thinking matters more than how she sounds. `voice/chatterbox/server.py` starts only when there's room to spare, can't take more than its limit, and ends its own process when the card runs low, because that's the only thing that gives all of the memory back. Docker starts it again and it waits for room; meanwhile the everyday voice speaks.
 - **Everything is configured in the UI** (a config and options flow). Nothing needs YAML.
 - **Context is text.** `context()` renders the time (with part of day and light/dark), who's home, her feelings and her memory as prompt-ready Markdown. Her agent gets it through the Lena API; the app and anything else fetch it over HTTP. With `?devices=1` it adds the exact names of exposed devices, because Home Assistant's tools match names exactly.
 - **Two views, both read-only and token-protected:** `/api/lena/context` and `/api/lena/media` (Home Assistant's media browser, for the app's photo frame, with Immich photos at preview size).
@@ -180,7 +182,7 @@ sequenceDiagram
 
 ## Building and releasing
 
-The project lives on Gitea, which push-mirrors to GitHub, the public copy people install and update from. Gitea's runner runs every check and publishes releases without needing GitHub: its workflows use no actions (they come from GitHub) and run in Docker Hub images that already have the tools. GitHub runs the same scripts on the mirror, so both publish the same release from the same tag. How to release is in [CONTRIBUTING](CONTRIBUTING.md#releasing).
+The project lives on Gitea, which push-mirrors to GitHub, the public copy people install and update from. Gitea's runner runs every check and publishes releases without needing GitHub: its workflows use no actions (they come from GitHub) and run in Docker Hub images that already have the tools. GitHub runs the same scripts on the mirror, so both publish the same release from the same tag. The voice server's Docker image is the exception: it needs GitHub to build (Chatterbox's code is there), GitHub's copy is the one people pull, and Gitea publishes one of its own only when it has a `REGISTRY_TOKEN`. How to release is in [CONTRIBUTING](CONTRIBUTING.md#releasing).
 
 | File | What it does |
 |---|---|

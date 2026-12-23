@@ -1,0 +1,39 @@
+# =============================================================================
+# Lena's voice with feeling - example Docker Compose file
+# =============================================================================
+# Resemble AI's Chatterbox, on an NVIDIA graphics card. The image is Lena's own:
+# her releases build it from the files in this folder and publish it on GitHub,
+# so there's nothing to build here. Home Assistant connects to it through the
+# Wyoming integration on port 10304.
+#
+# Setting it up, step by step: docs/voice/Chatterbox.md
+# =============================================================================
+services:
+  voice:
+    # The newest release's. For a fixed one, use its version: ghcr.io/soullink9/lena-voice:2026.12.23
+    image: ghcr.io/soullink9/lena-voice:latest
+    container_name: lena-voice
+    init: true
+    restart: unless-stopped               # when it stopped to leave the card to her model, it waits here for room
+    ports:
+      - "10304:10304"                     # Home Assistant connects here. It has no password: keep it at home
+    volumes:
+      - models:/models                    # the model, downloaded once from Resemble AI's page on Hugging Face
+      # - ./voices:/voices:ro             # your own recordings instead of hers
+    environment:
+      - MODEL=turbo                       # or nano: smaller, for a fuller card
+      - KEEP_FREE_MB=700                  # what has to stay free on the card after it has started
+      # Usage statistics are off in the image. This keeps it offline altogether, once the model is downloaded.
+      # - HF_HUB_OFFLINE=1
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  models:

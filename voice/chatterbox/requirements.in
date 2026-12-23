@@ -1,0 +1,17 @@
+# What Resemble AI's Chatterbox needs to speak (its own pinned versions; without its demo page and other languages)
+torch==2.6.0
+torchaudio==2.6.0
+transformers==5.2.0
+diffusers==0.29.0
+safetensors==0.5.3
+librosa==0.11.0
+conformer==0.3.2
+s3tokenizer==0.3.0
+resemble-perth==1.0.1
+omegaconf
+pyloudnorm
+numpy<2
+setuptools<81
+# Home Assistant's own packages, to talk to it
+wyoming==1.12.0
+sentence-stream==1.4.0

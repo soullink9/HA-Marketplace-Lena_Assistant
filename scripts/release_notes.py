@@ -77,6 +77,8 @@ def changelog_section(version, text=None):
 # yours is new enough. tools/check.py checks the newest section has every line, and that each version
 # named follows from the sections before it.
 UPDATE_PARTS = ("Lena HA Integration", "Lena Android App")
+# Parts only some people run. A section may leave one out until the first that names it; from then on every one says.
+OPTIONAL_PARTS = ("Lena Voice Server",)
 # Parts Lena once had, which a release removed ("Modelfile: Removed: you can delete it", in 0.7.0, when
 # she moved to Home Assistant's Assist). Older sections still list them, and the chain is checked through
 # them up to their removal; after it, they're never mentioned again.
@@ -86,7 +88,7 @@ REMOVED = "Removed: you can delete it"
 NO_UPDATE = re.compile(rf"No update needed \(oldest working v({ANY_VERSION})\)")
 
 
-def update_answers(section, parts=UPDATE_PARTS + REMOVED_PARTS):
+def update_answers(section, parts=UPDATE_PARTS + OPTIONAL_PARTS + REMOVED_PARTS):
     """What a changelog section says for each part: "need", a version ("0.6.31", for "No update needed
     (oldest working v0.6.31)"), "removed", or None when the line is missing or says something else, such
     as a bare "No update needed" without the version."""
@@ -126,6 +128,7 @@ def oldest_working_problems(text=None):
     needed" must name that one. The oldest section with a What to update list is where it starts, so
     its versions can only be checked to be older releases that exist. Sections without a list (from
     before the rule) are skipped. Once a release says a part was removed, no later release may name it.
+    Once a release names one of the OPTIONAL_PARTS, every later one has to.
     `text` is the changelog to read, for the tests."""
     if text is None:
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
@@ -150,7 +153,9 @@ def oldest_working_problems(text=None):
             elif said == "need":
                 oldest[part] = version
             elif said is None:
-                continue  # missing_update_lines reports it for the newest section
+                # For the others, missing_update_lines reports it for the newest section.
+                if part in OPTIONAL_PARTS and part in oldest:
+                    problems.append(f"{version}: doesn't say whether to update {part}")
             elif said not in versions or _version_key(said) >= _version_key(version):
                 problems.append(f"{version}: {part} names v{said}, which isn't an earlier release")
             elif part in oldest and said != oldest[part]:

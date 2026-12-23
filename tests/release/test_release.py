@@ -165,6 +165,14 @@ check(
     "oldest working versions that point at the last release that needed the part are right (0.6.10 after 0.6.9: numbers, "
     "not text), and parts removed in 0.7.0 aren't asked for after it",
 )
+served = history.replace(
+    "- Lena Android App: Need to update\n- Modelfile",
+    "- Lena Voice Server: Need to update\n- Lena Android App: Need to update\n- Modelfile",
+)
+check(
+    release_notes.oldest_working_problems(served) == ["0.7.1: doesn't say whether to update Lena Voice Server"],
+    "once a release names the voice server, the next ones have to say whether to update it",
+)
 stale = history.replace(
     "Modelfile: No update needed (oldest working v0.6.10)", "Modelfile: No update needed (oldest working v0.6.9)", 1
 )
@@ -616,6 +624,99 @@ check(
 check(
     not missing_releases.is_latest("v0.6.16", releases + [{"tagName": "v0.6.16", "isDraft": False}], LOG),
     "…an older release published after a newer one isn't Latest",
+)
+
+tags_file = tmp / "tags.txt"
+ours = missing_releases.lenas_versions(
+    [f"v{found}" for found in re.findall(r"^## (\d[\d.]*)", (ROOT / "CHANGELOG.md").read_text(), re.M)],
+    (ROOT / "CHANGELOG.md").read_text(),
+)
+tags_file.write_text("\n".join([*ours, "v3.0.0"]))
+newest = [
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts/missing_releases.py"), "--newest-tag", one, str(tags_file)],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    for one in (ours[-1], ours[-2])
+]
+check(
+    newest == ["true", "false"], f"on Gitea, the newest of Lena's version tags is latest, an older one isn't ({newest})"
+)
+
+# --- publish_voice_image.sh: the voice server's image, with a pretend docker -----------------------------------------
+# It's built once for each state of voice/chatterbox/; a release that changed nothing there gives that build its name.
+
+code = tmp / "code"
+(code / "voice/chatterbox").mkdir(parents=True)
+pretend = tmp / "bin"
+pretend.mkdir()
+(pretend / "docker").write_text(
+    "#!/usr/bin/env bash\n"
+    'if [ "$2" = login ] || [ "$1" = login ]; then cat > /dev/null; fi\n'
+    'echo "$*" >> "$CALLS"\n'
+    'case "$*" in *"imagetools inspect"*) [ "$THERE" = yes ] ;; esac\n'
+)
+(pretend / "docker").chmod(0o755)
+
+
+def git(*args):
+    """Git in the pretend code, whoever is running the tests; returns what it prints."""
+    who = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+    return subprocess.run(["git", *who, *args], cwd=code, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def publish_image(there, latest="true"):
+    """Runs the script on the pretend code; returns (exit code, what it had docker do, what it printed)."""
+    calls = tmp / "calls.txt"
+    calls.write_text("")
+    env = {
+        **os.environ,
+        "PATH": f"{pretend}:{os.environ['PATH']}",
+        "CALLS": str(calls),
+        "THERE": there,
+        "IMAGE": "ghcr.io/soullink9/lena-voice",
+        "TAG": "v2026.12.23",
+        "LATEST": latest,
+        "REGISTRY_USER": "someone",
+        "REGISTRY_PASSWORD": "not-a-real-password",
+        "SOURCE_URL": f"https://github.com/{REPO}",
+    }
+    out = subprocess.run(
+        [str(ROOT / "scripts/publish_voice_image.sh")], cwd=code, env=env, capture_output=True, text=True
+    )
+    return out.returncode, calls.read_text().splitlines(), out.stdout + out.stderr
+
+
+git("init", "-q")
+(code / "readme.txt").write_text("before the voice server\n")
+git("add", ".")
+git("commit", "-qm", "before")
+code_, calls, said = publish_image("no")
+check(
+    code_ == 0 and not calls,
+    f"a version from before the voice server has no image, and that's no failure ({said.strip()})",
+)
+(code / "voice/chatterbox/Dockerfile").write_text("FROM scratch\n")
+git("add", ".")
+git("commit", "-qm", "the voice server")
+name = "ghcr.io/soullink9/lena-voice"
+build = f"{name}:build-{git('rev-parse', 'HEAD:voice/chatterbox')[:12]}"
+code_, calls, said = publish_image("no")
+built = next((call for call in calls if call.startswith("buildx build")), "")
+check(
+    code_ == 0
+    and all(f"--tag {wanted}" in built for wanted in (f"{name}:2026.12.23", f"{name}:latest", build))
+    and "--push" in built,
+    f"a voice server that changed is built and published under its version, latest and its build tag ({said.strip()})",
+)
+check("not-a-real-password" not in "\n".join(calls) + said, "the registry's password is never in a command or the log")
+code_, calls, said = publish_image("yes", latest="false")
+check(
+    code_ == 0
+    and not any(call.startswith("buildx build") for call in calls)
+    and f"buildx imagetools create --prefer-index=false --tag {name}:2026.12.23 {build}" in calls,
+    f"one that didn't change isn't built again, and an older release doesn't become latest ({said.strip()})",
 )
 
 # --- build_package.py and check_package.py: the integration's zip for installing by hand ---------------------------

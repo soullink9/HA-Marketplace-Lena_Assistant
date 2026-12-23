@@ -1,6 +1,7 @@
 # Publishes a GitHub release: Lena's signed APK and its SHA256SUMS, with notes from that version's section of
-# CHANGELOG.md. The app updates itself from these releases. (.gitea/workflows/release.yml does the same on Gitea;
-# both use the scripts in scripts/.)
+# CHANGELOG.md. The app updates itself from these releases. Then the voice server's Docker image on ghcr.io, which
+# voice/chatterbox/docker-compose.example.yml pulls (the voice-image job). (.gitea/workflows/release.yml does the same
+# on Gitea; both use the scripts in scripts/.)
 #
 # Two ways to start it:
 #   - Actions tab → Release → Run workflow, and enter the version (2026.12.5). If the tag v2026.12.5 is here (from
@@ -138,6 +139,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # to create the tag and the release
+    outputs:
+      latest: ${{ steps.publish.outputs.latest }}
     env:
       GRADLE_VERSION: "9.9.4"
     steps:
@@ -277,6 +280,7 @@ jobs:
           # leave the newest on top whichever finishes last; the app updates from the Latest release.
           gh release list --limit 200 --json tagName,isDraft > "$RUNNER_TEMP/releases.json"
           latest=$(python3 .release-tools/scripts/missing_releases.py --latest "$TAG" "$RUNNER_TEMP/releases.json")
+          echo "latest=$latest" >> "$GITHUB_OUTPUT" # the voice server's image is latest just the same
           if gh release view "$TAG" > /dev/null 2>&1; then
             # A release made by hand on GitHub: add the files and notes to it.
             gh release upload "$TAG" "${files[@]}" --clobber
@@ -290,3 +294,40 @@ jobs:
             gh release create "$TAG" "${files[@]}" --title "$TITLE" --notes-file notes.md \
               --target "$GITHUB_SHA" --latest="$latest"
           fi
+
+  voice-image:
+    # The voice server's Docker image on ghcr.io, once the release is out: tagged with the version, and latest exactly
+    # when the release is Latest. It's only built when voice/chatterbox/ changed; otherwise the image that's there gets
+    # the new version's tag too. The job's own token publishes it; after the first time, make the package public
+    # (CONTRIBUTING.md#releasing).
+    needs: [version, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write # to publish the image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.version.outputs.ref }}
+
+      # This workflow's own scripts, from main: an older version's tag may not have them yet.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: .release-tools
+
+      # The image is 10 GB while it's built. The runner's Android SDK and .NET aren't used in this job.
+      - name: Make room
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+
+      - name: Publish the voice server's image on ghcr.io
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_PASSWORD: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          LATEST: ${{ needs.release.outputs.latest }}
+        run: |
+          export IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lena-voice"
+          export SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          .release-tools/scripts/publish_voice_image.sh

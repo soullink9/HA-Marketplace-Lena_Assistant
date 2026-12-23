@@ -55,4 +55,4 @@ Smaller and faster models follow a persona less richly but answer sooner; larger
 
 ## 8. Share the GPU carefully
 
-Speech-to-text and the model share the same VRAM if they run on the same GPU. Leave headroom. So does an expressive engine for [her voice with feeling](../voice/Chatterbox.md).
+Speech-to-text and the model share the same VRAM if they run on the same GPU. Leave headroom. So does [her voice with feeling](../voice/Chatterbox.md#sharing-the-card-with-her-model), which takes about 2 GB and gives it back when the card runs low.

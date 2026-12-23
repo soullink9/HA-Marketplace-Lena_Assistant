@@ -67,7 +67,7 @@ The other pages here cover everything else:
 | [App privacy and security](docs/app/Privacy-and-Security.md) | Every connection the app makes, what it stores, and no telemetry |
 | [App troubleshooting](docs/app/Troubleshooting.md) | When the app doesn't hear, answer or connect |
 | [Piper](docs/voice/Piper.md) | An example text-to-speech container |
-| [Her voice with feeling](docs/voice/Chatterbox.md) | Optional: she sounds amused, sleepy or hushed, and laughs, with a voice engine that can |
+| [Her voice with feeling](docs/voice/Chatterbox.md) | Optional: she sounds amused, sleepy or hushed, and laughs. Her own voice server, for an NVIDIA card |
 | [Development](docs/development/Development.md) | The repository's layout, what must stay in step, and the checks |
 | [App development](docs/development/App.md) | Building and releasing the app |
 | [Voices](docs/development/Voices.md) | How she tells people apart by voice, and how well |
@@ -87,6 +87,7 @@ This project builds on, and wouldn't exist without:
 - [Home Assistant](https://www.home-assistant.io/) and its Assist, llama.cpp and Wyoming integrations.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) for running the model locally. Her default model is Google's Gemma 4.
 - [Piper](https://docs.linuxserver.io/images/docker-piper/) text-to-speech and [Whisper](https://github.com/openai/whisper) speech-to-text, packaged as containers by [LinuxServer.io](https://www.linuxserver.io/), and the [Wyoming protocol](https://github.com/OHF-Voice/wyoming) Home Assistant speaks to them.
+- [Chatterbox](https://github.com/resemble-ai/chatterbox) by Resemble AI (MIT), for her voice with feeling.
 - Google's open-source [Android Jetpack](https://developer.android.com/jetpack) libraries (Compose, Material 3, WebKit, WorkManager and Glance) and JetBrains' [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines), all Apache License 2.0.
 - [WeSpeaker](https://github.com/wenet-e2e/wespeaker)'s voice model (CC BY 4.0), by way of pyannote and soniqo.
 - [microWakeWord](https://github.com/kahrendt/microWakeWord) and Tater Totterson's ["Hey Lena"](https://github.com/TaterTotterson/Tater-Wake-Words) and ["Lena"](https://github.com/TaterTotterson/microWakeWords) wake word models (MIT); ESPHome's voice activity, "Stop" and standard wake word models (Okay Nabu, Hey Mycroft, Alexa, Hey Home Assistant) from the [Open Home Foundation's model collection](https://github.com/esphome/micro-wake-word-models) and microWakeWord's releases (Apache 2.0); TensorFlow Lite Micro's audio front end (Apache 2.0) and [KISS FFT](https://github.com/mborgerding/kissfft) (BSD), ported to the app.

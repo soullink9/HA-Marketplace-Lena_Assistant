@@ -479,7 +479,7 @@ A model that thinks before it answers makes you wait before every reply. **Lena 
 
 Off until you choose an expressive text-to-speech engine under **Configure → Her voice with feeling**. Then **Lena Voice** (`tts.lena_voice`) speaks for her: it asks that engine for the variant of her voice that fits how she feels, and has the everyday voice (Piper, say) say it when the other doesn't start within 5 seconds, is off, or doesn't know the language. Lena's displays and phones switch to it by themselves; for a Home Assistant Voice device, choose **Lena Voice** as the text-to-speech of its assistant.
 
-What it needs, how to set it up and what each feeling sounds like: [Her voice with feeling](../voice/Chatterbox.md).
+Lena has a voice server of her own for this, for an NVIDIA graphics card. What it needs, how to set it up and what each feeling sounds like: [Her voice with feeling](../voice/Chatterbox.md).
 
 ## Listening, thinking, speaking
 

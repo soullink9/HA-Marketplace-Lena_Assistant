@@ -45,7 +45,8 @@ The full map is in [Development](docs/development/Development.md#layout); in sho
 |---|---|
 | `android/` | The app (Gradle project) |
 | `custom_components/lena/` | The Home Assistant integration |
-| `llama-cpp/`, `voice/` | Example Docker Compose files for llama.cpp's llama-server and Piper |
+| `voice/chatterbox/` | Her voice server, published as a Docker image ([Her voice with feeling](docs/voice/Chatterbox.md)) |
+| `llama-cpp/`, `voice/piper/` | Example Docker Compose files for llama.cpp's llama-server and Piper |
 | `tools/` | Checks and helpers you run yourself (`check.py`, `defaults.py`), and in `tools/devices/` the scripts for a wall display tablet or TV |
 | `scripts/` | What the workflows run, on Gitea and GitHub alike: the release scripts and the build and test steps |
 | `tests/` | Every test: `home-assistant/` (the integration in a real Home Assistant), `app/` (the app's checks) and `release/` (the release scripts) ([tests/README.md](tests/README.md)) |
@@ -82,28 +83,31 @@ The project lives on Gitea, which push-mirrors to GitHub. GitHub is the public c
 
 1. Set the new version everywhere (see [Development](docs/development/Development.md#things-that-must-stay-in-step); `tools/check.py` catches a mismatch) and rename `## [Unreleased]` in `CHANGELOG.md` to `## 2026.12.5`; check its **What to update** list at the end. Apply any waiting default changes (`python3 tools/defaults.py apply`). Commit (`feat: <what users get>, release 2026.12.5`) and tag it: `git tag -a v2026.12.5 -m "v2026.12.5"`.
 2. Push `main` and the tag to Gitea together: `git push origin main v2026.12.5` (never the tag alone). Or, on Gitea, **Actions → Release → Run workflow** with the version without the v (`2026.12.5`), which makes the tag itself.
-3. Gitea's release workflow (`.gitea/workflows/release.yml`) checks the version against every part and the changelog, runs every test, builds and signs the APK, checks it (`scripts/check_apk.py`) and publishes the Gitea release with the APK and `SHA256SUMS`. It creates the tag when you used the button.
-4. The push mirror takes the tag to GitHub, where `.github/workflows/release.yml` does the same and publishes the GitHub release. It has its own **Run workflow** button with the same version box, for releasing from GitHub alone.
+3. Gitea's release workflow (`.gitea/workflows/release.yml`) checks the version against every part and the changelog, runs every test, builds and signs the APK, checks it (`scripts/check_apk.py`) and publishes the Gitea release with the APK and `SHA256SUMS`. It creates the tag when you used the button. With a `REGISTRY_TOKEN` secret it then publishes the voice server's image in Gitea's own registry (`<Gitea's host>/<owner>/lena-voice`).
+4. The push mirror takes the tag to GitHub, where `.github/workflows/release.yml` does the same and publishes the GitHub release, then the voice server's Docker image, `ghcr.io/soullink9/lena-voice`, tagged with the version and, for the newest, `latest` (`scripts/publish_voice_image.sh`). The image is built only when `voice/chatterbox/` changed; otherwise the one that's there gets the new version's name. It has its own **Run workflow** button with the same version box, for releasing from GitHub alone.
 5. Nothing to do on GitHub. The tag usually starts its release by itself; when it doesn't (GitHub starts nothing for a push that brings more than three tags at once, which happens with several releases between two mirror pushes), `.github/workflows/catch-up-releases.yml` does. It runs after every mirror push and every 6 hours, finds Lena's versions with a tag but no release (newer than the newest released, see `scripts/missing_releases.py`), and starts the release workflow on each tag. Only the newest version is marked Latest, whatever order they finish in. It starts them on main, so today's release workflow builds each tag's own code. A release run that failed isn't started again by itself: the catch-up run shows a warning, and once it's fixed, **Actions → Catch up releases → Run workflow** with **Also start again the versions whose release run failed** ticked starts those again (re-running the failed run would run the old workflow again). If GitHub still refuses to create a release (HTTP 403), add a `RELEASE_TOKEN` Actions secret on GitHub, a fine-grained token with **Contents: Read and write** on this repository only, and the release workflow publishes with it instead.
 
 Both refuse to publish when anything is off: a version mismatch, no changelog section, a default change waiting, a test failing, or an APK that isn't signed with your key. Release titles are the same as the tag, with a lowercase v (`v2026.12.5`); there are no pre-releases. Each release carries the signed APK, its `SHA256SUMS` and `lena.zip` (the integration, for installing by hand).
 
 A change that touches only documentation (the README, `docs/`, the root `.md` files) is a plain `docs:` commit with no release: note it under `## Unreleased` in the changelog if readers should know, and the next release takes it along. Anything else (the integration, the app, tests, scripts, workflows, pins) is released.
 
-What Gitea needs, once: Actions enabled for the repository; the `KEYSTORE_B64` and `KEYSTORE_PASSWORD` secrets (the same as GitHub's, see [Installation](docs/app/Installation.md#2-add-the-secrets)); a `RELEASE_TOKEN` secret only if the job's own token can't create releases; the `GITEA_INTERNAL_URL` Actions variable if the runner reaches Gitea at another address than its public one; and the push mirror to GitHub. Every tag must be on Gitea: the mirror makes GitHub's tags match Gitea's, so a tag only on GitHub would be deleted there and its release turned into a draft.
+What GitHub needs, once: after the first release with the voice server's image, open the package (your profile → **Packages → lena-voice → Package settings → Change visibility**) and make it **Public**, so people can pull it without signing in. The job's own token publishes it; there's nothing else to add.
+
+What Gitea needs, once: Actions enabled for the repository; the `KEYSTORE_B64` and `KEYSTORE_PASSWORD` secrets (the same as GitHub's, see [Installation](docs/app/Installation.md#2-add-the-secrets)); a `RELEASE_TOKEN` secret only if the job's own token can't create releases; the `GITEA_INTERNAL_URL` Actions variable if the runner reaches Gitea at another address than its public one; and the push mirror to GitHub. For the voice server's image in Gitea's registry too, which is optional: a `REGISTRY_TOKEN` secret, an access token (**Settings → Applications**) with only **package: Read and write** (Gitea's job token can't publish packages); and a runner that lets the job use its Docker, with `/var/run/docker.sock` under `container.valid_volumes` in act_runner's `config.yaml`. Every tag must be on Gitea: the mirror makes GitHub's tags match Gitea's, so a tag only on GitHub would be deleted there and its release turned into a draft.
 
 ## Changing things
 
 - Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts fit together, then the [Development](docs/development/Development.md) page: the layout, what must stay in step and the checks to run. For the app, also read [App development](docs/development/App.md).
 - Run `python3 tools/check.py` before committing (see [Checking a change](#checking-a-change)).
 - Keep comments readable by someone new to the project. Every function and class gets a short comment, and it explains why (the reason for a choice, the trap it avoids), not just what the code already says. Prefer plain, step-by-step code over clever one-liners.
-- Add a line to the next release's section of `CHANGELOG.md` (one changelog for the whole project), and keep its **What to update** list at the end right: one line per part, each `Need to update` or `No update needed (oldest working vX.Y.Z)`:
+- Add a line to the next release's section of `CHANGELOG.md` (one changelog for the whole project), and keep its **What to update** list at the end right: one line per part (the integration, the app and the voice server), each `Need to update` or `No update needed (oldest working vX.Y.Z)`:
 
   ```
   ### What to update
 
   - Lena HA Integration: Need to update
   - Lena Android App: No update needed (oldest working v0.7.0)
+  - Lena Voice Server: No update needed (oldest working v2026.12.23)
   ```
 
   The oldest working version is the last release whose list said `Need to update` for that part: the oldest copy of it that still works with this release. When your change doesn't touch a part, copy its version from the previous release's line; when it does, say `Need to update`, and later releases name this one. This tells people whether theirs is new enough without reading every release since. (Releases before 0.7.0 also list the Modelfile, the Open WebUI files and the voice bridge; 0.7.0 removed them and says `Removed: you can delete it` for each.)
