@@ -563,6 +563,10 @@ interface Mouth {
      * set before speaking, so what has to be plain and quick is said with the ordinary voice.
      */
     var withFeeling: Boolean
+    /** How to say it instead of the way she feels, while she's telling a story ([Teller]); null for everything else. */
+    var manner: Manner?
+    /** Has the start of [text] made ahead, as [manner] says, so [say] can begin at once; not every voice needs it. */
+    suspend fun prepare(text: String, manner: Manner) {}
     /** Told each piece of what she's saying as it starts to sound, for how much of it was heard ([Speech]). */
     var onPiece: ((String) -> Unit)?
     /** Speaks the text and returns when she's finished (or was stopped). */
@@ -639,7 +643,11 @@ class HaMouth(
     private var hushed = false
     override var tone = VoiceTone()
     override var withFeeling = false
+    override var manner: Manner? = null
     override var onPiece: ((String) -> Unit)? = null
+
+    /** The start of what's said next, made ahead ([prepare]): with which feeling, which words, and the sound. */
+    private var ahead: Triple<String?, String, ByteArray>? = null
 
     /** Her voice with feeling, while that's the one speaking; then how she sounds is its business, not [tone]'s. */
     private var feeling: String? = null
@@ -652,15 +660,27 @@ class HaMouth(
     }
 
     /** One piece as audio: with her [VoiceSounds] in her voice with feeling, without them in any other. */
-    private suspend fun speech(engine: String, piece: String): ByteArray =
-        if (feeling != null) ha.speech(engine, piece, NightVoice.now) else ha.speech(engine, VoiceSounds.without(piece))
+    private suspend fun speech(engine: String, piece: String, how: Manner? = manner): ByteArray {
+        val sounds = how?.feeling ?: NightVoice.now
+        ahead?.let { (with, words, sound) -> if (words == piece && with == sounds) return sound.also { ahead = null } }
+        return if (feeling != null) ha.speech(engine, piece, sounds) else ha.speech(engine, VoiceSounds.without(piece))
+    }
+
+    /** What [text] is said in, one after the other. */
+    private fun parts(text: String) = pieces(text).filter { VoiceSounds.without(it).isNotBlank() }
+
+    override suspend fun prepare(text: String, manner: Manner) {
+        val first = parts(text).firstOrNull() ?: return
+        val sound = speech(engine(), first, manner)
+        ahead = Triple(manner.feeling ?: NightVoice.now, first, sound)
+    }
 
     /**
      * Speaks a reply piece by piece: while one piece plays, the next is already being turned into audio, so
      * long replies start quickly and don't pause between sentences.
      */
     override suspend fun say(text: String) = coroutineScope {
-        val parts = pieces(text).filter { VoiceSounds.without(it).isNotBlank() }
+        val parts = parts(text)
         if (parts.isEmpty()) return@coroutineScope
         val engine = engine()
         var next = async { speech(engine, parts[0]) }
@@ -688,10 +708,11 @@ class HaMouth(
                     p.setOnCompletionListener { if (cont.isActive) cont.resume(Unit) }
                     p.setOnErrorListener { _, _, _ -> if (cont.isActive) cont.resume(Unit); true }
                     p.prepare()
-                    if (hushed) p.setVolume(HUSHED, HUSHED)
+                    volume().let { p.setVolume(it, it) }
                     p.start()
                     onPiece?.invoke(VoiceSounds.without(piece))
-                    if (!tone.neutral && feeling == null) runCatching { p.playbackParams = PlaybackParams().setSpeed(tone.speed).setPitch(tone.pitch) }
+                    val how = manner?.let { VoiceTone(it.speed) } ?: tone
+                    if (!how.neutral && feeling == null) runCatching { p.playbackParams = PlaybackParams().setSpeed(how.speed).setPitch(how.pitch) }
                     cont.invokeOnCancellation { runCatching { p.stop() } }
                 }
             }
@@ -716,10 +737,12 @@ class HaMouth(
         for ((piece, sound) in audio) play(sound.await(), piece)
     }
 
+    /** Of this device's volume: less as a bedtime story goes on, and less while it's decided whether she was called. */
+    private fun volume(): Float = (manner?.volume ?: 1f) * (if (hushed) HUSHED else 1f)
+
     override fun hush(on: Boolean) {
         hushed = on
-        val volume = if (on) HUSHED else 1f
-        runCatching { player?.setVolume(volume, volume) }
+        runCatching { player?.setVolume(volume(), volume()) }
     }
 
     /** Stops the current piece; say() then ends. */
@@ -740,6 +763,7 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
     private val ready = CompletableDeferred<Boolean>()
     override var tone = VoiceTone()
     override var withFeeling = false // it has only the one voice
+    override var manner: Manner? = null
     override var onPiece: ((String) -> Unit)? = null
     private val tts = TextToSpeech(context.applicationContext) { status -> ready.complete(status == TextToSpeech.SUCCESS) }
 
@@ -764,8 +788,10 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
 
     /** One piece, at her tone's speed and pitch, returning when it's been said (or skipped on an error). */
     private suspend fun speakPiece(part: String) {
-        tts.setSpeechRate(tone.speed)
-        tts.setPitch(tone.pitch)
+        val how = manner?.let { VoiceTone(it.speed) } ?: tone
+        tts.setSpeechRate(how.speed)
+        tts.setPitch(how.pitch)
+        val volume = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, manner?.volume ?: 1f) }
         suspendCancellableCoroutine { cont ->
             val id = UUID.randomUUID().toString()
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -790,7 +816,7 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
                     if (cont.isActive) cont.resume(Unit)
                 }
             })
-            tts.speak(part, TextToSpeech.QUEUE_FLUSH, null, id)
+            tts.speak(part, TextToSpeech.QUEUE_FLUSH, volume, id)
             onPiece?.invoke(part)
             cont.invokeOnCancellation { tts.stop() }
         }
@@ -850,13 +876,14 @@ suspend fun <T> withEmergencyFocus(context: Context, block: suspend () -> T): T 
 class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String, private val voice: String) : Mouth {
     override var tone: VoiceTone = VoiceTone()
     override var withFeeling = false
+    override var manner: Manner? = null
     override var onPiece: ((String) -> Unit)? = null
 
     override suspend fun say(text: String) {
         val plain = VoiceSounds.without(text)
         if (plain.isBlank()) return
         val feeling = if (withFeeling) ha.feelingVoice(voice) else null
-        if (feeling != null) ha.speak(feeling, speaker, text, NightVoice.now) else ha.speak(voice, speaker, plain)
+        if (feeling != null) ha.speak(feeling, speaker, text, manner?.feeling ?: NightVoice.now) else ha.speak(voice, speaker, plain)
         onPiece?.invoke(plain)
         // Wait for it to start (the voice is made first), then to finish.
         var started = false

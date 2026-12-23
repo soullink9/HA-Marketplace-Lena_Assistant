@@ -19,7 +19,8 @@ Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_hi
 set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them,
 or do something, when something happens: promises.py), household_chores
 (who did which chore, and whose turn it is: chores.py), emergency (someone needs help now, or answers her during one:
-emergency.py; not with that switched off), when she takes over
+emergency.py; not with that switched off), tell_story (made up for whoever's listening, and carried on another night:
+stories.py), when she takes over
 the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
 to, add_calendar_event, when there are cameras she may look at (Configure > Cameras), look_at_camera and, on a
 device with a camera of its own, look_at_this (what someone's showing her: showing.py). None of their names is one
@@ -36,7 +37,21 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, chores, emergency, events, feeling, history, promises, seeing, takeover, tts
+from . import (
+    abilities,
+    actions,
+    brain,
+    chores,
+    emergency,
+    events,
+    feeling,
+    history,
+    promises,
+    seeing,
+    stories,
+    takeover,
+    tts,
+)
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -694,6 +709,88 @@ class EmergencyTool(llm.Tool):
         return llm.ToolResult(data={"told": await core.emergency.answer(args["action"], who, device_id)})
 
 
+class StoryTool(llm.Tool):
+    """tell_story: a story made up for whoever's listening, told on a display a part at a time and carried on another
+    night (stories.py).
+    """
+
+    name = "tell_story"
+    title = "Tell a story"
+    annotations = CHANGES
+    integration = DOMAIN
+    description = (
+        "Tell a story you make up for them, aloud: whenever someone asks for a story or a bedtime story, wants the one "
+        "from last night to go on, or can't sleep and would like one. Don't write the story yourself: this thinks it "
+        "up, tells it after your answer, and remembers where it got to, for every listener. tell: starts one, or goes "
+        "on with theirs. change: while you're telling one, they'd like something in it or a different turn (\"can there "
+        'be a dragon?", "make it funnier"). stop: they\'ve had enough of it. forget: they never want that one again.'
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("action", description="tell, change, stop or forget"): probatio.In(
+                ["tell", "change", "stop", "forget"]
+            ),
+            probatio.Optional(
+                "for_whom",
+                description="Optional. The names of who's listening, when they say it. Leave it out for the one asking",
+            ): probatio.All(cv.ensure_list, [cv.string]),
+            probatio.Optional(
+                "age", description="Optional. Their age in years, when someone just said it"
+            ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=120)),
+            probatio.Optional(
+                "about",
+                description="Optional. What they'd like in it, in their words, or where they fell asleep last time",
+            ): cv.string,
+            probatio.Optional(
+                "new", description="Optional. true for a new story instead of going on with theirs"
+            ): cv.boolean,
+            probatio.Optional(
+                "minutes", description="Optional. How long, when they say: 3 for a short one, 12 for a long one"
+            ): probatio.All(
+                probatio.Coerce(float), probatio.Range(min=stories.LEAST_MINUTES, max=stories.MOST_MINUTES)
+            ),
+            probatio.Optional(
+                "bedtime",
+                description="Optional. true when it's to fall asleep to (she then winds down with the lights), false when it isn't",
+            ): cv.boolean,
+            probatio.Optional(
+                "room", description="Optional. The room to tell it in, when it isn't this one (Mia's room)"
+            ): cv.string,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Starts, changes, ends or forgets one, and tells her what to say to that."""
+        args = checked(self, tool_input)
+        core = _core(hass)
+        device_id, about = llm_context.device_id, args.get("about", "")
+        try:
+            if args["action"] == "stop":
+                return llm.ToolResult(data=core.stories.stop(device_id))
+            if args["action"] == "forget":
+                titles = core.stories.forget(args.get("for_whom", []), core.asker(llm_context))
+                return llm.ToolResult(data={"forgot": [*titles]})
+            if args["action"] == "change":
+                return llm.ToolResult(data=core.stories.change(device_id, about))
+            return llm.ToolResult(
+                data=core.stories.begin(
+                    device_id,
+                    core.asker(llm_context),
+                    room=args.get("room"),
+                    listeners=args.get("for_whom"),
+                    age=args.get("age"),
+                    about=about,
+                    new=args.get("new", False),
+                    minutes=args.get("minutes"),
+                    bedtime=args.get("bedtime"),
+                )
+            )
+        except stories.StoryError as error:
+            return llm.ToolResult(data={"told": False, "error": str(error)}, error=True)
+
+
 class TakenOverTool(llm.Tool):
     """taken_over_tasks: what she does herself from the household's daily habits (takeover.py)."""
 
@@ -835,6 +932,7 @@ class LenaAPI(llm.API):
             AnnounceTool(),
             PromiseTool(),
             ChoresTool(),
+            StoryTool(),
         ]
         if core.emergency.on:
             tools.append(EmergencyTool())

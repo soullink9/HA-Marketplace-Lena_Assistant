@@ -298,6 +298,10 @@ class Duties:
             if s.domain in domains and s.state == "on" and self.core.takeover.may_touch(s.entity_id)
         ]
 
+    def lights_on(self, area: str) -> list[str]:
+        """The lights that are on in a room and that she may touch."""
+        return self._on_now(self._rooms().get(area, {}).get("lights", []), ("light",))
+
     # ---- Closing up --------------------------------------------------------------------------
 
     @callback
@@ -320,7 +324,9 @@ class Duties:
         """Turns off the lights and fans left on, if everyone's still out. Returns their names."""
         if not self.allowed("close_up") or self.core._home_counts()[0] != 0:
             return []
-        names = await self._turn_off(self._on_now(), "closing up: everyone's out")
+        # Not where a child is asleep, whom Home Assistant can't see come and go (stories.py).
+        left_on = [e for e in self._on_now() if not self.core.stories.asleep_in(self._area(e))]
+        names = await self._turn_off(left_on, "closing up: everyone's out")
         if names:
             self._did(f"everyone was out, so you turned off {brain.joined(names)}")
         return names
@@ -464,6 +470,8 @@ class Duties:
             brightness = state.attributes.get("brightness") if state else None
             if state is None or not isinstance(brightness, (int, float)) or brain.brightness_step(brightness) <= 50:
                 continue
+            if self.core.stories.asleep_in(self._area(entity_id)):
+                continue  # a story is taking them down, or left them as they are
             try:
                 await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": 50})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest

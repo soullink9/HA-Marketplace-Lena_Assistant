@@ -414,8 +414,11 @@ class Seeing:
     async def looks_occupied(self, area_id: str) -> bool:
         """Whether the room has someone in it (a person or a pet), for before she dims it as empty: its
         cameras' detection seeing either lately, or, with a camera there she may look at, a look at it now.
-        A look that fails says nothing either way (False): her sensors already agreed it's empty.
+        A look that fails says nothing either way (False): her sensors already agreed it's empty. Somebody
+        listening to a story, or asleep after one, lies too still for any of them (stories.py): that's yes.
         """
+        if self.core.stories.asleep_in(area_id):
+            return True
         now = dt_util.utcnow()
         detections = [s for s in self.sensors if area_of(self.hass, s) == area_id and kind_of(self.hass, s)]
         if _on_lately(self.hass, detections, now, self.since):

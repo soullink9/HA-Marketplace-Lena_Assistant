@@ -91,6 +91,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -166,6 +167,7 @@ class AskActivity : ComponentActivity() {
         private const val EXTRA_FROM = "from"
         private const val EXTRA_ANNOUNCE = "announce"
         private const val EXTRA_LISTEN = "listen"
+        private const val EXTRA_STORY = "story"
 
         /**
          * Opens the sheet; with [prompt], sends it straight away (only Lena's own widget and shortcuts
@@ -193,6 +195,13 @@ class AskActivity : ComponentActivity() {
                 .putExtra(EXTRA_LISTEN, listen)
                 .putExtra(EXTRA_KEY, Prefs.launchKey(c))
                 .apply { if (from != null) putExtra(EXTRA_FROM, from.name) }
+
+        /** Opens the sheet to tell the story that's waiting ([Storytime]). */
+        fun story(c: Context, from: From? = null): Intent = Intent(c, AskActivity::class.java)
+            .setAction(ACTION_ASK)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(EXTRA_STORY, true)
+            .apply { if (from != null) putExtra(EXTRA_FROM, from.name) }
 
         /**
          * Things people say to end a conversation. Said on their own, she doesn't answer them; the
@@ -237,6 +246,9 @@ class AskActivity : ComponentActivity() {
     private val ORB_ANSWER = 140.dp
     private val ORB_LEAST = 120.dp
     private val ORB_NAME = 220.dp
+
+    /** How long a paused story waits before the sheet closes; the integration waits as long (stories.py). */
+    private val PAUSED_STORY_MS = 20 * 60_000L
 
     /** Once she's stopped for someone cutting in, how long she waits for them: after her name, and after only a voice. */
     private val CUT_IN_NAME_MS = 4_000L
@@ -379,6 +391,7 @@ class AskActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         fromOf(intent)?.let { from = it }
+        if (intent.getBooleanExtra(EXTRA_STORY, false)) return // the sheet sees it waiting
         // An announcement or a reminder while the sheet is open: said once she's free (see Sheet).
         intent.getStringExtra(EXTRA_ANNOUNCE)?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }?.let {
             incoming.value = it to intent.getBooleanExtra(EXTRA_LISTEN, false)
@@ -441,9 +454,22 @@ class AskActivity : ComponentActivity() {
         }
     }
 
+    /** The story being told on the sheet, so it's known to have ended when the sheet closes. */
+    private var telling: Teller? = null
+        set(value) {
+            field = value
+            Storytime.telling = value?.id
+        }
+
+    override fun onStart() {
+        super.onStart()
+        Storytime.sheets++
+    }
+
     /** Leaving: the sheet closes. */
     override fun onStop() {
         super.onStop()
+        Storytime.sheets--
         if (!isChangingConfigurations) finish()
     }
 
@@ -452,6 +478,10 @@ class AskActivity : ComponentActivity() {
      * a touch, so the wall display's screensaver doesn't come on the moment she's done.
      */
     override fun onDestroy() {
+        telling?.let {
+            Storytime.ended(this, it, "closed")
+            telling = null
+        }
         MicRelay.drop()
         Busy.set(this, false)
         DisplayPhase.set(this, DisplayPhase.Phase.IDLE)
@@ -493,6 +523,7 @@ class AskActivity : ComponentActivity() {
         val house = remember { HomeAssistant.from(this) }
         var job by remember { mutableStateOf<Job?>(null) }
         val prompts = remember { Prefs.quickPrompts(this) }
+        val startedForStory = remember { intent.getBooleanExtra(EXTRA_STORY, false) }
         // Locked: a fresh, private conversation; the ongoing one (and its history) stays hidden.
         val startedLocked = remember { locked.value }
         // Unlocked, talking to Lena continues the ongoing Assist conversation.
@@ -528,7 +559,15 @@ class AskActivity : ComponentActivity() {
             }
         }
 
+        // A story ([Teller]) and what's been asked in the middle of it: it goes on once that's answered.
+        var story by remember { mutableStateOf<Teller?>(null) }
+        var page by remember { mutableStateOf<Page.Paragraph?>(null) } // the paragraph she's telling, for the screen
+        var paused by remember { mutableStateOf(false) }
+        var dark by remember { mutableStateOf(false) } // a bedtime story is over: only black, until the sheet closes
+        var syncing by remember { mutableStateOf<Job?>(null) } // finding out whether her answer started a story
+
         lateinit var listen: (followUp: Boolean) -> Unit
+        lateinit var tellStory: () -> Unit
 
         // Called from a wall screen: when the conversation's over, she goes back to it by herself.
         val handsFree = from != null
@@ -560,7 +599,8 @@ class AskActivity : ComponentActivity() {
             while (true) {
                 delay(2_000)
                 val now = SystemClock.elapsedRealtime()
-                if (phase != seen || showing != null) { // showing her something takes as long as it takes
+                // Showing her something takes as long as it takes, and so does a story.
+                if (phase != seen || showing != null || (story != null && phase == Phase.SPEAKING)) {
                     seen = phase
                     since = now
                 }
@@ -576,7 +616,8 @@ class AskActivity : ComponentActivity() {
                     goBack()
                     break
                 }
-                if (phase == Phase.IDLE && WallDisplay.idleMillis() > IDLE_CLOSE_MS && !WallDisplay.typing(this@AskActivity)) {
+                val patience = if (story != null) PAUSED_STORY_MS else IDLE_CLOSE_MS
+                if (phase == Phase.IDLE && !dark && WallDisplay.idleMillis() > patience && !WallDisplay.typing(this@AskActivity)) {
                     Logs.i("Ask", "Left alone; closing the sheet")
                     goBack()
                     break
@@ -599,6 +640,27 @@ class AskActivity : ComponentActivity() {
         }
 
         /**
+         * She's said her whole [answer]: listens again, or closes after [stays]. In the middle of a story it goes on
+         * instead, unless she asked something; and when what she answered was that she'll tell one, it begins.
+         */
+        suspend fun afterAnswer(answer: String, listenAfter: Boolean?, stays: Long) {
+            withTimeoutOrNull(3_000) { syncing?.join() }
+            val again = answer.isNotBlank() && (listenAfter ?: listenAgainAfter(answer))
+            when {
+                Storytime.waiting.value != null -> phase = Phase.IDLE
+                story != null && !paused && !(again && answer.trimEnd().endsWith("?")) -> {
+                    delay(700)
+                    tellStory()
+                }
+                again -> listen(true)
+                else -> {
+                    phase = Phase.IDLE
+                    if (story == null) closeAfter(stays) // a paused one waits on the screen
+                }
+            }
+        }
+
+        /**
          * Speaks with [voice] ([speak] says what), then listens again or (on a wall screen) closes after a
          * moment, by her whole [answer]: while she speaks a reply that's still being written ([askSpeaking])
          * it isn't finished yet, so it's waited for before deciding. If your Home Assistant's voice fails, the
@@ -617,6 +679,7 @@ class AskActivity : ComponentActivity() {
             phase = Phase.SPEAKING
             val tone = if (Prefs.moodVoice(this@AskActivity)) VoiceTone.of(feelings) else VoiceTone()
             voice.tone = tone
+            voice.manner = null
             voice.withFeeling = true
             voice.hush(false)
             voice.onPiece = speech::starts
@@ -644,10 +707,7 @@ class AskActivity : ComponentActivity() {
                 }
                 val plain = whole()
                 speech.finishes()
-                if (plain.isNotBlank() && (listenAfter ?: listenAgainAfter(plain))) listen(true) else {
-                    phase = Phase.IDLE
-                    closeAfter(5_000)
-                }
+                afterAnswer(plain, listenAfter, 5_000)
             }
         }
 
@@ -659,11 +719,8 @@ class AskActivity : ComponentActivity() {
             val voice = mouth ?: newMouth().also { mouth = it }
             val plain = Markdown.plain(answer)
             if (voice == null || plain.isBlank()) {
-                if (plain.isNotBlank() && (listenAfter ?: listenAgainAfter(plain))) listen(true) else {
-                    phase = Phase.IDLE
-                    // Not read aloud: time to read it first.
-                    closeAfter((4_000L + plain.length * 50L).coerceAtMost(30_000L))
-                }
+                // Not read aloud: time to read it first.
+                job = scope.launch { afterAnswer(plain, listenAfter, (4_000L + plain.length * 50L).coerceAtMost(30_000L)) }
                 return
             }
             speakThen(voice, CompletableDeferred(answer), listenAfter) { it.say(Markdown.spoken(answer)) }
@@ -784,7 +841,7 @@ class AskActivity : ComponentActivity() {
                     turn.done = true
                     working = false
                     // Her tools may have just set a timer or a reminder for this display: collect it now.
-                    if (own == null) scope.launch { DisplaySync.now(this@AskActivity) }
+                    if (own == null) syncing = scope.launch { DisplaySync.now(this@AskActivity) }
                     // She may have reacted to what you said; show how she feels now.
                     if (house != null) scope.launch {
                         feelings = runCatching { house.feelings() }.getOrNull() ?: feelings
@@ -894,6 +951,176 @@ class AskActivity : ComponentActivity() {
             }
         }
 
+        /** The story ended as [over] says: a bedtime one leaves the room dark. */
+        fun storyOver(over: Page.Over) {
+            val bedtime = story?.bedtime == true
+            story = null
+            telling = null
+            page = null
+            paused = false
+            phase = Phase.IDLE
+            Logs.i("Ask", "The story is over (${over.why})")
+            when {
+                over.why == "failed" -> speakThenMaybeListen("Nothing good is coming to me right now. Ask me again in a bit.", listenAfter = false)
+                bedtime -> {
+                    // Somebody's asleep here, or nearly: nothing bright from now on. The black screen stays until a wall
+                    // display's screensaver covers it, or a phone goes to sleep by itself; then the sheet closes.
+                    dark = true
+                    Loudness.roomWantsQuiet = true // the next sync says so too
+                    if (wall) startActivity(DisplayActivity.intent(this@AskActivity, screensaver = true))
+                }
+                else -> closeAfter(3_000)
+            }
+        }
+
+        /** Stops telling, keeping where she was: the words she was in the middle of come again. */
+        fun holdStory() {
+            val teller = story ?: return
+            if (answering == null && phase == Phase.SPEAKING) {
+                teller.stoppedWith(speech.rest(VoiceSounds.without(teller.telling)))
+            }
+            job?.cancel()
+            mouth?.stop()
+        }
+
+        /** Someone has had enough of the story, or is off to sleep ([goodnight]). */
+        fun stopStory(goodnight: Boolean = false) {
+            val teller = story ?: return
+            holdStory()
+            Storytime.ended(this@AskActivity, teller, "stopped")
+            val voice = mouth
+            if (!goodnight || voice == null) return storyOver(Page.Over("stopped"))
+            phase = Phase.SPEAKING
+            job = scope.launch {
+                runCatching { withSpeechFocus(this@AskActivity) { voice.say("Goodnight. The rest will keep.") } }
+                    .onFailure { if (it is CancellationException) throw it }
+                storyOver(Page.Over("stopped"))
+            }
+        }
+
+        /** She waits until someone taps Go on, or calls her and says so. */
+        fun pauseStory() {
+            val teller = story ?: return
+            holdStory()
+            paused = true
+            phase = Phase.IDLE
+            Storytime.ended(this@AskActivity, teller, null)
+        }
+
+        /**
+         * What was [said] in the middle of a story, when she needn't think about it: nothing at all, "go on", "wait",
+         * "stop". False for anything she should answer.
+         */
+        fun midStory(said: String): Boolean {
+            when (StoryWord.of(said)) {
+                StoryWord.STOP -> stopStory(goodnight = "night" in said.lowercase())
+                StoryWord.PAUSE -> pauseStory()
+                StoryWord.GO_ON -> tellStory()
+                null -> if (said.isBlank()) tellStory() else if (isGoodbye(said)) stopStory() else return false
+            }
+            return true
+        }
+
+        tellStory = tell@{
+            val teller = story ?: return@tell
+            job?.cancel()
+            paused = false
+            answering = null
+            inConversation = false
+            note = null
+            heard = ""
+            phase = Phase.SPEAKING
+            job = scope.launch {
+                val over = try {
+                    withSpeechFocus(this@AskActivity) { teller.tell() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logs.w("Voice", "Couldn't go on with the story: this device has no voice that works", e)
+                    Storytime.ended(this@AskActivity, teller, "closed")
+                    Page.Over(Teller.LOST)
+                }
+                speech.finishes()
+                storyOver(over)
+            }
+        }
+
+        /** Says a paragraph of the story, or the [rest] of one, with the phone's voice when Home Assistant's fails. */
+        suspend fun sayParagraph(rest: String, now: Page.Paragraph) {
+            page = now
+            val voice = mouth ?: newMouth()?.also { mouth = it } ?: return
+            /** As the story wants it said, told to [speech] piece by piece. */
+            fun Mouth.ready() = apply {
+                manner = now.manner
+                withFeeling = true
+                hush(false)
+                onPiece = speech::starts
+            }
+            speech.begins()
+            // The sheet's answers sync it; in a long story this does, so an announcement for this room still comes.
+            scope.launch { DisplaySync.now(this@AskActivity) }
+            try {
+                voice.ready().say(rest)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                if (voice is PhoneMouth) throw e
+                Logs.w("Voice", "Couldn't tell the story with Home Assistant's voice; going on with the phone's", e)
+                val phone = PhoneMouth(this@AskActivity).also { mouth = it }
+                val left = speech.rest(VoiceSounds.without(rest))
+                speech.resumes()
+                phone.ready().say(left)
+            }
+            speech.finishes()
+        }
+
+        /** An announcement for this room that came during the story: said between two paragraphs. */
+        suspend fun sayIncoming() {
+            val (message, _) = incoming.value ?: return
+            incoming.value = null
+            mouth?.let {
+                it.manner = null
+                try {
+                    it.say(message)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logs.w("Voice", "Couldn't say an announcement in the middle of a story", e)
+                }
+                delay(800)
+            }
+        }
+
+        // A story to tell: her answer started it, or it was asked for from another room.
+        val waiting by Storytime.waiting.collectAsState()
+        LaunchedEffect(waiting, phase) {
+            val next = waiting ?: return@LaunchedEffect
+            if (phase != Phase.IDLE || house == null) return@LaunchedEffect
+            Storytime.waiting.value = null
+            typing = false
+            dark = false
+            closer?.cancel()
+            val display = Room.id(this@AskActivity)
+            page = null
+            story = Teller(
+                next.id, next.told, next.bedtime,
+                fetch = { want, said -> house.storyParagraph(display, next.id, want, said) },
+                prepare = { ahead ->
+                    // A sound that couldn't be made ahead is made, or fails, when it's its turn.
+                    runCatching { mouth?.prepare(ahead.text, ahead.manner) }.onFailure { if (it is CancellationException) throw it }
+                },
+                say = ::sayParagraph,
+                between = ::sayIncoming,
+            ).also { telling = it }
+            tellStory()
+        }
+        // Whatever happened to a question in the middle of it (no answer, no network), the story goes on by itself.
+        LaunchedEffect(story, phase, paused) {
+            if (story == null || paused || phase != Phase.IDLE || waiting != null) return@LaunchedEffect
+            delay(4_000)
+            tellStory()
+        }
+
         listen = listen@{ followUp ->
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -912,6 +1139,7 @@ class AskActivity : ComponentActivity() {
                 if (followUp) delay(350)
                 val said = hear()
                 level = 0f
+                if (story != null && midStory(said)) return@launch
                 if (said.isBlank()) {
                     phase = Phase.IDLE
                     // Saying nothing after a reply just ends the conversation; no warning.
@@ -940,6 +1168,7 @@ class AskActivity : ComponentActivity() {
         fun cutIn(byTalking: Boolean) {
             val stopped = answering
             val speaking = phase == Phase.SPEAKING
+            if (story != null && stopped == null && speaking) holdStory()
             if (!speaking && phase != Phase.THINKING) {
                 MicRelay.drop()
                 return
@@ -959,6 +1188,15 @@ class AskActivity : ComponentActivity() {
             job = scope.launch {
                 val said = hear(if (byTalking) CUT_IN_TALKING_MS else CUT_IN_NAME_MS)
                 level = 0f
+                if (story != null) {
+                    val meant = if (Words.isEcho(said, speech.soFar())) "" else said
+                    // Nobody after all: the story goes on, or first what she was answering or thinking about.
+                    if ((meant.isNotBlank() || (speaking && stopped == null)) && midStory(meant)) {
+                        cutting = null
+                        settled.complete(Unit)
+                        return@launch
+                    }
+                }
                 when {
                     said.isBlank() || Words.isEcho(said, speech.soFar()) -> {
                         Logs.i("Ask", "Nobody was cutting in; she goes on")
@@ -1004,7 +1242,10 @@ class AskActivity : ComponentActivity() {
                 onName = { on -> mouth?.hush(on) },
                 onCutIn = { byTalking -> cutIn(byTalking) },
                 onStop = {
-                    if (phase == Phase.SPEAKING) {
+                    if (phase == Phase.SPEAKING && story != null) {
+                        Logs.i("Ask", "Heard “stop”; the story stops")
+                        stopStory()
+                    } else if (phase == Phase.SPEAKING) {
                         Logs.i("Ask", "Heard “stop”; she stops speaking")
                         job?.cancel()
                         mouth?.stop()
@@ -1023,7 +1264,7 @@ class AskActivity : ComponentActivity() {
                     ear?.finish()
                     fallbackEar?.finish()
                 }
-                Phase.SPEAKING -> {
+                Phase.SPEAKING -> if (story != null) cutIn(byTalking = false) else {
                     job?.cancel()
                     mouth?.stop()
                     phase = Phase.IDLE
@@ -1044,7 +1285,15 @@ class AskActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
             if (house != null) feelings = runCatching { house.feelings() }.getOrNull()
         }
+        // Only while typing does the sheet take a keyboard. Android 11 shows one that was open again by itself
+        // later, long after its text box is gone: a bright keyboard over a bedtime story.
+        DisposableEffect(typing) {
+            if (typing) window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            else window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            onDispose { }
+        }
         LaunchedEffect(restart.intValue) {
+            dark = false
             when {
                 // An announcement from Home Assistant: said like one of her answers, then (if it asks) she listens.
                 restart.intValue == 0 && announcement != null -> {
@@ -1054,7 +1303,9 @@ class AskActivity : ComponentActivity() {
                     inConversation = false
             speakThenMaybeListen(message, listenAfter)
                 }
+                restart.intValue == 0 && startedForStory -> typing = false // it begins above
                 restart.intValue == 0 && autoPrompt != null -> send(autoPrompt, spoken = false)
+                restart.intValue > 0 && story != null -> tapOrb() // cuts in on it
                 restart.intValue > 0 || !typing -> listen(false)
                 else -> runCatching { focus.requestFocus() }
             }
@@ -1144,6 +1395,23 @@ class AskActivity : ComponentActivity() {
             AskStyle.ISLAND -> IslandLook(ui)
             AskStyle.SUBTITLES -> SubtitlesLook(ui)
         }
+        if (story != null || dark) StoryScreen( // over any look: a dark room stays dark
+            over = story == null,
+            title = page?.title.orEmpty(),
+            doing = when {
+                paused -> "Paused"
+                phase == Phase.LISTENING -> heard.ifBlank { "Listening…" }
+                phase == Phase.THINKING -> heard
+                note != null -> note.orEmpty()
+                page == null -> "Thinking one up…"
+                else -> ""
+            },
+            far = if (dark) 1f else if (story?.bedtime == true) page?.manner?.far ?: 0f else null,
+            paused = paused,
+            onPause = { if (paused) tellStory() else pauseStory() },
+            onTalk = { tapOrb() },
+            onStop = { if (story != null) stopStory() else goBack() },
+        )
         showing?.let { wanted -> key(wanted) { Viewfinder { wanted.complete(it) } } } // over any look
     }
 

@@ -171,6 +171,8 @@ DEFAULTS: dict[str, Any] = {
     "curious": True,  # now and then she asks a getting-to-know-you question
     "goodnight": True,  # in the evening she knows what's still open or on, for "goodnight"
     "quick_answers": True,  # what's spoken to her is answered without thinking first (talking.py)
+    "story_lights": "dim",  # a bedtime story takes the room's lights down to a glow (stories.py)
+    "story_minutes": 7,
     "upkeep": True,  # she knows which batteries and filters are running low
 }
 

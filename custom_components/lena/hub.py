@@ -62,7 +62,7 @@ class Command:
 
     seq: int
     device_id: str
-    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce
+    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce, story
     data: dict[str, Any]
     at: float = field(default_factory=lambda: time.time())  # looked up each time, so tests can move the clock
     collected: asyncio.Event = field(default_factory=asyncio.Event)
@@ -257,6 +257,20 @@ class Hub:
             async_dispatcher_send(self.hass, SIGNAL_AVAILABLE, device_id)
 
     @callback
+    def still_there(self, device_id: str) -> None:
+        """A display was heard from some other way than by syncing (it's telling a story, stories.py): it's not gone
+        quiet, and what it last reported still holds.
+        """
+        if (reported := self.reported.get(device_id)) is None or not reported.wall:
+            return
+        reported.seen = time.time()
+        if cancel := self._quiet_timers.pop(device_id, None):
+            cancel()
+        self._quiet_timers[device_id] = async_call_later(
+            self.hass, OFFLINE_SECONDS, partial(self._went_quiet, device_id)
+        )
+
+    @callback
     def _went_quiet(self, device_id: str, _now: datetime) -> None:
         """A wall display didn't sync for OFFLINE_SECONDS: its satellite is unavailable (logged once)."""
         self._quiet_timers.pop(device_id, None)
@@ -335,10 +349,10 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo", "place", "wall", "feeling", "camera"}: a display reports what it has and what it's
+    "phase", "photo", "place", "wall", "feeling", "camera", "stories"}: a display reports what it has and what it's
     doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
-    rather than in a room; whether it speaks with feeling, and whether it has a camera she may look through,
-    showing.py), and collects what it's been asked to do.
+    rather than in a room; whether it speaks with feeling, whether it has a camera she may look through,
+    showing.py, and whether it can tell a story, stories.py), and collects what it's been asked to do.
     Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency"}: quiet is true while it's a bedroom
     at night, voices while it's a wall display that should say whose voice it hears (speaker.py), and emergency is
     what a wall display fills its screen with and says in one (emergency.py), else null.
@@ -394,6 +408,7 @@ class LenaSyncView(HomeAssistantView):
             feeling=body.get("feeling") is True,
         )
         core.showing.report(device.id, body.get("camera"))
+        core.stories.report(device.id, body.get("stories"))
         photo = body.get("photo")
         core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)
         try:

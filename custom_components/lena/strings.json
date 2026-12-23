@@ -205,6 +205,18 @@
               "celebrate_with": "A script or scene to run when she first greets a birthday or holiday, such as a light colour or a song."
             }
           },
+          "stories": {
+            "name": "Stories",
+            "description": "\"Tell me a story\": she makes one up for whoever's listening, tells it on the display and carries on with it another night. The agent under Write alerts in her words with writes them. A story asked for in a bedroom in the evening is a bedtime story, and winds down.",
+            "data": {
+              "story_lights": "The lights during a bedtime story",
+              "story_minutes": "How long a story is"
+            },
+            "data_description": {
+              "story_lights": "Only the lights that are on in that room, can be dimmed and aren't under Never touch these. One you change yourself meanwhile stays as you set it.",
+              "story_minutes": "Unless you ask for a short or a long one."
+            }
+          },
           "cameras": {
             "name": "Cameras",
             "description": "What she sees on your cameras. Both are off until you choose something. She never talks to a camera herself, and no picture is kept.",
@@ -726,6 +738,13 @@
         "carbon_monoxide": "Carbon monoxide",
         "water": "Water leak",
         "help": "Someone calling for help"
+      }
+    },
+    "story_lights": {
+      "options": {
+        "dim": "Dim them to a glow as it winds down",
+        "off": "Dim them, and turn them off at the end",
+        "leave": "Leave them as they are"
       }
     }
   },

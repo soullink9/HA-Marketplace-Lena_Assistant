@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -99,6 +99,11 @@ jobs:
       # it's doing (listening, thinking, speaking) for Home Assistant.
       - name: Check wake word claims and display state
         run: tests/app/presence_check/run.sh
+
+      # How a story is told: the next paragraph made ready, stopping in the middle and going on with the same sentence,
+      # and what someone says in the middle of it.
+      - name: Check telling a story
+        run: tests/app/story_check/run.sh
 
       # Whole conversations away from the sheet (the car, a watch), with a pretend microphone, voice and Home Assistant.
       - name: Check conversations in the car and on a watch

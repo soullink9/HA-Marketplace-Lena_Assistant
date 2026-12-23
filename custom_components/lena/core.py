@@ -32,7 +32,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import yaml
 
-from . import brain, tidy
+from . import brain, talking, tidy
 from .around import AroundTheHouse
 from .asks import Asks
 from .briefing import PREPARE_MINUTES, Briefings
@@ -75,6 +75,7 @@ from .routines import Routines
 from .seeing import Seeing
 from .showing import Showing
 from .speaker import Voices
+from .stories import Stories
 from .takeover import TakeOver
 from .talking import Talking
 from .thinking import Thinking
@@ -177,6 +178,7 @@ class LenaCore:
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
         self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
+        self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day
@@ -727,6 +729,8 @@ class LenaCore:
             parts.append(promised)
         if chores := self.chores.context(talking):
             parts.append(chores)
+        if talking and (stories := self.stories.context(device_id)):
+            parts.append(stories)
         parts += self.around.context(person, device_id, talking)
         if device_id and (said := brain.said_aloud(self.hub.said.get(device_id, []), now)):
             parts.append(said)
@@ -818,8 +822,12 @@ class LenaCore:
         return bool(area_id) and area_id in (self.opt(CONF_BEDROOMS) or [])
 
     def quiet(self, device_id: str | None) -> bool:
-        """Whether she should be quiet on this device now: a bedroom, at night."""
+        """Whether she should be quiet on this device now: a bedroom, at night, or a room where a bedtime story is
+        being told or somebody fell asleep over one (stories.py).
+        """
         area_id, _ = self.area_of(device_id)
+        if self.stories.hushed(area_id):
+            return True
         wake, bed = self._wake_bed()
         return brain.quiet_now(self.is_bedroom(area_id), dt_util.now(), wake, bed)
 
@@ -1333,9 +1341,7 @@ class LenaCore:
         """
         agent = self.writing_agent()
         hass = self.hass
-        if self.rough_days.at_home():
-            prompt = SOFTLY + prompt
-        prompt = "\n\n".join(part for part in (self.character, brain.OUTSIDE_NOTE + prompt) if part)
+        prompt = self._as_her(prompt)
         try:
             async with asyncio.timeout(seconds):
                 if agent:
@@ -1362,6 +1368,23 @@ class LenaCore:
             return text.strip().strip('"')[:limit] or None
         except Exception:  # noqa: BLE001 - the caller's plain words are a fine fallback
             _LOGGER.debug("Couldn't write it in her words", exc_info=True)
+            return None
+
+    def _as_her(self, prompt: str) -> str:
+        """A writing prompt with who she is in front of it."""
+        if self.rough_days.at_home():
+            prompt = SOFTLY + prompt
+        return "\n\n".join(part for part in (self.character, brain.OUTSIDE_NOTE + prompt) if part)
+
+    async def at_once(self, prompt: str, seconds: float) -> str | None:
+        """The same as [in_her_words], from her llama.cpp server without thinking first: seconds instead of a minute,
+        for when someone's waiting for it. None when that isn't possible or fails.
+        """
+        try:
+            async with asyncio.timeout(seconds):
+                return await talking.async_write(self.hass, self._as_her(prompt))
+        except Exception:  # noqa: BLE001 - the caller asks the agent that thinks instead
+            _LOGGER.debug("Couldn't write it at once", exc_info=True)
             return None
 
     def weather_now(self) -> dict[str, Any] | None:

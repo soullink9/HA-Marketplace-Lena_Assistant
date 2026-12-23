@@ -76,6 +76,10 @@ CONF_ASSISTANT_SET_UP = "set_up_assistant"
 # Whether what's spoken to her is answered without thinking first (talking.py).
 CONF_QUICK_ANSWERS = "quick_answers"
 
+# Bedtime stories (Configure > Stories; stories.py): what the room's lights do as one winds down, and how long one is.
+CONF_STORY_LIGHTS = "story_lights"
+CONF_STORY_MINUTES = "story_minutes"
+
 # Cameras (seeing.py): the camera systems' person and pet detection sensors she reads by room, and the cameras
 # she may look at when asked. Both empty (off) until chosen.
 CONF_SEEING = "seeing"
@@ -107,6 +111,7 @@ SECTIONS = {
     ),
     "personality": (CONF_HERS_DAYS, CONF_CURIOUS),
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
+    "stories": (CONF_STORY_LIGHTS, CONF_STORY_MINUTES),
     "cameras": (CONF_SEEING, CONF_LOOK_CAMERAS),
     "access": (CONF_ACCESS_USERS,),
     "her_voice": (CONF_FEELING_VOICE, CONF_EVERYDAY_VOICE),

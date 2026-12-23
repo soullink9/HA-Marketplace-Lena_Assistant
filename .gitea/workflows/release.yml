@@ -266,6 +266,11 @@ jobs:
       - name: Check wake word claims and display state
         run: tests/app/presence_check/run.sh
 
+      # How a story is told: the next paragraph made ready, stopping in the middle and going on with the same sentence,
+      # and what someone says in the middle of it.
+      - name: Check telling a story
+        run: tests/app/story_check/run.sh
+
       # Whole conversations away from the sheet (the car, a watch), with a pretend microphone, voice and Home Assistant.
       - name: Check conversations in the car and on a watch
         run: tests/app/onthego_check/run.sh

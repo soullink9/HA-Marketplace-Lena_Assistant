@@ -103,6 +103,20 @@ async def async_answer(
     await agent._async_handle_chat_log(chat_log)
 
 
+async def async_write(hass: HomeAssistant, prompt: str, most_tokens: int = 1500) -> str | None:
+    """What the model answers to [prompt] without thinking first, for something someone's waiting to hear. It has no
+    tools. None when no llama.cpp server is hers or connected; raises what its client raises.
+    """
+    found = assistant.vision_server(hass)
+    if found is None or found[0].state is not ConfigEntryState.LOADED:
+        return None
+    entry, model = found
+    answer = await _StraightAnswers(entry.runtime_data).create(
+        model=model, max_tokens=most_tokens, messages=[{"role": "user", "content": prompt}]
+    )
+    return answer.choices[0].message.content if answer.choices else None
+
+
 class Talking:
     """What she needs to remember between two spoken turns: where she was cut off."""
 

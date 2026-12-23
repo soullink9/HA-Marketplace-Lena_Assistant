@@ -134,6 +134,16 @@ She can't see everything in a picture: whether food is still safe to eat, for on
 
 It needs the model's vision file on your llama.cpp server ([Showing her things](../home-assistant/Integration.md#showing-her-things)).
 
+### Stories
+
+"Hey Lena, tell me a story." She says a few words, thinks for a moment, and tells one she makes up for whoever's listening; the next night it goes on ([Stories](../home-assistant/Integration.md#stories)).
+
+- **The screen goes black,** with only the story's name and three buttons: **Pause**, **Talk** and **Stop**. During a bedtime story it gets darker as the story winds down, and a wall display goes to its dark night clock afterwards.
+- **Talk to her in the middle:** say her name (with **Cutting in** on), or tap **Talk**. She answers, then goes on with the sentence she was in. If nobody says anything, she just goes on.
+- **"Wait"** pauses, **"go on"** goes on, and **"stop"** or "goodnight" ends it. Those work at once, without her having to think.
+- **On a phone** the screen stays on while she tells it. Closing the sheet or locking the phone ends the story; ask again within three hours and she goes on where she was.
+- On a watch and in the car, and with **Her voice** off, she gives a short one as her answer.
+
 ### Reporting a reply
 
 If she says something offensive or harmful, choose **Report this reply** (beside **Copy**, or under **⋮**). You see what would be reported and can take out anything private, then GitHub opens with it filled in. Reports are public, and need a GitHub account.

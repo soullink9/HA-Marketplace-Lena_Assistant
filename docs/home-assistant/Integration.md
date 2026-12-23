@@ -72,10 +72,11 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today (Configure → Routines);
    - what she takes care of in the house (Configure → Taking over): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
+   - the story she's in the middle of telling there, or the ones she could go on with ([Stories](#stories));
    - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -232,6 +233,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `make_promise` | | Tells them, or does something, once, when something happens ([Promises](#promises)). |
 | `household_chores` | | Who did which chore, and whose turn it is ([Whose turn is it?](#whose-turn-is-it)). |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
+| `tell_story` | | A story she makes up for whoever's listening: starts one or goes on with theirs, changes it on the way, stops it, or forgets it ([Stories](#stories)). |
 | `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
@@ -327,6 +329,29 @@ The briefing is written in her words by the conversation agent chosen for alerts
 **"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
 
 **Check these when everyone leaves** (same section): doors, windows, the garage or locks that may be open while someone's home. When everyone's been out for 5 minutes and one is still open or unlocked, the alert phones get "Everyone's out and the garage door is open."
+
+## Stories
+
+"Tell me a story", "tell Mia a bedtime story", "what happened to the otter?" She makes one up for whoever's listening, tells it aloud on the display you asked on, and goes on with it the next night. Ask for one in another room by naming it ("tell Leo a story in his room"). There's nothing to turn on; it needs an agent under **Configure → Write alerts in her words with** (her setup makes one, **Lena writing**).
+
+- **For who's listening.** She goes by the names you say, or by who's asking. How old they are decides what happens in it, the words and the length of its sentences: she takes it from what you say ("Mia is six"), from her memory ("Mia turns 6 on March 3"), or from the household list (`Mia (6)`). When she doesn't know, she tells one that's fine for anyone, small children too. Children who listen together get one that suits the youngest. What she remembers about them may turn up in it.
+- **It starts soon, and she takes her time over the rest.** Someone's waiting, so she writes down a plan and the first chapter straight away. While she tells it, the agent that writes for her thinks the next one through, and so on, always a chapter ahead. The next night's beginning is written, with the thinking, right after a bedtime story, so that one starts at once.
+- **It carries on.** She keeps what happened so far for each listener (or for the ones who listen together), up to where they stopped listening. "The last thing I heard was the bridge" takes it up from there. One that was broken off less than three hours ago goes on with the same sentence. "A new story" starts another, and "forget that story" forgets it.
+- **Talk to her in the middle.** Say her name, or tap **Talk**: she stops and listens, answers, and goes on with the sentence she was in. "Can there be a dragon?" changes what's still to come. "Wait" pauses it, for up to 20 minutes, and "go on" goes on.
+- **"Stop" ends it at once,** and so does an emergency, a ringing timer or closing the sheet.
+
+A story asked for in a bedroom between 6 PM and 5 AM, or anywhere after the house's bedtime, is a **bedtime story**; so is any story you ask for as one. Then it winds down:
+
+- The story gets calmer, with nothing left open to lie awake over. Her voice gets softer, slower and quieter as it goes, with your everyday voice too; with [her voice with feeling](#her-voice-with-feeling) it ends hushed.
+- **The lights** that are on in that room dim to a glow, from about a third of the way in (**Configure → Stories → The lights during a bedtime story**: dim them, dim them and turn them off at the end, or leave them). Only lights that can be dimmed and that aren't under **Never touch these**. One you change yourself meanwhile stays as you set it.
+- **Falling asleep isn't leaving.** Someone falling asleep goes still and quiet, which to a motion sensor is an empty room. So from the first sentence she counts the room as having someone in it, and after a bedtime story as somebody asleep: until the morning in a bedroom, for an hour anywhere else. She says nothing there on her own and doesn't tidy the lights away, and what you ask her there is answered softly. Alarms, reminders and emergencies still come.
+- She doesn't ask whether they're still awake. She tells the story to its end, and leaves the display dark.
+
+**How long a story is** is 7 minutes unless you choose otherwise (2 to 30) or ask for a short or a long one.
+
+A device that can't tell a story bit by bit (a voice satellite, your watch, the car, or no agent to write it) gets a short one in her answer.
+
+**What's kept:** the last 12 stories, as a title, who's in it, what happened so far, who it was for and how old they are, in Home Assistant's own storage (`.storage/lena.stories`). It isn't in her memory list or her diagnostics.
 
 ## Around the house
 
@@ -541,6 +566,7 @@ data:
 
 ## Known limitations
 
+- **A story is only as good as the model that writes it,** and one that takes longer to write than to tell has pauses in it. She can't tell whether somebody has fallen asleep; she only never takes them for gone.
 - **One Lena per Home Assistant.** She's one character with one memory; a second entry can't be added.
 - **Voices are told apart on Lena's own displays only.** A voice satellite in Assist sends no voiceprint, so there she knows who's talking only from the user. Short commands are often "not sure", and children's voices are harder to tell apart than adults' ([Who's talking](#whos-talking)).
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
@@ -581,6 +607,14 @@ POST /api/lena/display   {"id": "<the app's own id>", "name": "Kitchen tablet"}
 ```
 
 Registers the app as a display the first time (and adds its Assist satellite), then just reads it. Returns its `device_id`, `name`, `area` (`{"id", "name"}`, or null), the room's `speakers` (`entity_id`, `name`, `music_assistant`; Music Assistant's first) and its `satellite`. An admin's token works, or one of a user chosen under **Who may use Lena**.
+
+## /api/lena/story
+
+```
+POST /api/lena/story   {"id": "<the app's own id>", "story": "<its id>", "want": 3, "said": 2}
+```
+
+The app hears about a story through its display sync (`{"type": "story", "story": "<its id>", "said": 0, "bedtime": true}`), and hears it again when someone asks for the story while it should already be telling it, such as after the app was closed. A display telling a [story](#stories) says how many paragraphs it has told and asks for the next one. Returns `{"n", "text", "title", "far", "feeling", "speed", "volume", "pause"}` (how far into the story it is, and how to say it); `{"wait": true}` when it's still being written; or `{"over": true, "why"}`. With `"paused": true` someone paused it, and with `"over": "stopped"` or `"closed"` it was ended there. An admin's token works, or one of a user chosen under **Who may use Lena**.
 
 ## /api/lena/cut_in
 

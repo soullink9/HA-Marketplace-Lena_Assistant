@@ -27,7 +27,7 @@ from homeassistant.helpers.selector import (
 )
 import probatio
 
-from . import assistant, brain, duties, takeover, thinking
+from . import assistant, brain, duties, stories, takeover, thinking
 from .const import (
     CONF_ACCESS_USERS,
     CONF_ALERT_AGENT,
@@ -76,6 +76,8 @@ from .const import (
     CONF_SHOPS,
     CONF_SPEAK,
     CONF_SPEAK_DAILY,
+    CONF_STORY_LIGHTS,
+    CONF_STORY_MINUTES,
     CONF_TAKE_OVER,
     CONF_THINKING,
     CONF_TIDY_DAYS,
@@ -434,6 +436,24 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         switch(CONF_UPKEEP): BooleanSelector(),
                         probatio.Optional(CONF_CELEBRATE, description=default(CONF_CELEBRATE)): EntitySelector(
                             EntitySelectorConfig(domain=["script", "scene"])
+                        ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+            # Bedtime stories: what the room's lights do meanwhile, and how long a story is.
+            probatio.Required("stories"): section(
+                probatio.Schema(
+                    {
+                        probatio.Required(CONF_STORY_LIGHTS, description=default(CONF_STORY_LIGHTS)): SelectSelector(
+                            SelectSelectorConfig(
+                                options=list(stories.LIGHTS),
+                                mode=SelectSelectorMode.LIST,
+                                translation_key=CONF_STORY_LIGHTS,
+                            )
+                        ),
+                        probatio.Required(CONF_STORY_MINUTES, description=default(CONF_STORY_MINUTES)): _number(
+                            stories.LEAST_MINUTES, stories.MOST_MINUTES, "min"
                         ),
                     }
                 ),

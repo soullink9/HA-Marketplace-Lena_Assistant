@@ -37,6 +37,7 @@ from .llm_api import LenaAPI, load_character
 from .runtime import LenaConfigEntry, require_core
 from .showing import LenaShownView, LenaShowView
 from .speaker import LenaHeardView, LenaVoicesView, async_forget_all
+from .stories import LenaStoryView
 from .talking import LenaCutInView
 from .view import LenaContextView, LenaMediaView
 from .wake import LenaWakeView
@@ -74,6 +75,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaHeardView(),
         LenaShowView(),
         LenaShownView(),
+        LenaStoryView(),
     ):
         hass.http.register_view(view)
     return True
@@ -98,6 +100,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.promises.async_start()
     await core.chores.async_start()
     await core.thinking.async_start()
+    await core.stories.async_start()
     # Up to 0.6.9 each display had an Announcement event entity; its Assist satellite does that now.
     entities = er.async_get(hass)
     for old in er.async_entries_for_config_entry(entities, entry.entry_id):
@@ -116,6 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.around.async_stop)
     entry.async_on_unload(core.hub.async_stop)
     entry.async_on_unload(core.showing.async_stop)
+    entry.async_on_unload(core.stories.async_stop)
     entry.async_on_unload(llm.async_register_api(hass, LenaAPI(hass=hass, id="lena", name="Lena")))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

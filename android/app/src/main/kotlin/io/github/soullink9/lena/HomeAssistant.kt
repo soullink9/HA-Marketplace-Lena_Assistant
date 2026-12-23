@@ -390,11 +390,11 @@ class HomeAssistant(
     /**
      * Registers this app as one of Lena's displays (or reads it, once registered) with the Lena integration's
      * /api/lena/display: its device, room, the room's speakers and its Announcement entity. [camera]: whether it
-     * has one she may look through ([Showing.camera]). Throws
+     * has one she may look through ([Showing.camera]); [stories]: whether it can tell a story ([Storytime.can]). Throws
      * IOException("HTTP 404") without the integration.
      */
-    suspend fun registerDisplay(id: String, name: String, camera: String): JSONObject =
-        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera)))
+    suspend fun registerDisplay(id: String, name: String, camera: String, stories: Boolean): JSONObject =
+        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera).put("stories", stories)))
 
     /**
      * Asks Lena to tidy her memory now (lena.tidy_memory): returns whether anything changed and what. Her
@@ -584,16 +584,48 @@ class HomeAssistant(
      * null when she hasn't in the integration's while, to be asked again. Cancelling it drops the connection at
      * once, so the integration knows nobody's waiting. A failure isn't logged: the question it goes with says what's wrong.
      */
-    suspend fun waitToLook(displayId: String, camera: String): String? = coroutineScope {
-        val conn = URL("$base/api/lena/show").openConnection() as HttpURLConnection
+    suspend fun waitToLook(displayId: String, camera: String): String? {
+        val body = held("/api/lena/show", JSONObject().put("id", displayId).put("camera", camera))
+        return if (body.isNull("look")) null else body.optString("look").ifBlank { null }
+    }
+
+    /**
+     * Asks for paragraph [want] of the [story] this display is telling ([Teller]), after [said] of them were told to
+     * the end (POST /api/lena/story). The integration holds the request while it's still being written; cancelling it
+     * drops the connection.
+     */
+    suspend fun storyParagraph(displayId: String, story: String, want: Int, said: Int): Page {
+        val r = held("/api/lena/story", JSONObject().put("id", displayId).put("story", story).put("want", want).put("said", said))
+        return when {
+            r.optBoolean("over") -> Page.Over(r.optString("why"))
+            r.optBoolean("wait") || r.optString("text").isBlank() -> Page.Waiting
+            else -> Page.Paragraph(
+                r.getString("text"), r.optString("title"),
+                Manner(
+                    r.optString("feeling").ifBlank { null }, r.optDouble("speed", 1.0).toFloat().coerceIn(0.7f, 1.2f),
+                    r.optDouble("volume", 1.0).toFloat().coerceIn(0.2f, 1f), r.optLong("pause").coerceIn(0, 5_000), r.optDouble("far", 0.0).toFloat(),
+                ),
+            )
+        }
+    }
+
+    /** Says that a story was paused here, or ended ([over]: "stopped" by someone, or "closed"), after [said] paragraphs. */
+    suspend fun storyEnded(displayId: String, story: String, said: Int, over: String?) {
+        val body = JSONObject().put("id", displayId).put("story", story).put("said", said)
+        if (over == null) body.put("paused", true) else body.put("over", over)
+        call("POST", "/api/lena/story", body, readTimeoutMs = 10_000)
+    }
+
+    /** Posts [body] to an address of the integration's that answers when it has something, and returns the answer. */
+    private suspend fun held(path: String, body: JSONObject): JSONObject = coroutineScope {
+        val conn = URL("$base$path").openConnection() as HttpURLConnection
         val dropper = launch(Dispatchers.IO) { try { awaitCancellation() } finally { conn.disconnect() } }
         try {
             withContext(Dispatchers.IO) {
-                conn.readTimeout = 60_000 // longer than the integration waits (showing.py's WAIT_SECONDS)
-                val code = post(conn, "application/json", JSONObject().put("id", displayId).put("camera", camera).toString().toByteArray())
+                conn.readTimeout = 60_000 // longer than the integration waits (WAIT_SECONDS in showing.py and stories.py)
+                val code = post(conn, "application/json", body.toString().toByteArray())
                 if (code !in 200..299) throw HaHttpException(code, null)
-                val body = JSONObject(conn.inputStream.use { String(it.readBytes()) })
-                if (body.isNull("look")) null else body.optString("look").ifBlank { null }
+                JSONObject(conn.inputStream.use { String(it.readBytes()) })
             }
         } finally {
             dropper.cancel()

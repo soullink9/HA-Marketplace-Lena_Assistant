@@ -75,6 +75,8 @@ All of it stays on the phone. Lena turns off Android backups and phone-to-phone 
 
 What you say to her goes to Home Assistant's Assist like any other voice assistant conversation. Home Assistant keeps a conversation only a few minutes after its last message; the app keeps none. The Lena integration keeps each person's last conversation for three hours, in memory only and never on disk, so it can be [carried on from a watch or the car](../home-assistant/Integration.md#she-comes-with-you).
 
+**Stories** she tells are written by your own llama.cpp server. Home Assistant keeps the last 12 so she can go on with them: the title, what happened so far, who it was for and how old they are. The app keeps nothing of them. "Forget that story" deletes one.
+
 ## Who can make Lena send a prompt
 
 Sending a prompt can switch things in your home, so Lena is careful about it:

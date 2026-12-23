@@ -82,7 +82,7 @@ object Room {
         }
         lastRefresh = SystemClock.elapsedRealtime()
         try {
-            val info = parse(ha.registerDisplay(id(c), deviceName(c), Showing.camera(c)))
+            val info = parse(ha.registerDisplay(id(c), deviceName(c), Showing.camera(c), Storytime.can(c)))
             if (info != current.value) Logs.i("Room", "This display: ${info.name}, ${info.area ?: "no room yet"}")
             save(c, info)
         } catch (e: IOException) {

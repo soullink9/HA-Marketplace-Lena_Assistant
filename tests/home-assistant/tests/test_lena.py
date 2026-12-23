@@ -150,6 +150,7 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
         "announce",
         "make_promise",
         "household_chores",
+        "tell_story",
         "taken_over_tasks",
         "emergency",
     }

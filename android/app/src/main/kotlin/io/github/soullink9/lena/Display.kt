@@ -116,7 +116,8 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
         }
     }
     val hour = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
-    val night = hour >= 22 || hour < 6 || house?.feelings?.energy == "Drained"
+    // Also when somebody just fell asleep here over a story, however early it is.
+    val night = hour >= 22 || hour < 6 || Loudness.roomWantsQuiet || house?.feelings?.energy == "Drained"
     // At night: dim, warm and quiet, so it doesn't light up a bedroom.
     val ink = if (night) Color(0xFF9E5A4A) else Color.White
     val soft = ink.copy(alpha = if (night) 0.6f else 0.65f)

@@ -36,6 +36,8 @@ class Model:
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
+        if not request.get("stream"):
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=answer))])
         return self._stream(answer)
 
     async def _stream(self, answer: str | tuple[str, dict[str, Any]]) -> Any:
@@ -105,6 +107,23 @@ async def test_answers_without_thinking(hass: HomeAssistant) -> None:
     assert prompt.startswith(assistant.INSTRUCTIONS) and "## How you feel right now" in prompt
     assert "remember_fact" in {t["function"]["name"] for t in first["tools"]}
     assert [m["role"] for m in second["messages"]] == ["system", "user", "assistant", "tool"]
+
+
+async def test_writes_at_once(hass: HomeAssistant) -> None:
+    """Something someone's waiting to hear is asked of her model without thinking first, with who she is in front of
+    it and no tools; without a server there's nothing, and whoever asks does it the slow way.
+    """
+    await setup_with_assist(hass)
+    core = loaded_core(hass)
+    assert core is not None and await core.at_once("Think of a story", 5) is None
+    model = Model("An otter.", OSError("gone"))
+    server(hass, model, her_agent())
+    assert await core.at_once("Think of a story", 5) == "An otter."
+    assert await core.at_once("Think of another", 5) is None
+    request = model.asked[0]
+    assert request["reasoning_effort"] == "none" and "tools" not in request and not request.get("stream")
+    prompt = request["messages"][0]["content"]
+    assert prompt.startswith(core.character) and prompt.endswith("Think of a story")
 
 
 async def test_context_names_who_answers(hass: HomeAssistant, hass_client: Any) -> None:

@@ -92,8 +92,12 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_agent_to_talk_with")
         entry, subentry = behind
         self._core.talking.put_right(chat_log)
-        if self._core.voices.someone_new(chat_log.conversation_id, who):
-            chat_log.llm_api = None  # Home Assistant keeps a conversation's prompt; this has it written for them
+        # Home Assistant keeps a conversation's prompt. It's written again for someone else, and in the middle of a
+        # story, whose place in it isn't in the prompt it started from (stories.py).
+        if self._core.voices.someone_new(chat_log.conversation_id, who) or self._core.stories.telling_on(
+            user_input.device_id
+        ):
+            chat_log.llm_api = None
         try:
             await chat_log.async_provide_llm_data(
                 asking,
@@ -104,4 +108,7 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
         except conversation.ConverseError as error:
             return error.as_conversation_result()
         await talking.async_answer(self.hass, entry, subentry, self.entity_id, chat_log)
+        last = chat_log.content[-1]
+        if isinstance(last, AssistantContent) and last.content:
+            self._core.stories.told_in_answer(user_input.device_id, last.content)
         return conversation.async_get_result_from_chat_log(user_input, chat_log)

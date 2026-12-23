@@ -2,8 +2,14 @@
 
 ## [Unreleased]
 
-On a small tablet held sideways, you can see what you type and what she answers. **Update the integration and the app.**
+Lena tells stories: made up for whoever's listening, and carried on the next night. On a small tablet held sideways, the keyboard no longer covers what she says. **Update the integration and the app.**
 
+- **"Tell me a story."** She makes one up, tells it aloud on the display you asked on, or in the room you name, and goes on with it the next night from where you stopped listening. It suits who's listening: what happens, the words and the length of the sentences go by their age, and what she remembers about them may turn up in it. She's the same Lena; the story is what changes ([Stories](docs/home-assistant/Integration.md#stories)).
+- **It starts soon and keeps going.** She plans the story and writes the first chapter straight away, then thinks each next chapter through while she's telling the one before. The next night's beginning is written in advance, so it starts at once.
+- **At bedtime it winds down.** The story gets calmer, her voice softer, slower and quieter (with the everyday voice too), the screen darker, and the lights that are on in the room dim to a glow. **Configure → Stories** has the lights (dim, off at the end, or leave them) and how long a story is.
+- **Falling asleep doesn't look like an empty room.** During a bedtime story and after it, until the morning in a bedroom, she knows someone's there: nothing is said unasked and no light is tidied away.
+- **Talk to her in the middle of it.** She stops, answers, and goes on with the sentence she was in. "Can there be a dragon?" changes what's still to come, "wait" pauses, and "stop" ends it. An emergency ends it at once, too.
+- On a watch, in the car and on a Home Assistant Voice device she tells a short one as her answer.
 - **The keyboard no longer covers the text box or her answer** on a small tablet or a phone held sideways, in any of her six looks. The text box always stays above the keyboard, her answer gets the room that's left and scrolls, and what you can do without while typing (the orb, her name, the buttons under her answer) steps aside until the keyboard closes. On an upright phone the orb makes room for her answer too.
 - **The example voice server for her voice with feeling is gone.** The setup page pointed to a small, little-used server that had never been run with Lena. **If you installed `wyoming-chatterbox-turbo` from there, stop it and remove its image.** There's no server we recommend yet, and the page says so. The feature stays off unless you choose an engine, and Lena's own voice isn't touched ([Her voice with feeling](docs/voice/Chatterbox.md)).
 

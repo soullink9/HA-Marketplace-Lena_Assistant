@@ -133,7 +133,8 @@
             android:exported="false"
             android:label="Lena display"
             android:launchMode="singleTask"
-            android:taskAffinity="io.github.soullink9.lena.display" />
+            android:taskAffinity="io.github.soullink9.lena.display"
+            android:theme="@style/Lena.Display" />
 
         <!-- The same display as Android's screen saver (Settings > Display > Screen saver). -->
         <service

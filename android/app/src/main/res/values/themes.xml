@@ -14,6 +14,11 @@
         <item name="android:backgroundDimEnabled">false</item>
     </style>
 
+    <!-- The clock and screen saver (DisplayActivity): black before it has drawn, so a dark room gets no white flash. -->
+    <style name="Lena.Display">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+
     <!-- A watch's screen (WatchActivity): always dark, and swiped away to the right as every watch app is. -->
     <style name="Lena.Watch" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>

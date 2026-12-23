@@ -142,6 +142,8 @@ object DisplaySync {
             .put("photo", OnScreen.photo)
             // Whether she may look through this device's camera at what someone shows her.
             .put("camera", Showing.camera(c))
+            // Whether it can tell a story bit by bit; elsewhere she tells a short one in her answer.
+            .put("stories", Storytime.can(c))
             // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.
@@ -194,6 +196,9 @@ object DisplaySync {
             "alarm_volume" -> if (command.has("level")) AlarmVolume.set(c, command.optInt("level"))
                 else AlarmVolume.change(c, louder = command.optString("change") == "louder")
             "announce" -> announce(c, command, from)
+            "story" -> Storytime.begin(
+                c, Storytime.Next(command.optString("story"), command.optInt("said"), command.optBoolean("bedtime")), from,
+            )
             "wake_word" -> wakeWord(c, command.optString("phrase"))
         }
     }

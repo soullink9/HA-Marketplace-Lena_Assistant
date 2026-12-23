@@ -41,6 +41,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── promises.py                promises: "tell me when...", "if it rains, close the blinds" (make_promise)
 │   ├── rough_days.py              someone's having a bad day: gentler until the next morning, and asking how they are
 │   ├── chores.py                  whose turn is it: who did which chore, turns, and a nudge when one's late (household_chores)
+│   ├── stories.py                 telling stories: who's listening, a chapter ahead, dimming the lights, going on the next night (tell_story)
+│   ├── storywriting.py            what her writing agent is asked for a story, for each age, and reading its answer
 │   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
@@ -101,6 +103,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── connection_check/      which failed requests are tried again, and how an answer being written is followed
 │   │   ├── onthego_check/         whole conversations in the car and on a watch, with a pretend microphone and voice
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
+│   │   ├── story_check/           telling a story: stopping in the middle, going on, and what someone says in between
 │   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
 │   │   ├── commands_check/        what she understands on her own, on example sentences
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's
