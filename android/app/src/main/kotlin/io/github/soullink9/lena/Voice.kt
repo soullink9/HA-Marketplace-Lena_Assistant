@@ -8,10 +8,10 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.MediaPlayer
-import android.media.PlaybackParams
 import android.media.MediaRecorder
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.consumeEach
@@ -32,7 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -588,6 +588,8 @@ interface Mouth {
     }
     /** Lowers her voice while it's decided whether someone called her, and back; not every voice can. */
     fun hush(on: Boolean) {}
+    /** What plays her voice here, when it can tell what comes out of the speaker ([OwnVoice]); null when it can't. */
+    val player: VoicePlayer? get() = null
     /** Stops speaking now. */
     fun stop()
     /** Frees the player or speech engine. */
@@ -635,17 +637,16 @@ private object NightVoice {
  * sound it is to Android, which decides where it plays.
  */
 class HaMouth(
-    private val context: Context,
     private val ha: HomeAssistant,
     private val voice: String,
-    private val attributes: AudioAttributes = speechAttributes,
+    attributes: AudioAttributes = speechAttributes,
 ) : Mouth {
 
     private companion object {
         const val HUSHED = 0.25f // of her usual volume
     }
 
-    private var player: MediaPlayer? = null
+    override val player = VoicePlayer(attributes)
     private var hushed = false
     override var tone = VoiceTone()
     override var withFeeling = false
@@ -693,40 +694,18 @@ class HaMouth(
         for (i in parts.indices) {
             val audio = next.await()
             if (i + 1 < parts.size) next = async { speech(engine, parts[i + 1]) }
-            play(audio, parts[i])
+            if (!play(audio, parts[i])) break
         }
+        coroutineContext.cancelChildren() // the next piece, when she was stopped before it
     }
 
-    /**
-     * Plays one [piece] of audio and waits for it to end. The audio goes through a temporary file because
-     * MediaPlayer can't play from memory reliably on every phone.
-     */
-    private suspend fun play(audio: ByteArray, piece: String) {
-        val file = File.createTempFile("lena-", ".audio", context.cacheDir)
-        try {
-            file.writeBytes(audio)
-            withContext(Dispatchers.Main) {
-                suspendCancellableCoroutine { cont ->
-                    val p = MediaPlayer()
-                    player = p
-                    p.setAudioAttributes(attributes)
-                    p.setDataSource(file.path)
-                    p.setOnCompletionListener { if (cont.isActive) cont.resume(Unit) }
-                    p.setOnErrorListener { _, _, _ -> if (cont.isActive) cont.resume(Unit); true }
-                    p.prepare()
-                    volume().let { p.setVolume(it, it) }
-                    p.start()
-                    onPiece?.invoke(VoiceSounds.without(piece))
-                    val how = manner?.let { VoiceTone(it.speed) } ?: tone
-                    if (!how.neutral && feeling == null) runCatching { p.playbackParams = PlaybackParams().setSpeed(how.speed).setPitch(how.pitch) }
-                    cont.invokeOnCancellation { runCatching { p.stop() } }
-                }
-            }
-        } finally {
-            player?.release()
-            player = null
-            file.delete()
-        }
+    /** Plays one [piece] of audio and waits for it to end; false when she was stopped. */
+    private suspend fun play(audio: ByteArray, piece: String): Boolean {
+        val how = manner?.let { VoiceTone(it.speed) } ?: tone
+        val sound = withContext(Dispatchers.Default) { VoiceSound.of(audio).with(if (feeling == null) how else VoiceTone()) }
+        player.volume = volume()
+        val main = Handler(Looper.getMainLooper())
+        return player.play(sound) { main.post { onPiece?.invoke(VoiceSounds.without(piece)) } }
     }
 
     /**
@@ -740,7 +719,8 @@ class HaMouth(
             for (piece in pieces) if (VoiceSounds.without(piece).isNotBlank()) audio.send(piece to async { speech(engine, piece) })
             audio.close()
         }
-        for ((piece, sound) in audio) play(sound.await(), piece)
+        for ((piece, sound) in audio) if (!play(sound.await(), piece)) break
+        coroutineContext.cancelChildren() // what's still to come, when she was stopped
     }
 
     /** Of this device's volume: less as a bedtime story goes on, and less while it's decided whether she was called. */
@@ -748,19 +728,13 @@ class HaMouth(
 
     override fun hush(on: Boolean) {
         hushed = on
-        runCatching { player?.setVolume(volume(), volume()) }
+        player.volume = volume()
     }
 
-    /** Stops the current piece; say() then ends. */
-    override fun stop() {
-        runCatching { player?.stop() }
-    }
+    /** Stops at once; say() then ends. */
+    override fun stop() = player.stop()
 
-    /** Frees the media player. */
-    override fun release() {
-        player?.release()
-        player = null
-    }
+    override fun release() = player.stop()
 }
 
 /** The phone's own text-to-speech voice. */

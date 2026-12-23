@@ -278,7 +278,7 @@ class EmergencyActivity : ComponentActivity() {
      * Settings, plainly (no mood), or with the other one when that doesn't start in time.
      */
     private suspend fun speak(text: String) {
-        val house: () -> Mouth? = { HomeAssistant.from(this)?.let { HaMouth(this, it, Room.voiceEngine(this)) } }
+        val house: () -> Mouth? = { HomeAssistant.from(this)?.let { HaMouth(it, Room.voiceEngine(this)) } }
         val device: () -> Mouth? = { PhoneMouth(this) }
         val hers = Prefs.speaking(this) == Speaking.HOME_ASSISTANT || Room.speaksThroughSpeaker(this)
         for (voice in if (hers) listOf(house, device) else listOf(device, house)) if (says(voice() ?: continue, text)) return

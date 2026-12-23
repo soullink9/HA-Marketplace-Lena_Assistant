@@ -70,6 +70,7 @@ The other pages here cover everything else:
 | [Her voice with feeling](docs/voice/Chatterbox.md) | Optional: she sounds amused, sleepy or hushed, and laughs. Her own voice server, for an NVIDIA card |
 | [Development](docs/development/Development.md) | The repository's layout, what must stay in step, and the checks |
 | [App development](docs/development/App.md) | Building and releasing the app |
+| [Cutting in](docs/development/Cutting-In.md) | How she hears you while she speaks, and how well |
 | [Voices](docs/development/Voices.md) | How she tells people apart by voice, and how well |
 
 ## Privacy and Security

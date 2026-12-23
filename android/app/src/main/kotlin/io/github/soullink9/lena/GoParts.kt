@@ -29,7 +29,7 @@ class GoParts(private val c: Context, private val ha: HomeAssistant, private val
     override val speaks = mouth != null
     override val tellsTrouble = car
 
-    private fun fromHome() = if (car) HaMouth(c, ha, Room.voiceEngine(c), callAttributes) else HaMouth(c, ha, Room.voiceEngine(c))
+    private fun fromHome() = if (car) HaMouth(ha, Room.voiceEngine(c), callAttributes) else HaMouth(ha, Room.voiceEngine(c))
 
     private fun ownVoice() = own ?: (if (car) PhoneMouth(c, callAttributes) else PhoneMouth(c)).also { own = it }
 

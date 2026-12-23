@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Lena tells stories: made up for whoever's listening, and carried on the next night. On a small tablet held sideways, the keyboard no longer covers what she says. And she knows whether she can tell your voice. **Update the integration and the app.**
+Lena tells stories: made up for whoever's listening, and carried on the next night. She hears you over her own voice when you cut in. On a small tablet held sideways, the keyboard no longer covers what she says. And she knows whether she can tell your voice. **Update the integration and the app.**
 
 - **"Tell me a story."** She makes one up, tells it aloud on the display you asked on, or in the room you name, and goes on with it the next night from where you stopped listening. It suits who's listening: what happens, the words and the length of the sentences go by their age, and what she remembers about them may turn up in it. She's the same Lena; the story is what changes ([Stories](docs/home-assistant/Integration.md#stories)).
 - **It starts soon and keeps going.** She plans the story and writes the first chapter straight away, then thinks each next chapter through while she's telling the one before. The next night's beginning is written in advance, so it starts at once.
@@ -10,6 +10,8 @@ Lena tells stories: made up for whoever's listening, and carried on the next nig
 - **Falling asleep doesn't look like an empty room.** During a bedtime story and after it, until the morning in a bedroom, she knows someone's there: nothing is said unasked and no light is tidied away.
 - **Talk to her in the middle of it.** She stops, answers, and goes on with the sentence she was in. "Can there be a dragon?" changes what's still to come, "wait" pauses, and "stop" ends it. An emergency ends it at once, too.
 - On a watch, in the car and on a Home Assistant Voice device she tells a short one as her answer.
+- **She hears you over her own voice.** When you cut in on a display, her own voice was so much louder in its microphone that you had to yell. Now Lena takes her voice out of what the microphone hears, and lowers it for a moment when someone seems to be talking. If she misses her name the first time, say it again; on a display turned up very loud, turning it down helps ([Going back and forth](docs/app/How-It-Works.md#going-back-and-forth)).
+- **Cutting in by just talking is steadier.** She lowers her voice first and stops only when you go on, and hardly ever takes herself for someone else.
 - **She no longer says she can't tell voices apart when she can.** Asked whether she knew your voice, she said she had no way to, because nothing told her otherwise unless a voice had just been compared. Now she knows how it stands and says so: it's switched off, nobody has taught her their voice yet, or she didn't recognize yours this time, and what to do about it ([Who's talking](docs/home-assistant/Integration.md#whos-talking)).
 - **She hears who it is in time, on slower tablets too.** A display that was late working out whose voice it was didn't say so, and she took you for the person its app is signed in as, without knowing it from your voice. Now it gets ready while you're still talking and makes do with the first three seconds of your voice when the rest takes too long. If that's late too, she knows that she couldn't tell.
 - **Settings → Who's talking says how it went.** On each display it shows whether she knew the last voice there, wasn't sure or couldn't make one out, or why that device can't go by voices.

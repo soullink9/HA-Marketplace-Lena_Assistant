@@ -44,10 +44,11 @@ object EndOfTurn {
 }
 
 /**
- * Whether someone is talking over her, from the microphone while she speaks. It hears her too, as loud as this
- * device's echo cancelling leaves her, so the first second of her speaking only teaches it how loud that is; after
- * that, a voice clearly louder than she has been, for about half a second, is someone else's. On a device that
- * barely removes her voice, nobody is that much louder, so it stays quiet rather than have her interrupt herself.
+ * Whether someone is talking over her, from the microphone while she speaks with a voice that [OwnVoice] can't take
+ * out (the phone's own, or a speaker elsewhere). It hears her too, as loud as this device's echo cancelling leaves
+ * her, so the first second of her speaking only teaches it how loud that is; after that, a voice clearly louder than
+ * she has been, for about half a second, is someone else's. On a device that barely removes her voice, nobody is that
+ * much louder, so it stays quiet rather than have her interrupt herself.
  *
  * Fed every 80 ms by [CutInListener].
  */
@@ -90,6 +91,57 @@ class TalkedOver {
         echo = -90.0
         learned = 0
         recent.clear()
+    }
+}
+
+/**
+ * What she does about someone speaking while she does, from the microphone without her own voice ([OwnVoice]). Like
+ * anyone who's talked over, she first lowers her voice: that alone makes her name far easier to hear, and if it was
+ * nothing, all that happened is a softer word or two. With [CuttingIn.TALKING], someone who keeps talking then has cut
+ * in.
+ *
+ * Fed every 80 ms by [CutInListener].
+ */
+class Interrupted {
+    private companion object {
+        const val LOWERED = 25 // pieces she keeps her voice down after the last sign of someone: two seconds
+        const val SETTLED = 3 // pieces until her lower voice has reached the microphone
+        const val WINDOW = 10
+        const val ENOUGH = 6
+        const val MOST = 4
+    }
+
+    private val signs = ArrayDeque<Boolean>()
+    private val talk = ArrayDeque<Boolean>()
+    private var needed = 2
+    private var since = 0
+    private var down = 0
+
+    /** Whether she should be speaking softly now. */
+    var lower = false
+        private set
+
+    /**
+     * One piece: whether there's more in it than her ([OwnVoice.someoneElse]), and whether the voice check hears
+     * speech in what's left without her. True when someone has clearly been talking over her for a while.
+     */
+    fun hear(someone: Boolean, voice: Boolean): Boolean {
+        signs.addLast(someone)
+        while (signs.size > needed + 1) signs.removeFirst()
+        if (signs.count { it } >= needed) {
+            if (!lower) down = 0
+            lower = true
+            since = 0
+        } else if (lower && ++since >= LOWERED) {
+            lower = false
+            talk.clear()
+            // It was nothing: she's a little harder to bother for the rest of this answer.
+            needed = minOf(needed + 1, MOST)
+        }
+        if (!lower || ++down <= SETTLED) return false
+        talk.addLast(someone && voice)
+        while (talk.size > WINDOW) talk.removeFirst()
+        return talk.count { it } >= ENOUGH
     }
 }
 

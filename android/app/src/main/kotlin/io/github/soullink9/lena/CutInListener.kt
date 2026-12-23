@@ -17,9 +17,11 @@ import android.os.Looper
  * microphone and hands it to the sheet ([MicRelay]), as the wake word does, so what you say straight after isn't
  * lost.
  *
- * She's talking meanwhile, so it records the way a phone call does, with Android's echo cancelling, which takes
- * out what this device plays, where the device has it. Whatever is left of her is dealt with too: her name or
- * "stop" doesn't count while she's saying that word herself, and see [TalkedOver].
+ * She's talking meanwhile, right beside the microphone, so her own voice is taken out of what it hears ([OwnVoice]),
+ * and she lowers it as soon as there seems to be someone ([Interrupted]). Both need to know exactly what comes out of
+ * the speaker, which only Lena's own player can say ([VoicePlayer]). With the phone's voice, or a speaker elsewhere, it
+ * records the way a phone call does instead, with Android's echo cancelling where the device has it, and [TalkedOver]
+ * notices you. Either way her name or "stop" doesn't count while she's saying that word herself.
  *
  * Her name goes through [WakeClaim] like any wake word, so someone calling her in another room doesn't stop her
  * here. How loud the room was is taken from before she spoke, so her own voice doesn't count as this room's noise.
@@ -30,10 +32,12 @@ class CutInListener(
     private val by: CuttingIn,
     /** A phone or tablet in someone's hand (not a wall display), which her name is meant for ([WakeClaim]). */
     private val handheld: Boolean,
+    /** What plays her voice, when it can tell what comes out of the speaker ([Mouth.player]). */
+    private val player: VoicePlayer?,
     /** What she's saying right now, "" while she isn't ([Speech.saying]). */
     private val saying: () -> String,
-    /** Her name was heard, and it's being decided whether it was meant for this display: she lowers her voice. */
-    private val onName: (Boolean) -> Unit,
+    /** Someone seems to be talking to her, or it's being decided whether her name was meant for this display: she lowers her voice. */
+    private val onSomeone: (Boolean) -> Unit,
     /** You cut in; true when you just started talking. Your voice waits in [MicRelay]. */
     private val onCutIn: (byTalking: Boolean) -> Unit,
     private val onStop: () -> Unit,
@@ -41,14 +45,20 @@ class CutInListener(
     companion object {
         private const val RATE = 16_000
 
-        /** The sound kept from before you were noticed: the half second it takes, and a little of the room first. */
-        private const val LEAD_CHUNKS = 12
+        /** The sound kept from before you were noticed: the second or so it takes, and a little of the room first. */
+        private const val LEAD_CHUNKS = 20
 
         /** How long to wait for whatever used the microphone last (your question's recording) to let go of it. */
         private const val MIC_WAIT_MS = 1_000L
 
         /** After another display took her name, it's ignored for a moment. */
         private const val DEAF_MS = 2_000L
+
+        /**
+         * What she's learned of the way from this device's speaker to its microphone, kept while the app runs: it's
+         * mostly the device itself, so in her next answer she can be cut in on from the start.
+         */
+        private val learned = EchoFilter()
 
         /** Whether there's anything to listen for: the wake word is on, or talking over her is enough. */
         fun wanted(c: Context): Boolean = Prefs.wakeWord(c) || Prefs.cuttingIn(c) == CuttingIn.TALKING
@@ -69,11 +79,11 @@ class CutInListener(
         running = false
     }
 
-    /** The microphone with echo cancelling where there is any, or the plain one. */
+    /** The plain microphone when her voice is taken out here, else the one with Android's echo cancelling, if there is one. */
     @SuppressLint("MissingPermission") // checked in start()
     private fun microphone(): AudioRecord? {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val source = if (AcousticEchoCanceler.isAvailable()) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        val source = if (player == null && AcousticEchoCanceler.isAvailable()) MediaRecorder.AudioSource.VOICE_COMMUNICATION
         else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val mic = runCatching {
             AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, WakeWord.CHUNK * 2 * 4))
@@ -101,7 +111,7 @@ class CutInListener(
             running = false
             return
         }
-        val echo = if (AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+        val echo = if (player == null && AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
         WakeListener.opened()
         try {
             mic.startRecording()
@@ -132,6 +142,9 @@ class CutInListener(
         val chunk = ShortArray(WakeWord.CHUNK)
         val lead = ArrayDeque<ShortArray>()
         val talked = TalkedOver()
+        val own = player?.let { OwnVoice(learned) }
+        val interrupted = Interrupted()
+        var lowered = false
         val loudness = WakeLevel()
         val room = RoomNoise.now() ?: -70.0
         var handOff: HandOff? = null
@@ -159,7 +172,8 @@ class CutInListener(
                         handOff?.finish()
                         handOff = null
                         deafUntil = System.currentTimeMillis() + DEAF_MS
-                        main.post { onName(false) }
+                        lowered = false
+                        main.post { onSomeone(false) }
                     }
                 }
                 null -> Unit
@@ -171,6 +185,8 @@ class CutInListener(
                 read += n
             }
             if (read < chunk.size) break
+            val playing = player?.playing
+            own?.remove(chunk, playing?.played, playing?.sounding())
             if (handOff != null) {
                 handOff.send(chunk)
                 continue
@@ -187,14 +203,21 @@ class CutInListener(
             if (name?.listen(chunk)?.heard == true && System.currentTimeMillis() > deafUntil && !Words.says(now, phrase.label)) {
                 handOff = handOff()
                 claim = WakeClaim.start(context, loudness.aboveNoise(), 1f, handheld)
-                main.post { onName(true) }
+                main.post { onSomeone(true) }
                 continue
+            }
+            val speech = voice?.hear(chunk) == true
+            val over = own != null && now.isNotEmpty() && interrupted.hear(own.someoneElse, speech)
+            if (interrupted.lower != lowered) {
+                lowered = interrupted.lower
+                val lower = lowered
+                main.post { onSomeone(lower) }
             }
             if (voice == null) continue
             lead.addLast(chunk.copyOf())
             while (lead.size > LEAD_CHUNKS) lead.removeFirst()
-            val speech = voice.hear(chunk)
-            if (now.isEmpty()) talked.reset() else if (talked.hear(db, speech)) {
+            if (now.isEmpty()) talked.reset()
+            if (over || (own == null && now.isNotEmpty() && talked.hear(db, speech))) {
                 Logs.i("Ask", "Someone's talking over her; she stops to listen")
                 handOff = handOff(lead)
                 cutIn(byTalking = true)

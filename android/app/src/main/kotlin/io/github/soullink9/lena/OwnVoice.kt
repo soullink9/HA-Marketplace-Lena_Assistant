@@ -1,0 +1,568 @@
+package io.github.soullink9.lena
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Taking her own voice out of the microphone, so you can be heard while she speaks ([CutInListener]).
+ *
+ * A display's speaker is right beside its microphone: there, she's ten to thirty decibels louder than someone across
+ * the room, and no wake word finds her name under that. Android has echo cancelling of its own, but on many tablets it
+ * only works in a phone call. So Lena does it herself: she knows exactly what she's playing ([Played], from
+ * [VoicePlayer]), learns what this device and room make of it on the way to the microphone ([EchoFilter]), and
+ * subtracts that.
+ *
+ * Plain Kotlin, checked by tests/app/echo_check; docs/development/Cutting-In.md has the measurements.
+ */
+class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
+    companion object {
+        /** 16 kHz samples in one piece of microphone sound. */
+        const val CHUNK = 1280
+
+        /** What she's playing is taken this much earlier than it's heard, so the filter always has all it needs. */
+        private const val EARLY = 400
+
+        /** Pieces between two looks at how far the sound and the microphone are apart: at first, and once it's known. */
+        private const val LOOK_FIRST = 3
+        private const val LOOK_AGAIN = 25
+
+        /** Pieces of her speaking, once that's known, before what's left says anything about someone else. */
+        private const val SETTLE = 6
+    }
+
+    private val delay = Delay()
+    private var heard = 0L // microphone samples so far
+    private var played: Played? = null
+
+    /** Sample n of the microphone holds sample n + [apart] of what she played; null until it's been found. */
+    private var apart: Long? = null
+    private var moved: Long? = null // another distance, seen once
+    private var sinceLook = 0
+    private var settled = 0
+    private val block = FloatArray(EchoFilter.BLOCK)
+    private val reference = FloatArray(EchoFilter.BLOCK)
+
+    /** Whether a voice that isn't hers was in the last piece, as far as the sound alone tells. */
+    val someoneElse: Boolean get() = settled >= SETTLE && filter.someoneElse
+
+    /**
+     * One [chunk] of the microphone without her voice, in place. [now] is what's playing, and [sounding] which of its
+     * samples comes out of the speaker as the chunk ends, as well as Android can say; null while she's silent.
+     */
+    fun remove(chunk: ShortArray, now: Played?, sounding: Long?) {
+        if (now !== played) {
+            played = now
+            apart = null
+            moved = null
+            delay.clear()
+            sinceLook = 0
+            settled = 0
+        }
+        delay.hear(chunk, heard)
+        heard += chunk.size
+        if (now != null && sounding != null) look(now, sounding)
+        val from = apart
+        for (at in chunk.indices step EchoFilter.BLOCK) {
+            for (i in block.indices) block[i] = chunk[at + i].toFloat()
+            if (now == null || from == null) reference.fill(0f)
+            else now.copy(heard - chunk.size + at + from + EARLY, reference)
+            filter.next(block, reference)
+            for (i in block.indices) chunk[at + i] = block[i].toInt().coerceIn(-32768, 32767).toShort()
+        }
+        if (reference.any { it != 0f }) settled++
+    }
+
+    /** Finds how far apart the two are, and notices when that changes (Android ran out of sound for a moment). */
+    private fun look(now: Played, sounding: Long) {
+        if (++sinceLook < if (apart == null) LOOK_FIRST else LOOK_AGAIN) return
+        sinceLook = 0
+        val found = delay.find(now, sounding - heard) ?: return
+        val before = apart
+        when {
+            before == null -> apart = found
+            abs(found - before) <= 8 -> moved = null
+            // The same new distance twice in a row: it really moved. What the room does to her voice hasn't.
+            moved?.let { abs(it - found) <= 8 } == true -> {
+                apart = found
+                moved = null
+                settled = 0
+            }
+            else -> {
+                moved = found
+                sinceLook = LOOK_AGAIN - LOOK_FIRST
+            }
+        }
+    }
+}
+
+/** What she's playing, as 16 kHz sound, from its first sample on; the last few seconds are kept. */
+class Played {
+    private companion object {
+        const val KEPT = 1 shl 17 // 8 seconds
+    }
+
+    private val ring = FloatArray(KEPT)
+
+    /** How many samples she's played (or handed to Android to play) so far. */
+    @Volatile
+    var total = 0L
+        private set
+
+    /** The next [count] samples of [sound], on the 16-bit scale. */
+    @Synchronized
+    fun add(sound: FloatArray, count: Int = sound.size) {
+        for (i in 0 until count) ring[((total + i) and (KEPT - 1L)).toInt()] = sound[i]
+        total += count
+    }
+
+    /** Fills [into] with the samples from [from] on; silence where there aren't any (yet, or any more). */
+    @Synchronized
+    fun copy(from: Long, into: FloatArray) {
+        for (i in into.indices) {
+            val n = from + i
+            into[i] = if (n < 0 || n >= total || n < total - KEPT) 0f else ring[(n and (KEPT - 1L)).toInt()]
+        }
+    }
+}
+
+/** How far what she plays and what the microphone hears are apart, found by laying one over the other. */
+private class Delay {
+    private companion object {
+        const val SIZE = 1 shl 15
+        const val HEARD = 1 shl 14 // about a second of the microphone
+        const val EITHER_WAY = 8_000 // half a second around where Android says it is
+        const val LOUD = 100.0 // she has to be playing something, on the 16-bit scale
+        const val CLEAR = 9.0 // how far the best match has to stand out from the rest
+    }
+
+    private val fft = Fft(SIZE)
+    private val ring = FloatArray(HEARD)
+    private var end = 0L
+    private val mic = FloatArray(HEARD)
+    private val her = FloatArray(HEARD + 2 * EITHER_WAY)
+    private val aRe = FloatArray(SIZE)
+    private val aIm = FloatArray(SIZE)
+
+    fun clear() = ring.fill(0f)
+
+    fun hear(chunk: ShortArray, at: Long) {
+        for (i in chunk.indices) ring[((at + i) % HEARD).toInt()] = chunk[i].toFloat()
+        end = at + chunk.size
+    }
+
+    /** The distance, close to [about]; null while it can't be told for sure. */
+    fun find(played: Played, about: Long): Long? {
+        val start = end - HEARD
+        for (i in 0 until HEARD) mic[i] = ring[Math.floorMod(start + i, HEARD.toLong()).toInt()]
+        played.copy(start + about - EITHER_WAY, her)
+        var power = 0.0
+        for (v in her) power += v * v
+        if (sqrt(power / her.size) < LOUD) return null
+        // Both at once: the microphone as the real part and she as the imaginary one.
+        for (i in 0 until SIZE) {
+            aRe[i] = if (i < HEARD) mic[i] else 0f
+            aIm[i] = if (i < her.size) her[i] else 0f
+        }
+        fft.forward(aRe, aIm)
+        val low = SIZE * 300 / 16_000
+        val high = SIZE * 5_000 / 16_000
+        val re = FloatArray(SIZE)
+        val im = FloatArray(SIZE)
+        for (k in low..high) {
+            val j = SIZE - k
+            val mRe = (aRe[k] + aRe[j]) / 2
+            val mIm = (aIm[k] - aIm[j]) / 2
+            val hRe = (aIm[k] + aIm[j]) / 2
+            val hIm = (aRe[j] - aRe[k]) / 2
+            // Only how the two line up counts, not how loud each pitch is.
+            val cRe = hRe * mRe + hIm * mIm
+            val cIm = hIm * mRe - hRe * mIm
+            val size = hypot(cRe, cIm) + 1e-6f
+            re[k] = cRe / size
+            im[k] = cIm / size
+            re[j] = re[k]
+            im[j] = -im[k]
+        }
+        fft.back(re, im)
+        var best = 0
+        var sum = 0.0
+        for (i in 0..2 * EITHER_WAY) {
+            sum += abs(re[i])
+            if (abs(re[i]) > abs(re[best])) best = i
+        }
+        if (abs(re[best]) < CLEAR * sum / (2 * EITHER_WAY + 1)) return null
+        return about - EITHER_WAY + best
+    }
+}
+
+/**
+ * The echo canceller: a filter that learns the way from the speaker to the microphone (the direct sound and a quarter
+ * of a second of the room) and subtracts what it predicts, then turns down what's left of her pitch by pitch.
+ *
+ * It's a partitioned frequency-domain Kalman filter (Enzner and Vary, 2006; Kuech and others, 2014). It weighs what it
+ * doesn't know yet against how much else is in the microphone, so it keeps still while you talk over her instead of
+ * learning your voice as hers.
+ */
+class EchoFilter {
+    companion object {
+        const val BLOCK = 256
+        private const val SIZE = 2 * BLOCK
+        private const val BINS = BLOCK + 1
+        private const val PARTS = 16
+        private const val TURNS = 2
+
+        /** How much of what it knows it trusts from one block to the next; the rest lets it follow a changing room. */
+        private const val KEEP = 0.9995f * 0.9995f
+
+        private const val LEAST = 0.03f // her pitches are never turned down further than this
+        private const val LOW = 6 // 190 Hz to 3.4 kHz, where voices are
+        private const val HIGH = 110
+
+        /** Blocks of her speaking to learn from before it says anything about someone else. */
+        private const val LEARN = 60
+        private const val CLEARLY = 1.5
+        private const val EVERY = 5 // blocks (80 ms) between two answers to that
+    }
+
+    private val fft = Fft(SIZE)
+    private val wRe = Array(PARTS) { FloatArray(BINS) }
+    private val wIm = Array(PARTS) { FloatArray(BINS) }
+    private val unsure = Array(PARTS) { p -> FloatArray(BINS) { exp(-p / 3f) } }
+    private val xRe = Array(PARTS) { FloatArray(BINS) }
+    private val xIm = Array(PARTS) { FloatArray(BINS) }
+    private var newest = 0
+    private var turn = 0
+    private val before = FloatArray(BLOCK) // what she played in the block before
+    private val noise = FloatArray(BINS) { 1e4f }
+    private var silentFor = PARTS + 1
+    private val re = FloatArray(SIZE)
+    private val im = FloatArray(SIZE)
+    private val eRe = FloatArray(BINS)
+    private val eIm = FloatArray(BINS)
+    private val kRe = FloatArray(BINS)
+    private val kIm = FloatArray(BINS)
+
+    // Turning down what's left
+    private val window = FloatArray(SIZE) { sin(PI * it / SIZE).toFloat() }
+    private val lastLeft = FloatArray(BLOCK)
+    private val lastEcho = FloatArray(BLOCK)
+    private val overlap = FloatArray(BLOCK)
+    private val left = FloatArray(BLOCK)
+    private val echo = FloatArray(BLOCK)
+    private val meanEcho = FloatArray(BINS)
+    private val meanLeft = FloatArray(BINS)
+    private val together = DoubleArray(BINS) { 1e-3 }
+    private val spread = DoubleArray(BINS) { 1.0 }
+    private val rest = FloatArray(BINS)
+    private val gain = FloatArray(BINS) { 1f }
+
+    // Someone else
+    private val smooth = FloatArray(BINS)
+    private val room = FloatArray(BINS) { 1e12f }
+    private var learned = 0
+    private val more = ArrayDeque<Float>()
+    private var blocks = 0
+    private var usual = 0.0
+    private var varies = 9.0
+
+    /**
+     * Whether there was more in the last sixth of a second than the room and what's left of her account for: someone
+     * else's voice, or another sound close by.
+     */
+    var someoneElse = false
+        private set
+
+    /** One block: [mic] becomes what's in it besides [her], what she was playing. */
+    @Synchronized // the last listener may still be handing its microphone on when the next one starts
+    fun next(mic: FloatArray, her: FloatArray) {
+        if (her.any { it != 0f }) {
+            silentFor = 0
+            learned++
+        } else silentFor++
+        remember(her)
+        if (silentFor <= PARTS) subtract(mic) else {
+            mic.copyInto(left)
+            echo.fill(0f)
+        }
+        turnDown(mic)
+    }
+
+    /** Her newest block, as pitches. */
+    private fun remember(her: FloatArray) {
+        newest = (newest + PARTS - 1) % PARTS
+        before.copyInto(re)
+        her.copyInto(re, BLOCK)
+        her.copyInto(before)
+        im.fill(0f)
+        fft.forward(re, im)
+        re.copyInto(xRe[newest], 0, 0, BINS)
+        im.copyInto(xIm[newest], 0, 0, BINS)
+    }
+
+    /** [left] is [mic] without the predicted [echo]; then the prediction is made better. */
+    private fun subtract(mic: FloatArray) {
+        re.fill(0f)
+        im.fill(0f)
+        for (p in 0 until PARTS) {
+            val a = xRe[(newest + p) % PARTS]
+            val b = xIm[(newest + p) % PARTS]
+            val c = wRe[p]
+            val d = wIm[p]
+            for (k in 0 until BINS) {
+                re[k] += a[k] * c[k] - b[k] * d[k]
+                im[k] += a[k] * d[k] + b[k] * c[k]
+            }
+        }
+        mirror()
+        fft.back(re, im)
+        for (i in 0 until BLOCK) {
+            echo[i] = re[BLOCK + i]
+            left[i] = mic[i] - echo[i]
+        }
+        re.fill(0f, 0, BLOCK)
+        left.copyInto(re, BLOCK)
+        im.fill(0f)
+        fft.forward(re, im)
+        re.copyInto(eRe, 0, 0, BINS)
+        im.copyInto(eIm, 0, 0, BINS)
+        for (k in 0 until BINS) noise[k] = 0.8f * noise[k] + 0.2f * (eRe[k] * eRe[k] + eIm[k] * eIm[k])
+        // How much there is to explain at each pitch: what isn't known about the filter yet, and everything else.
+        for (k in 0 until BINS) kRe[k] = noise[k] + 1e-3f
+        for (p in 0 until PARTS) {
+            val a = xRe[(newest + p) % PARTS]
+            val b = xIm[(newest + p) % PARTS]
+            val u = unsure[p]
+            for (k in 0 until BINS) kRe[k] += 0.5f * u[k] * (a[k] * a[k] + b[k] * b[k])
+        }
+        kRe.copyInto(kIm)
+        turn = (turn + 1) % TURNS
+        for (p in 0 until PARTS) {
+            val a = xRe[(newest + p) % PARTS]
+            val b = xIm[(newest + p) % PARTS]
+            val u = unsure[p]
+            val c = wRe[p]
+            val d = wIm[p]
+            for (k in 0 until BINS) {
+                val g = u[k] / kIm[k]
+                re[k] = g * (a[k] * eRe[k] + b[k] * eIm[k])
+                im[k] = g * (a[k] * eIm[k] - b[k] * eRe[k])
+                u[k] *= KEEP * (1 - 0.5f * g * (a[k] * a[k] + b[k] * b[k]))
+            }
+            for (k in 0 until BINS) {
+                c[k] += re[k]
+                d[k] += im[k]
+                u[k] += (1 - KEEP) * (c[k] * c[k] + d[k] * d[k])
+            }
+            // Only the first half is this part's own sound; the rest belongs to the next part. Taking it out is most
+            // of the work, so the parts take turns.
+            if (p % TURNS == turn) {
+                c.copyInto(re)
+                d.copyInto(im)
+                mirror()
+                fft.back(re, im)
+                re.fill(0f, BLOCK, SIZE)
+                im.fill(0f)
+                fft.forward(re, im)
+                re.copyInto(c, 0, 0, BINS)
+                im.copyInto(d, 0, 0, BINS)
+            }
+        }
+    }
+
+    /** The upper half of a real sound's pitches, from the lower. */
+    private fun mirror() {
+        im[0] = 0f
+        im[BLOCK] = 0f
+        for (k in 1 until BLOCK) {
+            re[SIZE - k] = re[k]
+            im[SIZE - k] = -im[k]
+        }
+    }
+
+    /**
+     * What's [left] into [out], with every pitch where it's mostly still her turned down. How much of her is left at
+     * each pitch is learned from how it rises and falls with the prediction, so your voice doesn't count as hers.
+     */
+    private fun turnDown(out: FloatArray) {
+        var loud = 0.0
+        for (i in 0 until BLOCK) {
+            re[i] = lastEcho[i] * window[i]
+            re[BLOCK + i] = echo[i] * window[BLOCK + i]
+        }
+        im.fill(0f)
+        fft.forward(re, im)
+        val predicted = kRe // borrowed: its work is done for this block
+        for (k in 0 until BINS) {
+            predicted[k] = re[k] * re[k] + im[k] * im[k]
+            loud += predicted[k]
+        }
+        for (i in 0 until BLOCK) {
+            re[i] = lastLeft[i] * window[i]
+            re[BLOCK + i] = left[i] * window[BLOCK + i]
+        }
+        im.fill(0f)
+        fft.forward(re, im)
+        left.copyInto(lastLeft)
+        echo.copyInto(lastEcho)
+        var there = 0.0
+        var expected = 0.0
+        for (k in 0 until BINS) {
+            val power = re[k] * re[k] + im[k] * im[k]
+            if (loud > 1e6) {
+                val dE = (predicted[k] - meanEcho[k]).toDouble()
+                val dL = (power - meanLeft[k]).toDouble()
+                meanEcho[k] += 0.05f * dE.toFloat()
+                meanLeft[k] += 0.05f * dL.toFloat()
+                together[k] += 0.01 * (dE * dL - together[k])
+                spread[k] += 0.01 * (dE * dE - spread[k])
+            }
+            val leak = (together[k] / (spread[k] + 1)).coerceIn(0.0003, 1.0).toFloat()
+            rest[k] = max(leak * predicted[k], 0.6f * rest[k])
+            val g = max(1 - 2 * rest[k] / (power + 1), LEAST)
+            gain[k] = if (g > gain[k]) (g + gain[k]) / 2 else g
+            smooth[k] = 0.7f * smooth[k] + 0.3f * power
+            room[k] = min(room[k] * 1.003f, smooth[k])
+            if (k in LOW until HIGH) {
+                there += power
+                expected += 2 * rest[k] + 3 * room[k]
+            }
+            re[k] *= gain[k]
+            im[k] *= gain[k]
+        }
+        listen((10 * log10((there + 1) / (expected + 1))).toFloat())
+        mirror()
+        fft.back(re, im)
+        for (i in 0 until BLOCK) {
+            out[i] = re[i] * window[i] + overlap[i]
+            overlap[i] = re[BLOCK + i] * window[BLOCK + i]
+        }
+    }
+
+    /**
+     * By how many [db] there's more than expected, averaged over a sixth of a second. While she's still learning a
+     * device or a room it's often some, so it only counts when it's clearly more than has been usual lately.
+     */
+    private fun listen(db: Float) {
+        more.addLast(db)
+        while (more.size > 2 * EVERY) more.removeFirst()
+        if (++blocks % EVERY != 0 || silentFor > EVERY) return
+        val now = more.average()
+        someoneElse = learned > LEARN && now > max(1.0, usual + CLEARLY * sqrt(varies))
+        // Someone talking shouldn't become usual, but what stays that way does in the end.
+        val step = if (someoneElse) 0.005 else 0.02
+        varies += step * ((now - usual) * (now - usual) - varies)
+        usual += step * (now - usual)
+    }
+}
+
+/** A fast Fourier transform of [size] (a power of two) complex numbers, in place. */
+class Fft(private val size: Int) {
+    private val cosines = FloatArray(size / 2) { cos(2 * PI * it / size).toFloat() }
+    private val sines = FloatArray(size / 2) { sin(2 * PI * it / size).toFloat() }
+    private val bits = 32 - Integer.numberOfTrailingZeros(size)
+
+    /** From sound to pitches. */
+    fun forward(re: FloatArray, im: FloatArray) = run(re, im)
+
+    /** And back, at the original size. */
+    fun back(re: FloatArray, im: FloatArray) {
+        run(im, re) // swapping the two parts turns it around
+        val scale = 1f / size
+        for (i in 0 until size) {
+            re[i] *= scale
+            im[i] *= scale
+        }
+    }
+
+    private fun run(re: FloatArray, im: FloatArray) {
+        for (i in 0 until size) {
+            val j = Integer.reverse(i) ushr bits
+            if (j > i) {
+                val a = re[i]
+                re[i] = re[j]
+                re[j] = a
+                val b = im[i]
+                im[i] = im[j]
+                im[j] = b
+            }
+        }
+        var half = 1
+        while (half < size) {
+            val step = size / (2 * half)
+            var start = 0
+            while (start < size) {
+                var t = 0
+                for (i in start until start + half) {
+                    val j = i + half
+                    val c = cosines[t]
+                    val s = sines[t]
+                    val a = re[j] * c + im[j] * s
+                    val b = im[j] * c - re[j] * s
+                    re[j] = re[i] - a
+                    im[j] = im[i] - b
+                    re[i] += a
+                    im[i] += b
+                    t += step
+                }
+                start += 2 * half
+            }
+            half *= 2
+        }
+    }
+}
+
+/** Sound at [rate] turned into 16 kHz as it comes, for [Played]: sample n of it is what plays at n/16000 of a second. */
+class To16k(private val rate: Int) {
+    private companion object {
+        const val SIDE = 24 // samples of the slower of the two rates looked at on each side
+    }
+
+    private val common = generateSequence(rate to 16_000) { (a, b) -> if (b == 0) null else b to a % b }.last().first
+    private val up = 16_000 / common
+    private val down = rate / common
+    private val reach = if (rate > 16_000) SIDE * rate / 16_000 + 1 else SIDE
+
+    /** For each place an outcoming sample can fall between two incoming ones, how much each one around it counts. */
+    private val weights = Array(up) { phase ->
+        val pass = min(1.0, 16_000.0 / rate) * 0.95
+        val w = DoubleArray(2 * reach) { i ->
+            val x = i - reach + 1 - phase.toDouble() / up
+            val sinc = if (x == 0.0) 1.0 else sin(PI * pass * x) / (PI * pass * x)
+            sinc * (0.5 + 0.5 * cos(PI * (x / (reach + 1)).coerceIn(-1.0, 1.0)))
+        }
+        val sum = w.sum()
+        FloatArray(2 * reach) { (w[it] / sum).toFloat() }
+    }
+    private var kept = FloatArray(reach) // the first sample has silence before it
+    private var first = -reach.toLong() // which incoming sample kept[0] is
+    private var next = 0L // the sample that comes out next
+
+    /** The next piece of sound in; as much as can be told by now comes out. */
+    fun next(sound: FloatArray): FloatArray {
+        kept += sound
+        val known = first + kept.size
+        val out = ArrayList<Float>(sound.size * 16_000 / rate + 2)
+        while (true) {
+            val at = next * down / up
+            if (at + reach >= known) break
+            val w = weights[(next * down % up).toInt()]
+            val from = (at - reach + 1 - first).toInt()
+            var sum = 0f
+            for (i in w.indices) sum += w[i] * kept[from + i]
+            out += sum
+            next++
+        }
+        val drop = (next * down / up - reach - first).toInt().coerceIn(0, kept.size)
+        kept = kept.copyOfRange(drop, kept.size)
+        first += drop
+        return out.toFloatArray()
+    }
+}

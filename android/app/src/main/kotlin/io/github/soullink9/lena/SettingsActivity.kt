@@ -1557,7 +1557,7 @@ class SettingsActivity : ComponentActivity() {
                 detail = {
                     when (it) {
                         CuttingIn.NAME -> if (s.wakeWord) "Say \u201C${s.wakePhrase.label}\u201D and she stops to listen" else "Needs the wake word, which is off"
-                        CuttingIn.TALKING -> "Talk over her and she stops. On some devices she may hear herself."
+                        CuttingIn.TALKING -> "Talk over her and she stops. The TV or someone else talking can stop her too."
                         CuttingIn.OFF -> if (s.wakeWord) "Only \u201Cstop\u201D or a tap stops her" else "Only a tap stops her"
                     }
                 }) { set(s.copy(cuttingIn = it)) }

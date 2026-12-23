@@ -113,9 +113,10 @@ You say her name once. After each answer she listens again (**Keep listening**),
 - **She answers quickly.** What you say out loud goes to **Lena Talking**, which answers without the model thinking first, and she starts speaking after her first sentence ([Quick answers](../home-assistant/Integration.md#quick-answers)). What you type still gets the thinking.
 - **She notices sooner that you've finished,** after about a second of quiet. With **Hearing you: On this phone** she also goes by your words: after "turn off the…" she waits twice as long.
 - **You can cut in** while she's thinking or speaking. **Settings → How she looks and sounds → Cutting in** chooses how:
-  - **By saying her name** (the default, with the wake word on): say it and she stops at once and listens. Go straight on, as you would when starting ("Lena, the other lamp").
-  - **By just talking:** talk over her. It works best on a device that takes its own sound out of the microphone well. On one that doesn't, she either doesn't notice you or stops for her own voice; choose her name there. Someone else talking in the room, or the TV, can stop her too.
+  - **By saying her name** (the default, with the wake word on): say it and she stops at once and listens. Go straight on, as you would when starting ("Lena, the other lamp"). When someone seems to be talking she lowers her voice for a moment, so if she missed her name the first time, say it again.
+  - **By just talking:** talk over her. She lowers her voice, and stops when you go on. Someone else talking in the room, or the TV, can stop her too; choose her name there.
   - **Off:** only "stop" or a tap stops her.
+- **She hears you over herself.** Lena takes her own voice out of what the microphone hears, so you needn't shout. It has a limit: on a display turned up very loud she drowns you out all the same, and turning it down a little helps a lot. It works with Home Assistant's voice on the display's own speaker; with the phone's voice or another speaker in the room it depends on the device.
 - **She knows where you cut her off.** She's told how much of her answer you heard (as near as can be worked out from how long she'd been speaking), so she doesn't take for granted that you heard the rest. Anything she'd already done, like switching a light, stays done.
 - **If nobody was talking to her after all,** she goes on from the sentence she was in.
 

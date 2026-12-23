@@ -320,7 +320,7 @@ class AskActivity : ComponentActivity() {
 
     private var ear: Ear? = null
     private var fallbackEar: Ear? = null // Home Assistant's, when the phone couldn't listen this time
-    private var mouth: Mouth? = null
+    private var mouth: Mouth? by mutableStateOf(null)
     private var working = false
     private val restart = mutableIntStateOf(0) // bumped when the gesture is used again while the sheet is open
     private var startTalking = false
@@ -448,7 +448,7 @@ class AskActivity : ComponentActivity() {
             return HaSpeakerMouth(ha, Room.voiceSpeaker(this), Room.voiceEngine(this))
         }
         return when (Prefs.speaking(this)) {
-            Speaking.HOME_ASSISTANT -> if (ha != null) HaMouth(this, ha, Room.voiceEngine(this)) else PhoneMouth(this)
+            Speaking.HOME_ASSISTANT -> if (ha != null) HaMouth(ha, Room.voiceEngine(this)) else PhoneMouth(this)
             Speaking.PHONE -> PhoneMouth(this)
             Speaking.OFF -> null
         }
@@ -1235,11 +1235,14 @@ class AskActivity : ComponentActivity() {
         // While she thinks about something you said, or speaks, you can cut in, or stop her with "stop".
         // Not while the camera's open: what you say to someone beside you as you hold something up isn't for her.
         val hers = showing == null && (phase == Phase.SPEAKING || (phase == Phase.THINKING && !typing))
-        DisposableEffect(hers) {
+        val speaker = remember(hers, answering, mouth) {
+            if (hers) (answering?.voice ?: mouth ?: newMouth().also { mouth = it })?.player else null
+        }
+        DisposableEffect(hers, speaker) {
             val listener = if (hers && CutInListener.wanted(this@AskActivity)) CutInListener(
-                this@AskActivity, Prefs.cuttingIn(this@AskActivity), handheld = !wall,
+                this@AskActivity, Prefs.cuttingIn(this@AskActivity), handheld = !wall, player = speaker,
                 saying = speech::saying,
-                onName = { on -> mouth?.hush(on) },
+                onSomeone = { on -> mouth?.hush(on) },
                 onCutIn = { byTalking -> cutIn(byTalking) },
                 onStop = {
                     if (phase == Phase.SPEAKING && story != null) {

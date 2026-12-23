@@ -245,6 +245,10 @@ jobs:
       - name: Check what the voice model hears
         run: tests/app/voice_check/run.sh
 
+      # Cutting in: her own voice has to go from the microphone, and yours has to stay.
+      - name: Check that she hears you while she speaks
+        run: tests/app/echo_check/run.sh
+
       - name: Install the Android SDK (from Google)
         run: scripts/android_sdk.sh
 
