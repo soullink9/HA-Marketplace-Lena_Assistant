@@ -284,8 +284,10 @@ async def test_no_sunshine_after_dark(hass: HomeAssistant) -> None:
     assert reason in (None, "The sky just cleared.")
 
 
-async def test_sunset_is_not_news(hass: HomeAssistant) -> None:
+async def test_sunset_is_not_news(hass: HomeAssistant, freezer) -> None:
     """Going from sunny to a clear night at sunset doesn't count as the weather turning."""
+    # From just after her hourly look (at :07), which may change her mood for reasons of its own.
+    freezer.move_to(ordinary_day(hass).replace(hour=16, minute=10))
     await setup(hass)
     core = loaded_core(hass)
     hass.states.async_set("sun.sun", "above_horizon")
