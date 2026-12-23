@@ -1278,6 +1278,11 @@ class AskActivity : ComponentActivity() {
         }
         // The remote's talk button, kept up to date with this composition's tapOrb.
         SideEffect { onRemoteTalk = { tapOrb() } }
+        // Her 3D figure, when there is one, stays out of a story, the camera and the keyboard's way.
+        SideEffect {
+            FigureShow.scene(this, hidden = story != null || dark || showing != null || (typing && !tv),
+                low = style == AskStyle.ISLAND, voice = mouth?.player)
+        }
 
         // Check Home Assistant while you talk, and find out whom to ask, so asking doesn't wait for it.
         LaunchedEffect(Unit) {

@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- The page of tools/figure/preview.py: Lena's 3D model drawn by the app's own code, with a button for everything she does. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lena's 3D model</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #15181d; color: #e8eaed; display: grid; grid-template-columns: minmax(300px, 1fr) 360px; height: 100vh; }
+  @media (max-width: 760px) { body { grid-template-columns: 1fr; height: auto; } }
+  #stage { position: relative; min-height: 340px; overflow: hidden; background: #20252c; }
+  #stage.light { background: #e9ecf0; }
+  #stage.picture { background: linear-gradient(160deg, #28425e, #8a5d6b 55%, #d9a679); }
+  canvas { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(90%, 80vh); aspect-ratio: 1; }
+  canvas.small { width: 150px; }
+  aside { padding: 20px; overflow: auto; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  h2 { font-size: 14px; margin: 20px 0 8px; color: #aab2bd; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; color: inherit; background: #2b323b; border: 1px solid #3b444f; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { background: #3c6fd1; border-color: #6d97e8; }
+  ul { margin: 0; padding-left: 18px; }
+  .wrong { color: #ff9d94; }
+  .good { color: #8fd6a3; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="figure"></canvas></div>
+<aside>
+  <h1 id="file">Loading…</h1>
+  <div id="problem" class="wrong"></div>
+  <h2>What she's doing</h2><div class="row" id="doing"></div>
+  <h2>Mood</h2><div class="row" id="mood"></div>
+  <h2>Energy</h2><div class="row" id="energy"></div>
+  <h2>Something just happened</h2><div class="row" id="moment"></div>
+  <h2>Behind her</h2><div class="row" id="behind"></div>
+  <h2>In the model</h2><ul id="found"></ul>
+</aside>
+<script type="module">
+import { Figure, ANIMATIONS } from '/figure/figure.js';
+
+const at = (id) => document.getElementById(id);
+const line = (text, kind) => at('found').append(Object.assign(document.createElement('li'), { textContent: text, className: kind }));
+
+/** A row of buttons of which one is on; [chosen] is told which. */
+function choices(id, names, first, chosen) {
+  const buttons = names.map(([value, label]) => {
+    const button = Object.assign(document.createElement('button'), { textContent: label });
+    button.onclick = () => {
+      for (const other of buttons) other.setAttribute('aria-pressed', other === button);
+      chosen(value);
+    };
+    button.setAttribute('aria-pressed', value === first);
+    at(id).append(button);
+    return button;
+  });
+}
+const same = (names) => names.map((name) => [name, name]);
+
+const checked = await (await fetch('/check.json')).json();
+at('file').textContent = checked.file;
+at('problem').textContent = checked.wrong.join('\n');
+
+try {
+  const figure = new Figure(at('figure'));
+  window.figure = figure; // for trying things in the browser's console
+  await figure.load('/model/lena.glb');
+  const map = figure.map;
+  const feelings = { mood: 'Content', energy: 'Steady', moment: null };
+  const show = () => figure.show({ feelings: { ...feelings } });
+  figure.level(-1); // talking without a sound to go by
+  show();
+  choices('doing', Object.keys(ANIMATIONS).map((name) => [name, ANIMATIONS[name]]), 'idle',
+    (doing) => figure.show({ doing, heading: doing === 'flying' ? 1 : 0 }));
+  choices('mood', same(Object.keys(map.moods)), 'Content', (mood) => { feelings.mood = mood; show(); });
+  choices('energy', same(Object.keys(map.energy)), 'Steady', (energy) => { feelings.energy = energy; show(); });
+  choices('moment', [[null, 'Nothing'], ...same(Object.keys(map.moments))], null, (moment) => { feelings.moment = moment; show(); });
+  const report = figure.report();
+  line(`${report.triangles.toLocaleString()} triangles`, '');
+  for (const { name, there } of report.animations) line(there ? `${name} animation` : `No ${name} animation`, there ? 'good' : '');
+  for (const { name, there } of report.expressions) line(there ? `${name} expression` : `No ${name} expression`, there ? 'good' : '');
+  if (report.extra.length) line(`Its own expression for: ${report.extra.join(', ')}`, 'good');
+} catch (error) {
+  at('problem').textContent = [...checked.wrong, `She can't be shown: ${error.message}`].join('\n');
+}
+for (const note of checked.notes.filter((n) => !n.startsWith('no "'))) line(note, '');
+choices('behind', [['', 'Dark'], ['light', 'Light'], ['picture', 'Photo'], ['small', 'As small as on a display']], '', (kind) => {
+  at('stage').className = kind === 'small' ? '' : kind;
+  at('figure').className = kind === 'small' ? 'small' : '';
+});
+</script>
+</body>
+</html>

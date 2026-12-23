@@ -4,7 +4,8 @@ An admin's long-lived access token can read it, or one of a user chosen in her o
 Also carries the weather, for the Lena app's display, and "agent", the conversation agent her setup made
 (assistant.py), so the app talks to her without being told which agent she is, and "talking", the one that
 answers what's spoken to her (conversation.py) with the agent it answers for, and "voice", her voice with feeling
-(tts.py) with the everyday voice it speaks for. Add ?memory=0 to leave her
+(tts.py) with the everyday voice it speaks for, and "figure", which 3D model of her there is to show (figure.py),
+null while there's none. Add ?memory=0 to leave her
 memory out, or ?reasons=0 to leave out why she feels the way she does.
 """
 
@@ -14,7 +15,7 @@ from aiohttp import web
 from homeassistant.components.media_player import BrowseMedia
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
-from . import access, assistant, immich
+from . import access, assistant, figure, immich
 from .conversation import talking_entity
 from .runtime import loaded_core
 from .tts import voice_for_app
@@ -40,6 +41,7 @@ class LenaContextView(HomeAssistantView):
         if core is None:
             return self.json_message("Lena isn't set up", status_code=404)
         f = core.feelings
+        model = await figure.find(hass)
         return self.json(
             {
                 # The time, who's home, feelings, memory: what Assist gets with her character.
@@ -60,6 +62,7 @@ class LenaContextView(HomeAssistantView):
                 "agent": assistant.lena_agent(hass),
                 "talking": talking_entity(hass),  # null: spoken questions go to her agent too
                 "voice": voice_for_app(hass),  # null: her voice with feeling is off
+                "figure": model.version if model else None,  # null: no 3D model of her, so the app says nothing of one
             }
         )
 

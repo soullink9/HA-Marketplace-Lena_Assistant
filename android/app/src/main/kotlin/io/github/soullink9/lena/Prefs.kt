@@ -170,6 +170,8 @@ data class Settings(
     val lockScreen: Boolean = Defaults.LOCK_SCREEN,
     /** She may open this device's camera when you ask about something you're holding ([Showing]). */
     val showThings: Boolean = Defaults.SHOW_THINGS,
+    /** Her 3D figure is on this device's screens; there's only something to switch on once there's a model ([FigureShow]). */
+    val figure: Boolean = false,
     val askStyle: AskStyle = Defaults.ASK_STYLE,
     val alerts: Boolean = Defaults.ALERTS,
     val wakeWord: Boolean = Defaults.WAKE_WORD,
@@ -226,6 +228,9 @@ object Prefs {
 
     /** She may open this device's camera when you ask about something you're holding. */
     fun showThings(c: Context): Boolean = p(c).getBoolean("show_things", Defaults.SHOW_THINGS)
+
+    /** Her 3D figure flies around on this device, once there's a model of her ([FigureShow]). */
+    fun figure(c: Context): Boolean = p(c).getBoolean("figure", false)
 
     /**
      * Which camera showing her something starts with: the last one you switched to; at first the one that faces you
@@ -319,6 +324,7 @@ object Prefs {
         widgetMood = widgetMood(c),
         lockScreen = lockScreen(c),
         showThings = showThings(c),
+        figure = figure(c),
         askStyle = askStyle(c),
         alerts = alerts(c),
         wakeWord = wakeWord(c),
@@ -355,6 +361,7 @@ object Prefs {
             .putBoolean("widget_mood", s.widgetMood)
             .putBoolean("lock_screen", s.lockScreen)
             .putBoolean("show_things", s.showThings)
+            .putBoolean("figure", s.figure)
             .putString("ask_style", s.askStyle.name)
             .putBoolean("alerts", s.alerts)
             .putBoolean("wake_word", s.wakeWord)

@@ -32,6 +32,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Emergency.kt` | An emergency on a wall display: what the integration says with each sync (`Emergencies`, which also asks from the screens that don't sync), and the full-screen alarm that says it at full volume, listens and has the answers (`EmergencyActivity`). |
 | `Room.kt`, `DisplaySync.kt` | This display in Home Assistant: registering with the Lena integration, its room, the room's speakers, its speech-to-text engine, the speaker she speaks through and the Speaking first sensor (`Room`, also the device sent to Assist), and keeping in step with the integration (`DisplaySync`): collecting what her tools asked of this display (timers, alarms, reminders, volume, announcements), reporting what's set, and asking for a briefing when someone comes in. |
 | `WakeClaim.kt`, `Presence.kt` | One display answers: when the wake word is heard, the display keeps recording and asks the integration whether it answers (`WakeClaim`), with how loud her name was above the room's own noise (`WakeLevel`); a display that gets no answer in time answers anyway. What this display is doing now, listening, thinking or speaking (`DisplayPhase`), sent to Home Assistant by `DisplaySync` as its Assist satellite's state, with the photo the slideshow is showing (`OnScreen`). `Presence.kt` is plain Kotlin, checked by `tests/app/presence_check`. |
+| `Figure.kt`, `FigureShow.kt`, `assets/figure/` | A 3D figure of her, once there's a model of one: until then none of it runs or shows. Where she is and flies (`FigureStage`) and when a device gives up on a model (`FigureTries`), in plain Kotlin checked by `tests/app/figure_check`; and downloading and showing her over the wall display and the sheet (`FigureShow`), in a see-through page drawn with three.js. See [Her 3D figure](Figure.md). |
 | `MicRelay.kt` | The wake word's microphone handed straight to the sheet (through a pipe to the recognizer's `EXTRA_AUDIO_SOURCE`, or to Home Assistant's speech-to-text), so it never closes between her name and your question. `MicFeed`: Lena's own microphone piped to the phone's recognizer for every question, so the recognizer never opens the microphone itself (a Galaxy Z Fold6's got only silence that way). |
 | `VoiceId.kt`, `SpeakerModel.kt`, `VoiceFeatures.kt`, `VoicesActivity.kt` | Who's talking: a copy of each turn's sound while she listens, turned into a voiceprint on the device and told to the integration just before the question (`VoiceId`), the voice model with LiteRT (`SpeakerModel`), the sound features it was trained on and the speech without the silence around it (`VoiceFeatures`, plain Kotlin, checked by `tests/app/voice_check`), and the screen where people teach her their voice or have it forgotten (`VoicesActivity`). Off unless the integration says so. See [Voices](Voices.md). |
 | `OnTheGo.kt`, `GoParts.kt` | A conversation without the sheet, for the car and a watch: listening, asking, speaking as it's written, listening again, and what's said when something fails. `OnTheGo` is plain Kotlin with everything else behind an interface, so `tests/app/onthego_check` runs whole conversations; `GoParts` is that interface on a real device. |
@@ -96,6 +97,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | Compose BOM | 2026.09.00 (Compose 1.12, Material 3 1.4); material-icons-extended 1.7.8, its last release |
 | Other Jetpack | activity-compose 1.13.0, core-ktx 1.19.1, lifecycle 2.11.1, media3 1.11.2 (exoplayer, exoplayer-hls), webkit 1.18.0, work 2.12.0, glance-appwidget 1.2.0 |
 | Other libraries | kotlinx-coroutines-android 1.11.0, LiteRT 1.4.2 |
+| In `assets/` | three.js 0.188.0, its needed parts ([Her 3D figure](Figure.md)) |
 | Java | 17 language level; builds on JDK 17 or 21 |
 
 Newer Jetpack releases may need a newer compile SDK. Check before raising a version. Held back on purpose:
@@ -111,6 +113,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 |---|---|
 | `GET /api/` | **Test connection** in settings |
 | `GET /api/lena/context?memory=0` | How she feels, the weather, which agents are hers and her voice with feeling, from the Lena integration (the sheet, the wall display, house alerts) |
+| `GET /api/lena/figure` | Her 3D model, when there's one and it's switched on ([Her 3D figure](Figure.md)) |
 | `POST /api/conversation/process` | Talking to her and scheduled prompts, to her agent with this display's device |
 | `GET /api/states` | Settings → Her agent (the `conversation.*` entities), the speech engines, cameras and sensors |
 | `GET /api/states/{entity}` | The wall display's motion sensor, while it's idle |

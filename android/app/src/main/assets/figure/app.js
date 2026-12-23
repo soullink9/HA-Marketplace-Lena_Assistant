@@ -1,0 +1,18 @@
+// Her figure inside the app: FigureShow.kt calls window.figure.show and .level, and is told here when she's ready
+// or why she can't be shown.
+
+const tell = (message) => window.lenaFigure?.postMessage(JSON.stringify(message));
+const why = (error) => String(error?.message ?? error).slice(0, 200);
+
+(async () => {
+  try {
+    // Imported in here, so the app also hears of a web view too old to read the engine.
+    const { Figure } = await import('./figure.js');
+    const figure = new Figure(document.getElementById('figure'), { onLost: () => tell({ lost: true }) });
+    await figure.load('/model/lena.glb');
+    window.figure = figure;
+    tell({ ready: true });
+  } catch (error) {
+    tell({ failed: why(error) });
+  }
+})();

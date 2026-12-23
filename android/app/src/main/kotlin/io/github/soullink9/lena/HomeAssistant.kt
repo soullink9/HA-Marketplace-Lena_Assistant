@@ -724,6 +724,7 @@ class HomeAssistant(
                 )
             }
         }
+        context?.let { FigureShow.heard(it, feelings, if (body.isNull("figure")) null else body.optString("figure")) }
         val weather = body.optJSONObject("weather")?.let { w ->
             Weather(
                 condition = w.optString("condition"),

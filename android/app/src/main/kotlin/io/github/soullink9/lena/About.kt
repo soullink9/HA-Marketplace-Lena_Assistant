@@ -27,5 +27,6 @@ object About {
             page = "https://creativecommons.org/licenses/by-nc-sa/4.0/"),
         Part("Audio front end", "TensorFlow Lite Micro · Apache 2.0", "$FILES/tflite-micro-LICENSE.txt"),
         Part("KISS FFT", "Mark Borgerding · BSD", "$FILES/kissfft-LICENSE.txt"),
+        Part("three.js", "three.js authors · MIT", "figure/engine/three-LICENSE.txt"),
     )
 }

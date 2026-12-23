@@ -12,6 +12,7 @@ are easy to make when editing:
   - broken YAML or JSON;
   - feelings.yaml missing a feeling her mood engine uses, or a description that isn't text;
   - each of her feelings events choosing something that isn't defined;
+  - a feeling without a face for her 3D figure (faces.json in the app);
   - her character (custom_components/lena/character.md) going missing or picking up Modelfile syntax, and
     the llama.cpp example's context window drifting from her agent's;
   - Python that doesn't compile, and private data slipping into the repository;
@@ -126,6 +127,16 @@ for kind, used, defined in [
     check(
         not missing,
         f"every {kind} the mood engine uses is in feelings.yaml" + (f" (missing: {missing})" if missing else ""),
+    )
+
+# The app's 3D figure shows her feelings: a new or renamed one needs a face too (docs/development/Figure.md).
+FIGURE_FACES = ROOT / "android" / "app" / "src" / "main" / "assets" / "figure" / "faces.json"
+faces = json.loads(FIGURE_FACES.read_text())
+for section in ("moods", "energy", "moments"):
+    difference = sorted(set(raw.get(section) or {}) ^ set(faces[section]))
+    check(
+        not difference,
+        f"faces.json has the same {section} as feelings.yaml" + (f" (different: {difference})" if difference else ""),
     )
 
 # ---- 3. Every event chooses only defined feelings -----------------------------------------

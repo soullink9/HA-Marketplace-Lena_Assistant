@@ -68,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -820,6 +821,7 @@ class DashboardActivity : ComponentActivity() {
             }
         }
         WaitForHomeAssistant()
+        SideEffect { FigureShow.scene(this, hidden = dimmed.value || apps || pageProblem.value != null) }
         // The screen saver after a while without a touch on any Lena screen (in dashboard mode only); while
         // it shows, watch the motion sensor.
         LaunchedEffect(Unit) {

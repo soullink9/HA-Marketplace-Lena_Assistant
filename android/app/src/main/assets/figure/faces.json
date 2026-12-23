@@ -1,0 +1,44 @@
+{
+  "": "What her face does for each of her feelings (custom_components/lena/feelings.yaml; tools/check.py compares them).",
+  "faces": {
+    "Happy": [["Happy"], ["Smile"], ["mouthSmileLeft", "mouthSmileRight", "cheekSquintLeft", "cheekSquintRight"]],
+    "Sad": [["Sad"], ["mouthFrownLeft", "mouthFrownRight", "browInnerUp"]],
+    "Annoyed": [["Annoyed"], ["Angry"], ["browDownLeft", "browDownRight", "mouthPressLeft", "mouthPressRight"]],
+    "Worried": [["Worried"], ["browInnerUp", "mouthStretchLeft", "mouthStretchRight"]],
+    "Sleepy": [["Sleepy"], ["eyeSquintLeft", "eyeSquintRight", "eyeLookDownLeft", "eyeLookDownRight"]],
+    "Smug": [["Smug"], ["mouthSmileLeft", "browOuterUpRight"]],
+    "Curious": [["Curious"], ["browInnerUp", "browOuterUpLeft", "browOuterUpRight"]],
+    "Blink": [["Blink"], ["eyeBlinkLeft", "eyeBlinkRight"], ["eyesClosed"]],
+    "MouthOpen": [["MouthOpen"], ["jawOpen"], ["viseme_aa"]]
+  },
+  "moods": {
+    "Content": {"Happy": 0.3},
+    "Cheerful": {"Happy": 0.8},
+    "Playful": {"Happy": 0.7, "Smug": 0.3},
+    "Smug": {"Smug": 1},
+    "Curious": {"Curious": 1},
+    "Focused": {},
+    "Restless": {"Annoyed": 0.3},
+    "Wistful": {"Sad": 0.6},
+    "Grumpy": {"Annoyed": 0.8},
+    "Uneasy": {"Worried": 0.6},
+    "Fond": {"Happy": 0.6}
+  },
+  "energy": {
+    "Groggy": {"Sleepy": 0.8},
+    "Steady": {},
+    "Wired": {},
+    "Drained": {"Sleepy": 0.7}
+  },
+  "moments": {
+    "Pleased": {"Happy": 0.7},
+    "Amused": {"Happy": 0.9},
+    "Proud": {"Smug": 0.6, "Happy": 0.4},
+    "Touched": {"Happy": 0.5, "Sad": 0.2},
+    "Delighted": {"Happy": 1},
+    "Exasperated": {"Annoyed": 0.9},
+    "Offended": {"Annoyed": 1},
+    "Worried": {"Worried": 1},
+    "Relieved": {"Happy": 0.4}
+  }
+}

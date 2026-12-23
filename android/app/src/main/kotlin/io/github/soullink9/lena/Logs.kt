@@ -316,6 +316,7 @@ class LenaApp : Application() {
         Ringing.channel(this)
         Ringing.followScreens(this)
         Emergencies.followScreens(this)
+        FigureShow.followScreens(this)
         // Android says when the network comes back, so waiting screens and requests carry on at once.
         Connections.watchNetwork(this)
     }

@@ -32,6 +32,7 @@ from .briefing import LenaBriefingView
 from .const import CONF_DUTIES, DOMAIN
 from .core import LenaCore, load_catalog
 from .displays import LenaDisplayView, display_id_of, displays
+from .figure import LenaFigureView
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .runtime import LenaConfigEntry, require_core
@@ -76,6 +77,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaShowView(),
         LenaShownView(),
         LenaStoryView(),
+        LenaFigureView(),
     ):
         hass.http.register_view(view)
     return True

@@ -76,6 +76,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── make_images.py             app icon, notification icon, avatars and the TV banner from the logo
 │   ├── voice_model.py             makes the app's voice model and measures how well it tells people apart (Voices.md)
 │   ├── settings_text.py           lists every title and detail in Settings, for a read-through
+│   ├── figure/                    a 3D model of her: checking and previewing one, a stand-in to test with, and making the 3D engine
 │   ├── git-hooks/                 the Conventional Commits check (git config core.hooksPath tools/git-hooks)
 │   └── devices/                   scripts you run from a computer with adb, for a wall display tablet or TV
 │       ├── wall-display-debloat.sh   strips a tablet or TV down to the wall display
@@ -108,6 +109,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
 │   │   ├── story_check/           telling a story: stopping in the middle, going on, and what someone says in between
 │   │   ├── echo_check/            hearing someone while she speaks: her own voice taken out, theirs left alone
+│   │   ├── figure_check/          her 3D figure: where she is and flies, and which expression goes with a feeling (in Node)
 │   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
 │   │   ├── commands_check/        what she understands on her own, on example sentences
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's
@@ -115,7 +117,7 @@ How the repository is organized and how to change it without breaking things. Th
 ├── docs/                          everything in detail
 │   ├── images/                    the logo, avatar and GitHub social preview
 │   ├── Getting-Started.md, Overview.md
-│   ├── development/               for contributors: the repository (Development.md), the app (App.md), Settings text (Settings-Text.md)
+│   ├── development/               for contributors: the repository (Development.md), the app (App.md), Settings text (Settings-Text.md), her 3D figure (Figure.md)
 │   └── personality/, home-assistant/, app/, voice/   for people setting Lena up
 ├── .gitea/workflows/              the project's own CI, on the Gitea runner (no GitHub needed)
 │   ├── test.yml                   every test, on every push and pull request
@@ -139,7 +141,7 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | Her character | Only `custom_components/lena/character.md`. Nothing else repeats it. Test with `tools/personality_check.py --runs 3` before and after. |
 | The APIs her agent ticks, or their order (Device control, then Lena) | `AGENT_APIS` in `assistant.py` (and `async_fix_agent_apis` there, which puts them right on an agent an older setup made), the first line of her part (`WHO_YOU_ARE` in `llm_api.py`, copied in `tools/personality_check.py`; `tools/check.py` keeps them the same), and [What she's told](../home-assistant/Integration.md#what-shes-told). Test a change with `tools/personality_check.py --runs 3` before releasing it. |
 | The reminder sent last (**Before you answer**) | `HOUSE_REMINDER` in `custom_components/lena/brain.py` and the copy in `tools/personality_check.py` (`tools/check.py` keeps them the same). Test a change with that script before releasing it. |
-| A feeling's name (adding, renaming) | `feelings.yaml`; the tables in `brain.py` if her drift uses it; moments she sets herself are offered from it by `llm_api.py`, except the ones the house sets (`HOUSE_MOMENTS`). See [Her feelings](../personality/Moods.md#adding-or-removing-one). |
+| A feeling's name (adding, renaming) | `feelings.yaml`; the tables in `brain.py` if her drift uses it; moments she sets herself are offered from it by `llm_api.py`, except the ones the house sets (`HOUSE_MOMENTS`). `assets/figure/faces.json` in the app, for the face that goes with it (`tools/check.py` compares them). See [Her feelings](../personality/Moods.md#adding-or-removing-one). |
 | An entity ID the integration creates | The [integration](../home-assistant/Integration.md) and [installation](../home-assistant/Installation.md) pages, and `DEFAULT_MEMORY_LIST` in the app's `Prefs.kt` |
 | What `/api/lena/context` returns | `view.py`, `HomeAssistant.kt` in the app, and the [integration](../home-assistant/Integration.md) page |
 | How `forget_fact` and `update_fact` pick a memory (only when it's clear) | `find_memory` in `brain.py` |

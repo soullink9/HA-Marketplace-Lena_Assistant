@@ -72,6 +72,7 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Hearing
 import androidx.compose.material.icons.outlined.NotificationImportant
@@ -919,6 +920,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("Make Lena your digital assistant", "default assistant power button corner swipe gesture", null, Area.TALKING, ::openAssistantSettings),
             Findable("Wake word", "hey lena jarvis listen name hotword sensitivity false starts always wall display", Page.WAKE),
             Findable("How she looks", "orb sheet glow bar island subtitles style appearance ask overlay look", Page.LOOK_SOUND),
+            Findable("Lena in 3D", "figure character model avatar animated fly", Page.LOOK_SOUND).takeIf { FigureShow.offered(this) },
             Findable("Hearing you", "speech-to-text stt microphone recognition on device whisper voice", Page.LOOK_SOUND),
             Findable("Her voice", "text-to-speech tts read aloud piper speak mute sounds", Page.LOOK_SOUND),
             Findable("Her voice follows her mood", "mood voice pitch speed", Page.LOOK_SOUND),
@@ -1452,6 +1454,15 @@ class SettingsActivity : ComponentActivity() {
         Section("How she looks") {
             PickItem(Icons.Outlined.Palette, "Her look", AskStyle.entries.map { it to it.label }, s.askStyle, detail = { it.detail }) {
                 set(s.copy(askStyle = it))
+            }
+            // Only once there's a model of her: until then nothing in Lena speaks of it (docs/development/Figure.md).
+            if (FigureShow.offered(this@SettingsActivity)) {
+                val detail = if (s.figure && FigureShow.gaveUp(this@SettingsActivity)) "Couldn't be shown on ${Tv.thisDevice(this@SettingsActivity)}. Logs says why."
+                    else "Flies around the screen, and shows when she listens, thinks and talks"
+                SwitchItem(Icons.Outlined.Face, "Lena in 3D", detail, s.figure) {
+                    set(s.copy(figure = it))
+                    FigureShow.switched(this@SettingsActivity, it)
+                }
             }
             Item(Icons.Outlined.PlayArrow, "Try it", "Opens her the way your assistant gesture does") {
                 startActivity(AskActivity.intent(this@SettingsActivity, talk = s.assist != AssistAction.TYPE))
