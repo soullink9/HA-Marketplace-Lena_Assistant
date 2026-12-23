@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.22.2
 
 Talking to Lena is a conversation: quicker answers, and you can cut in. She speaks in time or not at all, keeps promises, knows whose turn it is, asks on your phone, is gentler on a bad day, takes charge in an emergency, looks at what you show her, comes with you to your watch and the car, can speak with feeling, and starts thinking for herself. She knows people by their voice, if you want that. **Update the integration and the app.**
 
@@ -33,7 +33,7 @@ Talking to Lena is a conversation: quicker answers, and you can cut in. She spea
 - **It never leaves her silent.** When that server is off or doesn't start within 5 seconds, Piper (or whichever voice you use now) says it instead.
 - **Show her things.** Hold something up to a tablet or your phone and ask: "what's wrong with this plant?", "what does this letter say?", "help me with this homework". The camera opens with **Camera on** and a countdown, she gets one picture, and it closes. She says what she sees, and what a picture can't tell, such as whether milk is still good ([Showing her things](docs/app/How-It-Works.md#showing-her-things)).
 - **Her eyes open only when you ask.** A display's camera can't be opened from Home Assistant or by her on her own, only while a question of yours is open. The picture goes to your Home Assistant and your llama.cpp server and isn't kept. Android asks for the camera the first time; **Settings → Interacting with Lena → Show her things** switches it off on a device. On a TV, which has no camera, she tells you where to ask instead. It needs the model's vision file (mmproj), as looking at your cameras does.
-- **Releases are named with a lowercase v** (`v2026.12.23`), like their tags.
+- **Releases are named with a lowercase v** (`v2026.12.22.2`), like their tags.
 
 ### What to update
 
