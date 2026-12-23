@@ -3,6 +3,7 @@ package io.github.soullink9.lena
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -60,11 +61,45 @@ object DisplaySync {
                         val ok = runCatching { sync(a, from) }.isSuccess
                         // Only while Home Assistant isn't telling it about the sensor itself.
                         if (!doorway.told) runCatching { doorway.look() }
-                        withTimeoutOrNull(if (ok) POLL_MS else AFTER_FAILURE_MS) { changed.receive() }
+                        // In an emergency it doesn't wait longer when Home Assistant couldn't be reached.
+                        val soon = ok || Emergencies.now.value != null
+                        withTimeoutOrNull(if (soon) POLL_MS else AFTER_FAILURE_MS) { changed.receive() }
                     }
                 } finally {
                     stop()
                 }
+            }
+        }
+    }
+
+    /** When it last synced, on the clock that doesn't jump. */
+    @Volatile private var synced = 0L
+
+    /**
+     * Asks only whether there's an emergency, on a wall display's screen that doesn't sync (the camera's, the sheet,
+     * what's ringing, the screen saver): nothing is reported and no command collected, so those wait as they did.
+     * Does nothing while another screen is syncing. Throws when Home Assistant can't be reached.
+     */
+    private suspend fun onlyEmergency(c: Context) = lock.withLock {
+        if (SystemClock.elapsedRealtime() - synced < POLL_MS || !DashboardActivity.isWallDisplay(c)) return@withLock
+        val ha = HomeAssistant.from(c) ?: return@withLock
+        if (Room.info(c).value == null) return@withLock
+        val reply = try {
+            ha.syncDisplay(JSONObject().put("id", Room.id(c)).put("wall", true).put("only", "emergency"))
+        } catch (e: HaHttpException) {
+            if (e.code == 404) return@withLock // not registered yet, or an older integration
+            throw e
+        }
+        Emergencies.update(c, reply.optJSONObject("emergency"))
+    }
+
+    /** [onlyEmergency] every few seconds, until it's cancelled. */
+    suspend fun watchEmergencies(c: Context) {
+        while (true) {
+            delay(POLL_MS)
+            runCatching { onlyEmergency(c) }.onFailure {
+                if (it is CancellationException) throw it
+                if (Emergencies.now.value == null) delay(AFTER_FAILURE_MS)
             }
         }
     }
@@ -108,6 +143,8 @@ object DisplaySync {
             if (e.code == 404) return@withLock // not registered yet, or an older integration
             throw e
         }
+        synced = SystemClock.elapsedRealtime()
+        Emergencies.update(c, reply.optJSONObject("emergency")) // before anything else she's asked to do
         Loudness.roomWantsQuiet = reply.optBoolean("quiet")
         VoiceId.wanted(c, reply.optBoolean("voices"))
         val commands = reply.optJSONArray("commands") ?: JSONArray()

@@ -13,7 +13,7 @@ to her is answered by conversation.lena_talking, without thinking first (convers
 /api/lena/cut_in is where a display says she was talked over. Her Spoke
 first, Routines (routines.py) and Taken over (takeover.py: what she does herself now) sensors and her Do not
 disturb switch come with her, and so do the promises she keeps (promises.py), whose turn the chores are
-(chores.py), what she asks on your phone (asks.py), her own ideas about the house and the Thoughts sensor they're on
+(chores.py), taking charge in an emergency (emergency.py), what she asks on your phone (asks.py), her own ideas about the house and the Thoughts sensor they're on
 (thinking.py), being gentler on a bad day (rough_days.py), and what she knows around the house (around.py: goodnight,
 celebrations, the seasons, the shopping list, upkeep, the photo on the wall, nicknames).
 """
@@ -89,6 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.routines.async_start()
     await core.takeover.async_start()
     await core.duties.async_start()
+    await core.emergency.async_start()
     await core.asks.async_start()
     await core.promises.async_start()
     await core.chores.async_start()
@@ -104,6 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.routines.async_stop)
     entry.async_on_unload(core.takeover.async_stop)
     entry.async_on_unload(core.duties.async_stop)
+    entry.async_on_unload(core.emergency.async_stop)
     entry.async_on_unload(core.asks.async_stop)
     entry.async_on_unload(core.thinking.async_stop)
     entry.async_on_unload(core.promises.async_stop)

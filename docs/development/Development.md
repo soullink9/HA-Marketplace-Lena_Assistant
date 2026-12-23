@@ -40,6 +40,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── promises.py                promises: "tell me when...", "if it rains, close the blinds" (make_promise)
 │   ├── rough_days.py              someone's having a bad day: gentler until the next morning, and asking how they are
 │   ├── chores.py                  whose turn is it: who did which chore, turns, and a nudge when one's late (household_chores)
+│   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── wake.py                    one display answers: the wake word claims and who heard best

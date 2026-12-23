@@ -166,6 +166,7 @@ DEFAULTS: dict[str, Any] = {
     "take_over": "do",  # she takes over what the household does by hand every day, and tells them (takeover.py)
     "thinking": "trial",  # she has ideas of her own about the house, and only notes them (thinking.py)
     "phone_asks": True,  # she may ask on the phones for alerts, with Yes and Leave it (asks.py)
+    "emergencies_on": True,  # she takes charge when there's smoke, gas or a leak, or someone calls for help (emergency.py)
     "hers_days": 4,
     "curious": True,  # now and then she asks a getting-to-know-you question
     "goodnight": True,  # in the evening she knows what's still open or on, for "goodnight"

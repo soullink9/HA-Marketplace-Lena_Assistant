@@ -31,6 +31,8 @@ async def _lena(hass: HomeAssistant, freezer, **options: Any) -> tuple[LenaCore,
             **OPTIONS,
             "worries": ["binary_sensor.leak", "lock.front_door"],
             "alert_phones": ["notify.mobile_app_pixel"],
+            # A leak would be an emergency, which starts at once; here it's a worry like any other.
+            "emergencies_on": False,
             **options,
         },
     )

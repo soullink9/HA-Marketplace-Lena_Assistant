@@ -48,6 +48,11 @@ CONF_COMFORT_COVERS = "comfort_covers"
 CONF_PET_LAMP = "pet_lamp"
 CONF_THINKING = "thinking"  # she looks at the house by herself now and then: trial, on or off (thinking.py)
 CONF_PHONE_ASKS = "phone_asks"  # she may ask on the alert phones, with Yes and Leave it (asks.py)
+# Smoke, gas, carbon monoxide, a leak, someone calling for help (Configure > Emergencies).
+CONF_EMERGENCIES = "emergencies_on"
+CONF_EMERGENCY_SENSORS = "emergency_sensors"
+CONF_EMERGENCY_LIGHTS = "emergency_lights"
+CONF_EMERGENCY_SPEAKERS = "emergency_speakers"
 # Her own opinions, and her curiosity (Configure > Personality).
 CONF_HERS_DAYS = "hers_days"
 CONF_CURIOUS = "curious"
@@ -88,6 +93,7 @@ SECTIONS = {
         CONF_PHONE_ASKS,
         CONF_NEVER_TOUCH,
     ),
+    "emergencies": (CONF_EMERGENCIES, CONF_EMERGENCY_SENSORS, CONF_EMERGENCY_LIGHTS, CONF_EMERGENCY_SPEAKERS),
     "personality": (CONF_HERS_DAYS, CONF_CURIOUS),
     "around_the_house": (CONF_GOODNIGHT, CONF_SHOPPING_LIST, CONF_SHOPS, CONF_UPKEEP, CONF_CELEBRATE),
     "cameras": (CONF_SEEING, CONF_LOOK_CAMERAS),
@@ -110,6 +116,9 @@ SIGNAL_PHASE = "lena_phase"
 # Fired just before she does something in the house on her own (takeover.Deed), with why, and with the context
 # of everything she then calls, so Home Assistant's Activity shows it as hers (logbook.py).
 EVENT_ACTED = "lena_acted"
+
+# Fired when an emergency starts, is answered, turns out a false alarm and is over (emergency.py), for automations.
+EVENT_EMERGENCY = "lena_emergency"
 
 # Moments she can set herself with the feel tool; the rest come from the house.
 HOUSE_MOMENTS = {"Worried", "Relieved"}

@@ -10,7 +10,7 @@ agent of hers to take its settings from.
 from typing import Literal
 
 from homeassistant.components import conversation
-from homeassistant.components.conversation import ChatLog, ConversationInput, ConversationResult
+from homeassistant.components.conversation import AssistantContent, ChatLog, ConversationInput, ConversationResult
 from homeassistant.const import CONF_LLM_HASS_API, CONF_PROMPT, MATCH_ALL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -79,14 +79,20 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
         return MATCH_ALL
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
-        """Answers one thing said to her: her prompt and tools as her agent ticks them, then her answer."""
+        """Answers one thing said to her: her prompt and tools as her agent ticks them, then her answer. A call for
+        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py).
+        """
+        asking = user_input.as_llm_context(DOMAIN)
+        who = self._core.asker(asking)
+        if said := await self._core.emergency.heard(user_input.text, who, user_input.device_id):
+            chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=said))
+            return conversation.async_get_result_from_chat_log(user_input, chat_log)
         behind = talking.agent_behind(self.hass)
         if behind is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_agent_to_talk_with")
         entry, subentry = behind
         self._core.talking.put_right(chat_log)
-        asking = user_input.as_llm_context(DOMAIN)
-        if self._core.voices.someone_new(chat_log.conversation_id, self._core.asker(asking)):
+        if self._core.voices.someone_new(chat_log.conversation_id, who):
             chat_log.llm_api = None  # Home Assistant keeps a conversation's prompt; this has it written for them
         try:
             await chat_log.async_provide_llm_data(

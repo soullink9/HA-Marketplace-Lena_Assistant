@@ -157,6 +157,22 @@
               "never_touch": "Lights, switches, fans, covers, thermostats and humidifiers she must leave to you, whatever you do with them every day."
             }
           },
+          "emergencies": {
+            "name": "Emergencies",
+            "description": "Smoke, gas, carbon monoxide, a water leak, or someone calling for help: she says what's wrong and where on every display at full volume, lights the way out and rings the phones chosen for alerts until someone answers. She's an extra on top of your real alarms, never a replacement, and she can't call emergency services. Try it with the action Lena: Rehearse an emergency.",
+            "data": {
+              "emergencies_on": "Take charge in an emergency",
+              "emergency_sensors": "More emergency sensors",
+              "emergency_lights": "Lights for the way out",
+              "emergency_speakers": "Speakers for the rooms without a display"
+            },
+            "data_description": {
+              "emergencies_on": "She doesn't wait or ask first, and Do not disturb doesn't hold it back. Snoozing a worry doesn't either.",
+              "emergency_sensors": "The smoke, gas, carbon monoxide and water sensors under Things that worry her count already. Add others here, such as a camera that hears a smoke alarm (UniFi Protect's Smoke alarm detected). Put each one in its room (Area), so she can say where.",
+              "emergency_lights": "Turned on at full for smoke, carbon monoxide and a call for help. Empty: every light exposed to Assist, except the ones under Never touch these. Never for gas, since a switch can spark.",
+              "emergency_speakers": "They say it too, with Home Assistant's text-to-speech, at 80% volume, and go back to their volume after. Voice satellites say it without being chosen here."
+            }
+          },
           "personality": {
             "name": "Personality",
             "description": "Her own opinions and running jokes (memories she saved as hers), and her curiosity.",
@@ -590,6 +606,52 @@
           "description": "Who told her, by name."
         }
       }
+    },
+    "call_for_help": {
+      "name": "Call for help",
+      "description": "Someone needs help now: every display says so at full volume, the lights go on and the phones chosen for alerts ring until someone answers. For a panic button, or a watch that notices a fall. She can't call emergency services.",
+      "fields": {
+        "person": {
+          "name": "Person",
+          "description": "Who needs help, by name. Leave empty when it isn't known."
+        },
+        "room": {
+          "name": "Room",
+          "description": "Where they are."
+        }
+      }
+    },
+    "answer_emergency": {
+      "name": "Answer an emergency",
+      "description": "Answers her during an emergency, like the buttons on a display. Okay stops the calling, need help calls everyone for help, and a false alarm ends it and puts the lights back.",
+      "fields": {
+        "answer": {
+          "name": "Answer",
+          "description": "What to answer."
+        },
+        "text": {
+          "name": "Words",
+          "description": "Or what someone said, in their own words. Nothing happens when it isn't clearly an answer."
+        },
+        "device_id": {
+          "name": "Display",
+          "description": "The display it was answered on, so she can say in which room."
+        }
+      }
+    },
+    "rehearse_emergency": {
+      "name": "Rehearse an emergency",
+      "description": "Does everything she'd do in a real one, for a little over a minute: every display at full volume, the lights, and the phones chosen for alerts, saying each time that it's only a rehearsal. Tell the household first. Afterwards a notification says which rooms and phones it reached. She's an extra: test your real alarms too.",
+      "fields": {
+        "kind": {
+          "name": "What",
+          "description": "What to rehearse. With gas and water she leaves the lights alone, as in a real one."
+        },
+        "room": {
+          "name": "Room",
+          "description": "Where it's supposed to be. Leave empty for a room with a display."
+        }
+      }
     }
   },
   "selector": {
@@ -629,6 +691,22 @@
         "mind_heat": "Minding the heat: pausing it while a window or door is open",
         "movie_lights": "Lights for a film: dimming the room's lights when a film starts, back after",
         "pause_for_calls": "Pausing for a call: what's playing pauses while someone home is on the phone (Android's Phone state sensor)"
+      }
+    },
+    "emergency_answer": {
+      "options": {
+        "okay": "Okay, someone's got it",
+        "need_help": "We need help",
+        "false_alarm": "False alarm"
+      }
+    },
+    "emergency_kind": {
+      "options": {
+        "smoke": "Smoke",
+        "gas": "Gas leak",
+        "carbon_monoxide": "Carbon monoxide",
+        "water": "Water leak",
+        "help": "Someone calling for help"
       }
     }
   },
@@ -698,6 +776,15 @@
     },
     "server_not_connected": {
       "message": "Home Assistant isn't connected to the llama.cpp server Lena runs on."
+    },
+    "emergencies_off": {
+      "message": "Taking charge in an emergency is switched off (Lena > Configure > Emergencies)."
+    },
+    "may_not_in_emergency": {
+      "message": "This Home Assistant user may not use Lena, so not raise or answer an emergency here either. An admin can allow it in Lena's options (Who may use Lena)."
+    },
+    "hands_off_in_emergency": {
+      "message": "There's an emergency going on, so she leaves the house as it is."
     }
   },
   "issues": {

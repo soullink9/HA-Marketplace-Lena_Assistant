@@ -177,6 +177,30 @@ object Loudness {
         }
     }
 
+    /**
+     * Runs [block] at the loudest this device can be, then puts the volume back: only for an emergency
+     * ([EmergencyActivity]). Her limits, quiet hours and Adjust her volume don't count then.
+     */
+    suspend fun <T> atFullVolume(c: Context, block: suspend () -> T): T {
+        runCatching { loudest(c) }.onFailure { Logs.w("Volume", "Couldn't turn the volume up for an emergency", it) }
+        try {
+            return block()
+        } finally {
+            runCatching { done(c) }.onFailure { Logs.w("Volume", "Couldn't put the volume back", it) }
+        }
+    }
+
+    /** Full volume, remembering what it was; from before the reply she's still speaking, if she is. */
+    private fun loudest(c: Context) {
+        synchronized(lock) {
+            speaking++
+            if (speaking == 1) putBack(c)
+            val before = saved(c).getInt("put_back", level(c))
+            val step = setExactly(c, 100, log = false) ?: return
+            saved(c).edit().putInt("put_back", before).putInt("set_step", step).apply()
+        }
+    }
+
     /** She's done speaking: the volume goes back, once the last reply being spoken has finished. */
     private fun done(c: Context) {
         synchronized(lock) {

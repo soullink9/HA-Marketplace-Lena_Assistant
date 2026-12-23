@@ -18,7 +18,8 @@ Assist's part (its rules and the device list), then hers:
 Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
 set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them,
 or do something, when something happens: promises.py), household_chores
-(who did which chore, and whose turn it is: chores.py), when she takes over
+(who did which chore, and whose turn it is: chores.py), emergency (someone needs help now, or answers her during one:
+emergency.py; not with that switched off), when she takes over
 the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
 to, add_calendar_event and, when there are cameras she may look at (Configure > Cameras), look_at_camera. None
 of their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
@@ -33,7 +34,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent, llm
 import probatio
 
-from . import abilities, actions, brain, chores, events, history, promises, seeing, takeover
+from . import abilities, actions, brain, chores, emergency, events, history, promises, seeing, takeover
 from .const import DOMAIN, HOUSE_MOMENTS
 from .core import LenaCore
 from .runtime import require_core
@@ -646,6 +647,51 @@ class ChoresTool(llm.Tool):
             return llm.ToolResult(data={"done": False, "error": str(error)}, error=True)
 
 
+class EmergencyTool(llm.Tool):
+    """emergency: calling for help, answering her during an emergency, and rehearsing (emergency.py). The short ways
+    of saying it ("help", "we're okay") don't come this far: they're understood without the model.
+    """
+
+    name = "emergency"
+    title = "Emergency"
+    annotations = CHANGES
+    integration = DOMAIN
+    description = (
+        "For real danger to people, right now. call_for_help: someone says that they or somebody else is hurt, has "
+        "fallen, is trapped, or needs people to come at once; you then sound the alarm in every room and on every "
+        "phone. Do it straight away, without asking first; but never for help with a task, a question or a story. "
+        "okay, need_help and false_alarm: their answer while there's an emergency going on. rehearse: they ask you to "
+        "practise or test it, like a fire drill. You can't call emergency services: say so, they have to."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "action", description="call_for_help, okay, need_help, false_alarm or rehearse"
+            ): probatio.In(["call_for_help", *emergency.ANSWERS, "rehearse"]),
+            probatio.Optional(
+                "kind", description="For rehearse: gas, smoke, carbon_monoxide, help or water; smoke if left out"
+            ): probatio.In(emergency.KINDS),
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Calls, answers or rehearses, and says what she did."""
+        args = checked(self, tool_input)
+        core = _core(hass)
+        who, device_id = core.asker(llm_context), llm_context.device_id
+        if args["action"] == "call_for_help":
+            core.emergency.call_for_help(who, device_id)
+            return llm.ToolResult(data={"calling": "every room and every phone", "say": emergency.CANNOT_CALL})
+        if args["action"] == "rehearse":
+            try:
+                return llm.ToolResult(data=core.emergency.rehearse(args.get("kind", "smoke")))
+            except ValueError as error:
+                return llm.ToolResult(data={"error": str(error)}, error=True)
+        return llm.ToolResult(data={"told": await core.emergency.answer(args["action"], who, device_id)})
+
+
 class TakenOverTool(llm.Tool):
     """taken_over_tasks: what she does herself from the household's daily habits (takeover.py)."""
 
@@ -752,6 +798,8 @@ class LenaAPI(llm.API):
             PromiseTool(),
             ChoresTool(),
         ]
+        if core.emergency.on:
+            tools.append(EmergencyTool())
         if core.takeover.on:
             tools.append(TakenOverTool())
         if moments:

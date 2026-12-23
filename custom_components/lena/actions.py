@@ -1,6 +1,6 @@
 """The lena.* actions behind her newer tools, for automations and scripts: timers (Home Assistant's own, through its timer intents),
 alarms, reminders, volume, the intercom, remembering (with who it's about and a day to come back to it),
-correcting a memory, and the house's history. Her tools in Assist
+correcting a memory, the house's history, and emergencies (calling for help, answering, rehearsing). Her tools in Assist
 call the same code directly (llm_api.py), except timers, which Assist has as its own tools.
 
 device_id is the display to act on; room, when given, picks the room's display instead.
@@ -14,7 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 import probatio
 
-from . import abilities, brain, history
+from . import abilities, access, brain, emergency, history
 from .const import DOMAIN
 from .core import LenaCore
 from .runtime import require_core
@@ -157,6 +157,81 @@ def register(hass: HomeAssistant) -> None:
         },
         lambda core, d: ask_history(hass, d),
         SupportsResponse.ONLY,
+    )
+
+    async def may(call: ServiceCall) -> LenaCore:
+        """The running core, for whoever may use Lena (an admin, or a user chosen in Who may use Lena; automations
+        and scripts may): raising an alarm in every room, or silencing one, isn't for every account.
+        """
+        core = require_core(hass)
+        if call.context.user_id and not access.allowed(core, await hass.auth.async_get_user(call.context.user_id)):
+            # Not Unauthorized: its 401 would read to the Lena app as a token Home Assistant refused.
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="may_not_in_emergency")
+        return core
+
+    async def call_for_help(call: ServiceCall) -> None:
+        """lena.call_for_help: for a panic button, a watch that noticed a fall, or your own automation."""
+        core = await may(call)
+        if not core.emergency.on:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="emergencies_off")
+        core.emergency.call_for_help(call.data.get("person"), where=call.data.get("room"))
+
+    async def answer_emergency(call: ServiceCall) -> dict[str, Any]:
+        """lena.answer_emergency: the buttons on a display's emergency screen, and what's said to it ([text], which
+        may be no answer at all: then nothing changes).
+        """
+        core = await may(call)
+        answer = call.data.get("answer") or emergency.understood(call.data.get("text", ""))
+        if answer is None:
+            return {"understood": False, "reply": ""}
+        user, device = call.context.user_id, call.data.get("device_id")
+        # On a wall display, whoever's app is signed in isn't who's talking.
+        who = None if device else core.person_for(user_id=user) if user else None
+        return {"understood": True, "reply": await core.emergency.answer(answer, who, device)}
+
+    async def rehearse_emergency(call: ServiceCall) -> dict[str, Any]:
+        """lena.rehearse_emergency: all of it, saying that it's a rehearsal, and what's missing."""
+        core = await may(call)
+        try:
+            return core.emergency.rehearse(call.data["kind"], call.data.get("room"))
+        except ValueError as error:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="action_failed",
+                translation_placeholders={"reason": str(error)},
+            ) from error
+
+    hass.services.async_register(
+        DOMAIN,
+        "call_for_help",
+        call_for_help,
+        schema=probatio.Schema({probatio.Optional("person"): cv.string, probatio.Optional("room"): cv.string}),
+        supports_response=SupportsResponse.NONE,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "answer_emergency",
+        answer_emergency,
+        schema=probatio.Schema(
+            {
+                probatio.Optional("answer"): probatio.In(emergency.ANSWERS),
+                probatio.Optional("text"): cv.string,
+                probatio.Optional("device_id"): cv.string,
+            }
+        ),
+        supports_response=optional,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "rehearse_emergency",
+        rehearse_emergency,
+        schema=probatio.Schema(
+            {
+                probatio.Optional("kind", default="smoke"): probatio.In(emergency.KINDS),
+                probatio.Optional("room"): cv.string,
+            }
+        ),
+        supports_response=optional,
     )
 
 

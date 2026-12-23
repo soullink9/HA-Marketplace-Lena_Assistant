@@ -278,3 +278,51 @@ remember:
       example: Soul
       selector:
         text:
+
+call_for_help:
+  fields:
+    person:
+      example: Alex
+      selector:
+        text:
+    room:
+      example: Bathroom
+      selector:
+        text:
+
+answer_emergency:
+  fields:
+    answer:
+      selector:
+        select:
+          translation_key: emergency_answer
+          options:
+            - okay
+            - need_help
+            - false_alarm
+    text:
+      example: We're all okay
+      selector:
+        text:
+    device_id:
+      selector:
+        device:
+          integration: lena
+
+rehearse_emergency:
+  fields:
+    kind:
+      default: smoke
+      selector:
+        select:
+          translation_key: emergency_kind
+          options:
+            - smoke
+            - gas
+            - carbon_monoxide
+            - water
+            - help
+    room:
+      example: Kitchen
+      selector:
+        text:

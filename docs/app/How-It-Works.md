@@ -186,6 +186,12 @@ When something in your house worries her (a leak, smoke, a door left open: the s
 - **Instant, in her words:** in Home Assistant, Lena integration → Configure → **Tell these phones when she's worried**, pick your phones (they need the Home Assistant companion app), and choose your Lena agent under **Write alerts in her words with**. Each alert is written by her, and an "all clear" replaces it when the sensor clears.
 - **Backup on this phone:** Settings → Notifications → **Alerts on this device**. The app checks every 15 minutes, the shortest Android allows an app without Google's push service, so an alert can arrive up to 15 minutes late and uses the plain reason ("Leak sensor is detecting water."). Use it on phones without the companion app; on phones with both, you'd get each alert twice.
 
+## Emergencies
+
+With smoke, gas, carbon monoxide, a water leak, or someone calling for help, a wall display turns red with what's wrong, where and what to do. It sounds the alarm, says it at the device's full volume, and listens for your answer: "we're okay", "we need help" or "false alarm", or press a button. It opens over whatever Lena shows, repeats until someone answers, and then puts the volume back. A timer or alarm that's ringing then rings again ten minutes later. A rehearsal looks the same in blue.
+
+There's nothing to set in the app. What sets it off, which lights and speakers join in, how the phones ring and how to rehearse it are in [Emergencies](../home-assistant/Integration.md#emergencies). It's an extra on top of your real alarms, never a replacement: a display with its screen off, or with another app in front, stays quiet.
+
 ## Share to Lena
 
 Share text or a link from any app and pick **Ask Lena**. It goes into the sheet's text box so you can add what you want ("Summarise this", "Is this right?") before sending. Nothing is sent until you tap send.

@@ -44,6 +44,10 @@ from .const import (
     CONF_COMFORT_COVERS,
     CONF_CURIOUS,
     CONF_DUTIES,
+    CONF_EMERGENCIES,
+    CONF_EMERGENCY_LIGHTS,
+    CONF_EMERGENCY_SENSORS,
+    CONF_EMERGENCY_SPEAKERS,
     CONF_EMPTY_HOURS,
     CONF_ENTRANCES,
     CONF_FOLLOW_UP_LISTEN,
@@ -377,6 +381,24 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                         probatio.Optional(CONF_NEVER_TOUCH, description=default(CONF_NEVER_TOUCH)): EntitySelector(
                             EntitySelectorConfig(domain=sorted(brain.TAKE_OVER_DOMAINS), multiple=True)
                         ),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+            # Smoke, gas, a leak, someone calling for help: what she does then.
+            probatio.Required("emergencies"): section(
+                probatio.Schema(
+                    {
+                        switch(CONF_EMERGENCIES): BooleanSelector(),
+                        probatio.Optional(
+                            CONF_EMERGENCY_SENSORS, description=default(CONF_EMERGENCY_SENSORS)
+                        ): EntitySelector(EntitySelectorConfig(domain="binary_sensor", multiple=True)),
+                        probatio.Optional(
+                            CONF_EMERGENCY_LIGHTS, description=default(CONF_EMERGENCY_LIGHTS)
+                        ): EntitySelector(EntitySelectorConfig(domain="light", multiple=True)),
+                        probatio.Optional(
+                            CONF_EMERGENCY_SPEAKERS, description=default(CONF_EMERGENCY_SPEAKERS)
+                        ): EntitySelector(EntitySelectorConfig(domain="media_player", multiple=True)),
                     }
                 ),
                 {"collapsed": True},

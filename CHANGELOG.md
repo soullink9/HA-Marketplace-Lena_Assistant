@@ -4,7 +4,7 @@ Everything in this repository (the Android app and the Home Assistant integratio
 
 ## [Unreleased]
 
-Talking to Lena is a conversation: quicker answers, and you can cut in. She speaks in time or not at all, keeps promises, knows whose turn it is, asks on your phone, is gentler on a bad day, and starts thinking for herself. **Update the integration and the app.**
+Talking to Lena is a conversation: quicker answers, and you can cut in. She speaks in time or not at all, keeps promises, knows whose turn it is, asks on your phone, is gentler on a bad day, takes charge in an emergency, and starts thinking for herself. **Update the integration and the app.**
 
 - **She answers sooner when you talk to her.** What you say out loud is now answered without the model thinking first; what you type, her alerts and her memory still get the thinking, and your llama.cpp server's own setting isn't touched. It's a second agent, **Lena Talking**, which uses everything your Lena agent has. The app picks it by itself; for a Home Assistant Voice device, choose it as the conversation agent of its assistant ([Quick answers](docs/home-assistant/Integration.md#quick-answers)). If her spoken answers get worse with your model, turn off **Configure → Her voice assistant → Answer quickly when spoken to**.
 - **She notices sooner that you've finished talking,** after about a second instead of up to a second and a half. With **Hearing you: On this phone**, she waits longer when you stop in the middle of a sentence ("turn off the…").
@@ -22,6 +22,11 @@ Talking to Lena is a conversation: quicker answers, and you can cut in. She spea
 - **It stays in the house.** The display works out what a voice is like by itself and drops the recording; Home Assistant keeps the numbers until you have them forgotten, and turning the setting off deletes them all.
 - **She doesn't guess.** A few words are often too short to tell, and then she talks to the household, as before. A voice is never proof of who someone is, so it opens and unlocks nothing.
 - **"What are my reminders?"** says who asked for each one, when she knows.
+- **She takes charge in an emergency.** Smoke, gas, carbon monoxide, a water leak, or someone calling for help: every wall display fills its screen and says at full volume what's wrong, where and what to do, the lights go to full for the way out, what's playing pauses, and the phones you chose for alerts ring until someone answers. It goes to every room, bedrooms at night too, and doesn't wait for her model. **She's an extra on top of your real alarms, never a replacement, and she can't call emergency services** ([Emergencies](docs/home-assistant/Integration.md#emergencies)).
+- **It starts at once.** Smoke or a leak used to be a worry like any other: two minutes to be sure, up to 45 seconds to find her words, then one ordinary notification. The smoke, gas, carbon monoxide and water sensors under **Things that worry her** now skip all that; add others under **Configure → Emergencies**, or switch it off there.
+- **"We're okay", "we need help", "false alarm".** Answer by voice, on a display or on your phone. Someone who's out quiets only the phones, so nobody at home sleeps through it. "Hey Lena, help!" calls everyone to the room you're in.
+- **She keeps her hands off** locks, doors, the garage and valves, and switches nothing at all with gas about. Your own automation can act on the new `lena_emergency` event.
+- **Rehearse it** with the action **Lena: Rehearse an emergency**: all of it for real, called a rehearsal each time, and afterwards a list of who was reached and what's missing. Do it once with your phones on silent: each phone has to allow this once ([Calling the phones](docs/home-assistant/Integration.md#calling-the-phones)).
 - **Releases are named with a lowercase v** (`v2026.12.23`), like their tags.
 
 ### What to update

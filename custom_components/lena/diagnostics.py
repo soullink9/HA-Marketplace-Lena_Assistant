@@ -56,6 +56,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: LenaCon
         "promises_waiting": len(core.promises.items),
         "chores": len(core.chores.items),
         "phone_asks_waiting": len(core.asks.waiting),
+        "emergency_sensors": len(core.emergency.sensors()),
+        "emergency_now": core.emergency.incident is not None,
         "thinking": core.thinking.mode,
         "ideas_today": core.thinking.ideas_today(),
         "displays": len(displays(hass, entry.entry_id)),

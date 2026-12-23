@@ -151,6 +151,7 @@ async def test_llm_api_prompt_and_tools(hass: HomeAssistant) -> None:
         "make_promise",
         "household_chores",
         "taken_over_tasks",
+        "emergency",
     }
     # Only hers: Assist's house tools come from Assist itself, ticked beside her, and nothing is sent twice.
     assert len(api.tools) == len(hers)
@@ -469,9 +470,11 @@ async def _leak(hass: HomeAssistant, state: str) -> None:
 
 
 async def test_alerts_plain(hass: HomeAssistant) -> None:
-    """Without an agent, the phones get the plain reason, then an all-clear."""
+    """Without an agent, the phones get the plain reason, then an all-clear. (With her taking charge in emergencies
+    switched off, a leak is a worry like any other.)
+    """
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
-    await setup(hass, options=dict(OPTIONS, alert_phones=["notify.mobile_app_pixel"]))
+    await setup(hass, options=dict(OPTIONS, alert_phones=["notify.mobile_app_pixel"], emergencies_on=False))
     await _leak(hass, "on")
     assert len(calls) == 1
     assert calls[0].data["title"] == "Lena"
@@ -487,7 +490,11 @@ async def test_alerts_in_her_words_and_no_all_clear(hass: HomeAssistant) -> None
     """With an agent, the alert is in her words, and with the all-clear off only the alert is sent."""
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
     options = dict(
-        OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False
+        OPTIONS,
+        alert_phones=["notify.mobile_app_pixel"],
+        alert_agent="conversation.lena",
+        alert_all_clear=False,
+        emergencies_on=False,
     )
     hass.states.async_set("conversation.lena", "unknown", {"supported_features": 0})  # no house control
     await setup(hass, options=options)
@@ -521,7 +528,11 @@ async def test_alert_agent_with_house_control_not_used(hass: HomeAssistant) -> N
 
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
     options = dict(
-        OPTIONS, alert_phones=["notify.mobile_app_pixel"], alert_agent="conversation.lena", alert_all_clear=False
+        OPTIONS,
+        alert_phones=["notify.mobile_app_pixel"],
+        alert_agent="conversation.lena",
+        alert_all_clear=False,
+        emergencies_on=False,
     )
     hass.states.async_set("conversation.lena", "unknown", {"supported_features": 1})  # CONTROL
     await setup(hass, options=options)

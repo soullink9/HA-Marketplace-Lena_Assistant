@@ -72,6 +72,7 @@ Settings → Devices & services → Lena → **Configure**:
 - **Things that worry her:** problem sensors like leaks, smoke or a door left open, locks left unlocked or jammed, and covers such as a garage door left open, each after two minutes. She's worried until they clear (off, locked, closed), then relieved. With people working on the house coming and going, **Snooze** on a display's red banner (or the `lena.snooze_worries` action) puts a worry off for up to 8 hours. A lock that's fine unlocked while someone's home belongs under **Check these when everyone leaves** instead.
 - **Her day:** when she wakes up and winds down.
 - **Alerts:** the phones she tells when something worries her (they need the Home Assistant companion app), and your Lena agent, so she writes each alert herself. Tapping an alert opens the Lena app, listening. See [House alerts](../app/How-It-Works.md#house-alerts).
+- **Emergencies:** what she does with smoke, gas, carbon monoxide, a water leak or someone calling for help, on from the start as an extra beside your real alarms. Rehearse it once: [Emergencies](Integration.md#emergencies).
 - **How quickly her feelings move:** the defaults are a good start. See [Her feelings](../personality/Moods.md).
 - **Her memory:** how often she tidies it (every 7 days by default; 0 never) and with which AI Task. See [Memory](Memory.md).
 

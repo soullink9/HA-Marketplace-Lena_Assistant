@@ -50,8 +50,16 @@ Home Assistant's log says "Lena didn't tidy her memory: Her model didn't answer:
 ## Alerts don't arrive
 
 - The phone must appear under **Tell these phones when she's worried**; it does once the Home Assistant companion app is signed in on it. Test it from Developer tools → Actions with `notify.mobile_app_…`.
-- The sensor has to stay on for two minutes before she worries, so a quick blip doesn't wake anyone.
+- The sensor has to stay on for two minutes before she worries, so a quick blip doesn't wake anyone. Smoke, gas, carbon monoxide and water don't wait ([Emergencies](Integration.md#emergencies)).
 - Alerts that arrive with the plain reason instead of her words: check the agent under **Write alerts in her words with** answers in Developer tools → Actions → `conversation.process`.
+
+## A phone or display stays quiet in an emergency
+
+Run **Lena: Rehearse an emergency** and read the notification afterwards: it says who was reached and what's missing.
+
+- **A phone gets it without a sound:** allow critical notifications (iPhone), or let the Home Assistant app's **alarm_stream** category override Do not disturb and check the alarm volume (Android). See [Calling the phones](Integration.md#calling-the-phones).
+- **A display said nothing:** its screen was off, or another app was in front. As the tablet's home screen, Lena stays in front.
+- **A sensor does nothing:** it has to be under **Things that worry her** with the right device class, or under **More emergency sensors**, and it counts only once it has been off.
 
 ## A display shows unavailable
 

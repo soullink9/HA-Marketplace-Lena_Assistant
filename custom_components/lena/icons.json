@@ -92,6 +92,15 @@
     },
     "remember": {
       "service": "mdi:head-heart-outline"
+    },
+    "call_for_help": {
+      "service": "mdi:hand-wave"
+    },
+    "answer_emergency": {
+      "service": "mdi:check-decagram"
+    },
+    "rehearse_emergency": {
+      "service": "mdi:bullhorn"
     }
   }
 }

@@ -70,12 +70,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
 import kotlin.random.Random
@@ -377,6 +379,8 @@ class LenaDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             val w = WakeListener(this, onHeard = ::onTalk, onSilenced = { listening.value = Listening.BLOCKED }).also { wake = it }
             listening.value = if (w.start()) Listening.ON else Listening.OFF
         }
+        // A screen saver is no activity, so it asks about emergencies itself (Emergencies.followScreens).
+        lifecycleScope.launch { DisplaySync.watchEmergencies(this@LenaDream) }
     }
 
     /**

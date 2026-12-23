@@ -313,8 +313,11 @@ class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
     "phase", "photo"}: a display reports what it has and what it's doing (and the photo its slideshow shows, as
     its address on Home Assistant), and collects what it's been asked to do.
-    Answers {"boot", "seq", "commands": [...], "quiet", "voices"}: quiet is true while it's a bedroom at night,
-    voices while it's a wall display that should say whose voice it hears (speaker.py).
+    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency"}: quiet is true while it's a bedroom
+    at night, voices while it's a wall display that should say whose voice it hears (speaker.py), and emergency is
+    what a wall display fills its screen with and says in one (emergency.py), else null.
+    With "only": "emergency" it reports nothing and collects nothing, and gets just that last one: a wall display
+    asks so from a screen that can't do the rest now (a camera's picture, a conversation, what's ringing).
     """
 
     url = "/api/lena/display/sync"
@@ -337,6 +340,9 @@ class LenaSyncView(HomeAssistantView):
         device = next((d for d in displays(hass, core.entry.entry_id) if display_id_of(d) == display_id), None)
         if device is None:
             return self.json_message("Not a registered display: register first", status_code=404)
+        emergency = core.emergency.for_display(device.id) if body.get("wall") is True else None
+        if body.get("only") == "emergency":
+            return self.json({"emergency": emergency})
         countdowns = [
             {
                 "kind": str(c.get("kind", "timer")).lower(),
@@ -373,5 +379,6 @@ class LenaSyncView(HomeAssistantView):
                 "commands": commands,
                 "quiet": core.quiet(device.id),
                 "voices": core.voices.listening and core.hub.shared(device.id),
+                "emergency": emergency,
             }
         )

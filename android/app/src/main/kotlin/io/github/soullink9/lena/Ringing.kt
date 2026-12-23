@@ -16,6 +16,7 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -74,6 +75,10 @@ object Ringing {
 
     /** How long it may ring before it stops by itself (a reminder's notice: a minute). */
     fun maxRingMs(item: Countdown?): Long = if (item?.kind == CountdownKind.REMINDER) REMINDER_MS else MAX_RING_MS
+
+    /** The sound alarms ring with on this device, or its notification sound where it has none. */
+    fun sound(c: Context): Uri? = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM)
+        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
     /** One short chime, before a reminder is said. */
     fun chime(c: Context) {
@@ -156,12 +161,13 @@ object Ringing {
 
     /**
      * Follows Lena's screens (set up in [LenaApp]). While something rings, any of them that comes up brings
-     * the ringing screen, so opening Lena is always a way to stop it; not the sheet, where saying "stop" does.
+     * the ringing screen, so opening Lena is always a way to stop it; not the sheet, where saying "stop" does, nor an
+     * emergency, which puts it off for ten minutes ([Emergencies]).
      */
     fun followScreens(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                if (ringing.value != null && activity !is RingActivity && activity !is AskActivity) showScreen(activity)
+                if (ringing.value != null && activity !is RingActivity && activity !is AskActivity && activity !is EmergencyActivity) showScreen(activity)
             }
             override fun onActivityResumed(activity: Activity) {
                 front = WeakReference(activity)
@@ -276,15 +282,13 @@ class RingService : Service() {
     /** The alarm sound on a loop, at the alarm volume. */
     private fun play() {
         if (player != null) return
-        val sound = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         player = runCatching {
             MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
                 )
-                setDataSource(this@RingService, sound)
+                setDataSource(this@RingService, checkNotNull(Ringing.sound(this@RingService)) { "This device has no sounds" })
                 isLooping = true
                 prepare()
                 start()

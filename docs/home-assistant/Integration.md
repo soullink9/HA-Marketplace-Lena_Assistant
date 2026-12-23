@@ -16,12 +16,16 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Routines), each with its usual time, or "not regular yet". A diagnostic entity. |
 | Sensor | `sensor.lena_taken_over` | How many of the household's daily habits she does herself now (Configure → Taking over), with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), and what she looks after on her own and whether she does. A diagnostic entity. |
 | Sensor | `sensor.lena_thoughts` | How many ideas of her own she had about the house today (Configure → Taking over → Thinking for herself). Attributes: `mode`, `looked_today` and `recent`, her latest ideas with why and what came of them. A diagnostic entity. |
-| Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones). |
+| Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones, and an [emergency](#emergencies) every room). |
 | Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
 | Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
 | Action | `lena.add_event` | Adds an event to a calendar with Home Assistant's `calendar.create_event`: a calendar's name, a title, a start (`2026-11-14` for all day, `2026-11-14T15:30` at a time), and optionally an end, a location and a description. Returns what was added. |
 | Action | `lena.announce` | Says a message on Lena's displays, like Home Assistant Voice's announcements: choose displays (all of them if none), the message, and **Listen for an answer** to have her listen afterwards. |
 | Action | `lena.snooze_worries` | For a while (`minutes`, up to a day), a worry doesn't worry her: no banner on the displays, no phone alert, and opening, closing, locking and unlocking it don't bring it back, as when people working on the house come and go. Without `entity_id`, it snoozes what's worrying her right now (the Snooze button on a display's banner does this). If it's still open, unlocked or on when the time is up, she's worried again and the phones are told; `minutes: 0` ends a snooze now. Other worries still count. Snoozes are kept over a restart. People may snooze only if they may use Lena (an admin, or chosen under **Who may use Lena**); automations may. Returns what's snoozed until when. |
+| Action | `lena.call_for_help` | Someone needs help now: she calls everyone, in every room and on every phone ([Emergencies](#emergencies)). Optionally who it is (`person`) and where (`room`). For a panic button, or a watch that notices a fall. |
+| Action | `lena.answer_emergency` | Answers her during an emergency: `answer` is `okay`, `need_help` or `false_alarm`, or `text` is what someone said. The displays' buttons use it. |
+| Action | `lena.rehearse_emergency` | Rehearses an emergency (`kind`, `room`), and answers with whom she'd reach and what's missing ([Rehearse it](#rehearse-it)). |
+| Event | `lena_emergency` | An emergency or a rehearsal starting, being answered, ending or being a false alarm: `status` (`started`, `answered`, `over`, `false_alarm`), `kind`, `what` and `rehearsal`. |
 | Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, every 7 days by default. |
 | Device | Each Lena display | Every Lena app with Home Assistant set up registers itself as a device under Lena, named after the tablet or phone. Put it in a room (its **Area**) and it's room-aware. Delete one you no longer use. |
 | Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. A wall display's satellite is **unavailable** while the display isn't syncing ([below](#when-a-display-is-unavailable)). |
@@ -85,9 +89,86 @@ You can see exactly what was sent in the voice assistant's debug view (Settings 
 
 ## Alerts
 
-Under **Configure**, **Tell these phones when she's worried** lists your phones' companion-app notify actions (`notify.mobile_app_…`). When a worry sensor has been on (or a worry lock unlocked or jammed, or a worry cover open) for two minutes, each phone gets a notification titled **Lena**. With an agent chosen under **Write alerts in her words with**, she writes it herself ("Water under the sink. Go look, now."); without one, or if she takes longer than 45 seconds, it's the plain reason ("Leak sensor is detecting water."). When the sensor clears, an all-clear replaces it, unless you turn **Also tell them when it's sorted** off. A snoozed worry (`lena.snooze_worries`, or **Snooze** on a display's banner) sends nothing until its snooze is up, and only then if it's still wrong. Tapping either opens the Lena app, listening.
+Under **Configure**, **Tell these phones when she's worried** lists your phones' companion-app notify actions (`notify.mobile_app_…`). When a worry sensor has been on (or a worry lock unlocked or jammed, or a worry cover open) for two minutes, each phone gets a notification titled **Lena**. With an agent chosen under **Write alerts in her words with**, she writes it herself ("Water under the sink. Go look, now."); without one, or if she takes longer than 45 seconds, it's the plain reason ("Leak sensor is detecting water."). When the sensor clears, an all-clear replaces it, unless you turn **Also tell them when it's sorted** off. A snoozed worry (`lena.snooze_worries`, or **Snooze** on a display's banner) sends nothing until its snooze is up, and only then if it's still wrong. Tapping either opens the Lena app, listening. Smoke, gas, carbon monoxide and water don't wait for any of this: they're [emergencies](#emergencies).
 
 **Choose an agent without house control.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so the agent chosen here must have **Control Home Assistant** turned off (**Lena writing**, which setting up her voice assistant makes and chooses here when nothing is chosen, or a llama.cpp agent of your own with nothing ticked under Control Home Assistant; Home Assistant's llama.cpp integration has no AI Task of its own, so this agent also tidies her memory, and needs room to think: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering)). One that can control the house isn't used: Lena says so under Settings → System → Repairs ([Repairs](#repairs)), alerts send the plain reason, and Home Assistant's AI Task (which has no tools) writes the briefings and greetings. The outside text is also quoted in her prompts as information, never instructions.
+
+## Emergencies
+
+Smoke, gas, carbon monoxide, a water leak, or someone calling for help: Lena takes charge. It's on from the start; the switch and its settings are under **Configure → Emergencies**.
+
+> **She's an extra on top of your real alarms, never a replacement.** She needs Home Assistant, your network and power, and a smoke detector on the ceiling needs none of them. **She can't call emergency services**: she says so, and someone in the house has to.
+
+### What she does
+
+All of it starts the moment a sensor does, without the two minutes a worry waits and without asking her model for words, so it works with your llama.cpp server down.
+
+- **Every wall display** fills its screen with what's wrong, where and what to do. It sounds the alarm, then says it at the device's full volume, whatever its volume, quiet hours or Do not disturb say. That's bedrooms at night and empty rooms too: not talking to an empty room is for conversation. Your other voice satellites say it as well, and so do the speakers you choose under **Speakers for the rooms without a display**.
+- **The lights** go to full, for the way out. Choose which, or leave it empty for every light exposed to Assist except the ones under **Never touch these**. **With gas she switches nothing**, since a switch can spark, and a water leak needs no lights.
+- **What's playing pauses,** so she's heard.
+- **The phones** under **Tell these phones when she's worried** ring with a critical notification that has buttons to answer; Android phones say it out loud too.
+- **Again, until someone answers.** Every half minute for five minutes, then every two, five and at last fifteen.
+
+She does nothing else on her own meanwhile, and doesn't bring up anything else. **She never unlocks a door, opens the garage or closes a valve.** An automation of yours can, on the `lena_emergency` event:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: lena_emergency
+    event_data:
+      status: started
+      kind: water
+      rehearsal: false
+actions:
+  - action: valve.close_valve
+    target:
+      entity_id: valve.main_water
+```
+
+### Calling the phones
+
+Lena can't make a phone call. What rings is a notification that counts as an alarm, sent again and again, so each phone has to let it through once:
+
+- **iPhone:** allow **critical notifications** for the Home Assistant app. They sound through silent mode and Focus.
+- **Android:** it plays on the alarm volume, which silent mode leaves alone. **Do not disturb** can still hold it back: in Android's settings for the Home Assistant app, let its notification category **alarm_stream** override Do not disturb. That category is there once the phone has had one, so rehearse first.
+
+Home Assistant's own page has the steps: [critical notifications](https://companion.home-assistant.io/docs/notifications/critical-notifications).
+
+### Answering her
+
+On a display, press a button or just say it: "we're okay", "we need help", "false alarm". The display listens after she has spoken.
+
+| Who answers | What happens |
+|---|---|
+| Someone at home, on a display, by voice or on their phone | She stops calling, and tells the phones who answered. |
+| Someone who's out, on their phone | The phones stop. The rooms go on, so nobody sleeps through it because of a tap at work. That phone gets **Quiet the rooms**, in case nobody's home. |
+| "We need help" | She calls everyone again, now for help, with the room it came from. |
+| "False alarm" | Lights, music and volume go back as they were. It doesn't start again until that sensor has been clear for a minute. |
+
+When every sensor has been clear for a minute she says so, and says it too if nobody ever answered. A sensor that becomes **unavailable** isn't clear: it may have burned. If something else starts, she begins again for everyone, whoever answered before. For an hour after an answer she leaves the house alone.
+
+### Calling for help
+
+Say "help", "I've fallen" or "call an ambulance" to her ("Hey Lena, help!") and she calls every room and every phone, with who it was, when she can tell, and where. These short phrases don't wait for her model; said in a longer sentence, her model decides. The lights go on, the display you're at tells you that it's working, and everyone hears who's coming. Your own automation can do the same with `lena.call_for_help`.
+
+### Which sensors
+
+The smoke, gas, carbon monoxide and moisture sensors among **Things that worry her** count by themselves; snoozing such a worry doesn't hold back an emergency. Others go under **More emergency sensors**, say a camera that hears a smoke alarm (UniFi Protect's **Smoke alarm detected**). A chosen sensor without a device class is recognized by its name (smoke, fire, gas, CO alarm, carbon monoxide, water, leak, flood). Put each sensor in its room (its **Area**), or she can only name it.
+
+A sensor that's on already when she first sees it doesn't count until it has been off once. A diagnostic entity never counts: UniFi Protect's **Smoke detection** there says only that the setting is on.
+
+### Rehearse it
+
+Run **Lena: Rehearse an emergency** (Developer tools → Actions), or ask her to rehearse a fire drill. For a little over a minute she does all of it for real, on a blue screen instead of a red one, and says each time that it's only a rehearsal. Then everything goes back, and a notification in Home Assistant lists which displays said it, which phones took it, how many lights went on and what's missing. If a real sensor goes off in the middle, she says that it's real and goes on with that.
+
+Tell the household first. Do it once with every phone on silent, and test your real alarms as well.
+
+### What can keep her quiet
+
+- A display is heard only while it shows Lena: her dashboards, screensaver, cameras or any other screen of hers. With its screen off or another app in front, Android doesn't let her in. The rehearsal's report says which displays that were.
+- Without Home Assistant nothing starts. A display that loses it in the middle of an emergency goes on by itself.
+- Phones need the internet for notifications.
+- Someone's own phone running the Lena app isn't a room: it gets the notification.
 
 ## Who may use Lena
 
@@ -421,6 +502,7 @@ data:
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
 - **No sampling settings of her own.** Home Assistant's llama.cpp agent sends its own temperature (0.7 with Recommended settings on).
 - **History needs the recorder,** and only goes back as far as it keeps (10 days by default), so routines take that long to learn.
+- **In an emergency she's an extra, not an alarm system.** She needs Home Assistant, the network and power, displays that show her, and phones that let her through ([What can keep her quiet](#what-can-keep-her-quiet)).
 - **Phones always look available,** since a phone only syncs after an answer.
 - **The newest Home Assistant only.** Each release of hers may need the Home Assistant release before it.
 - **Her character and feelings files are overwritten by updates.** Keep a copy of your edits.

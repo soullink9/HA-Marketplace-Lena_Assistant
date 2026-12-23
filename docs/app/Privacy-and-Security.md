@@ -102,6 +102,8 @@ The sheet records what you say only while it shows "Listening…". While she thi
 
 **Who's talking** (off unless it's turned on in the Lena integration, and then only for people who taught her their voice): on a wall display, the device also keeps what you ask, from her name on, in memory, works out a voiceprint from it by itself when you stop talking, and drops the sound. The voiceprint, a few hundred numbers that can't be turned back into speech, goes to your Home Assistant with the question and nowhere else. Reading sentences to teach her your voice works the same way: the recordings never leave the device. Home Assistant keeps the voiceprints of the people who taught her in its private storage until they're forgotten there. A recognized voice allows nothing: it isn't proof of who someone is ([Who's talking](../home-assistant/Integration.md#whos-talking)).
 
+**In an emergency** a wall display listens for an answer after she has spoken, until someone at home answers or it's over, and shows "Listening" while it does. What it hears goes the same way as in the sheet, and the Lena integration only checks it for an answer.
+
 Android blocks apps from listening while they're in the background, and shows its privacy indicator whenever the microphone is in use.
 
 ## Certificates

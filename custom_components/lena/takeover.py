@@ -33,6 +33,7 @@ from homeassistant.components import persistent_notification
 from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.const import ATTR_ENTITY_ID, EVENT_STATE_CHANGED, STATE_HOME
 from homeassistant.core import CALLBACK_TYPE, Context, Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
@@ -67,17 +68,23 @@ class Deed:
     someone in the house did (here, and in duties.py), and Home Assistant's Activity shows it as hers.
     """
 
-    def __init__(self, takeover: TakeOver, message: str) -> None:
-        """[message]: what she's doing and why, as Activity shows it after her name."""
+    def __init__(self, takeover: TakeOver, message: str, in_emergency: bool = False) -> None:
+        """[message]: what she's doing and why, as Activity shows it after her name. [in_emergency]: it's part of
+        taking charge in one (emergency.py); anything else of hers holds off then.
+        """
         self._takeover = takeover
         self._message = message
+        self._in_emergency = in_emergency
         self._context: Context | None = None
 
     async def act(self, domain: str, service: str, data: dict[str, Any], blocking: bool = True) -> None:
         """Calls an action as herself. The first one fires EVENT_ACTED: only a deed that does something is
-        shown, and Activity goes by the first event with the context (logbook.py).
+        shown, and Activity goes by the first event with the context (logbook.py). Raises HomeAssistantError
+        during an emergency: nobody needs the lights dimmed then, and with a gas leak nothing should switch.
         """
         hass = self._takeover.hass
+        if self._takeover.core.emergency.holding and not self._in_emergency:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="hands_off_in_emergency")
         if self._context is None:
             self._context = Context()
             self._takeover.remember_mine(self._context)
@@ -442,9 +449,9 @@ class TakeOver:
         deed = self.deed(f"doing your usual: {self.words(key)} {brain.task_when(task['groups'])}")
         await deed.act(domain, service, data)
 
-    def deed(self, message: str) -> Deed:
+    def deed(self, message: str, in_emergency: bool = False) -> Deed:
         """Something she's about to do on her own; [message] says what and why, for Activity."""
-        return Deed(self, message)
+        return Deed(self, message, in_emergency)
 
     def remember_mine(self, context: Context) -> None:
         """What changes with this context is her doing."""

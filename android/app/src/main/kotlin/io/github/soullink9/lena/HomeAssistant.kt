@@ -487,6 +487,19 @@ class HomeAssistant(
     suspend fun syncDisplay(body: JSONObject): JSONObject =
         JSONObject(call("POST", "/api/lena/display/sync", body, readTimeoutMs = 15_000))
 
+    /**
+     * Someone's answer during an emergency (lena.answer_emergency), from this display ([deviceId]): a button's
+     * [answer], or what was [said], which the integration may not take for one. Returns what she says back, or null
+     * when it was no answer.
+     */
+    suspend fun answerEmergency(deviceId: String, answer: String? = null, said: String? = null): String? {
+        val body = JSONObject().put("device_id", deviceId)
+        if (answer != null) body.put("answer", answer)
+        if (said != null) body.put("text", said)
+        val r = JSONObject(call("POST", "/api/services/lena/answer_emergency?return_response", body, readTimeoutMs = 15_000))
+        return r.optJSONObject("service_response")?.takeIf { it.optBoolean("understood") }?.optString("reply")
+    }
+
     /** What she says first ([briefing]), and whether to listen for an answer after it. */
     data class SpeaksFirst(val text: String, val listen: Boolean)
 

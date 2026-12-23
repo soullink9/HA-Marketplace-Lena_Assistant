@@ -789,6 +789,23 @@ suspend fun <T> withSpeechFocus(context: Context, block: suspend () -> T): T {
 }
 
 /**
+ * An emergency's own way of being heard ([EmergencyActivity]): everything else on this device stops, and it's as loud
+ * as this device goes, whatever the settings or the hour say. Always here, also when she speaks through a speaker.
+ */
+suspend fun <T> withEmergencyFocus(context: Context, block: suspend () -> T): T {
+    val audio = context.getSystemService(AudioManager::class.java)
+    val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+        .setAudioAttributes(speechAttributes)
+        .build()
+    audio.requestAudioFocus(request)
+    try {
+        return Loudness.atFullVolume(context) { block() }
+    } finally {
+        audio.abandonAudioFocusRequest(request)
+    }
+}
+
+/**
  * Lena's voice on a speaker in Home Assistant (Settings → Connections → Home Assistant → Speak through):
  * everything she says is sent to Home Assistant's text-to-speech (tts.speak, with the voice chosen there)
  * on that media player. It returns once the speaker has finished, so listening afterwards still works.

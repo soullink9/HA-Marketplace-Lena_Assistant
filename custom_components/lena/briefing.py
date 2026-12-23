@@ -230,6 +230,8 @@ class Briefings:
         An app that can't [listens] itself (before this version) gets a line to listen after through the
         display's announcement, and "" here.
         """
+        if core.emergency.holding:
+            return "", False  # nothing else matters now
         # Motion isn't always a person: when the room's camera tells people apart, she waits a moment for it to
         # see one, and says nothing to a pet or an empty room (seeing.py).
         if not await core.seeing.someone_there(device.area_id):

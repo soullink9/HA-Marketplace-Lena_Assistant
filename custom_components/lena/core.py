@@ -66,6 +66,7 @@ from .const import (
     SIGNAL_UPDATED,
 )
 from .duties import Duties
+from .emergency import Emergency
 from .hub import Hub
 from .promises import Promises
 from .replies import as_dict, as_str
@@ -163,6 +164,7 @@ class LenaCore:
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
         self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
         self.chores = Chores(hass, self)  # who did which chore, and whose turn it is
+        self.emergency = Emergency(hass, self)  # smoke, gas, a leak, someone calling for help: she takes charge
         self.asks = Asks(hass, self)  # what she's asked on the phones, with Yes and Leave it
         self.thinking = Thinking(hass, self)  # her own ideas about the house
         self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
@@ -693,6 +695,8 @@ class LenaCore:
             right_now += "\n" + line
         still = brain.afterglow_line(self.glows, now) if with_reasons else ""
         parts = [right_now]
+        if emergency := self.emergency.context():
+            parts.insert(0, emergency)  # before anything else
         if seen := self.seeing.context():
             parts.append(seen)
         parts.append(brain.describe(self.feelings, self.catalog, with_reasons, still))
@@ -1096,7 +1100,9 @@ class LenaCore:
     @callback
     def _on_worry(self, event: Event[EventStateChangedData]) -> None:
         """A worry sensor (or lock, or cover) changed. Turning on, unlocking or opening only counts after
-        two minutes (a door opened and shut again isn't a worry); clearing counts at once.
+        two minutes (a door opened and shut again isn't a worry); clearing counts at once. Smoke, gas, carbon
+        monoxide and water don't wait: she takes charge of those (emergency.py), which tells the phones too, so
+        here they only worry her.
         """
         new, old, entity_id = event.data["new_state"], event.data["old_state"], event.data["entity_id"]
         if new is None or (old is not None and old.state == new.state):
@@ -1104,9 +1110,13 @@ class LenaCore:
         key = f"worry:{entity_id}"
         if cancel := self._timers.pop(key, None):
             cancel()
+        emergency = self.emergency.covers(entity_id)
         if brain.worrying(entity_id, new.state):
             if self.snoozed(entity_id):
                 return  # snoozed: coming and going doesn't worry her until it's over
+            if emergency:
+                self._worry_now(entity_id, tell_phones=False)
+                return
 
             @callback
             def still_on(now: datetime) -> None:
@@ -1120,18 +1130,18 @@ class LenaCore:
         elif brain.worry_clear(entity_id, new.state):
             change = brain.worry_cleared(self.feelings, self.catalog, new.name, self._worries_on())
             self.apply(change, "worry cleared")
-            if change.moment and change.moment != brain.NOTHING:
+            if change.moment and change.moment != brain.NOTHING and not emergency:
                 self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
 
     @callback
-    def _worry_now(self, entity_id: str) -> None:
+    def _worry_now(self, entity_id: str, tell_phones: bool = True) -> None:
         """She's worried about this sensor (lock, cover), and the phones are told."""
         state = self.hass.states.get(entity_id)
         if state is None:
             return
         change = brain.worried(self.catalog, state.name, state.attributes.get("device_class"), entity_id, state.state)
         self.apply(change, "worry")
-        if change.moment:
+        if change.moment and tell_phones:
             self.hass.async_create_task(self.alert(change.moment, change.moment_reason))
 
     @callback
@@ -1208,7 +1218,12 @@ class LenaCore:
         return [p.removeprefix("notify.") for p in self.opt(CONF_ALERT_PHONES) or [] if p.startswith("notify.")]
 
     async def notify_phones(
-        self, phones: list[str], message: str, tag: str, extra: dict[str, Any] | None = None
+        self,
+        phones: list[str],
+        message: str,
+        tag: str,
+        extra: dict[str, Any] | None = None,
+        title: str = "Lena",
     ) -> list[str]:
         """Sends a notification from her to these phones (names of notify actions) and returns the ones that took
         it. [tag] makes a later one replace it; [extra] is more of the companion app's data (buttons). Tapping
@@ -1228,7 +1243,7 @@ class LenaCore:
             }
             try:
                 await self.hass.services.async_call(
-                    "notify", phone, {"title": "Lena", "message": message, "data": data}, blocking=True
+                    "notify", phone, {"title": title, "message": message, "data": data}, blocking=True
                 )
             except Exception as err:  # noqa: BLE001 - one phone that can't be reached doesn't stop the rest
                 _LOGGER.warning("Couldn't notify %s: %s", phone, err)
