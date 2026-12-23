@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val next = when {
+            Watch.isWatch(this) -> WatchActivity.intent(this)
             intent?.action == ACTION_SETTINGS || HomeAssistant.from(this) == null ->
                 Intent(this, SettingsActivity::class.java)
             intent?.action == ACTION_NEW_CHAT -> AskActivity.intent(this)

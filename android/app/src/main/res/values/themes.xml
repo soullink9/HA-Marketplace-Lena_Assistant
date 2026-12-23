@@ -13,4 +13,10 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
     </style>
+
+    <!-- A watch's screen (WatchActivity): always dark, and swiped away to the right as every watch app is. -->
+    <style name="Lena.Watch" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSwipeToDismiss">true</item>
+    </style>
 </resources>

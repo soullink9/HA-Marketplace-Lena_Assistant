@@ -3,11 +3,13 @@ package io.github.soullink9.lena
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +26,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runBlocking
@@ -89,13 +95,35 @@ class PhoneSetupActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { LenaTheme { Screen() } }
+        // A watch is usually on its phone's Bluetooth, where the phone can't open its page: it needs Wi-Fi meanwhile.
+        if (watch) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) // its screen sleeps after seconds
+        if (watch) lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { Watch.onWifi(this@PhoneSetupActivity) { runOnUiThread { onWifi(it) } } }
+        }
     }
 
-    /** Serves the page while the screen shows. */
+    private val watch by lazy { Watch.isWatch(this) }
+
     override fun onStart() {
         super.onStart()
+        if (!watch) serve(PairingServer.localAddress())
+    }
+
+    /** The watch's Wi-Fi came up at [address], or went (null): the page is only ever on an address the phone can open. */
+    private fun onWifi(address: String?) {
+        if (address == servedAt || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        server?.close()
+        server = null
+        serve(address)
+    }
+
+    /** Where the page is served now. */
+    private var servedAt: String? = null
+
+    /** Serves the page while the screen shows, at [host]; null: not on a network. */
+    private fun serve(host: String?) {
         if (state is State.Saved) return
-        val host = PairingServer.localAddress()
+        servedAt = host
         if (host == null) {
             state = State.NoNetwork
             return
@@ -110,6 +138,7 @@ class PhoneSetupActivity : ComponentActivity() {
     override fun onStop() {
         server?.close()
         server = null
+        servedAt = null
         // A change waiting for OK isn't saved once the screen goes.
         confirm?.answer?.invoke(PairingServer.Outcome("refused", "The screen was closed, so nothing was saved."))
         confirm = null
@@ -256,7 +285,6 @@ class PhoneSetupActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         val s = state
-        val scope = rememberCoroutineScope()
         if (s is State.Saved) {
             LaunchedEffect(Unit) {
                 delay(3_000)
@@ -266,6 +294,17 @@ class PhoneSetupActivity : ComponentActivity() {
         }
         // Anything saved (Home Assistant signed in) tells Settings to look again, even if closed with Back.
         if (note != null) SideEffect { setResult(RESULT_OK) }
+        // Too many wrong codes closes the page; say so instead of showing a dead address.
+        LaunchedEffect(s) {
+            while (state is State.Waiting) {
+                delay(1_000)
+                if (server?.closedForWrongCodes == true) state = State.TooManyTries
+            }
+        }
+        if (watch) {
+            OnTheWrist(s)
+            return
+        }
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding().padding(32.dp), contentAlignment = Alignment.Center) {
             when (s) {
                 is State.Waiting -> Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -303,48 +342,89 @@ class PhoneSetupActivity : ComponentActivity() {
                 }
             }
         }
-        // Too many wrong codes closes the page; say so instead of showing a dead address.
-        LaunchedEffect(s) {
-            while (state is State.Waiting) {
-                delay(1_000)
-                if (server?.closedForWrongCodes == true) state = State.TooManyTries
-            }
-        }
         confirm?.let { asked ->
             AlertDialog(
                 onDismissRequest = {},
                 title = { Text("Save these from the phone?") },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { asked.lines.forEach { Text(it) } } },
                 confirmButton = {
-                    TextButton(onClick = {
-                        confirm = null
-                        scope.launch {
-                            val outcome = withContext(Dispatchers.IO) { save(asked.changes) }
-                            asked.answer(outcome)
-                            if (outcome.state == "saved") state = State.Saved(outcome.message) else note = outcome.message
-                        }
-                    }) { Text("Save") }
+                    TextButton(onClick = { accept(asked) }) { Text("Save") }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
-                        confirm = null
-                        asked.answer(PairingServer.Outcome("refused", "Not saved: it was turned down on ${Tv.thisDevice(this@PhoneSetupActivity)}."))
-                    }) { Text("Don't save") }
+                    TextButton(onClick = { refuse(asked) }) { Text("Don't save") }
                 },
             )
         }
     }
 
+    /** Save, pressed here. */
+    private fun accept(asked: Confirm) {
+        confirm = null
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) { save(asked.changes) }
+            asked.answer(outcome)
+            if (outcome.state == "saved") state = State.Saved(outcome.message) else note = outcome.message
+        }
+    }
+
+    private fun refuse(asked: Confirm) {
+        confirm = null
+        asked.answer(PairingServer.Outcome("refused", "Not saved: it was turned down on ${Tv.thisDevice(this)}."))
+    }
+
+    /** All of it on a watch's small round screen: the code fills it, and a tap shows the address in words. */
+    @Composable
+    private fun OnTheWrist(s: State) {
+        var words by remember { mutableStateOf(false) }
+        val asked = confirm
+        when {
+            asked != null -> RoundPage {
+                WristText("Save these from the phone?")
+                asked.lines.forEach { WristText(it, quiet = true) }
+                RoundButton("Save", strong = true) { accept(asked) }
+                RoundButton("Don't save") { refuse(asked) }
+            }
+            s is State.Waiting && !words && !phone && note == null ->
+                Box(Modifier.fillMaxSize().background(Color.White).clickable { words = true }, contentAlignment = Alignment.Center) {
+                    val screen = LocalConfiguration.current
+                    // The largest square in a round screen, less a little; the white around it is the code's border.
+                    QrCode(s.qr, (minOf(screen.screenWidthDp, screen.screenHeightDp) * if (screen.isScreenRound) 0.68f else 0.9f).dp, border = 0)
+                }
+            else -> RoundPage {
+                when (s) {
+                    is State.Waiting -> {
+                        note?.let { WristText(it) }
+                        WristText(if (phone) "Phone connected. Fill it in there." else "Scan the code with your phone, on the same Wi-Fi. Or type this in its browser:")
+                        if (!phone) WristText(s.address)
+                        if (note != null) RoundButton("Done", strong = true) { finish() } else if (!phone) RoundButton("Show the code") { words = false }
+                    }
+                    is State.Saved -> WristText(s.message)
+                    State.NoNetwork -> {
+                        WristText("Turning on the watch's Wi-Fi…")
+                        WristText("If this takes long, connect the watch to your home Wi-Fi in its settings.", quiet = true)
+                    }
+                    State.TooManyTries -> WristText("Something on the network kept guessing the page's code, so it was closed. Open it again for a new one.")
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun WristText(text: String, quiet: Boolean = false) = Text(
+        text, textAlign = TextAlign.Center,
+        style = if (quiet) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+        color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    )
+
     /** The address as a QR code: dark on white with a white border, whatever the theme, so cameras read it. */
     @Composable
-    private fun QrCode(text: String) {
+    private fun QrCode(text: String, side: Dp = 260.dp, border: Int = 4) {
         val modules = remember(text) { Qr.encode(text) }
-        Canvas(Modifier.size(260.dp).background(Color.White)) {
-            val quiet = 4 // the white border QR codes need, in modules
-            val cell = size.minDimension / (modules.size + quiet * 2)
+        Canvas(Modifier.size(side).background(Color.White)) {
+            val cell = size.minDimension / (modules.size + border * 2) // the white border QR codes need, in modules
             for (y in modules.indices) for (x in modules.indices) {
                 if (modules[y][x]) {
-                    drawRect(Color.Black, Offset((x + quiet) * cell, (y + quiet) * cell), Size(cell + 0.5f, cell + 0.5f))
+                    drawRect(Color.Black, Offset((x + border) * cell, (y + border) * cell), Size(cell + 0.5f, cell + 0.5f))
                 }
             }
         }

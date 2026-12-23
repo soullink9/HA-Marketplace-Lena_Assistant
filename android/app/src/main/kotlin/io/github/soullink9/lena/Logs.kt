@@ -311,6 +311,7 @@ class LenaApp : Application() {
             previous?.uncaughtException(thread, error)
         }
         Updates.cleanUp(this)
+        Watch.settle(this)
         AppVisible.track(this)
         Ringing.channel(this)
         Ringing.followScreens(this)

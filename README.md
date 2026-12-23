@@ -22,7 +22,7 @@ Lena is a Jarvis-style assistant that lives in Home Assistant as its voice assis
 - **There in an emergency.** With smoke, a water leak or someone calling for help, every display says what's wrong and where, the lights show the way out, and your phones ring until someone answers. She's an extra on top of your real alarms, never a replacement ([Emergencies](docs/home-assistant/Integration.md#emergencies)).
 - **Voice control for your home.** Short spoken replies, honest reporting of what actually happened, and real help beyond switching lights.
 - **One shared memory.** Tell her something in the kitchen and she knows it on your phone.
-- **Your phone's assistant.** The **Lena** Android app (Android 11 and later) is a voice front end for her Home Assistant voice assistant. The assistant gesture or "Hey Lena" opens her already listening, and she answers out loud with your Home Assistant voices.
+- **Your phone's assistant.** The **Lena** Android app (Android 11 and later) is a voice front end for her Home Assistant voice assistant. The assistant gesture or "Hey Lena" opens her already listening, and she answers out loud with your Home Assistant voices. She comes with you, too: on [your watch](docs/app/Watch.md) and through [your car](docs/app/In-the-Car.md), still knowing what you were talking about at home.
 - **A Home Assistant dashboard and photo frame for the wall.** On a tablet, the app becomes an always-on Home Assistant dashboard (it can be the tablet's home screen) that turns into a photo frame when no one's around, and you call her by name ("Hey Lena") from across the room. The photos come from any album in Home Assistant's media: add the **Immich** integration to Home Assistant and your Immich albums, people and favorites show up there, ready to pick.
 - **Your own voice stack.** Piper and Whisper speak and listen for Home Assistant, and the app uses the same voices through Home Assistant.
 - **Nothing leaves your network.** No cloud model, no analytics, no third-party apps holding your data.
@@ -60,6 +60,7 @@ The other pages here cover everything else:
 | [Wall display tablet](docs/app/Wall-Display-Tablet.md) | An always-on dashboard and photo frame |
 | [Android TV](docs/app/Android-TV.md) | Lena on a TV, the Nvidia Shield included |
 | [Cameras](docs/app/Cameras.md) | Camera mode on a display |
+| [On your watch](docs/app/Watch.md) | Lena on a Galaxy Watch4 or newer, or another Wear OS watch |
 | [In the car](docs/app/In-the-Car.md) | Your car's voice button, over Bluetooth |
 | [Privacy policy](docs/app/Privacy-Policy.md) | What the app handles and where it goes, in plain words |
 | [App privacy and security](docs/app/Privacy-and-Security.md) | Every connection the app makes, what it stores, and no telemetry |

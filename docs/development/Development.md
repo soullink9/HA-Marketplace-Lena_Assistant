@@ -98,7 +98,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── camera_check/          camera mode: the cameras and sensors it finds, and what it shows as motion comes and goes
 │   │   ├── home_check/            the TV's Home page: its favorites and rooms, what the cards say, and what OK does
 │   │   ├── connection_check/      which failed requests are tried again, and how an answer being written is followed
-│   │   ├── onthego_check/         whole conversations in the car, with a pretend microphone and voice
+│   │   ├── onthego_check/         whole conversations in the car and on a watch, with a pretend microphone and voice
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
 │   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
 │   │   ├── commands_check/        what she understands on her own, on example sentences

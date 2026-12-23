@@ -191,16 +191,25 @@ fun doing(phase: OnTheGo.Phase): String = when (phase) {
     OnTheGo.Phase.SPEAKING -> "Speaking"
 }
 
-/** Lena's avatar moving with what she's doing: with your voice while she listens, breathing while she thinks or speaks. */
+/**
+ * Lena's avatar moving with what she's doing: with your voice while she listens, breathing while she thinks or speaks.
+ * Still otherwise, so an idle watch screen draws nothing.
+ */
 @Composable
 fun TalkingAvatar(phase: OnTheGo.Phase, level: Float, size: Dp, modifier: Modifier = Modifier) {
-    val breath = rememberInfiniteTransition(label = "breath")
-    val slow by breath.animateFloat(0.92f, 1f, infiniteRepeatable(tween(if (phase == OnTheGo.Phase.THINKING) 1_100 else 600), RepeatMode.Reverse), label = "breath")
-    val voice by animateFloatAsState(0.9f + 0.2f * level, label = "level")
     val scale = when (phase) {
         OnTheGo.Phase.IDLE -> 1f
-        OnTheGo.Phase.LISTENING -> voice
-        OnTheGo.Phase.THINKING, OnTheGo.Phase.SPEAKING -> slow
+        OnTheGo.Phase.LISTENING -> animateFloatAsState(0.9f + 0.2f * level, label = "level").value
+        OnTheGo.Phase.THINKING -> breath(1_100)
+        OnTheGo.Phase.SPEAKING -> breath(600)
     }
-    LenaAvatar(size, modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (phase == OnTheGo.Phase.THINKING) 0.6f + (scale - 0.92f) * 5 else 1f })
+    val seen = if (phase == OnTheGo.Phase.THINKING) 0.6f + (scale - SMALLEST) * 5 else 1f
+    LenaAvatar(size, modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = seen })
 }
+
+private const val SMALLEST = 0.92f
+
+/** In and out, [ms] each way. */
+@Composable
+private fun breath(ms: Int): Float =
+    rememberInfiniteTransition(label = "breath").animateFloat(SMALLEST, 1f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "breath").value

@@ -138,7 +138,7 @@ object DisplaySync {
             // Phones sync only after an answer, so they never say this.
             .put("wall", DashboardActivity.isWallDisplay(c))
             // With someone rather than in a room: what you were talking about comes along, and she keeps it short.
-            .put("place", if (Car.talking) "car" else JSONObject.NULL)
+            .put("place", when { Watch.isWatch(c) -> "watch"; Car.talking -> "car"; else -> JSONObject.NULL })
         val reply = try {
             ha.syncDisplay(body)
         } catch (e: HaHttpException) {
@@ -258,7 +258,7 @@ object DisplaySync {
     fun say(c: Context, message: String, listen: Boolean, from: AskActivity.From? = null) {
         if (message.isBlank()) return
         Logs.i("Display", "Saying: $message")
-        if (AppVisible.now) {
+        if (AppVisible.now && !Watch.isWatch(c)) {
             c.startActivity(AskActivity.announce(c, message, listen, from))
             return
         }

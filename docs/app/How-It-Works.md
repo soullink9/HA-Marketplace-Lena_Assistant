@@ -14,6 +14,8 @@ There's no chat screen. You talk to her in the **Ask sheet**: the assistant gest
 - **Words only:** Assist takes no photos. It can switch things in your home, so from the lock screen the sheet waits until you unlock, unless **On the lock screen** is on, and then it starts a fresh, private conversation.
 - **Her memory:** Settings → Talking to Lena → **What she remembers** shows what she remembers, from the Lena integration, to fix, forget or add to.
 
+**Away from the wall** there's a small screen for [your watch](Watch.md), and [your car's voice button](In-the-Car.md). What you were talking about comes along.
+
 ## Settings
 
 Open them from the wall display's menu (or long-press Lena's icon). **Search settings** at the top finds any setting by its name or by what it's about ("photos", "voice", "token") and says where it lives. On a TV, moving onto it with the remote only highlights it; press OK to type.

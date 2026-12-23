@@ -4,7 +4,7 @@
 
 *Last changed December 23, 2026.*
 
-This is the privacy policy of the Lena app for Android phones, tablets and TVs (`io.github.soullink9.lena`), published by soullink9 on [GitHub](https://github.com/soullink9/HA-Marketplace-Lena_Assistant). Lena is a voice assistant for your own Home Assistant. [Privacy and Security](Privacy-and-Security.md) explains the same things in more technical detail.
+This is the privacy policy of the Lena app for Android phones, tablets, TVs and watches (`io.github.soullink9.lena`), published by soullink9 on [GitHub](https://github.com/soullink9/HA-Marketplace-Lena_Assistant). Lena is a voice assistant for your own Home Assistant. [Privacy and Security](Privacy-and-Security.md) explains the same things in more technical detail.
 
 ## In short
 

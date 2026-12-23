@@ -22,6 +22,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -41,12 +43,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Job
@@ -101,7 +105,7 @@ object Ringing {
      * shows like a timer, with one chime rather than a ringing sound.
      */
     fun start(c: Context, item: Countdown) {
-        if (item.kind == CountdownKind.REMINDER && AppVisible.now) {
+        if (item.kind == CountdownKind.REMINDER && AppVisible.now && !Watch.isWatch(c)) {
             Logs.i("Timers", "Reminder: ${item.label}")
             chime(c)
             c.startActivity(AskActivity.announce(c, "Reminder: ${item.label}", listen = false))
@@ -270,6 +274,7 @@ class RingService : Service() {
             startForeground(NOTIFICATION, notification(item))
         }
         if (item.kind == CountdownKind.REMINDER) Ringing.chime(this) else play()
+        if (Watch.isWatch(this)) buzz(again = item.kind != CountdownKind.REMINDER)
         handler.removeCallbacks(giveUp)
         handler.postDelayed(giveUp, Ringing.maxRingMs(item))
         // Otherwise the notification's full-screen intent brings it.
@@ -294,6 +299,11 @@ class RingService : Service() {
                 start()
             }
         }.onFailure { Logs.e("Timers", "Couldn't play the alarm sound", it) }.getOrNull()
+    }
+
+    /** On your wrist it's felt too: over and over, or once for a reminder. */
+    private fun buzz(again: Boolean) = runCatching {
+        getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 300, 500, 900), if (again) 0 else -1))
     }
 
     private fun notification(item: Countdown): Notification {
@@ -324,6 +334,7 @@ class RingService : Service() {
         handler.removeCallbacks(giveUp)
         player?.runCatching { stop(); release() }
         player = null
+        if (Watch.isWatch(this)) runCatching { getSystemService(Vibrator::class.java).cancel() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -363,6 +374,10 @@ class RingActivity : ComponentActivity() {
                 val item by Ringing.now.collectAsState()
                 LaunchedEffect(item) { if (item == null) finish() }
                 val ringing = item ?: return@LenaTheme
+                if (Watch.isWatch(this)) {
+                    OnTheWrist(ringing)
+                    return@LenaTheme
+                }
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -387,11 +402,21 @@ class RingActivity : ComponentActivity() {
                             }
                         }
                         if (hearing.value) Text("Or say “stop”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
                     }
                 }
             }
         }
+    }
+
+    /** The same on a watch's small round screen. */
+    @Composable
+    private fun OnTheWrist(ringing: Countdown) = RoundPage {
+        Text(title(ringing.kind), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(if (ringing.kind == CountdownKind.REMINDER) ringing.label else ringing.name(this@RingActivity),
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+        RoundButton(if (ringing.kind == CountdownKind.REMINDER) "Done" else "Stop", strong = true) { Ringing.stop(this@RingActivity) }
+        if (ringing.kind == CountdownKind.ALARM) RoundButton("Snooze 10 minutes") { Ringing.snooze(this@RingActivity) }
     }
 
     /**
@@ -403,6 +428,7 @@ class RingActivity : ComponentActivity() {
      */
     override fun onResume() {
         super.onResume()
+        if (Watch.isWatch(this)) return // Stop is under your finger there, and listening costs its battery
         starting = lifecycleScope.launch {
             withTimeoutOrNull(1_000) { while (WakeListener.micsOpen > 0) delay(50) }
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@launch

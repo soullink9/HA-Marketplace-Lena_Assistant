@@ -21,12 +21,13 @@ object Tv {
      */
     fun thisDevice(c: Context): String = when {
         isTv(c) -> "this TV"
+        Watch.isWatch(c) -> "this watch"
         c.resources.configuration.smallestScreenWidthDp >= 600 -> "this tablet"
         else -> "this phone"
     }
 
     /**
-     * Lena's screens are always dark on a TV. A TV is in a living room, often in the evening, and Android
+     * Lena's screens are always dark on a TV, and on a watch. A TV is in a living room, often in the evening, and Android
      * TV leaves apps in light mode (it has no dark mode setting), so Settings and the Home Assistant
      * dashboards came up white. Called from each screen's attachBaseContext: night mode for that screen
      * alone, which picks the dark themes (res/values-night), Compose's dark colours (isSystemInDarkTheme)
@@ -34,7 +35,7 @@ object Tv {
      * when its theme is left on the default. Android keeps it through configuration changes.
      */
     fun darkOnTv(screen: ContextThemeWrapper, base: Context) {
-        if (isTv(base)) darkAlways(screen)
+        if (isTv(base) || Watch.isWatch(base)) darkAlways(screen)
     }
 }
 

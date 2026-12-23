@@ -27,6 +27,9 @@
          when you choose a car. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- On a watch: a timer is felt as well as heard, and its Wi-Fi comes on while it's set up from the phone. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
     <!-- Android TV (docs/app/Android-TV.md): Lena runs there as the wall display, driven by the remote. None of
          these is needed, so phones, tablets and TVs all install the same app. -->
@@ -178,6 +181,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Lena on a watch: its one screen, which the app icon and the assistant open there. -->
+        <activity
+            android:name=".WatchActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="Lena"
+            android:launchMode="singleTask"
+            android:theme="@style/Lena.Watch" />
 
         <activity
             android:name=".MemoryActivity"

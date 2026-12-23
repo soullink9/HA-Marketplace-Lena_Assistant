@@ -96,6 +96,10 @@ Off until you choose your car in Settings → **Your car**. Until then Android i
 
 Choosing a car lets her answer it over the lock screen, so anyone in the car with your phone can talk to her, and she can do what she can at home. Her screen there never shows what's said. Choose **None** to undo it. What you say goes to Home Assistant's speech-to-text, whatever **Hearing you** is set to.
 
+## Your watch
+
+The app on a watch does the same as on a phone and nothing more: it talks only to your Home Assistant, over https, through the phone's connection or its own. It has its own access token, encrypted on the watch, which you can revoke in your Home Assistant profile if you lose the watch. While you set it up, it asks Android for Wi-Fi so your phone can open its page. What was said is on its screen until she's closed.
+
 ## The microphone
 
 When you talk to Lena in the sheet:

@@ -305,6 +305,11 @@ class AskActivity : ComponentActivity() {
      */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Watch.isWatch(this)) { // the sheet doesn't fit there: the assistant button and notifications go to her own screen
+            startActivity(WatchActivity.intent(this, intent.getStringExtra(EXTRA_ANNOUNCE)?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }))
+            finish()
+            return
+        }
         if (HomeAssistant.from(this) == null) {
             startActivity(Intent(this, SettingsActivity::class.java))
             finish()

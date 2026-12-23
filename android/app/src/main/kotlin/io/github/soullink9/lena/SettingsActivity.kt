@@ -210,6 +210,11 @@ class SettingsActivity : ComponentActivity() {
     /** Keeps the settings as they were on arrival. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Watch.isWatch(this)) { // from Android's alarm icon, say: a watch has its few settings on her own screen
+            startActivity(WatchActivity.intent(this))
+            finish()
+            return
+        }
         WallDisplay.watch(this)
         original = Prefs.load(this)
         enableEdgeToEdge()
