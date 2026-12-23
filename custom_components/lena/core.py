@@ -36,6 +36,7 @@ from . import brain, talking, tidy
 from .around import AroundTheHouse
 from .asks import Asks
 from .briefing import PREPARE_MINUTES, Briefings
+from .calls import Calls
 from .chores import Chores
 from .const import (
     CONF_ALERT_AGENT,
@@ -181,6 +182,7 @@ class LenaCore:
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
         self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
         self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
+        self.calls = Calls(hass, self)  # two displays talking with each other
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day

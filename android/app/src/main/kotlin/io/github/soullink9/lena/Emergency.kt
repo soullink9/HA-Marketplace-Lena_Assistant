@@ -125,6 +125,7 @@ object Emergencies {
             current.value = null
             return
         }
+        Calls.quietHere() // a call ringing here can wait too; the integration has ended the ones going on
         // Something ringing would drown her out, and can wait: it rings again in ten minutes.
         if (Ringing.now.value != null) Ringing.snooze(c)
         if (current.value?.id != emergency.id) Logs.i("Emergency", "${if (emergency.rehearsal) "Rehearsal: " else ""}${emergency.about}")

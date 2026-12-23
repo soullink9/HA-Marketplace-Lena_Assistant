@@ -236,7 +236,7 @@ async def test_smoke(hass: HomeAssistant, house: House, hass_client) -> None:
     # From a screen that only asks about that (a camera's picture), nothing else is reported or collected.
     only = {"id": "bed-tab", "wall": True, "only": "emergency"}
     answer = await house.client.post("/api/lena/display/sync", json=only)
-    assert await answer.json() == {"emergency": shown}
+    assert await answer.json() == {"emergency": shown, "call": None}
     # Someone's own phone isn't a room: it gets the notification.
     assert await house.shown("alex-phone") is None
 

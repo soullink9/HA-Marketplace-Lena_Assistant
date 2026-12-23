@@ -52,7 +52,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
-from . import brain, history, seeing
+from . import brain, calls, history, seeing
 from .asks import EVENT_ACTION
 from .const import (
     CONF_EMERGENCIES,
@@ -510,6 +510,7 @@ class Emergency:
         """Everything at once: the lights, the quiet, the rooms and the phones. None waits for another."""
         _LOGGER.warning("Emergency%s: %s", " (a rehearsal)" if incident.rehearsal else "", self._about(incident))
         self._tell_automations("started")
+        self.core.calls.end_all(calls.EMERGENCY)  # every display is needed
         self.hass.async_create_task(self._light_up(incident))
         self.hass.async_create_task(self._hush(incident))
         self._next_round(0)

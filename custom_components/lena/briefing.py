@@ -292,7 +292,9 @@ class Briefings:
         return sensor
 
     def _busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
-        """Whether someone's talking to her on this display right now."""
+        """Whether someone's talking on this display right now, to her or in a call."""
+        if core.calls.busy(device.id):
+            return True
         reported = core.hub.reported.get(device.id) if core.hub else None
         return bool(reported and reported.phase not in (None, "idle"))
 

@@ -154,7 +154,7 @@ object Showing {
 private const val COUNT_SECONDS = 5
 
 /** Her red for "the camera is on", the color cameras' own lights have. */
-private val onAir = Color(0xFFFF3B30)
+val onAir = Color(0xFFFF3B30)
 private val plate = Color(0xB3000000)
 
 /**
@@ -293,7 +293,7 @@ private fun RoundButton(icon: ImageVector, does: String, modifier: Modifier = Mo
 }
 
 /** This view's surface once it has [size], which is how the camera is told how large a live picture to give. */
-private suspend fun FittedSurface.sized(size: PictureSize): android.view.Surface {
+suspend fun FittedSurface.sized(size: PictureSize): android.view.Surface {
     val ready = CompletableDeferred<Unit>()
     val callback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {}

@@ -44,6 +44,9 @@ OFFLINE_SECONDS = 60
 # another app in front) is dropped, rather than said to an empty room when the display is back. A phone, which only
 # collects after an answer, shows it as a notification then, so there it's kept like any other command.
 ANNOUNCE_SECONDS = 60
+# How long whoever asked for a call has to get their call screen up (calls.py), once she's said that she's calling:
+# a display that comes to it later doesn't start a call nobody is waiting for.
+CALL_SECONDS = 45
 KINDS = ("timer", "alarm", "reminder")
 # What a display can be doing, in the words of Home Assistant's Assist satellite states.
 PHASES = ("idle", "listening", "processing", "responding")
@@ -62,7 +65,7 @@ class Command:
 
     seq: int
     device_id: str
-    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce, story
+    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce, story, call
     data: dict[str, Any]
     at: float = field(default_factory=lambda: time.time())  # looked up each time, so tests can move the clock
     collected: asyncio.Event = field(default_factory=asyncio.Event)
@@ -209,9 +212,11 @@ class Hub:
         return [c.as_dict() for c in mine], self._seq
 
     def _drop_old(self) -> None:
-        """Forgets commands nobody collected in time: an announcement to a wall display soon, the rest later."""
+        """Forgets commands nobody collected in time: a call and an announcement to a wall display soon, the rest later."""
 
         def keep(command: Command) -> float:
+            if command.type == "call":
+                return CALL_SECONDS
             reported = self.reported.get(command.device_id)
             on_a_wall = reported is not None and reported.wall
             return ANNOUNCE_SECONDS if command.type == "announce" and on_a_wall else KEEP_SECONDS
@@ -349,14 +354,15 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo", "place", "wall", "feeling", "camera", "stories"}: a display reports what it has and what it's
+    "phase", "photo", "place", "wall", "feeling", "camera", "stories", "calls"}: a display reports what it has and what it's
     doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
     rather than in a room; whether it speaks with feeling, whether it has a camera she may look through,
-    showing.py, and whether it can tell a story, stories.py), and collects what it's been asked to do.
-    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency"}: quiet is true while it's a bedroom
-    at night, voices while it's a wall display that should say whose voice it hears (speaker.py), and emergency is
-    what a wall display fills its screen with and says in one (emergency.py), else null.
-    With "only": "emergency" it reports nothing and collects nothing, and gets just that last one: a wall display
+    showing.py, whether it can tell a story, stories.py, and whether it can have calls, calls.py), and collects what it's been asked to do.
+    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency", "call"}: quiet is true while it's a bedroom
+    at night, voices while it's a wall display that should say whose voice it hears (speaker.py), emergency is
+    what a wall display fills its screen with and says in one (emergency.py), else null, and call is the one ringing on
+    it (calls.py), else null.
+    With "only": "emergency" it reports nothing and collects nothing, and gets just those last two: a wall display
     asks so from a screen that can't do the rest now (a camera's picture, a conversation, what's ringing).
     """
 
@@ -381,8 +387,9 @@ class LenaSyncView(HomeAssistantView):
         if device is None:
             return self.json_message("Not a registered display: register first", status_code=404)
         emergency = core.emergency.for_display(device.id) if body.get("wall") is True else None
+        call = core.calls.for_display(device.id) if body.get("wall") is True else None
         if body.get("only") == "emergency":
-            return self.json({"emergency": emergency})
+            return self.json({"emergency": emergency, "call": call})
         countdowns = [
             {
                 "kind": str(c.get("kind", "timer")).lower(),
@@ -409,6 +416,7 @@ class LenaSyncView(HomeAssistantView):
         )
         core.showing.report(device.id, body.get("camera"))
         core.stories.report(device.id, body.get("stories"))
+        core.calls.report(device.id, body.get("calls"))
         photo = body.get("photo")
         core.around.photo_shown(device.id, photo[:500] if isinstance(photo, str) and photo.startswith("/") else None)
         try:
@@ -424,5 +432,6 @@ class LenaSyncView(HomeAssistantView):
                 "quiet": core.quiet(device.id),
                 "voices": core.voices.listening and core.hub.shared(device.id),
                 "emergency": emergency,
+                "call": call,
             }
         )

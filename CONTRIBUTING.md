@@ -60,6 +60,7 @@ pip install pyyaml
 python3 tools/check.py                 # offline, seconds; also runs tests/release/test_release.py
 tests/app/commands_check/run.sh            # timers and alarms by voice (needs kotlinc or Gradle)
 tests/app/camera_check/run.sh              # camera mode's choices (needs kotlinc or Gradle)
+tests/app/call_check/run.sh                # calls between rooms: the connection and the sound (needs kotlinc or Gradle)
 tests/app/home_check/run.sh                # the TV's Home page (needs kotlinc or Gradle)
 tests/app/connection_check/run.sh          # when failed requests are tried again (needs kotlinc or Gradle)
 tests/app/onthego_check/run.sh            # conversations in the car and on a watch (needs Gradle)

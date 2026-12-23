@@ -300,6 +300,18 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
+        <!-- A call between two rooms: ringing here or there, talking, and why it's over. Opened from the sheet, or by a wall
+             display's own sync while Lena is on screen. -->
+        <activity
+            android:name=".CallActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:label="Call"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

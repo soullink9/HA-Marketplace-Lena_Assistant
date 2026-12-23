@@ -1,13 +1,23 @@
 # Changelog
 
-## Unreleased
+## [Unreleased]
 
-Lights, timers and the shopping list still work by voice when her AI server is down. **Update the integration.**
+Call another room and talk with whoever is there, and she still does the simple things by voice when her AI server is down. **Update the integration and the app.**
 
+- **Calls between rooms.** Ask her to call a room, or choose **Call another room** in her menu. The display there rings and says who's calling, and once somebody answers you talk with each other, with video if you want it ([Calls between rooms](docs/home-assistant/Integration.md#calls-between-rooms)).
+- **Nobody can listen in.** A display that's called only rings: its microphone opens when someone there taps **Answer**, or says her name and "answer". There's no setting for answering automatically, and no action or automation can start a call. Each person turns on their own camera, the screen says the whole time what's on, and leaving it hangs up ([Privacy and Security](docs/app/Privacy-and-Security.md#calls-between-rooms)).
+- **She asks before ringing somewhere quiet.** In a bedroom at night, during a bedtime story or with **Do not disturb** on, she says so first, and then rings softly if you still want to.
+- **It needs nothing new.** Calls go through your Home Assistant's own address, so there are no ports to open and nothing leaves the house. Wall displays and TVs with a microphone can be called while they show Lena; phones can call. Turn it off for a device under **Settings → Interacting with Lena → Calls between rooms**.
 - **She still does the simple things without her AI server.** When llama-server is off, restarting or can't be reached, Home Assistant's own understanding of commands steps in for what you say to her: switching and dimming lights and other devices, timers, adding to your lists, the time and the weather. She tells you once that it's only simple things for now, and says so when something needs the server. As soon as it answers again, she's back by herself, and knows what was done meanwhile ([Without her AI server](docs/home-assistant/Integration.md#without-her-ai-server)).
 - **She doesn't leave you in the dark when it's busy.** If her model hasn't started to answer after 8 seconds, a plain command ("turn off the kitchen lights") is done without it. Anything else waits for her, as before.
 - **Nothing is done twice.** If the server stops in the middle of doing something, she says so and asks you to check, instead of trying again.
-- It works wherever **Lena Talking** answers: the Lena app when you speak, your watch, the car, and a Home Assistant Voice device that uses it. What you type still needs the server.
+- Simple things without the server work wherever **Lena Talking** answers: the Lena app when you speak, your watch, the car, and a Home Assistant Voice device that uses it. What you type still needs the server.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.23)
 
 ## 2026.12.23.3
 

@@ -230,6 +230,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | (Assist's own timer tools) | `lena.pause_timer`, `lena.resume_timer` | Pause one of Home Assistant's timers by its id, and let it run again. The app's pause button uses them. |
 | `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume. With `of: alarms`, how loud that display's alarms and timers ring instead (the device's alarm volume). |
 | `announce` | `lena.announce` | The intercom: says something in another room, optionally listening for an answer there. |
+| `call_room` | | A two-way call to the display in another room ([Calls between rooms](#calls-between-rooms)). Only there when the device they're talking to her on can have calls and there's a room to call. |
 | `make_promise` | | Tells them, or does something, once, when something happens ([Promises](#promises)). |
 | `household_chores` | | Who did which chore, and whose turn it is ([Whose turn is it?](#whose-turn-is-it)). |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
@@ -239,6 +240,28 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
 Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there, and whether they're a watch or a phone in the car. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
+
+## Calls between rooms
+
+"Call the kitchen" opens a real two-way conversation between two displays, with video if you want it. (To only pass something on, "tell the kitchen dinner's ready" is still the intercom.) Ask her on a display or a phone, or choose **Call another room** in the menu there. The other display rings and says who's calling, and somebody there has to answer ([in the app](../app/How-It-Works.md#calls-between-rooms)).
+
+Who may open whose microphone is what matters here, so the rules are fixed, with no setting that loosens them:
+
+- **Nothing opens until someone answers.** While it rings, the other room can't be heard or seen. After 45 seconds without an answer it stops. No display answers by itself, because one that did could be used to listen in on a room.
+- **Only someone at a device can start a call.** There's no action for it, so an automation, or anyone who only has access to Home Assistant's actions, can't open a microphone with one. She calls only when she's asked to.
+- **Only wall displays and TVs can be called,** while they show Lena and have a microphone. A phone or another tablet can call, but never rings.
+- **Each side switches its own camera on.** Asking for a video call offers yours; theirs stays off until they choose **Answer with video** or turn it on.
+- **A room that should be quiet isn't rung without asking.** In a bedroom at night, during a bedtime story, or with **Do not disturb** on, she tells you so first. If you say to ring anyway, it rings softly, and doesn't say who's calling out loud.
+- **An emergency ends every call,** and none can be started while one is on.
+- **Two sides only.** When a room has several displays, they all ring, and the first one answered has the call. Nobody can join or listen in later.
+
+Put each display in its room (its **Area**): that's the name to call, and two displays in the same room can't call each other, since they'd only hear each other howl.
+
+**It all goes through your Home Assistant,** over the same address and encryption as everything else, so it works wherever the app does: no other ports, no server outside the house. Home Assistant passes the sound and pictures on and keeps nothing of them. A call takes about 0.3 Mbit/s each way, and up to about 1.3 with video. If a display loses its connection, the call waits 15 seconds for it to come back. It ends by itself when nobody has said anything for 5 minutes, and after 2 hours in any case.
+
+If your Home Assistant is behind a proxy, WebSockets have to get through it. They already do if Home Assistant's own pages work.
+
+**To leave a display out,** turn off **Settings → Interacting with Lena → Calls between rooms** on it. It can't be called then, and can't call.
 
 ## Rooms and household
 
@@ -522,7 +545,7 @@ Lena isn't tied to any hardware of her own. She works with:
 
 - A voice assistant with a personality and moods that follow the house: the weather, who's home, a door left open.
 - A household memory everyone shares: "remember Sam is allergic to cats", "what do you remember about Alex?", and "how did the interview go?" on the day.
-- Wall tablets as room-aware Assist satellites with timers, alarms, reminders and an intercom.
+- Wall tablets as room-aware Assist satellites with timers, alarms, reminders, an intercom and calls between rooms.
 - A morning briefing and a welcome home, said on the display you walk past.
 - Alerts to your phones, in her words, when something needs attention, and a check of what's open when everyone leaves.
 
@@ -584,6 +607,7 @@ data:
 
 - **A story is only as good as the model that writes it,** and one that takes longer to write than to tell has pauses in it. She can't tell whether somebody has fallen asleep; she only never takes them for gone.
 - **Without her AI server she only does simple things** by voice, in Home Assistant's words ([Without her AI server](#without-her-ai-server)). Her memory, reminders, stories and everything else wait for it.
+- **Calls are between two rooms,** through displays running the Lena app. Home Assistant Voice devices can't join one, and there are no calls to phone numbers. How well two tablets keep their own sound out of the microphone depends on the tablets ([Calls between rooms](#calls-between-rooms)).
 - **One Lena per Home Assistant.** She's one character with one memory; a second entry can't be added.
 - **Voices are told apart on Lena's own displays only.** A voice satellite in Assist sends no voiceprint, so there she knows who's talking only from the user. Short commands are often "not sure", and children's voices are harder to tell apart than adults' ([Who's talking](#whos-talking)).
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
@@ -632,6 +656,17 @@ POST /api/lena/story   {"id": "<the app's own id>", "story": "<its id>", "want":
 ```
 
 The app hears about a story through its display sync (`{"type": "story", "story": "<its id>", "said": 0, "bedtime": true}`), and hears it again when someone asks for the story while it should already be telling it, such as after the app was closed. A display telling a [story](#stories) says how many paragraphs it has told and asks for the next one. Returns `{"n", "text", "title", "far", "feeling", "speed", "volume", "pause"}` (how far into the story it is, and how to say it); `{"wait": true}` when it's still being written; or `{"over": true, "why"}`. With `"paused": true` someone paused it, and with `"over": "stopped"` or `"closed"` it was ended there. An admin's token works, or one of a user chosen under **Who may use Lena**.
+
+## /api/lena/call
+
+```
+POST /api/lena/call   {"id": "<the app's own id>"}                                   {"places": [{"name": "Kitchen", "state": ""}]}
+POST /api/lena/call   {"id": "...", "to": "Kitchen", "video": false}                 {"call": "<its id>"}
+POST /api/lena/call   {"id": "...", "decline": "<the call's id>"}
+GET  /api/lena/call/<the call's id>   (a WebSocket; headers X-Lena-Display, X-Lena-Key)
+```
+
+For the app's [calls between rooms](#calls-between-rooms): the rooms a display can call (`state` is `away`, `busy` or `quiet` when it can't be called just now, or only after asking), starting a call, and not answering one. Starting answers 409 with `message` and `quiet` when it can't be; `"anyway": true` rings softly where it should be quiet. A call rings only once the caller's WebSocket is connected; a display hears of it in its sync (`"call": {"id", "title", "video", "softly"}`), and answers by connecting its own. Over the WebSocket, binary messages are sound (first byte 1, then 16 kHz 16-bit mono) and H.264 pictures (2 for a whole one, 3 for a change), passed to the other side as they come; the rest is JSON with a `type`. A display that lost its connection comes back with the key it was given. An admin's token works, or one of a user chosen under **Who may use Lena**, and only for the two displays the call is between.
 
 ## /api/lena/cut_in
 

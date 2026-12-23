@@ -193,6 +193,10 @@ jobs:
       - name: Check camera mode
         run: tests/app/camera_check/run.sh
 
+      # Calls between rooms: the connection when it's slow or drops, and the other side's voice on a bad network.
+      - name: Check calls between rooms
+        run: tests/app/call_check/run.sh
+
       # The TV's Home page: the favorites and rooms it shows, and that OK never unlocks or opens a way in.
       - name: Check the TV's Home page
         run: tests/app/home_check/run.sh

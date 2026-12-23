@@ -40,7 +40,21 @@ Asked about something you're holding, Lena can look through the camera of the de
 - **It opens only while a question of yours is open.** The app asks Home Assistant whether she wants to look only between your question and her answer. Nothing listens for it otherwise, so nobody with access to Home Assistant can open the camera of a tablet that's just hanging there. She can't look through another device than the one you asked on.
 - **You see it.** The camera fills the screen with **Camera on**, beside Android's own camera sign (Android 12 and later), and counts down. The close button or Back closes it without a picture.
 - **One picture, not a video, and not kept.** It's a JPEG in the app's memory, made anew so it carries no place, time or device, sent to your Home Assistant with your token. Home Assistant passes it to your llama-server and drops it, without saving it or logging it. llama-server keeps its latest requests in memory for a while, and on disk only if you've turned on its disk cache.
-- **Android asks first,** the first time. **Settings → Interacting with Lena → Show her things** switches it off for good on that device; she then says she can't look there. The camera isn't used for anything else: not to see who's there, and never to recognize a face.
+- **Android asks first,** the first time. **Settings → Interacting with Lena → Show her things** switches it off for good on that device; she then says she can't look there. The camera isn't used to see who's there, and never to recognize a face. The only other thing it's for is your own side of a [call between rooms](#calls-between-rooms), when you turn it on there.
+
+## Calls between rooms
+
+One display can call another ([how it works](How-It-Works.md#calls-between-rooms)), which makes this the one part of Lena where someone in another room could hear you. What keeps it from being used to listen in:
+
+- **A display never opens its microphone or camera because it was called.** It rings. Somebody has to press **Answer**, or say her name and "answer". There's no setting for answering automatically, and the app decides this itself, so nothing in Home Assistant can skip it.
+- **Only someone at a device starts one.** No action, automation or notification can, and she calls only when she's asked.
+- **You always see it.** For the whole call, the screen says who you're talking with and whether the microphone and camera are on, beside Android's own signs (Android 12 and later). Leaving that screen hangs up. A tone sounds in both rooms as the call begins.
+- **Your camera is yours.** Only you turn it on, on your side. It goes off as soon as its picture can't be on your screen.
+- **Two devices, no more.** Only the device that called and the one that answered can connect, each with its own key, and Home Assistant refuses anyone else.
+- **Through your Home Assistant only.** Sound and pictures go to your Home Assistant's address, encrypted like everything else, and from there to the other device. They're never saved or logged and never reach her model or her memory. Home Assistant itself could hear a call, as it hears what you ask her: it isn't encrypted from one display to the other.
+- **While it rings,** a wall display with the wake word on listens for her name, on the device, as it does on its other screens. What's said right after her name goes to your speech recognition, to hear "answer" or "not now". Whoever is calling hears none of it.
+
+Anyone at a wall display can call the others, as with everything else on a shared display. On a display that should have no calls at all, turn off **Settings → Interacting with Lena → Calls between rooms**.
 
 ## The wall display
 
@@ -122,6 +136,8 @@ When you talk to Lena in the sheet:
 The sheet records what you say only while it shows "Listening…". While she thinks and speaks, it also listens for you cutting in (her name and "stop" with the wake word on, or with **Cutting in** on **By just talking** any voice): on the device only, like the wake word, and nothing is sent until you do. Then your question is sent as usual, with the last second before it when you just started talking. The wake word (off unless you turn it on) listens the whole time the wall display or the screen saver is showing (or whenever Lena is on screen, if you choose that), but on the device only: the sound goes through two small models a few times a second (the wake word and a voice check) and is thrown away, and nothing is recorded or sent until it hears her name and hands over to the sheet. Web pages in the app (your dashboards) can use neither the microphone nor the camera.
 
 **Who's talking** (off unless it's turned on in the Lena integration, and then only for people who taught her their voice): on a wall display, the device also keeps what you ask, from her name on, in memory, works out a voiceprint from it by itself when you stop talking, and drops the sound. The voiceprint, a few hundred numbers that can't be turned back into speech, goes to your Home Assistant with the question and nowhere else. Reading sentences to teach her your voice works the same way: the recordings never leave the device. Home Assistant keeps the voiceprints of the people who taught her in its private storage until they're forgotten there. A recognized voice allows nothing: it isn't proof of who someone is ([Who's talking](../home-assistant/Integration.md#whos-talking)).
+
+**In a call between rooms** the microphone is on from the moment someone answers until one side hangs up, unless you mute it, and what it hears goes to the other display through your Home Assistant. It isn't turned into text, and she doesn't listen along ([Calls between rooms](#calls-between-rooms)).
 
 **In an emergency** a wall display listens for an answer after she has spoken, until someone at home answers or it's over, and shows "Listening" while it does. What it hears goes the same way as in the sheet, and the Lena integration only checks it for an answer.
 

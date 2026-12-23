@@ -76,8 +76,8 @@ object DisplaySync {
     @Volatile private var synced = 0L
 
     /**
-     * Asks only whether there's an emergency, on a wall display's screen that doesn't sync (the camera's, the sheet,
-     * what's ringing, the screen saver): nothing is reported and no command collected, so those wait as they did.
+     * Asks only whether there's an emergency or a call from another room, on a wall display's screen that doesn't sync
+     * (the camera's, the sheet, what's ringing, a call, the screen saver): nothing is reported and no command collected, so those wait as they did.
      * Does nothing while another screen is syncing. Throws when Home Assistant can't be reached.
      */
     private suspend fun onlyEmergency(c: Context) = lock.withLock {
@@ -91,6 +91,7 @@ object DisplaySync {
             throw e
         }
         Emergencies.update(c, reply.optJSONObject("emergency"))
+        Calls.update(c, reply.optJSONObject("call"))
     }
 
     /** [onlyEmergency] every few seconds, until it's cancelled. */
@@ -144,6 +145,8 @@ object DisplaySync {
             .put("camera", Showing.camera(c))
             // Whether it can tell a story bit by bit; elsewhere she tells a short one in her answer.
             .put("stories", Storytime.can(c))
+            // Whether it can have calls with other rooms.
+            .put("calls", Calls.can(c))
             // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.
@@ -160,6 +163,7 @@ object DisplaySync {
         }
         synced = SystemClock.elapsedRealtime()
         Emergencies.update(c, reply.optJSONObject("emergency")) // before anything else she's asked to do
+        Calls.update(c, reply.optJSONObject("call"))
         Loudness.roomWantsQuiet = reply.optBoolean("quiet")
         VoiceId.wanted(c, reply.optBoolean("voices"))
         val commands = reply.optJSONArray("commands") ?: JSONArray()
@@ -199,6 +203,7 @@ object DisplaySync {
             "story" -> Storytime.begin(
                 c, Storytime.Next(command.optString("story"), command.optInt("said"), command.optBoolean("bedtime")), from,
             )
+            "call" -> Calls.begin(c, Calls.Next(command.optString("call"), command.optString("place"), command.optBoolean("video")))
             "wake_word" -> wakeWord(c, command.optString("phrase"))
         }
     }

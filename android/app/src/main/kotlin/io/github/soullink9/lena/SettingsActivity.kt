@@ -4,6 +4,7 @@ package io.github.soullink9.lena
 
 import android.content.Context
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Psychology
@@ -1385,6 +1386,19 @@ class SettingsActivity : ComponentActivity() {
             Footnote(
                 "The camera opens only when you ask her something she needs to see. It fills the screen, counts down, takes one " +
                     "picture and closes. The picture goes to your Home Assistant and your llama.cpp server, and isn't kept."
+            )
+        }
+        if (Calls.possible(this)) {
+            Group {
+                SwitchItem(Icons.Outlined.Call, "Calls between rooms", "Talk with whoever's at another display", s.roomCalls) {
+                    set(s.copy(roomCalls = it))
+                    scope.launch { DisplaySync.now(this@SettingsActivity) } // so nobody calls it, or somebody can
+                }
+            }
+            Footnote(
+                (if (DashboardActivity.isWallDisplay(this)) "Other rooms can call this one. It rings, and the microphone opens only when someone here answers; " +
+                    "it never answers by itself. " else "Only wall displays can be called, so ${Tv.thisDevice(this)} can call but never rings. ") +
+                    "Your camera stays off until you turn it on. Calls go through your Home Assistant, and nothing of them is kept."
             )
         }
     }

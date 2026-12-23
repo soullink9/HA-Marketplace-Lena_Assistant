@@ -136,6 +136,22 @@ She can't see everything in a picture: whether food is still safe to eat, for on
 
 It needs the model's vision file on your llama.cpp server ([Showing her things](../home-assistant/Integration.md#showing-her-things)).
 
+### Calls between rooms
+
+"Hey Lena, call the kitchen." She says she's calling, and the display in the kitchen rings. Once somebody answers there, you talk with each other through the two displays ([who can call whom](../home-assistant/Integration.md#calls-between-rooms)).
+
+- **To call:** ask her, on a display or your phone, or choose **Call another room** in the sheet's menu (⋮). Say "video call" to start with your camera on.
+- **To answer:** tap **Answer**, **Answer with video** or **Not now**. From across the room, say her name, wait for "Listening", then "answer" or "not now" (on a wall display with the wake word on). With a remote, **Not now** is chosen first, so a press doesn't answer by accident.
+- **Nothing is heard or seen before that.** The microphone opens when someone answers, on both sides at once, with a short tone. The top of the screen says what's on, all the time: **Microphone on**, **Microphone and camera on**.
+- **The camera is each person's own choice.** The camera button turns yours on and off; you see your own picture in the corner while it's on. The microphone button mutes you, and the other side is told.
+- **To hang up:** the red button, or Back. Leaving the call's screen or turning the screen off hangs up too, since a call never goes on where nobody sees it. She doesn't listen for her name during a call, so there's no hanging up by voice.
+- **An alarm or a timer** rings over the call, and the call goes on after you stop it.
+- Music on the device pauses, and the call starts at her volume. The volume buttons change it.
+
+Both displays are usually loud and right beside their own microphones, so Lena takes the other side's voice out of what your microphone hears, on top of what Android does. If they still hear themselves, turn your side down a little.
+
+The switch is **Settings → Interacting with Lena → Calls between rooms**, on by default. Off, the device can't be called and can't call.
+
 ### Stories
 
 "Hey Lena, tell me a story." She says a few words, thinks for a moment, and tells one she makes up for whoever's listening; the next night it goes on ([Stories](../home-assistant/Integration.md#stories)).
@@ -175,7 +191,7 @@ With the Lena integration, the app registers itself in Home Assistant as a displ
 
 - **Room-aware commands:** every question says which display it came from, so "turn on the lights" means that room's.
 - **Music:** asked for without naming a room, it plays in the display's room, the way Assist does. Name another room, or the whole home, and she finds the speakers there.
-- **Announcements and the intercom:** Home Assistant's `lena.announce` action, or asking her "tell the kitchen dinner's ready", is said on that room's wall display within a few seconds, in the sheet like one of her answers, and she listens for an answer there if asked. During a conversation it waits until the conversation ends.
+- **Announcements and the intercom:** Home Assistant's `lena.announce` action, or asking her "tell the kitchen dinner's ready", is said on that room's wall display within a few seconds, in the sheet like one of her answers, and she listens for an answer there if asked. To talk back and forth, [call the room](#calls-between-rooms). During a conversation it waits until the conversation ends.
 - **Speak through a Home Assistant speaker:** **Speak through** (in the same place) sends everything she says to a speaker in Home Assistant with the text-to-speech voice you pick (Piper, say), instead of the tablet. If that fails, the tablet speaks.
 
 ### Her tools on the display
@@ -225,9 +241,9 @@ There's nothing to set in the app. What sets it off, which lights and speakers j
 
 Share text or a link from any app and pick **Ask Lena**. It goes into the sheet's text box so you can add what you want ("Summarise this", "Is this right?") before sending. Nothing is sent until you tap send.
 
-## No voice calls
+## No phone calls
 
-Lena has no voice calls: talking to her is the Ask sheet (the assistant gesture, the tile, the widget, the wake word), which listens, answers aloud and listens again.
+Lena can't call phone numbers, and there's no calling her: talking to her is the Ask sheet (the assistant gesture, the tile, the widget, the wake word), which listens, answers aloud and listens again. Two of her displays can call each other ([Calls between rooms](#calls-between-rooms)).
 
 ## Quick Settings tile
 
@@ -275,12 +291,12 @@ What she was doing (the wake word hearing her, a remote's buttons, a camera tryi
 | Permission | Why |
 |---|---|
 | Internet | To reach your Home Assistant, and GitHub or Gitea for updates. |
-| Microphone | Talking to Lena and the wake word. Asked the first time. Web pages (your dashboards) can't use it. |
-| Camera | [Showing her things](#showing-her-things). Asked the first time she wants to look. Web pages can't use it. |
+| Microphone | Talking to Lena, the wake word, and [calls between rooms](#calls-between-rooms). Asked the first time. Web pages (your dashboards) can't use it. |
+| Camera | [Showing her things](#showing-her-things), and your side of a video call between rooms. Asked the first time. Web pages can't use it. |
 | Notifications | Scheduled prompts, timers and alarms, and house alerts. Asked the first time you open Lena. |
 | Alarms and full-screen notifications | Timers and alarms ring on time, with Stop over the lock screen. Android allows both by itself, but asks about notifications, which Stop needs; if any of them is off, Settings → Alarms and timers says so and opens the setting. |
 | Run at startup | Sets your scheduled prompts again after the phone restarts. |
-| Change audio settings | Handing the microphone between the wake word and the sheet. It never prompts. |
+| Change audio settings | Handing the microphone between the wake word and the sheet, and the speaker and volume of a call between rooms. It never prompts. |
 | Install apps | Installing an update you downloaded in Settings → Software version → Updates. You allow it in Android's settings, and every install asks you to confirm. |
 
 WorkManager, the Jetpack library that runs the background checks, also adds its own no-prompt permissions for network status and keeping the phone awake during a check. Lena never asks for location, contacts or storage.

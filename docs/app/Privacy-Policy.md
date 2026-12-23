@@ -17,6 +17,7 @@ This is the privacy policy of the Lena app for Android phones, tablets, TVs and 
 | What | Why | Where it goes |
 |---|---|---|
 | **Your voice**, from the microphone | To hear what you ask | Your Home Assistant, which turns it into text. With **On this phone** chosen for hearing you, Android's own on-device recognizer does it and the recording stays on the device. |
+| **Your voice, and your picture if you turn the camera on**, during a call between two rooms | So the person at the other display can hear and see you | Your Home Assistant, which passes it to the other display. Nothing of it is kept. A call only begins when someone answers it. |
 | **What you type or say**, and her answers | To answer you | Your Home Assistant and the assistant you've set up in it. The app keeps no conversation. |
 | **The sound around you**, while the wake word is on, and while Lena is answering you | To notice her name, or that you're cutting in | Nowhere. The device listens for the wake word by itself and throws the sound away; only what you say after her name is sent, as above. The wake word is off until you turn it on. |
 | **What a voice is like** (a voiceprint: numbers, not a recording), only once your household has turned on **Who's talking** and someone has taught Lena their voice | To know who's talking on a display you share | Worked out on the device from what you ask her, and sent only to your Home Assistant, which compares it with the voices it was taught. Only the voices people taught her are kept, until they're forgotten there. The recording is dropped. |
@@ -39,8 +40,8 @@ Your Home Assistant is a server you, or someone you know, run. What it keeps, an
 
 ## Permissions
 
-- **Microphone:** talking to Lena, and the wake word. Android shows its indicator whenever it's in use, and the app doesn't listen in the background.
-- **Camera:** showing Lena something when you ask about it. Android asks you the first time. While the camera is on, it fills the screen and says **Camera on**; it closes after one picture. Switch it off under **Settings → Interacting with Lena → Show her things**.
+- **Microphone:** talking to Lena, the wake word, and calls between rooms once someone has answered. Android shows its indicator whenever it's in use, and the app doesn't listen in the background.
+- **Camera:** showing Lena something when you ask about it. Android asks you the first time. While the camera is on, it fills the screen and says **Camera on**; it closes after one picture. Switch it off under **Settings → Interacting with Lena → Show her things**. In a call between rooms it's on only while you've turned it on, and the screen says so.
 - **Notifications:** scheduled prompts, timers and alarms, and house alerts.
 - **Alarms, and showing over the lock screen:** so a timer or alarm rings on time and you can stop it.
 - **Nearby devices** (Bluetooth): only if you choose your car in Settings, to find it among your paired devices. The app doesn't look for other devices around you.

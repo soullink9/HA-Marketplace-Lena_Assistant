@@ -390,11 +390,39 @@ class HomeAssistant(
     /**
      * Registers this app as one of Lena's displays (or reads it, once registered) with the Lena integration's
      * /api/lena/display: its device, room, the room's speakers and its Announcement entity. [camera]: whether it
-     * has one she may look through ([Showing.camera]); [stories]: whether it can tell a story ([Storytime.can]). Throws
-     * IOException("HTTP 404") without the integration.
+     * has one she may look through ([Showing.camera]); [stories]: whether it can tell a story ([Storytime.can]);
+     * [calls]: whether it can have calls with other rooms ([Calls.can]). Throws IOException("HTTP 404") without the
+     * integration.
      */
-    suspend fun registerDisplay(id: String, name: String, camera: String, stories: Boolean): JSONObject =
-        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera).put("stories", stories)))
+    suspend fun registerDisplay(id: String, name: String, camera: String, stories: Boolean, calls: Boolean): JSONObject =
+        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera).put("stories", stories)
+            .put("calls", calls)))
+
+    /** The rooms this display ([id]) can call now, and which of them can't be right now ([CallPlace.state]). */
+    suspend fun callPlaces(id: String): List<CallPlace> {
+        val places = JSONObject(call("POST", "/api/lena/call", JSONObject().put("id", id))).optJSONArray("places") ?: JSONArray()
+        return List(places.length()) { i -> places.getJSONObject(i).let { CallPlace(it.getString("name"), it.optString("state")) } }
+    }
+
+    /**
+     * Calls the room [to] from this display, and returns the call's id, for [callLink]. [anyway]: also when it should be
+     * quiet there. Throws [HaHttpException] with 409 when it can't be called now. Asked once: a call that's asked for
+     * twice is two calls.
+     */
+    suspend fun startCall(id: String, to: String, video: Boolean, anyway: Boolean): String =
+        JSONObject(callOnce("POST", "/api/lena/call", JSONObject().put("id", id).put("to", to).put("video", video).put("anyway", anyway),
+            readTimeoutMs = 10_000)).getString("call")
+
+    /** Doesn't answer the [call] that's ringing on this display. */
+    suspend fun declineCall(id: String, call: String) {
+        call("POST", "/api/lena/call", JSONObject().put("id", id).put("decline", call), readTimeoutMs = 10_000)
+    }
+
+    /** This display's side of [call], not opened yet: starting it, or answering it. */
+    fun callLink(id: String, call: String, listener: CallLink.Listener): CallLink = CallLink(
+        base.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") + "/api/lena/call/" + call,
+        mapOf("Authorization" to "Bearer $token", "X-Lena-Display" to id), listener,
+    )
 
     /**
      * Asks Lena to tidy her memory now (lena.tidy_memory): returns whether anything changed and what. Her

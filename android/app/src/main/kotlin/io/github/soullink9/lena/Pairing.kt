@@ -622,13 +622,22 @@ private fun readExactly(input: InputStream, count: Int): ByteArray {
 }
 
 /**
- * The smallest WebSocket client that can ask Home Assistant one thing: text messages only, sent and
- * received in turn. Home Assistant only gives out long-lived tokens over its WebSocket API (there's no
- * web address for it), and Lena has no WebSocket library, so it's written here (RFC 6455).
+ * The smallest WebSocket client that does what Lena needs: text messages to and from Home Assistant, and for a call
+ * ([CallLink]) sound and pictures as binary ones. Home Assistant only gives out long-lived tokens over its WebSocket
+ * API (there's no web address for it), and Lena has no WebSocket library, so it's written here (RFC 6455).
+ *
+ * [headers] go with the request that opens it (the token, for an address of Lena's own). [prompt] sends each message at
+ * once and keeps few of them waiting in Android, for sound that has to be there now.
  *
  * wss:// checks the certificate and its name, as https does; ws:// is for tests only.
  */
-class MiniWebSocket(url: String) : Closeable {
+class MiniWebSocket(url: String, headers: Map<String, String> = emptyMap(), prompt: Boolean = false) : Closeable {
+    private companion object {
+        /** What Android holds of a [prompt] connection: half a second of a call's pictures at most. */
+        const val PROMPT_BUFFER = 64 * 1024
+        val random = SecureRandom()
+    }
+
     private val socket: Socket
     private val input: InputStream
     private val output: OutputStream
@@ -647,6 +656,10 @@ class MiniWebSocket(url: String) : Closeable {
             Socket(uri.host, port)
         }
         socket.soTimeout = 20_000
+        if (prompt) {
+            socket.tcpNoDelay = true
+            socket.sendBufferSize = PROMPT_BUFFER
+        }
         input = BufferedInputStream(socket.getInputStream())
         output = socket.getOutputStream()
 
@@ -654,10 +667,11 @@ class MiniWebSocket(url: String) : Closeable {
         val hostHeader = if (uri.port > 0) "${uri.host}:${uri.port}" else uri.host
         val path = (uri.rawPath ?: "/").ifEmpty { "/" } + (uri.rawQuery?.let { "?$it" } ?: "")
         output.write(("GET $path HTTP/1.1\r\nHost: $hostHeader\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-            "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
+            "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n" +
+            headers.entries.joinToString("") { (name, value) -> "$name: $value\r\n" } + "\r\n").toByteArray())
         output.flush()
         val status = readLine(input) ?: throw java.io.IOException("No answer from $url")
-        if (!status.contains(" 101 ")) throw java.io.IOException("$url answered: $status")
+        if (!status.contains(" 101 ")) throw RefusedException("$url answered: $status", status.split(' ').getOrNull(1)?.toIntOrNull() ?: 0)
         var accept: String? = null
         while (true) {
             val line = readLine(input) ?: throw java.io.IOException("$url closed the connection")
@@ -681,6 +695,9 @@ class MiniWebSocket(url: String) : Closeable {
         writeFrame(0x1, payload)
     }
 
+    /** Sends one binary message, as [send] does text. */
+    fun send(bytes: ByteArray) = writeFrame(0x2, bytes)
+
     /**
      * The largest message taken. Home Assistant's answers can be big: the state of every entity (camera
      * mode's search) runs to several megabytes on a large home. A message over this ends the connection
@@ -688,9 +705,15 @@ class MiniWebSocket(url: String) : Closeable {
      */
     private val maxMessage = 64L * 1024 * 1024
 
-    /** The next text message, answering pings on the way. */
+    /** The next text message, answering pings on the way; binary ones are left out. */
     fun receive(): String {
+        while (true) (next() as? String)?.let { return it }
+    }
+
+    /** The next message, answering pings on the way: a String, or a ByteArray for a binary one. */
+    fun next(): Any {
         val message = java.io.ByteArrayOutputStream()
+        var binary = false
         while (true) {
             val first = input.read()
             val second = input.read()
@@ -709,9 +732,10 @@ class MiniWebSocket(url: String) : Closeable {
                 0x8 -> throw java.io.IOException("The connection closed")
                 0x9 -> writeFrame(0xA, payload) // ping: pong
                 0xA -> Unit
-                0x0, 0x1 -> {
+                0x0, 0x1, 0x2 -> {
+                    if (opcode != 0x0) binary = opcode == 0x2
                     message.write(payload)
-                    if (fin) return message.toString("UTF-8")
+                    if (fin) return if (binary) message.toByteArray() else message.toString("UTF-8")
                 }
             }
         }
@@ -734,9 +758,9 @@ class MiniWebSocket(url: String) : Closeable {
                 for (i in 7 downTo 0) frame.write(((payload.size.toLong() ushr (8 * i)) and 0xFF).toInt())
             }
         }
-        val mask = ByteArray(4).also { SecureRandom().nextBytes(it) }
+        val mask = ByteArray(4).also { random.nextBytes(it) }
         frame.write(mask)
-        for (i in payload.indices) frame.write(payload[i].toInt() xor mask[i % 4].toInt())
+        frame.write(ByteArray(payload.size) { i -> (payload[i].toInt() xor mask[i % 4].toInt()).toByte() })
         output.write(frame.toByteArray())
         output.flush()
     }
@@ -745,4 +769,12 @@ class MiniWebSocket(url: String) : Closeable {
         runCatching { writeFrame(0x8, ByteArray(0)) }
         runCatching { socket.close() }
     }
+
+    /** Ends it at once, without a word: also while another thread is stuck sending on it. */
+    fun drop() {
+        runCatching { socket.close() }
+    }
 }
+
+/** The other end answered, but not with a WebSocket: with [code], an HTTP status (404: there's no such thing). */
+class RefusedException(message: String, val code: Int) : java.io.IOException(message)

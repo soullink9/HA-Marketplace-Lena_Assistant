@@ -91,6 +91,15 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 - **Saying her name does nothing:** the wake word has to be on (Settings → Wake word), also if you started with a tap. While she's saying that word herself it doesn't count. She hears it best with **Lena's voice** on **Home Assistant**, on the display's own speaker.
 - **She answers before you've finished:** go straight on; saying her name while she's thinking stops her, and the rest of your sentence becomes a new question.
 
+## A call between rooms doesn't work
+
+- **A room isn't in the list:** its display must be a wall display (Lena is the tablet's home app) or a TV, have a microphone, be in another room than this one (its **Area** in Home Assistant), and have **Settings → Interacting with Lena → Calls between rooms** on. A tablet or TV that has just been updated is there once it has shown Lena for a moment.
+- **It says "off":** that display isn't showing Lena now. Wake it, or open Lena on the TV.
+- **It rings, but nobody can answer by voice:** that needs the wake word on that display. The ringing screen shows what to say only while she's listening for it.
+- **You hear yourself:** the other display is too loud for its own microphone. Turn that one down a little. On a slow tablet, Lena leaves the echo to Android during the call, and her log says so.
+- **"Waiting for the connection":** one side lost its Wi-Fi for a moment. The call goes on if it comes back within 15 seconds.
+- **"They can't hear you":** the screen says why. Usually another app has the microphone, or it's switched off in Android's quick settings.
+
 ## Lena doesn't speak her replies
 
 - Check **Lena's voice** in Lena's settings isn't **Off**.

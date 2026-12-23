@@ -84,6 +84,7 @@ Either way she listens through **The TV's voice search**. Some remotes send thei
 - **No typing**: talk to her.
 - **Hearing**: **The TV's voice search** uses the remote's microphone. **Home Assistant** records the sound itself, which needs a microphone plugged into the TV box: Android doesn't give apps the remote's.
 - **Wake word**: needs a microphone plugged into the TV box (USB), as the remote's microphone is only on while you hold its button.
+- **Calls between rooms** ([how they work](How-It-Works.md#calls-between-rooms)) need a microphone plugged into the TV box, for the same reason. Without one, the TV can't be called and can't call. A webcam plugged into it can be your camera, if Android on the box supports it.
 - **Her volume**: the TV box's volume is the volume of everything on the TV, so Lena keeps her own changes to it (quieter in the morning and at night, "speak more quietly") at 40% or more of it. Settings → Talking to Lena → **Her quietest** and **Her loudest** change that.
 - Settings that only make sense on a phone (the assistant gesture, widgets) aren't shown.
 - **Android 11 and 12** (the Shield is on 11): after her name the microphone briefly changes hands before she listens, since only Android 13 and later let the TV's voice search take Lena's microphone; with **Home Assistant** hearing it doesn't. Her words may not appear as you speak, depending on the TV's voice search. Lena's screens use Material's own colours, as there are no system colours to take before Android 12.

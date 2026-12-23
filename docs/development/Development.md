@@ -32,6 +32,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)
 │   ├── history.py                 the house's history from the recorder (house_history, lena.history)
 │   ├── displays.py, hub.py        displays registering and syncing: what's asked of each, what each reports
+│   ├── calls.py                   calls between rooms: who can call whom, ringing, and passing the sound and pictures on (call_room)
 │   ├── assist_satellite.py        each display as an Assist satellite: announcements, conversations, timers, wake word
 │   ├── briefing.py                speaking first: worries, welcome home, the morning briefing, heading out, follow-ups, late habits
 │   ├── routines.py                the household's habits, learned each night from the recorder
@@ -103,6 +104,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── app/                       the app's checks, plain Kotlin and Java run without a device
 │   │   ├── frontend_check/        the wake word front end against the original C
 │   │   ├── camera_check/          camera mode: the cameras and sensors it finds, and what it shows as motion comes and goes
+│   │   ├── call_check/            a call's connection against a pretend Home Assistant, the other side's voice on a bad network, "answer" and "not now"
 │   │   ├── home_check/            the TV's Home page: its favorites and rooms, what the cards say, and what OK does
 │   │   ├── connection_check/      which failed requests are tried again, and how an answer being written is followed
 │   │   ├── onthego_check/         whole conversations in the car and on a watch, with a pretend microphone and voice

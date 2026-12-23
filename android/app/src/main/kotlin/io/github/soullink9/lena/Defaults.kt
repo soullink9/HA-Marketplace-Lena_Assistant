@@ -70,6 +70,8 @@ object Defaults {
     const val LOCK_SCREEN: Boolean = false
     /** Talking to Lena › Interacting with Lena › Show her things: On */
     const val SHOW_THINGS: Boolean = true
+    /** Talking to Lena › Interacting with Lena › Calls between rooms: On */
+    const val ROOM_CALLS: Boolean = true
     /** Device customization › Notifications › Alerts on this device: Off */
     const val ALERTS: Boolean = false
     /** Device customization › Widgets and tile › Her mood on the widget: Off */

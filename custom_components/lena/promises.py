@@ -625,6 +625,7 @@ class Promises:
                 and reported.wall
                 and reported.seen >= time.time() - OFFLINE_SECONDS
                 and reported.phase in (None, "idle")
+                and not core.calls.busy(device.id)
                 and not core.quiet(device.id)
                 and core.seeing.here_now(device.area_id, core.briefings.sensor_of(device.id)) is True
             )

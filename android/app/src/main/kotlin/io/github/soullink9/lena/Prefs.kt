@@ -172,6 +172,8 @@ data class Settings(
     val showThings: Boolean = Defaults.SHOW_THINGS,
     /** Her 3D figure is on this device's screens; there's only something to switch on once there's a model ([FigureShow]). */
     val figure: Boolean = false,
+    /** This display can call other rooms, and be called when it's on a wall ([Calls]). */
+    val roomCalls: Boolean = Defaults.ROOM_CALLS,
     val askStyle: AskStyle = Defaults.ASK_STYLE,
     val alerts: Boolean = Defaults.ALERTS,
     val wakeWord: Boolean = Defaults.WAKE_WORD,
@@ -228,6 +230,7 @@ object Prefs {
 
     /** She may open this device's camera when you ask about something you're holding. */
     fun showThings(c: Context): Boolean = p(c).getBoolean("show_things", Defaults.SHOW_THINGS)
+    fun roomCalls(c: Context): Boolean = p(c).getBoolean("room_calls", Defaults.ROOM_CALLS)
 
     /** Her 3D figure flies around on this device, once there's a model of her ([FigureShow]). */
     fun figure(c: Context): Boolean = p(c).getBoolean("figure", false)
@@ -325,6 +328,7 @@ object Prefs {
         lockScreen = lockScreen(c),
         showThings = showThings(c),
         figure = figure(c),
+        roomCalls = roomCalls(c),
         askStyle = askStyle(c),
         alerts = alerts(c),
         wakeWord = wakeWord(c),
@@ -362,6 +366,7 @@ object Prefs {
             .putBoolean("lock_screen", s.lockScreen)
             .putBoolean("show_things", s.showThings)
             .putBoolean("figure", s.figure)
+            .putBoolean("room_calls", s.roomCalls)
             .putString("ask_style", s.askStyle.name)
             .putBoolean("alerts", s.alerts)
             .putBoolean("wake_word", s.wakeWord)

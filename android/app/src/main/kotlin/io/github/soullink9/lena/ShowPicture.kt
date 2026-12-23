@@ -45,6 +45,18 @@ object ShowPicture {
             ?: sizes.minByOrNull { it.long }
     }
 
+    /** The largest picture in a call: good on a tablet across the room, and a tenth of a weak Wi-Fi's worth of data. */
+    private val FILMED = PictureSize(960, 544)
+
+    /**
+     * Which of the camera's video [sizes] to send in a call: the largest up to [FILMED] whose sides video encoders take
+     * as they are (multiples of 16), or the smallest there is. Null without any.
+     */
+    fun filmed(sizes: List<PictureSize>): PictureSize? = sizes.filter { it.width % 16 == 0 && it.height % 16 == 0 }.let { even ->
+        even.filter { it.long <= FILMED.long && it.short <= FILMED.short }.maxByOrNull { it.width * it.height }
+            ?: even.minByOrNull { it.width * it.height }
+    }
+
     /**
      * How many degrees clockwise to turn a picture so it's upright: [sensor] is how the camera sits in the device
      * (its SENSOR_ORIENTATION), [device] how far the device is turned clockwise from its usual way up, and

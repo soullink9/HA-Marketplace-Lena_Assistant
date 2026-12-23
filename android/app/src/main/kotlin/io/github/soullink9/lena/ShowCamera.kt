@@ -19,6 +19,7 @@ import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.ImageReader
+import android.media.MediaCodec
 import android.os.Handler
 import android.os.HandlerThread
 import android.view.OrientationEventListener
@@ -45,7 +46,7 @@ data class Lens(val id: String, val front: Boolean)
 
 /**
  * This device's own camera, for showing her something ([Viewfinder]): its live picture on a surface ([open]), one
- * picture of it ([take]), and closed. Android's own camera calls (Camera2), so nothing is added to the app for it.
+ * picture of it ([take]), and closed; and for a call between rooms, for as long as your camera is on in it ([film]). Android's own camera calls (Camera2), so nothing is added to the app for it.
  *
  * Nothing is saved: the one picture is a JPEG in memory, turned upright and made smaller, without the place, time and
  * device a camera app writes into its files. Made for one look and closed right after ([close]), also when anything
@@ -109,6 +110,9 @@ class ShowCamera private constructor(private val context: Context, private val l
     val preview: PictureSize = ShowPicture.shown(sizes.getOutputSizes(SurfaceHolder::class.java).orEmpty().map { PictureSize(it.width, it.height) }, taken)
         ?: throw IOException("The camera shows no live picture")
 
+    /** The size of the pictures of a call ([film]), or null when it has none a call can use. */
+    val filmed: PictureSize? = ShowPicture.filmed(sizes.getOutputSizes(MediaCodec::class.java).orEmpty().map { PictureSize(it.width, it.height) })
+
     private val sensor = about.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
 
     private val thread = HandlerThread("Lena camera").apply { start() }
@@ -133,11 +137,11 @@ class ShowCamera private constructor(private val context: Context, private val l
 
     /**
      * The live picture's shape on the screen (width, height) when the screen is turned by [rotation] (Surface.ROTATION_*):
-     * the camera's own, on its side when the camera sits a quarter turn from the screen.
+     * the camera's own ([size], as given to the surface), on its side when the camera sits a quarter turn from the screen.
      */
-    fun shape(rotation: Int): PictureSize {
+    fun shape(rotation: Int, size: PictureSize = preview): PictureSize {
         val upright = ShowPicture.turn(sensor, clockwise(rotation), lens.front)
-        return if (upright % 180 == 0) preview else PictureSize(preview.height, preview.width)
+        return if (upright % 180 == 0) size else PictureSize(size.height, size.width)
     }
 
     /** Android's screen rotation is how far the screen's picture is turned back; the device itself went the other way. */
@@ -147,10 +151,23 @@ class ShowCamera private constructor(private val context: Context, private val l
      * Opens the camera and shows its live picture on [surface] (sized as [preview]); returns once the first one is
      * there. [rotation] is the screen's (Surface.ROTATION_*). The camera permission is asked for before ([AskActivity]).
      */
-    suspend fun open(surface: Surface, rotation: Int) = withTimeout(OPEN_MS) { withContext(onThread) { start(surface, rotation) } }
+    suspend fun open(surface: Surface, rotation: Int) = withTimeout(OPEN_MS) {
+        withContext(onThread) { start(listOf(surface), listOf(surface, reader.surface), rotation) }
+    }
 
+    /**
+     * Opens the camera for a call ([CallActivity]): its picture goes to [sent] (sized as [filmed]) and shows on [shown]
+     * (that size too), until it's closed. [rotation] as in [open]. Returns how many degrees clockwise the pictures
+     * sent have to be turned to be upright.
+     */
+    suspend fun film(sent: Surface, shown: Surface, rotation: Int): Int {
+        withTimeout(OPEN_MS) { withContext(onThread) { listOf(sent, shown).let { start(it, it, rotation) } } }
+        return ShowPicture.turn(sensor, clockwise(rotation), lens.front)
+    }
+
+    /** Opens the camera with [outputs], and shows its live picture on the ones that are [live]. */
     @SuppressLint("MissingPermission")
-    private suspend fun start(surface: Surface, rotation: Int) {
+    private suspend fun start(live: List<Surface>, outputs: List<Surface>, rotation: Int) {
         turned = clockwise(rotation)
         if (turning.canDetectOrientation()) turning.enable()
         val camera = suspendCancellableCoroutine<CameraDevice> { answer ->
@@ -182,7 +199,7 @@ class ShowCamera private constructor(private val context: Context, private val l
         val running = suspendCancellableCoroutine<CameraCaptureSession> { answer ->
             camera.createCaptureSession(SessionConfiguration(
                 SessionConfiguration.SESSION_REGULAR,
-                listOf(OutputConfiguration(surface), OutputConfiguration(reader.surface)),
+                outputs.map { OutputConfiguration(it) },
                 { handler.post(it) },
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
@@ -197,8 +214,8 @@ class ShowCamera private constructor(private val context: Context, private val l
         }
         session = running
         val first = CompletableDeferred<Unit>()
-        val live = request(camera, CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(surface) }.build()
-        running.setRepeatingRequest(live, object : CameraCaptureSession.CaptureCallback() {
+        val pictures = request(camera, CameraDevice.TEMPLATE_PREVIEW).apply { live.forEach(::addTarget) }.build()
+        running.setRepeatingRequest(pictures, object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                 focus = result.get(CaptureResult.CONTROL_AF_STATE)
                 first.complete(Unit)

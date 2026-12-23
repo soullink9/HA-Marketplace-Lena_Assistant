@@ -66,6 +66,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Keyboard
@@ -647,7 +648,7 @@ class AskActivity : ComponentActivity() {
             withTimeoutOrNull(3_000) { syncing?.join() }
             val again = answer.isNotBlank() && (listenAfter ?: listenAgainAfter(answer))
             when {
-                Storytime.waiting.value != null -> phase = Phase.IDLE
+                Storytime.waiting.value != null || Calls.waiting.value != null -> phase = Phase.IDLE
                 story != null && !paused && !(again && answer.trimEnd().endsWith("?")) -> {
                     delay(700)
                     tellStory()
@@ -1091,6 +1092,16 @@ class AskActivity : ComponentActivity() {
             }
         }
 
+        // A call she was asked for: its own screen takes over once she's said that she's calling.
+        val calling by Calls.waiting.collectAsState()
+        LaunchedEffect(calling, phase) {
+            val next = calling ?: return@LaunchedEffect
+            if (phase != Phase.IDLE) return@LaunchedEffect
+            Calls.waiting.value = null
+            startActivity(CallActivity.calling(this@AskActivity, next))
+            finish()
+        }
+
         // A story to tell: her answer started it, or it was asked for from another room.
         val waiting by Storytime.waiting.collectAsState()
         LaunchedEffect(waiting, phase) {
@@ -1528,6 +1539,15 @@ class AskActivity : ComponentActivity() {
                     text = { Text("Show her something") },
                     leadingIcon = { Icon(Icons.Outlined.PhotoCamera, null) },
                     onClick = { open = false; a.show() },
+                )
+                if (Calls.can(this@AskActivity) && a.phase == Phase.IDLE && !a.lockedHint) DropdownMenuItem(
+                    text = { Text("Call another room") },
+                    leadingIcon = { Icon(Icons.Outlined.Call, null) },
+                    onClick = {
+                        open = false
+                        startActivity(CallActivity.choosing(this@AskActivity))
+                        finish()
+                    },
                 )
                 if (a.answered) DropdownMenuItem(
                     text = { Text("Report this reply") },

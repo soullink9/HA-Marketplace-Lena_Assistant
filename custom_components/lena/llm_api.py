@@ -20,11 +20,12 @@ set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, a
 or do something, when something happens: promises.py), household_chores
 (who did which chore, and whose turn it is: chores.py), emergency (someone needs help now, or answers her during one:
 emergency.py; not with that switched off), tell_story (made up for whoever's listening, and carried on another night:
-stories.py), when she takes over
-the household's daily habits (Configure > Taking over), taken_over_tasks, when there's a calendar she may write
-to, add_calendar_event, when there are cameras she may look at (Configure > Cameras), look_at_camera and, on a
-device with a camera of its own, look_at_this (what someone's showing her: showing.py). None of their names is one
-of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
+stories.py), when there's another room to talk with from here, call_room (a two-way call between two displays:
+calls.py), when she takes over the household's daily habits (Configure > Taking over), taken_over_tasks, when
+there's a calendar she may write to, add_calendar_event, when there are cameras she may look at (Configure >
+Cameras), look_at_camera and, on a device with a camera of its own, look_at_this (what someone's showing her:
+showing.py). None of their names is one of Assist's, so Home Assistant gives them to the model as they are, without
+a prefix.
 Timers are Assist's own tools, there for every Lena display (an Assist satellite with timers).
 """
 
@@ -41,6 +42,7 @@ from . import (
     abilities,
     actions,
     brain,
+    calls,
     chores,
     emergency,
     events,
@@ -908,6 +910,64 @@ class ShownTool(llm.Tool):
             return llm.ToolResult(data={"looked": False, "error": str(error)}, error=True)
 
 
+class CallTool(llm.Tool):
+    """call_room: a two-way call from the display or phone they're talking to her on to a display in another room
+    (calls.py). Only there when there's a room to call from that device, so it's never offered to an automation.
+    """
+
+    name = "call_room"
+    title = "Call another room"
+    annotations = ADDS
+    integration = DOMAIN
+    description = (
+        "Call another room of the house, so whoever's here and whoever's there can talk with each other through the "
+        'two displays, like a phone call: "call the kitchen", "can I talk to Mia in her room?", "video call the '
+        'office". The display there rings and someone has to answer it. Only when they ask to call or talk with '
+        "someone, never on your own, and never to listen in or see what's going on somewhere. To only pass something "
+        "on (\"tell the kids dinner's ready\") use announce instead. It can't call phone numbers or people outside the "
+        "house."
+    )
+
+    def __init__(self, rooms: list[str]) -> None:
+        """Built per request with the rooms that can be called from here, so she can only name those."""
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("room", description="The room to call, by its exact name"): probatio.In(rooms),
+                probatio.Optional(
+                    "video", description="true only when they ask for a video call or want to see each other"
+                ): cv.boolean,
+                probatio.Optional(
+                    "anyway",
+                    description="true only after you told them it should be quiet there now and they said to ring anyway",
+                ): cv.boolean,
+            }
+        )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Has their display open its call screen, which makes the room ring, or tells her why it can't."""
+        args = checked(self, tool_input)
+        core = _core(hass)
+        try:
+            core.calls.ask(
+                llm_context.device_id,
+                args["room"],
+                args.get("video", False),
+                args.get("anyway", False),
+                core.asker(llm_context),
+            )
+        except calls.CallError as error:
+            return llm.ToolResult(data={"calling": False, "error": str(error)}, error=True)
+        return llm.ToolResult(
+            data={
+                "calling": args["room"],
+                "note": "It rings there as soon as you've finished speaking. Say only that you're calling, in a few "
+                "words, and ask nothing. You don't know yet whether anyone will answer.",
+            }
+        )
+
+
 class LenaAPI(llm.API):
     """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
     character, her context and her own tools (see the top of this file for how the two fit together).
@@ -934,6 +994,8 @@ class LenaAPI(llm.API):
             ChoresTool(),
             StoryTool(),
         ]
+        if rooms := core.calls.rooms(llm_context.device_id):
+            tools.append(CallTool(rooms))
         if core.emergency.on:
             tools.append(EmergencyTool())
         if core.takeover.on:
