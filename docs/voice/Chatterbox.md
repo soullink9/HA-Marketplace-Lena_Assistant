@@ -23,7 +23,7 @@ It speaks English only.
    docker compose logs -f
    ```
 
-   Nothing is built: Lena's releases publish the image. The first start downloads the model, and then the log says `Ready on port 10304`.
+   Nothing is built: Lena's releases publish the image. If your own Gitea publishes it too ([Releasing](../../CONTRIBUTING.md#releasing)), you can pull it from there: change `image:` to `<your Gitea's address>/<owner>/lena-voice:latest`, without the `https://`, and run `docker login <your Gitea's address>` first if Gitea asks for a sign-in. The first start downloads the model, and then the log says `Ready on port 10304`.
 2. Home Assistant → Settings → Devices & services → **Add integration** → **Wyoming Protocol**: that machine's address, port `10304`. The port has no password, so keep it inside your network.
 3. Lena → **Configure** → **Her voice with feeling** → **Voice with feeling**: `chatterbox`. **Everyday voice** is the one that takes over, such as Piper; empty means the first one.
 4. **Lena's displays and phones** switch by themselves within ten minutes, where **Her voice** is Home Assistant's and no other voice than the everyday one was chosen. For **a Home Assistant Voice device**, open its assistant (Settings → Voice assistants) and choose **Lena Voice** as its text-to-speech.

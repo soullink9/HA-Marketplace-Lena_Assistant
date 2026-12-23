@@ -330,7 +330,7 @@ jobs:
 
   voice-image:
     # The voice server's Docker image in this Gitea's own registry, once the release is out: tagged with the version, and
-    # latest when it's the newest. People pull GitHub's (ghcr.io); this one is for a house that keeps to its own Gitea.
+    # latest when it's the newest. People pull GitHub's (ghcr.io); this one is for a house that pulls from its own Gitea.
     # It needs a REGISTRY_TOKEN secret, since Gitea's own job token can't write packages: an access token with
     # write:package. Without one there's no image here, and that's fine. Built with the runner's Docker: the job mounts
     # /var/run/docker.sock, which act_runner allows only when its config.yaml lists it under container.valid_volumes
@@ -397,8 +397,10 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           LATEST: ${{ steps.version.outputs.latest }}
         run: |
-          # Gitea's registry is at its public address (ROOT_URL), which is what docker pull uses too.
+          # Gitea's registry is at the address the runner knows Gitea by. That may be one inside its own network, on plain
+          # HTTP; docker pull then uses Gitea's public address, where it's the same image.
           registry="${GITHUB_SERVER_URL#*://}"
+          if [[ "$GITHUB_SERVER_URL" == http://* ]]; then export REGISTRY_HTTP=true; fi
           export IMAGE="${registry%/}/${GITHUB_REPOSITORY_OWNER,,}/lena-voice"
           export REGISTRY_USER="$GITHUB_REPOSITORY_OWNER"
           export SOURCE_URL="https://github.com/$PUBLIC_REPOSITORY"

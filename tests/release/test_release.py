@@ -655,7 +655,10 @@ pretend.mkdir()
     "#!/usr/bin/env bash\n"
     'if [ "$2" = login ] || [ "$1" = login ]; then cat > /dev/null; fi\n'
     'echo "$*" >> "$CALLS"\n'
-    'case "$*" in *"imagetools inspect"*) [ "$THERE" = yes ] ;; esac\n'
+    'case "$*" in\n'
+    '  *"imagetools inspect"*) [ "$THERE" = yes ] ;;\n'
+    '  "buildx create"*) while [ "$1" != --buildkitd-config ]; do shift; done; cat "$2" >> "$CALLS" ;;\n'
+    "esac\n"
 )
 (pretend / "docker").chmod(0o755)
 
@@ -666,7 +669,7 @@ def git(*args):
     return subprocess.run(["git", *who, *args], cwd=code, capture_output=True, text=True, check=True).stdout.strip()
 
 
-def publish_image(there, latest="true"):
+def publish_image(there, latest="true", **more):
     """Runs the script on the pretend code; returns (exit code, what it had docker do, what it printed)."""
     calls = tmp / "calls.txt"
     calls.write_text("")
@@ -681,6 +684,7 @@ def publish_image(there, latest="true"):
         "REGISTRY_USER": "someone",
         "REGISTRY_PASSWORD": "not-a-real-password",
         "SOURCE_URL": f"https://github.com/{REPO}",
+        **more,
     }
     out = subprocess.run(
         [str(ROOT / "scripts/publish_voice_image.sh")], cwd=code, env=env, capture_output=True, text=True
@@ -715,9 +719,22 @@ code_, calls, said = publish_image("yes", latest="false")
 check(
     code_ == 0
     and not any(call.startswith("buildx build") for call in calls)
-    and f"buildx imagetools create --prefer-index=false --tag {name}:2026.12.23 {build}" in calls,
+    and f"buildx imagetools create --builder lena-voice --prefer-index=false --tag {name}:2026.12.23 {build}" in calls,
     f"one that didn't change isn't built again, and an older release doesn't become latest ({said.strip()})",
 )
+
+plain = '[registry."gitea-server:3000"]'
+code_, calls, said = publish_image("no", IMAGE="gitea-server:3000/soullink/lena-voice", REGISTRY_HTTP="true")
+asked = [call for call in calls if call.startswith("buildx ") and not call.startswith(("buildx create", "buildx rm"))]
+check(
+    code_ == 0
+    and plain in calls
+    and calls[calls.index(plain) + 1].strip() == "http = true"
+    and all("--builder lena-voice" in call for call in asked),
+    f"a registry on plain HTTP is one for the builder too, and every step goes through that builder ({said.strip()})",
+)
+code_, calls, said = publish_image("no")
+check(code_ == 0 and not any("http = true" in call for call in calls), "any other registry is only reached over HTTPS")
 
 # --- build_package.py and check_package.py: the integration's zip for installing by hand ---------------------------
 

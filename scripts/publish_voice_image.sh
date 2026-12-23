@@ -11,6 +11,8 @@
 # TAG        the release's tag; the image is tagged with its version (2026.12.23)
 # LATEST     true also tags it latest. Only the newest of Lena's versions gets it (the workflows ask
 #            scripts/missing_releases.py), so releases run together in any order leave the newest as latest.
+# REGISTRY_HTTP  true when the registry is reached over plain HTTP, as a Gitea without a certificate is. The runner's
+#            Docker may know that already (insecure-registries), but what builds the image here has to be told.
 # SOURCE_URL the public repository, written into the image's labels (ghcr.io links the package to it)
 #
 # It's a big image (3.4 GB to download) that most releases don't change, so it's built only when voice/chatterbox/ did:
@@ -52,18 +54,25 @@ if [ "${LATEST:-false}" = true ]; then
   names+=(--tag "$IMAGE:latest")
 fi
 
+# BuildKit in a container of its own, on the runner's network: it sends the image straight to the registry, without
+# keeping a copy in the runner's Docker. It doesn't know the runner's Docker settings, so a registry on plain HTTP goes
+# into its own; every step that asks the registry something goes through this builder and uses them too.
+settings="$DOCKER_CONFIG/buildkitd.toml"
+: > "$settings"
+if [ "${REGISTRY_HTTP:-false}" = true ]; then
+  printf '[registry."%s"]\n  http = true\n' "${IMAGE%%/*}" > "$settings"
+fi
+docker buildx create --name lena-voice --driver docker-container --driver-opt network=host \
+  --driver-opt "image=$BUILDKIT" --buildkitd-config "$settings" > /dev/null
+
 contents=$(git rev-parse "HEAD:$folder")
 build="$IMAGE:build-${contents:0:12}"
-if docker buildx imagetools inspect "$build" > /dev/null 2>&1; then
-  docker buildx imagetools create --prefer-index=false "${names[@]}" "$build"
+if docker buildx imagetools inspect --builder lena-voice "$build" > /dev/null 2>&1; then
+  docker buildx imagetools create --builder lena-voice --prefer-index=false "${names[@]}" "$build"
   echo "Nothing in $folder changed: $version is the same image as before ($build)."
   exit 0
 fi
 
-# BuildKit in a container of its own, on the runner's network: it sends the image straight to the registry, without
-# keeping a copy in the runner's Docker.
-docker buildx create --name lena-voice --driver docker-container --driver-opt network=host \
-  --driver-opt "image=$BUILDKIT" > /dev/null
 docker buildx build --builder lena-voice --platform linux/amd64 --push --provenance=false \
   --cache-from "type=registry,ref=$IMAGE:latest" --cache-to type=inline \
   "${names[@]}" --tag "$build" \

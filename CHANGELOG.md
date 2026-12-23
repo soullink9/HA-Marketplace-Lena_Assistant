@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+Your own Gitea can publish the voice server's image too when its runner reaches it over plain HTTP. **Nothing to update.**
+
+- **Gitea can publish the voice server's image over plain HTTP.** The release job built it, then couldn't store it ("server gave HTTP response to HTTPS client") when the runner knows Gitea by an address inside its own network, on plain HTTP. What builds the image doesn't read the runner's Docker settings, so the job now tells it. GitHub's image wasn't affected.
+- The setup page says how to pull the voice server from your own Gitea ([Her voice with feeling](docs/voice/Chatterbox.md)).
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.23)
+- Lena Android App: No update needed (oldest working v2026.12.23)
+- Lena Voice Server: No update needed (oldest working v2026.12.23)
+
 ## 2026.12.23
 
 Lena tells stories: made up for whoever's listening, and carried on the next night. She hears you over her own voice when you cut in. On a small tablet held sideways, the keyboard no longer covers what she says. She knows whether she can tell your voice, and her voice with feeling has its own server. **Update the integration and the app.**
