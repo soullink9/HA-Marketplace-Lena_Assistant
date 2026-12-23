@@ -2,7 +2,7 @@
 asleep, and can laugh or sigh.
 
 It makes no sound itself. It stands in front of two text-to-speech engines Home Assistant already has: an expressive
-one (Chatterbox Turbo over Wyoming; voice/chatterbox), asked for the variant of her voice that fits how she feels
+one, asked for the variant of her voice that fits how she feels
 (feeling.py), and the everyday one (Piper), which says it instead when the expressive one doesn't start in time, isn't
 there, or doesn't speak the language. So a voice server that's off or out of memory never leaves her silent.
 

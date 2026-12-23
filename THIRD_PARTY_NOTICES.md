@@ -13,7 +13,7 @@ Lena's own code is licensed under the [GNU General Public License v3.0](LICENSE)
 | "Okay Nabu" wake word and "Stop" models | `android/app/src/main/assets/wakeword/okay_nabu.*`, `stop.*` | [kahrendt/microWakeWord](https://github.com/kahrendt/microWakeWord) releases (the versions Home Assistant Voice uses) | Apache 2.0 (copy in `assets/wakeword/licenses/microWakeWord-LICENSE.txt`) |
 | "Hey Jarvis" wake word model and openWakeWord's feature models | `android/app/src/main/assets/wakeword/hey_jarvis_v0.1.tflite`, `melspectrogram.tflite`, `embedding_model.tflite` | [dscripka/openWakeWord](https://github.com/dscripka/openWakeWord) v0.5.1 | Code Apache 2.0; the Hey Jarvis model **CC BY-NC-SA 4.0** (non-commercial) |
 | Voice model (Who's talking): WeSpeaker ResNet34-LM | `android/app/src/main/assets/voices/wespeaker-resnet34-lm.tflite` | [WeSpeaker](https://github.com/wenet-e2e/wespeaker), as published by [pyannote](https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM) and converted to LiteRT by [soniqo](https://huggingface.co/soniqo/WeSpeaker-ResNet34-LM-LiteRT); its weights were made 8-bit for Lena | CC BY 4.0 (copy in `assets/voices/licenses/wespeaker-LICENSE.txt`) |
-| Her voice for Chatterbox Turbo | `voice/chatterbox/voices/*.flac` | Spoken by Piper's [`en_US-libritts_r-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/libritts_r/medium) (speaker 0), trained on [LibriTTS-R](http://www.openslr.org/141/); the bright, sleepy and night recordings were changed from the first in pitch, speed and breath | CC BY 4.0 |
+| Her voice with feeling, recordings | `voice/chatterbox/voices/*.flac` | Spoken by Piper's [`en_US-libritts_r-medium`](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/libritts_r/medium) (speaker 0), trained on [LibriTTS-R](http://www.openslr.org/141/); the bright, sleepy and night recordings were changed from the first in pitch, speed and breath | CC BY 4.0 |
 | TensorFlow Lite Micro audio front end | Ported in `android/app/src/main/java/.../MicroFrontend.java`; original C in `tests/app/frontend_check/vendor/` | [tensorflow/tflite-micro](https://github.com/tensorflow/tflite-micro) | Apache 2.0 (also shipped in the app as `assets/wakeword/licenses/tflite-micro-LICENSE.txt`) |
 | KISS FFT (fixed point) | Ported in `MicroFrontend.java`; original C in `tests/app/frontend_check/vendor/` | [mborgerding/kissfft](https://github.com/mborgerding/kissfft) | BSD (shipped in the app as `assets/wakeword/licenses/kissfft-LICENSE.txt`) |
 | Debloat package lists and descriptions | The lists at the end of `tools/devices/wall-display-debloat.sh` | [Universal Android Debloater Next Generation](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation) | GPL-3.0 |
@@ -25,7 +25,7 @@ Google's Android Jetpack libraries (Compose, Material 3, WebKit, WorkManager, Gl
 
 ## Used alongside Lena (not included)
 
-llama.cpp (MIT), the Gemma model (Gemma Terms of Use) or whichever model you choose, Home Assistant (Apache 2.0), Piper (MIT), Whisper (MIT), Chatterbox Turbo and its Wyoming server (MIT, optional), and the LinuxServer.io container images. Their licences apply to your use of them.
+llama.cpp (MIT), the Gemma model (Gemma Terms of Use) or whichever model you choose, Home Assistant (Apache 2.0), Piper (MIT), Whisper (MIT), and the LinuxServer.io container images. Their licences apply to your use of them.
 
 ## Notes
 

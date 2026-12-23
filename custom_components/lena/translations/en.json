@@ -229,7 +229,7 @@
           },
           "her_voice": {
             "name": "Her voice with feeling",
-            "description": "Lena sounds the way she feels: amused, worried, sleepy, soft at night, with a laugh or a sigh now and then. It needs an expressive text-to-speech engine at home, such as Chatterbox Turbo (voice/chatterbox in Lena's repository). Off while none is chosen, and her voice stays as it is.",
+            "description": "Lena sounds the way she feels: amused, worried, sleepy, soft at night, with a laugh or a sigh now and then. It needs an expressive text-to-speech engine at home. Off while none is chosen, and her voice stays as it is.",
             "data": {
               "feeling_voice": "Voice with feeling",
               "everyday_voice": "Everyday voice"

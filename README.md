@@ -66,7 +66,7 @@ The other pages here cover everything else:
 | [App privacy and security](docs/app/Privacy-and-Security.md) | Every connection the app makes, what it stores, and no telemetry |
 | [App troubleshooting](docs/app/Troubleshooting.md) | When the app doesn't hear, answer or connect |
 | [Piper](docs/voice/Piper.md) | An example text-to-speech container |
-| [Her voice with feeling](docs/voice/Chatterbox.md) | Optional: she sounds amused, sleepy or hushed, and laughs. An example voice server and her voice for it |
+| [Her voice with feeling](docs/voice/Chatterbox.md) | Optional: she sounds amused, sleepy or hushed, and laughs, with a voice engine that can |
 | [Development](docs/development/Development.md) | The repository's layout, what must stay in step, and the checks |
 | [App development](docs/development/App.md) | Building and releasing the app |
 | [Voices](docs/development/Voices.md) | How she tells people apart by voice, and how well |

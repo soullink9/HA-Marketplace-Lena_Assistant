@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- **The example voice server for her voice with feeling is gone.** The setup page pointed to a small, little-used server that had never been run with Lena. **If you installed `wyoming-chatterbox-turbo` from there, stop it and remove its image.** There's no server we recommend yet, and the page says so. The feature stays off unless you choose an engine, and Lena's own voice isn't touched ([Her voice with feeling](docs/voice/Chatterbox.md)).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: No update needed (oldest working v2026.12.22.2)
+
 ## 2026.12.22.2
 
 Talking to Lena is a conversation: quicker answers, and you can cut in. She speaks in time or not at all, keeps promises, knows whose turn it is, asks on your phone, is gentler on a bad day, takes charge in an emergency, looks at what you show her, comes with you to your watch and the car, can speak with feeling, and starts thinking for herself. She knows people by their voice, if you want that. **Update the integration and the app.**

@@ -144,7 +144,6 @@ Lena never sends usage data, analytics or crash reports, in any of her parts: th
 | llama.cpp | No telemetry. llama-server serves only the model files in its folder; leave its downloading options (`-hf`, `LLAMA_ARG_HF_REPO`) unset once the model is there ([the example compose file](../../llama-cpp/docker-compose.example.yml)). |
 | Home Assistant | Its analytics are off unless you ticked them while setting it up. Check under Settings → System → Analytics and leave every box unticked. |
 | Piper | No telemetry. It downloads its voice once; `LOCAL_ONLY=true` stops it going online afterwards ([Piper](../voice/Piper.md)). |
-| Chatterbox Turbo (her voice with feeling, optional) | Its server sends nothing. Two of the libraries in it can: `HF_HUB_DISABLE_TELEMETRY=1` and `OPENVINO_TELEMETRY_OPTOUT=1` turn that off, and both are in [the example compose file](../../voice/chatterbox/docker-compose.example.yml). It downloads its model once; `HF_HUB_OFFLINE=1` stops it going online afterwards. |
 
 ## Your signing key
 
