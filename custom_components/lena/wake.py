@@ -1,5 +1,5 @@
 """Only one display answers: when several of Lena's displays hear her name at once, the one that heard you
-best answers and the others go back to listening.
+best answers and the others go back to listening. A TV leaves it to a tablet in the same room that heard you too.
 
 Each display that hears her name keeps recording (so nothing you say is lost) and claims the turn here
 (POST /api/lena/display/wake) with how clearly it heard you: your voice's level above that room's own
@@ -61,6 +61,7 @@ class Arbiter:
             # The same words heard late: the display that already answered keeps the turn, except that a phone
             # in someone's hand always answers (the app doesn't wait for this answer there anyway).
             return handheld or current.winner == device_id
+        reported = self.core.hub.reported.get(device_id)
         current.claims.append(
             {
                 "id": device_id,
@@ -68,6 +69,8 @@ class Arbiter:
                 "score": score,
                 "handheld": handheld,
                 "order": len(current.claims),
+                "tv": reported is not None and reported.tv,
+                "area": self.core.area_of(device_id)[0],
             }
         )
         if handheld:

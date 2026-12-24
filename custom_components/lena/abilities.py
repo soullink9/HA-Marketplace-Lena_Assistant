@@ -8,8 +8,8 @@ Shared by her tools in Assist (llm_api.py) and the lena.* actions for automation
 behave the same. Each returns a small dict for her to read back, or raises
 AbilityError with a sentence she can act on (ask which room, say it differently).
 
-Timers, alarms and reminders ring on the display: the one named ("remind the kitchen…"), else the one
-she was asked through. They're queued in the hub for that display to collect (see hub.py).
+Timers, alarms and reminders ring on the display: one in the room named ("remind the kitchen…", rooms.py), else the
+one she was asked through. They're queued in the hub for that display to collect (see hub.py).
 """
 
 from datetime import datetime, timedelta
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.helpers import device_registry as dr, intent
 from homeassistant.util import dt as dt_util
 
-from . import brain
+from . import brain, rooms
 from .hub import KINDS, TargetError
 
 if TYPE_CHECKING:
@@ -47,6 +47,22 @@ def _targets(core: LenaCore, device_id: str | list[str] | None, room: str | None
         return core.hub.targets(asking=ids[0] if len(ids) == 1 else None, device_ids=ids if len(ids) > 1 else None)
     except TargetError as error:
         raise AbilityError(str(error)) from error
+
+
+def _send(
+    core: LenaCore, device_id: str | list[str] | None, room: str | None, kind: str, data: dict[str, Any]
+) -> list[dr.BaseDeviceEntry]:
+    """Has the display given do something, or one of the displays in the room named (rooms.py). Returns which."""
+    devices = _targets(core, device_id, room)
+    if room and room.strip():
+        return rooms.send(core, devices, kind, data)
+    core.hub.send(devices, kind, data)
+    return devices
+
+
+def _around(core: LenaCore, devices: list[dr.BaseDeviceEntry]) -> list[dr.BaseDeviceEntry]:
+    """[devices] and the other displays in their rooms: an alarm for the kitchen may be on either of the two there."""
+    return list({d.id: d for device in devices for d in rooms.together(core, device)}.values())
 
 
 def _names(devices: list[dr.BaseDeviceEntry]) -> str:
@@ -109,6 +125,8 @@ async def set_timer(
     if not 1 <= seconds <= MAX_SECONDS:
         raise AbilityError("A timer can be from one second to 24 hours")
     devices = _targets(core, device_id, room)
+    if room and room.strip():  # one of the displays there
+        devices = [there[0] for there in rooms.one_each(core, devices)]
     hours, rest = divmod(seconds, 3600)
     minutes, secs = divmod(rest, 60)
     for device in devices:
@@ -141,8 +159,7 @@ def set_alarm(
 ) -> dict[str, Any]:
     """An alarm at the next [at] (a time of day) on the display."""
     hour, minute = _clock(at)
-    devices = _targets(core, device_id, room)
-    core.hub.send(devices, "alarm", {"hour": hour, "minute": minute, "label": _label(label)})
+    devices = _send(core, device_id, room, "alarm", {"hour": hour, "minute": minute, "label": _label(label)})
     when = _next(hour, minute)
     return {"set": f"Alarm for {when.strftime('%I:%M %p').lstrip('0')} {_day(when)}", "on": _names(devices)}
 
@@ -192,9 +209,8 @@ def set_reminder(
         raise AbilityError("Say when: a time (at) or how long from now (in_seconds)")
     if when - now > timedelta(days=7):
         raise AbilityError("A reminder can be at most a week away; put it on the calendar instead")
-    devices = _targets(core, device_id, room)
     moment = int(when.timestamp() * 1000)
-    core.hub.send(devices, "reminder", {"at": moment, "message": message})
+    devices = _send(core, device_id, room, "reminder", {"at": moment, "message": message})
     core.reminder_set(moment, message, person)
     soon = when - now < timedelta(hours=1)
     said = (
@@ -231,9 +247,10 @@ async def cancel(
             raise AbilityError("That timer isn't running") from error
         return {"cancelled": ["timer"]}
     devices = _targets(core, device_id, room)
+    nearby = _around(core, devices)
     own = [
         c
-        for c in core.hub.countdowns(devices)
+        for c in core.hub.countdowns(nearby)
         if c["kind"] in ("alarm", "reminder") and (kind is None or c["kind"] == kind)
     ]
     label_l = _label(label).lower()
@@ -263,7 +280,7 @@ async def cancel(
         raise AbilityError(
             "Several are set: " + "; ".join(_describe(c) for c in meant) + ". Say which, or cancel all of them"
         )
-    core.hub.send(devices, "cancel", {"kind": kind or meant[0]["kind"], "label": label, "all": bool(everything)})
+    core.hub.send(nearby, "cancel", {"kind": kind or meant[0]["kind"], "label": label, "all": bool(everything)})
     return {"cancelled": [_describe(c) for c in meant]}
 
 
@@ -319,7 +336,7 @@ async def list_countdowns(
             lines.append(f"Timers on {device.name_by_user or device.name}: {said}")
         except AbilityError:
             pass
-    items = [c for c in core.hub.countdowns(devices) if c["kind"] in ("alarm", "reminder")]
+    items = [c for c in core.hub.countdowns(_around(core, devices)) if c["kind"] in ("alarm", "reminder")]
     lines += [f"{_describe(c)} (on {c['display']}{_asked_by(core, c)})" for c in items]
     return {"set": lines or ["Nothing is set."]}
 
@@ -352,7 +369,7 @@ async def announce(
     device_id: str | list[str] | None = None,
     room: str | None = None,
 ) -> dict[str, Any]:
-    """Says [message] on the display(s) in [room] (the intercom), after the announcement chime, and with
+    """Says [message] on a display in [room] (the intercom), after the announcement chime, and with
     [listen] listens there for an answer. Sent straight to the displays, so unlike Home Assistant's
     assist_satellite.announce (which also works on them) it needs no text-to-speech engine: she says it in
     her own voice.
@@ -360,8 +377,9 @@ async def announce(
     message = (message or "").strip()
     if not message:
         raise AbilityError("Say what to announce")
-    devices = _targets(core, device_id, room)
-    core.hub.send(devices, "announce", {"message": message[:1000], "listen": bool(listen), "chime": True})
+    devices = _send(
+        core, device_id, room, "announce", {"message": message[:1000], "listen": bool(listen), "chime": True}
+    )
     return {"announced": message, "on": _names(devices), "listening": bool(listen)}
 
 

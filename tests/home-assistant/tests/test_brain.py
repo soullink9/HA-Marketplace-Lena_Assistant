@@ -86,6 +86,11 @@ def test_wake_winner() -> None:
     assert brain.wake_winner([*claims, {"id": "phone", "level": 1, "handheld": True, "order": 3}]) == "phone"
     tie = [{"id": "a", "level": 10, "score": 0.5, "order": 2}, {"id": "b", "level": 10, "score": 0.5, "order": 1}]
     assert brain.wake_winner(tie) == "b"
+    # A TV leaves it to a tablet in its own room, but not to one in another, nor to none.
+    tv = {"id": "tv", "level": 30.0, "order": 0, "tv": True, "area": "kitchen"}
+    assert brain.wake_winner([tv, *({**c, "area": c["id"]} for c in claims)]) == "kitchen"
+    assert brain.wake_winner([tv, {**claims[1], "area": "hall"}]) == "tv"
+    assert brain.wake_winner([{**tv, "area": None}, {**claims[0], "area": None}]) == "tv"
 
 
 def test_match_name() -> None:

@@ -148,6 +148,9 @@ object DisplaySync {
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.
             .put("wall", DashboardActivity.isWallDisplay(c))
+            // With several displays in a room, one does the talking: a tablet before a TV, then the one used last.
+            .put("tv", Tv.isTv(c))
+            .put("used", WallDisplay.usedSecondsAgo() ?: JSONObject.NULL)
             // With someone rather than in a room: what you were talking about comes along, and she keeps it short.
             .put("place", when { Watch.isWatch(c) -> "watch"; Car.talking -> "car"; else -> JSONObject.NULL })
             // Whether she speaks here with her voice with feeling, so she may laugh or sigh in what she says.

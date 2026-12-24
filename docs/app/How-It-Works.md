@@ -186,7 +186,7 @@ They're set on Android's alarm clock, like a clock app's, so they ring on time w
 
 **When the conversation's over she goes back by herself** to the dashboard (dimmed, if it was), or to the screen saver: when you say nothing after her answer, when she's answered and isn't listening for more, or straight away when you say something like "thanks", "that's all", "never mind" or "stop" on its own. Touch the screen and she stays until you close her. Then the wake word is listening again.
 
-**When several displays hear her** at once, with the Lena integration only one answers: each display keeps recording and asks Home Assistant, which picks the one that heard her name most clearly above its own room's noise. The others go back to listening. A phone in your hand always answers. If Home Assistant doesn't answer in time, the display answers anyway. See [One display answers](../home-assistant/Integration.md#one-display-answers).
+**When several displays hear her** at once, with the Lena integration only one answers: each display keeps recording and asks Home Assistant, which picks the one that heard her name most clearly above its own room's noise. A TV leaves it to a tablet in the same room. The others go back to listening. A phone in your hand always answers. If Home Assistant doesn't answer in time, the display answers anyway. See [One display answers](../home-assistant/Integration.md#one-display-answers).
 
 **What the display is doing** (listening, thinking, speaking) is its Assist satellite's state in Home Assistant, so an automation can, say, pulse a light while she thinks.
 
@@ -227,7 +227,7 @@ Under **She may speak first when someone walks in** on the [Displays page](../ho
 - **In the morning** (from the time **She wakes up at**, in the integration's Configure → Your home, until noon), once a day: a short greeting and briefing, the weather from your own weather station, today's calendar, trash or recycling if it's today, anything that needs attention.
 - **When something at home needs attention** that she hasn't mentioned on that display yet: once.
 
-Never more than once every half hour on the same display. She writes what she'd say ahead of time, so she says it as soon as you walk in, and if you ask "what did you say?" afterwards she knows. If you've already walked on by the time she has something to say, she keeps it for the next time you come in instead of talking to an empty room.
+Never more than once every half hour in the same room. She writes what she'd say ahead of time, so she says it as soon as you walk in, and if you ask "what did you say?" afterwards she knows. If you've already walked on by the time she has something to say, she keeps it for the next time you come in instead of talking to an empty room.
 
 With **What she brings up by herself** on **Everything** (the integration's Configure → Displays) she also welcomes you home, tells you to take an umbrella on a display by the door, asks how something went, or mentions a habit that's late. Never in a bedroom at night or while **Do not disturb** is on. See [Speaking first](../home-assistant/Integration.md#speaking-first).
 

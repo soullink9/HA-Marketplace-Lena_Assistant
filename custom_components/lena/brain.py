@@ -712,21 +712,26 @@ WAKE_LINGER_MS = 1500  # a claim this soon after the first is the same "Hey Lena
 
 def wake_winner(claims: list[dict[str, Any]]) -> str | None:
     """The display that should answer, from each display's claim: {"id", "level", "score", "handheld",
-    "order"}. A phone in someone's hand always wins (they're clearly talking to it); then the clearest
+    "order", "tv", "area"}. A phone in someone's hand always wins (they're clearly talking to it); then the clearest
     voice (level: decibels above that room's own background noise, so a display next to a TV doesn't win
-    by being noisy); then the surest wake word; then whoever was first. None when there are no claims.
+    by being noisy); then the surest wake word; then whoever was first. A TV leaves it to a tablet in its own
+    room that heard her name too, however well. None when there are no claims.
     """
     if not claims:
         return None
-    best = max(
-        claims,
-        key=lambda c: (
-            bool(c.get("handheld")),
-            round(float(c.get("level") or 0.0), 1),
-            round(float(c.get("score") or 0.0), 2),
-            -int(c.get("order") or 0),
-        ),
-    )
+
+    def heard(claim: dict[str, Any]) -> tuple[bool, float, float, int]:
+        return (
+            bool(claim.get("handheld")),
+            round(float(claim.get("level") or 0.0), 1),
+            round(float(claim.get("score") or 0.0), 2),
+            -int(claim.get("order") or 0),
+        )
+
+    best = max(claims, key=heard)
+    if best.get("tv") and best.get("area"):
+        tablets = [c for c in claims if not c.get("tv") and c.get("area") == best["area"]]
+        best = max(tablets, key=heard, default=best)
     return best.get("id")
 
 
@@ -911,7 +916,7 @@ def afterglow_pull(glows: list[dict[str, Any]], now: datetime) -> list[str]:
 # with a welcome home, an umbrella, how something went, a late routine, special days, the seasons and low batteries.
 WORRIES_ONLY, ESSENTIALS, EVERYTHING = "worries", "essentials", "everything"
 BRINGS_UP = (WORRIES_ONLY, ESSENTIALS, EVERYTHING)
-SPEAK_QUIET_MINUTES = 30  # never twice within this long on the same display
+SPEAK_QUIET_MINUTES = 30  # never twice within this long in the same room
 
 
 # Kinds that don't count toward the day's number: a worry, and what someone asked her to tell them.
@@ -929,7 +934,7 @@ def may_speak(
     do_not_disturb: bool,
 ) -> bool:
     """Whether she may speak first now on a display. Never while someone's talking to her there, and not
-    twice within half an hour on the same display. A worry always may (it's why she speaks up at all);
+    twice within half an hour in the same room. A worry always may (it's why she speaks up at all);
     everything else waits out the night in a bedroom and Do not disturb, and fits in the day's budget (a promise
     kept doesn't count: someone asked to be told).
     """

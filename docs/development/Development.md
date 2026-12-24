@@ -50,6 +50,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
+│   ├── rooms.py                   several displays in one room: which one does the talking
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
 │   ├── immich.py                  asking Immich what a photo shows, and why one can't be shown

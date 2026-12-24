@@ -42,10 +42,12 @@ adds; "Only what worries her" leaves the worries and the promises.
 While someone's having a bad day at home, the small things wait for another day (rough_days.SMALL_THINGS).
 
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there, never twice
-within half an hour on the same display, and, except for worries (and promises, for the day's number), not in a bedroom
-at night, not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on
-(switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. What's been said is kept, so a restart of
-Home Assistant doesn't bring the morning briefing back, and the last few are on the Lena Spoke first sensor with why.
+within half an hour in the same room, and, except for worries (and promises, for the day's number), not in a bedroom at
+night, not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on
+(switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. With several displays in a room, one of
+them does the talking (rooms.py), and what was said on any of them counts as said there. What's been said is kept, so a
+restart of Home Assistant doesn't bring the morning briefing back, and the last few are on the Lena Spoke first sensor
+with why.
 
 Her lines are written by a model, which takes a while, so they're written ahead (Briefings.prepare_soon) and
 said the moment someone comes in. Displays that would say the same thing share one line, and writing ahead
@@ -69,9 +71,9 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import access, brain, chores, history
+from . import access, brain, chores, history, rooms
 from .const import CONF_DISPLAY_SPEAK_FIRST, CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, DOMAIN
-from .display_settings import OFF
+from .display_settings import OFF, walking_in
 from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
 from .replies import as_dict, as_list, as_str
@@ -239,6 +241,8 @@ class Briefings:
             return "", False  # nothing else matters now
         if not may_start(core):  # an app from before this was the home's still asks
             return "", False
+        if not self._talks_here(core, device):  # another display in the room asks as well, and says it
+            return "", False
         # Motion isn't always a person: when the room's camera tells people apart, she waits a moment for it to
         # see one, and says nothing to a pet or an empty room (seeing.py).
         if not await core.seeing.someone_there(device.area_id):
@@ -298,12 +302,33 @@ class Briefings:
         sensor: str | None = self._said.get(device_id, {}).get("sensor")
         return sensor
 
+    def _talks_here(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+        """Whether it's this display, which just asked, that speaks first in its room. Another one only comes before it
+        when it's on and speaks first too, so there's always one that does.
+        """
+        others = [
+            d
+            for d in rooms.together(core, device)
+            if d.id != device.id and rooms.is_on(core, d) and walking_in(core, d, CONF_DISPLAY_SPEAK_FIRST)
+        ]
+        return not others or rooms.in_turn(core, [device, *others])[0].id == device.id
+
     def _busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
-        """Whether someone's talking on this display right now, to her or in a call."""
-        if core.calls.busy(device.id):
-            return True
-        reported = core.hub.reported.get(device.id) if core.hub else None
-        return bool(reported and reported.phase not in (None, "idle"))
+        """Whether someone's talking in this display's room right now, to her or in a call, on any display there."""
+        recent = time.time() - OFFLINE_SECONDS
+        for there in rooms.together(core, device):
+            if core.calls.busy(there.id):
+                return True
+            reported = core.hub.reported.get(there.id)
+            # One that stopped syncing (OFFLINE_SECONDS) never said that it was done.
+            if reported and reported.phase not in (None, "idle") and (there.id == device.id or reported.seen >= recent):
+                return True
+        return False
+
+    def _said_here(self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str) -> set[str]:
+        """What she has said first of this [kind], on any display in the room."""
+        there = (self._said.get(d.id, {}).get(kind) for d in rooms.together(core, device))
+        return {said for said in there if said}
 
     def _write(self, plan: Plan) -> Ready:
         """Starts writing a plan's line in the background."""
@@ -317,7 +342,7 @@ class Briefings:
         file), or None. Changes nothing until the plan is marked. [ahead] when it's for writing ahead: the
         display's half hour since it last spoke may be over by the time someone comes in, so it doesn't count.
         """
-        said = self._said.get(device.id, {})
+        last = max(self._said_here(core, device, "last"), default="")
         spoken = spoken_today(core, now)
         around = core.around
         today = now.date()
@@ -332,7 +357,7 @@ class Briefings:
             return brain.may_speak(
                 kind,
                 now,
-                None if ahead else dt_util.parse_datetime(said.get("last") or ""),
+                None if ahead else dt_util.parse_datetime(last),
                 spoken["count"],
                 0 if core.brings_up == brain.WORRIES_ONLY else brain.SPEAK_DAILY,
                 core.quiet(device.id) or core.around.watching(device.id),
@@ -354,7 +379,7 @@ class Briefings:
         )
         morning = core._wake_bed()[0] <= now.time() < datetime.strptime("12:00", "%H:%M").time()
         welcome = [name for name, at in core.welcomes.items() if now - at < timedelta(minutes=WELCOME_MINUTES)]
-        if worry and said.get("worry") != worry and may("worry"):
+        if worry and worry not in self._said_here(core, device, "worry") and may("worry"):
             reason = f.moment_reason
 
             async def worried() -> str:
@@ -382,7 +407,7 @@ class Briefings:
                 welcomed,
                 room=device.area_id,
             )
-        if morning and said.get("morning") != day and may("morning"):
+        if morning and day not in self._said_here(core, device, "morning") and may("morning"):
             # The briefing greets the day when it's special.
             celebrate = bool(around.special_days()) and around.said("celebration") != day
 
@@ -402,7 +427,7 @@ class Briefings:
         if (
             morning
             and everything
-            and said.get("heading_out") != day
+            and day not in self._said_here(core, device, "heading_out")
             and device.area_id in (core.opt(CONF_ENTRANCES) or [])
             and may("heading_out")
         ):

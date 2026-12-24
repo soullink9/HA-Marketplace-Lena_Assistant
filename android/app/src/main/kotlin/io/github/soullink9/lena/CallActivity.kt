@@ -235,7 +235,7 @@ class CallActivity : ComponentActivity() {
         close()
         Calls.showing = false
         Busy.set(this, false)
-        WallDisplay.touched()
+        WallDisplay.waitAgain()
         super.onDestroy()
     }
 

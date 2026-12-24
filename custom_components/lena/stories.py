@@ -35,7 +35,7 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import access, brain, feeling, storywriting as writing
+from . import access, brain, feeling, rooms, storywriting as writing
 from .const import DOMAIN, EVENT_EMERGENCY
 from .displays import display_id_of, displays
 from .hub import TargetError
@@ -336,10 +336,10 @@ class Stories:
             raise StoryError(str(error)) from error
         if any(device.id == asking for device in there):
             return asking
-        able = [device.id for device in there if device.id in self.can and self.core.hub.available(device.id)]
+        able = [device for device in there if device.id in self.can and self.core.hub.available(device.id)]
         if not able:
             raise StoryError("The Lena display in that room can't tell a story now: it's off or not showing Lena")
-        return able[0]
+        return rooms.in_turn(self.core, able)[0].id
 
     def begin(
         self,

@@ -57,6 +57,9 @@ WALKING_IN = (OFF, SOME, EVERY)
 
 # What a display has of its own, in CONF_DISPLAY_OWN.
 OWN_PHOTOS = "photos"  # {"on": bool, "album": {"id", "name"}}
+# It had the clock while nobody had chosen the home's screensaver yet. That decides nothing (a TV, or a tablet that
+# never had photos), but it keeps the clock when the first display with photos sets the home's.
+OWN_CLOCK = "clock"
 OWN_CAMERAS = "cameras"  # a list like CONF_DISPLAY_CAMERAS
 # The sensor typed in on it before: it's one of the "some", and that sensor counts while its room has none.
 OWN_SENSOR = {CONF_DISPLAY_WAKE_SCREEN: "wake_sensor", CONF_DISPLAY_SPEAK_FIRST: "speak_sensor"}
@@ -116,20 +119,22 @@ def _photos(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 @callback
+def walking_in(core: LenaCore, device: dr.BaseDeviceEntry, key: str) -> list[str]:
+    """The sensors that make a display do [key] (wake its screen, speak first) when they turn on: none when it isn't
+    to.
+    """
+    typed = _own(core.entry.options, display_id_of(device)).get(OWN_SENSOR[key])
+    mode = core.entry.options.get(key, SOME)
+    if mode == OFF or (mode == SOME and not typed):
+        return []
+    return core.seeing.arrival_sensors(device.area_id)[:MAX_SENSORS] or ([typed] if typed else [])
+
+
+@callback
 def for_display(core: LenaCore, device: dr.BaseDeviceEntry) -> dict[str, Any]:
     """The settings one display gets with every sync."""
     options = core.entry.options
     own = _own(options, display_id_of(device))
-    room = core.seeing.arrival_sensors(device.area_id)[:MAX_SENSORS]
-
-    def walking_in(key: str) -> list[str]:
-        """The sensors that make this display do it when they turn on: none when it isn't to."""
-        typed = own.get(OWN_SENSOR[key])
-        mode = options.get(key, SOME)
-        if mode == OFF or (mode == SOME and not typed):
-            return []
-        return room or ([typed] if typed else [])
-
     photos = as_dict(own.get(OWN_PHOTOS)) or _photos(options)
     album = as_dict(photos.get("album"))
     settings: dict[str, Any] = {
@@ -141,8 +146,8 @@ def for_display(core: LenaCore, device: dr.BaseDeviceEntry) -> dict[str, Any]:
         "album_name": as_str(album.get("name")),
         "cameras": as_list(own.get(OWN_CAMERAS, options.get(CONF_DISPLAY_CAMERAS))),
         # Not in a bedroom at night: someone turning over in bed shouldn't light the room up.
-        "wake_screen": [] if core.quiet(device.id) else walking_in(CONF_DISPLAY_WAKE_SCREEN),
-        "speak_first": walking_in(CONF_DISPLAY_SPEAK_FIRST),
+        "wake_screen": [] if core.quiet(device.id) else walking_in(core, device, CONF_DISPLAY_WAKE_SCREEN),
+        "speak_first": walking_in(core, device, CONF_DISPLAY_SPEAK_FIRST),
         "speech": _speech(core.hass),
     }
     if CONF_DISPLAY_UPDATES in options:  # else the app keeps to what it has: GitHub, or an address typed there before
@@ -209,9 +214,14 @@ def adopt(core: LenaCore, device: dr.BaseDeviceEntry, had: dict[str, Any], *, wa
     if isinstance(had.get("photos"), bool):
         album = {"id": as_str(had.get("album"))[:MAX_ALBUM], "name": as_str(had.get("album_name"))[:MAX_TEXT]}
         photos = {"on": had["photos"] and bool(album["id"]), "album": album if album["id"] else {}}
-        if first and CONF_DISPLAY_SCREENSAVER not in options:
-            options[CONF_DISPLAY_SCREENSAVER] = PHOTOS if photos["on"] else CLOCK
+        if CONF_DISPLAY_SCREENSAVER not in options and not photos["on"]:
+            own[OWN_CLOCK] = True
+        elif first and CONF_DISPLAY_SCREENSAVER not in options:
+            options[CONF_DISPLAY_SCREENSAVER] = PHOTOS
             options[CONF_DISPLAY_ALBUM] = photos["album"]
+            for other in as_dict(options.get(CONF_DISPLAY_OWN)).values():
+                if other.pop(OWN_CLOCK, None):
+                    other[OWN_PHOTOS] = {"on": False, "album": {}}
         elif not _same_photos(photos, _photos(options)):
             own[OWN_PHOTOS] = photos
 

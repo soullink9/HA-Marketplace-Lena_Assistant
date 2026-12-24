@@ -481,7 +481,7 @@ class AskActivity : ComponentActivity() {
         MicRelay.drop()
         Busy.set(this, false)
         DisplayPhase.set(this, DisplayPhase.Phase.IDLE)
-        WallDisplay.touched()
+        WallDisplay.waitAgain()
         ear?.release()
         mouth?.release()
         super.onDestroy()
@@ -511,6 +511,7 @@ class AskActivity : ComponentActivity() {
                 Phase.THINKING -> DisplayPhase.Phase.PROCESSING
                 Phase.SPEAKING -> DisplayPhase.Phase.RESPONDING
             })
+            if (phase == Phase.THINKING) WallDisplay.touched() // someone asked her something here
         }
         var heard by remember { mutableStateOf("") }
         var level by remember { mutableStateOf(0f) }

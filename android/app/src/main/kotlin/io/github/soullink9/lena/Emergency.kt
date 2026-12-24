@@ -223,7 +223,7 @@ class EmergencyActivity : ComponentActivity() {
 
     override fun onDestroy() {
         Busy.set(this, false)
-        WallDisplay.touched()
+        WallDisplay.waitAgain()
         super.onDestroy()
     }
 

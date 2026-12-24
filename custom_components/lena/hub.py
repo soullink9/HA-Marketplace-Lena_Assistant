@@ -12,6 +12,7 @@ what's set lives on the displays.
 """
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -88,6 +89,8 @@ class Reported:
     place: str | None = None  # brain.WATCH or brain.CAR: with someone rather than in a room (with_them)
     wall: bool = False  # a wall display, which syncs every few seconds while it shows her (OFFLINE_SECONDS)
     feeling: bool = False  # it says her answers with her voice with feeling (tts.py), so she may laugh in them
+    tv: bool = False  # a TV, which leaves the talking to a tablet in its room (rooms.py)
+    used: float = 0.0  # when someone last touched it or talked to her on it
 
 
 class Hub:
@@ -105,6 +108,7 @@ class Hub:
         self.reported: dict[str, Reported] = {}
         self._quiet_timers: dict[str, CALLBACK_TYPE] = {}  # wall display -> its OFFLINE_SECONDS timer
         self._offline: set[str] = set()  # wall displays that stopped syncing
+        self._later: set[CALLBACK_TYPE] = set()  # what's still to be looked at (later)
         # What she said aloud on each display on her own lately (announcements, speaking first), for her
         # context there (brain.said_aloud), so she can say it again.
         self.said: dict[str, list[tuple[datetime, str]]] = {}
@@ -115,6 +119,21 @@ class Hub:
         for cancel in self._quiet_timers.values():
             cancel()
         self._quiet_timers.clear()
+        for cancel in self._later:
+            cancel()
+        self._later.clear()
+
+    @callback
+    def later(self, seconds: float, look: Callable[[], None]) -> None:
+        """Calls [look] in a while, unless Lena is unloaded by then."""
+
+        @callback
+        def now(_now: datetime) -> None:
+            self._later.discard(cancel)
+            look()
+
+        cancel = async_call_later(self.hass, seconds, now)
+        self._later.add(cancel)
 
     # ---- Which display -----------------------------------------------------------------------
 
@@ -238,16 +257,20 @@ class Hub:
         wall: bool = False,
         place: str | None = None,
         feeling: bool = False,
+        tv: bool = False,
+        used_ago: float | None = None,
     ) -> None:
         """A display's own list, volume, wake word and what it's doing, as it just reported them. A change
         in what it's doing goes to its Assist satellite at once (SIGNAL_PHASE), so a light can follow it.
 
         A [wall] display is expected again within OFFLINE_SECONDS; if it doesn't sync by then, its satellite
         is unavailable until it does. Phones sync only after an answer, so they're never marked.
+        [used_ago]: seconds since someone used it, or None when nobody has since its app started.
         """
         before = self.reported.get(device_id)
+        used = time.time() - used_ago if used_ago is not None else before.used if before else 0.0
         self.reported[device_id] = Reported(
-            countdowns, volume, time.time(), wake_word, phase, place=place, wall=wall, feeling=feeling
+            countdowns, volume, time.time(), wake_word, phase, place=place, wall=wall, feeling=feeling, tv=tv, used=used
         )
         if phase is not None and (before is None or before.phase != phase):
             async_dispatcher_send(self.hass, SIGNAL_PHASE, device_id, phase)
@@ -355,9 +378,10 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo", "place", "wall", "feeling", "camera", "stories", "calls", "had"}: a display reports what it has and what it's
+    "phase", "photo", "place", "wall", "tv", "used", "feeling", "camera", "stories", "calls", "had"}: a display reports what it has and what it's
     doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
-    rather than in a room; whether it speaks with feeling, whether it has a camera she may look through,
+    rather than in a room; whether it's a TV, and how many seconds ago someone last used it, rooms.py; whether it speaks
+    with feeling, whether it has a camera she may look through,
     showing.py, whether it can tell a story, stories.py, and whether it can have calls, calls.py), and collects what it's been asked to do.
     "had" is what was set on the display itself before v2026.12.24's shared settings; the app sends it until it has got
     those (display_settings.adopt).
@@ -416,6 +440,8 @@ class LenaSyncView(HomeAssistantView):
             body.get("wall") is True,
             place=place if (place := body.get("place")) in brain.PLACES else None,
             feeling=body.get("feeling") is True,
+            tv=body.get("tv") is True,
+            used_ago=max(0.0, float(used)) if isinstance(used := body.get("used"), (int, float)) else None,
         )
         core.showing.report(device.id, body.get("camera"))
         core.stories.report(device.id, body.get("stories"))

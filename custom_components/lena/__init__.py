@@ -28,7 +28,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 import probatio
 
-from . import access, actions, display_settings, events, tidy
+from . import access, actions, display_settings, events, rooms, tidy
 from .briefing import LenaBriefingView
 from .calls import LenaCallSoundView, LenaCallView
 from .const import DOMAIN
@@ -206,9 +206,9 @@ def _register_actions(hass: HomeAssistant) -> None:
     )
 
     async def announce(call: ServiceCall) -> None:
-        """The lena.announce action: says a message on the chosen displays, or the room's, or all of them
-        when neither is chosen, after the announcement chime, optionally listening for an answer. Like
-        assist_satellite.announce (which works on the displays too), but by room name and with no
+        """The lena.announce action: says a message on the chosen displays, or in the room, or in every room when
+        neither is chosen (on one display in each: rooms.py), after the announcement chime, optionally listening for an
+        answer. Like assist_satellite.announce (which works on the displays too), but by room name and with no
         text-to-speech engine needed: she says it in her own voice.
         """
         core = require_core(hass)
@@ -223,9 +223,11 @@ def _register_actions(hass: HomeAssistant) -> None:
                 translation_key="no_such_display",
                 translation_placeholders={"reason": str(error)},
             ) from error
-        core.hub.send(
-            devices, "announce", {"message": call.data["message"], "listen": call.data["listen"], "chime": True}
-        )
+        data = {"message": call.data["message"], "listen": call.data["listen"], "chime": True}
+        if call.data.get("device_id"):
+            core.hub.send(devices, "announce", data)
+        else:
+            rooms.send(core, devices, "announce", data)
 
     hass.services.async_register(
         DOMAIN,

@@ -34,10 +34,26 @@ object WallDisplay {
     @Volatile
     private var lastTouch = SystemClock.elapsedRealtime()
 
-    /** Someone touched a screen (or just finished talking to her): the wait starts again. */
+    /**
+     * The same, but only when someone really used it: not the app starting, someone walking in, or Lena speaking by
+     * herself. Null when nobody has yet.
+     */
+    @Volatile
+    private var lastUse: Long? = null
+
+    /** Someone touched a screen, or asked her something: the wait starts again. */
     fun touched() {
+        waitAgain()
+        lastUse = lastTouch
+    }
+
+    /** The wait starts again without anyone having used it: someone walked in, or she's still talking. */
+    fun waitAgain() {
         lastTouch = SystemClock.elapsedRealtime()
     }
+
+    /** How many seconds ago someone last used this display; null when nobody has since the app started. */
+    fun usedSecondsAgo(): Long? = lastUse?.let { (SystemClock.elapsedRealtime() - it) / 1000 }
 
     /** How long since anyone touched a Lena screen. */
     fun idleMillis(): Long = SystemClock.elapsedRealtime() - lastTouch
@@ -68,7 +84,7 @@ object WallDisplay {
                 while (true) {
                     delay(3_000)
                     if (Busy.talking || typing(a)) {
-                        touched()
+                        waitAgain()
                         continue
                     }
                     val dim = Prefs.dimSeconds(a)

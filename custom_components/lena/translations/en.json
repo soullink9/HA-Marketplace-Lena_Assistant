@@ -122,7 +122,7 @@
           "display_cameras": "Only on displays where Show the house's cameras is on.",
           "display_wake_screen": "With the motion, occupancy and presence sensors in the display's room, and the cameras' person detection. Not in a bedroom at night.",
           "display_speak_first": "She stays quiet in a bedroom at night, in a room without a sensor, and while Do not disturb is on.",
-          "brings_up": "At most six times a day, and never twice within half an hour on the same display. Worries don't count.",
+          "brings_up": "At most six times a day, and never twice within half an hour in the same room. Worries don't count.",
           "follow_up_listen": "When she asks how something went, the display listens for the answer and she replies.",
           "display_updates": "Its https address, ending in your account there. Leave it empty for GitHub."
         }
@@ -384,7 +384,7 @@
       "fields": {
         "device_id": {
           "name": "Displays",
-          "description": "The Lena displays to say it on. Leave empty for all of them."
+          "description": "The Lena displays to say it on. Leave empty for one in every room."
         },
         "message": {
           "name": "Message",

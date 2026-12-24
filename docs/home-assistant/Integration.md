@@ -20,7 +20,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
 | Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
 | Action | `lena.add_event` | Adds an event to a calendar with Home Assistant's `calendar.create_event`: a calendar's name, a title, a start (`2026-11-14` for all day, `2026-11-14T15:30` at a time), and optionally an end, a location and a description. Returns what was added. |
-| Action | `lena.announce` | Says a message on Lena's displays, like Home Assistant Voice's announcements: choose displays (all of them if none), the message, and **Listen for an answer** to have her listen afterwards. |
+| Action | `lena.announce` | Says a message on Lena's displays, like Home Assistant Voice's announcements: choose displays (if none, one in every room: [Several displays in one room](#several-displays-in-one-room)), the message, and **Listen for an answer** to have her listen afterwards. |
 | Action | `lena.snooze_worries` | For a while (`minutes`, up to a day), a worry doesn't worry her: no banner on the displays, no phone alert, and opening, closing, locking and unlocking it don't bring it back, as when people working on the house come and go. Without `entity_id`, it snoozes what's worrying her right now (the Snooze button on a display's banner does this). If it's still open, unlocked or on when the time is up, she's worried again and the phones are told; `minutes: 0` ends a snooze now. Other worries still count. Snoozes are kept over a restart. People may snooze only if they may use Lena (an admin, or chosen under **Who may use Lena**); automations may. Returns what's snoozed until when. |
 | Action | `lena.call_for_help` | Someone needs help now: she calls everyone, in every room and on every phone ([Emergencies](#emergencies)). Optionally who it is (`person`) and where (`room`). For a panic button, or a watch that notices a fall. |
 | Action | `lena.answer_emergency` | Answers her during an emergency: `answer` is `okay`, `need_help` or `false_alarm`, or `text` is what someone said. The displays' buttons use it. |
@@ -241,7 +241,7 @@ Then:
 | **Listen for the answer after she asks** | Off | When she asks how something went. |
 | **Your Gitea address** | GitHub | Where the app looks for updates. |
 
-**One display's photos and cameras,** in the same menu, gives a room its own album or its own cameras. It uses the home's for everything else.
+**One display's photos and cameras,** in the same menu, gives one display its own album or its own cameras. It uses the home's for everything else.
 
 **What a display hears and speaks with** is what your **Lena** assistant uses (Settings → Voice assistants): its speech-to-text, its voice and their languages.
 
@@ -257,6 +257,19 @@ A display uses the motion, occupancy and presence sensors in its own room, and t
 - **She may speak first** lets her say what's worth saying ([Speaking first](#speaking-first)), in every room with a sensor.
 
 Both start at **Only on displays that did before**: a display that had a sensor typed in keeps doing it, now with every sensor in its room, and no other starts. In a new home that means none. The other choices are every display whose room has a sensor, or none.
+
+### Several displays in one room
+
+Two tablets in the kitchen, or a tablet and a TV: whatever is for the room comes from one of them, so she doesn't say it twice.
+
+- **Which one:** a tablet before a TV, then the one someone touched or talked to last. One that's off, or isn't showing Lena, is passed over.
+- **What:** when she [speaks first](#speaking-first), an announcement, and a timer, an alarm or a reminder for a room by name ("remind the kitchen"). If that display doesn't take an announcement, an alarm or a reminder within 10 seconds, another one in the room that's on gets it.
+- **What she's said counts for the room.** The other display doesn't say it again, and stays quiet for the same half hour.
+- **Her name:** when a tablet and a TV both hear it, the tablet answers. Between two tablets it's the one that heard you best.
+- **What you ask one display stays there:** hold OK on the TV's remote and she answers on the TV, and a timer you set there rings there. Alarms and reminders on the other display in the room can be asked about and cancelled from either.
+- **On all of them:** an [emergency](#emergencies), calls (the first to answer has it), and the screen waking when someone walks in. So is what you send to displays you pick yourself in `lena.announce`, or with Home Assistant's own announcements.
+
+Nothing has to be set up for it, apart from each display's **Area**.
 
 ## Her tools on the displays
 
@@ -413,7 +426,7 @@ She also tells you: a [promise](#promises) she kept while nobody could be told, 
 | **The essentials** (the default) | Also the morning briefing, chores, how you are on a [bad day](#a-bad-day), her own ideas and what she did in the house. |
 | **Everything** | Also 2 and 4 to 9 above. |
 
-Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
+Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
 
 The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
@@ -556,7 +569,7 @@ They're checked again each time she starts and each time she alerts or writes, s
 
 ## One display answers
 
-When several displays hear "Hey Lena" at once, each keeps recording and asks `POST /api/lena/display/wake` with how clearly it heard (her name's loudness above that room's own noise, and how sure the wake word was). Claims within **350 ms** are one "Hey Lena": the display that heard best answers, and the others go back to listening. A phone in your hand always answers at once. A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway, since two answers are better than none. Home Assistant Voice devices aren't part of it.
+When several displays hear "Hey Lena" at once, each keeps recording and asks `POST /api/lena/display/wake` with how clearly it heard (her name's loudness above that room's own noise, and how sure the wake word was). Claims within **350 ms** are one "Hey Lena": the display that heard best answers, and the others go back to listening. A TV leaves it to a tablet in its own room that heard you too. A phone in your hand always answers at once. A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway, since two answers are better than none. Home Assistant Voice devices aren't part of it.
 
 ## Quick answers
 

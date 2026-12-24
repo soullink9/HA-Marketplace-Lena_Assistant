@@ -224,7 +224,7 @@ class DashboardActivity : ComponentActivity() {
 
     /** The TV remote: OK held (or its search button) to talk, Menu for Settings. */
     private val remote by lazy {
-        Remote(onTalk = { wakeUp(); talk() }, onMenu = { startActivity(Intent(this, SettingsActivity::class.java)) })
+        Remote(onTalk = { WallDisplay.touched(); wakeUp(); talk() }, onMenu = { startActivity(Intent(this, SettingsActivity::class.java)) })
     }
 
     /** [dashboardMode], for the screen to draw from (Apps shows only then). */
@@ -657,7 +657,7 @@ class DashboardActivity : ComponentActivity() {
 
     /** Back to the dashboards at the tablet's normal brightness. */
     private fun wakeUp() {
-        WallDisplay.touched()
+        WallDisplay.waitAgain()
         dimmed.value = false
         brightness(-1f)
         // Someone's here and may talk to her: check the connections now rather than at the next round.
@@ -825,7 +825,7 @@ class DashboardActivity : ComponentActivity() {
                 val seconds = Prefs.dimSeconds(this@DashboardActivity)
                 // Talking to her (listening, thinking, speaking) and typing count as someone being there,
                 // so the wait starts again once they're done rather than ending mid-answer.
-                if (Busy.talking || WallDisplay.typing(this@DashboardActivity)) WallDisplay.touched()
+                if (Busy.talking || WallDisplay.typing(this@DashboardActivity)) WallDisplay.waitAgain()
                 if (dashboardMode && !dimmed.value && seconds > 0 && WallDisplay.idleMillis() > seconds * 1000L &&
                     now.feelings?.moment != "Worried") dim()
             }

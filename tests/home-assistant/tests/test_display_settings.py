@@ -141,6 +141,25 @@ async def test_photos_that_differ_stay_a_displays_own(hass: HomeAssistant, hass_
     assert house.entry.options == before
 
 
+async def test_a_display_without_photos_decides_nothing(hass: HomeAssistant, hass_client) -> None:
+    """A TV that reports first doesn't make the clock everyone's: the first display with photos sets the home's, and the
+    TV keeps its clock. With no photos anywhere, what's chosen on the Displays page is for all of them.
+    """
+    house = await home(hass, hass_client)
+    assert not (await house.sync("hall", UNTOUCHED))["photos"]
+    assert "display_screensaver" not in house.entry.options
+    chosen = {**house.entry.options, "display_screensaver": "photos", "display_album": {"id": "x", "name": "X"}}
+    before = house.entry.options
+    hass.config_entries.async_update_entry(house.entry, options=chosen)
+    assert (await house.sync("hall"))["album"] == "x"
+    hass.config_entries.async_update_entry(house.entry, options=before)
+
+    assert (await house.sync("kitchen", {**UNTOUCHED, **SUMMER}))["album"] == SUMMER["album"]
+    assert house.entry.options["display_album"]["name"] == "Summer"
+    assert not (await house.sync("hall"))["photos"]
+    assert house.entry.options["display_own"] == {"hall": {"photos": {"on": False, "album": {}}}}
+
+
 async def test_no_display_shows_a_camera_it_did_not(hass: HomeAssistant, hass_client) -> None:
     """Cameras: the first display's become the home's, another keeps exactly its own, also when it had none."""
     house = await home(hass, hass_client)
@@ -266,8 +285,8 @@ async def test_a_wake_word_picked_on_a_satellite(hass: HomeAssistant, hass_clien
 async def test_a_deleted_displays_own_settings_go(hass: HomeAssistant, hass_client) -> None:
     """Deleting a display in Home Assistant forgets what it had of its own; Lena herself can't be deleted."""
     house = await home(hass, hass_client)
-    await house.sync("kitchen", UNTOUCHED)
-    await house.sync("hall", {**UNTOUCHED, **SUMMER})
+    await house.sync("kitchen", {**UNTOUCHED, **SUMMER})
+    await house.sync("hall", {**UNTOUCHED, **WINTER})
     assert "hall" in house.entry.options["display_own"]
     devices = {display_id_of(d): d for d in dr.async_entries_for_config_entry(dr.async_get(hass), house.entry.entry_id)}
     assert await async_remove_config_entry_device(hass, house.entry, devices["hall"])
