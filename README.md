@@ -38,7 +38,7 @@ Everything she is appears in Home Assistant as one device, **Lena**: her Mood, E
 
 1. **Download.** Install from the Marketplace (**Settings → Marketplace**, or the first badge above), or copy `custom_components/lena` into `/config/custom_components/` and restart.
 2. **Add the integration.** Put her model in llama-server (Gemma 4 12B, for example `gemma-4-12b-it-qat-q4_0.gguf`, with a context of at least 32768), add Home Assistant's **llama.cpp** integration, then **Settings → Devices & services → Add integration → Lena** and leave **Set up Lena's voice assistant** ticked.
-3. **Configure.** Lena's **Configure** form sets who she misses, her day, her worries, who she alerts and what she says first; [The Lena integration](docs/home-assistant/Integration.md) and [Feelings](docs/personality/Moods.md) explain the settings. For the app, install the APK from the [latest release](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/releases/latest) and make her your phone's assistant ([App installation](docs/app/Installation.md)).
+3. **Configure.** Lena's **Configure** has a few short pages: your home, the displays, what worries her and whom she tells, and what she does on her own. It all works without touching them; [The Lena integration](docs/home-assistant/Integration.md) and [Feelings](docs/personality/Moods.md) explain the settings. For the app, install the APK from the [latest release](https://github.com/soullink9/HA-Marketplace-Lena_Assistant/releases/latest) and make her your phone's assistant ([App installation](docs/app/Installation.md)).
 
 [Getting started](docs/Getting-Started.md) walks through all of it, with a quick test after each part.
 

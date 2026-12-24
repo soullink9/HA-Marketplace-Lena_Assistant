@@ -16,7 +16,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.lena import assistant
 from custom_components.lena.runtime import loaded_core
 
-from .test_lena import OPTIONS, setup_with_assist
+from .test_lena import setup_with_assist
 
 TALKING = "conversation.lena_talking"
 
@@ -128,9 +128,9 @@ async def test_writes_at_once(hass: HomeAssistant) -> None:
 
 async def test_context_names_who_answers(hass: HomeAssistant, hass_client: Any) -> None:
     """The app learns which agent answers what's spoken and which one it stands for; without a llama.cpp agent of
-    hers, or with quick answers off, there's none and the app uses her usual agent.
+    hers, there's none and the app uses her usual agent.
     """
-    entry = await setup_with_assist(hass)
+    await setup_with_assist(hass)
     client = await hass_client()
 
     async def named() -> Any:
@@ -148,12 +148,6 @@ async def test_context_names_who_answers(hass: HomeAssistant, hass_client: Any) 
     )
     found = await named()
     assert found["agent"] == TALKING and found["for"].startswith("conversation.llama_cpp")
-
-    hass.config_entries.async_update_entry(entry, options={**OPTIONS, "quick_answers": False})
-    assert await hass.config_entries.async_reload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert hass.states.get(TALKING) is None and er.async_get(hass).async_get(TALKING) is None
-    assert await named() is None
 
 
 async def test_problems_are_said(hass: HomeAssistant) -> None:

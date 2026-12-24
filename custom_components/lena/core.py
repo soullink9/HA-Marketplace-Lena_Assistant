@@ -7,6 +7,7 @@ without being asked (presence: kept between restarts).
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime, time, timedelta
 import logging
 from pathlib import Path
@@ -23,8 +24,10 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, issue_registry as ir, llm
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import (
+    TrackStates,
     async_call_later,
     async_track_state_change_event,
+    async_track_state_change_filtered,
     async_track_time_change,
     async_track_time_interval,
 )
@@ -32,7 +35,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 import yaml
 
-from . import brain, talking, tidy
+from . import assistant, brain, talking, tidy
 from .around import AroundTheHouse
 from .asks import Asks
 from .briefing import PREPARE_MINUTES, Briefings
@@ -40,26 +43,18 @@ from .calls import Calls
 from .chores import Chores
 from .const import (
     CONF_ALERT_AGENT,
-    CONF_ALERT_ALL_CLEAR,
     CONF_ALERT_PHONES,
-    CONF_AWAY_HOURS,
     CONF_BEDROOMS,
     CONF_BEDTIME,
-    CONF_EMPTY_HOURS,
-    CONF_HERS_DAYS,
+    CONF_BRINGS_UP,
     CONF_HOUSEHOLD,
     CONF_LEAVE_CHECKS,
     CONF_LOCAL_WEATHER,
-    CONF_MOMENT_MINUTES,
-    CONF_MOOD_CHANGE_CHANCE,
-    CONF_MOOD_HOLD_HOURS,
     CONF_MORNING,
     CONF_PEOPLE,
-    CONF_SPEAK,
-    CONF_TIDY_DAYS,
+    CONF_TIDY,
     CONF_TIDY_TASK,
     CONF_WEATHER,
-    CONF_WEATHER_CHANCE,
     CONF_WORRIES,
     DOMAIN,
     OPEN_LENA,
@@ -145,7 +140,7 @@ def _spoken(reply: object) -> str:
 def has_ai_task(hass: HomeAssistant) -> bool:
     """Whether Home Assistant has an AI Task entity to write with. Its ai_task action is there even with
     none (it comes with Home Assistant), and then only fails, so the action alone doesn't count. Home
-    Assistant's llama.cpp integration has no AI Task, so on llama.cpp alone the agent for alerts writes.
+    Assistant's llama.cpp integration has no AI Task, so on llama.cpp alone Lena writing writes.
     """
     return bool(hass.states.async_entity_ids("ai_task"))
 
@@ -217,8 +212,26 @@ class LenaCore:
 
     @property
     def people(self) -> list[str]:
-        """The person entities she watches come and go."""
-        return list(self.opt(CONF_PEOPLE) or [])
+        """The person entities she watches come and go: the chosen ones, else everyone in Home Assistant."""
+        return list(self.opt(CONF_PEOPLE) or self.hass.states.async_entity_ids("person"))
+
+    @callback
+    def track_people(self, action: Callable[[Event[EventStateChangedData]], Any]) -> CALLBACK_TYPE:
+        """Calls [action] when one of her people comes or goes. While that's everyone, someone added to Home Assistant
+        later counts too.
+        """
+        return self._track(self.opt(CONF_PEOPLE) or [], "person", action)
+
+    @callback
+    def _track(
+        self, chosen: list[str], domain: str, action: Callable[[Event[EventStateChangedData]], Any]
+    ) -> CALLBACK_TYPE:
+        """Calls [action] when one of the [chosen] things changes, or anything of its [domain] when none is chosen:
+        while Home Assistant is starting, what she'll find there by herself may not be there yet.
+        """
+        if chosen:
+            return async_track_state_change_event(self.hass, chosen, action)
+        return async_track_state_change_filtered(self.hass, TrackStates(False, set(), {domain}), action).async_remove
 
     @property
     def worries(self) -> list[str]:
@@ -227,8 +240,11 @@ class LenaCore:
 
     @property
     def weather_entity(self) -> str | None:
-        """The weather entity she notices, if one was chosen."""
-        return self.opt(CONF_WEATHER) or None
+        """The weather entity she notices: the chosen one, else the only one there is."""
+        if chosen := self.opt(CONF_WEATHER):
+            return str(chosen)
+        there = self.hass.states.async_entity_ids("weather")
+        return there[0] if len(there) == 1 else None
 
     @property
     def household(self) -> list[str]:
@@ -236,16 +252,15 @@ class LenaCore:
         return [h.strip() for h in self.opt(CONF_HOUSEHOLD) or [] if isinstance(h, str) and h.strip()]
 
     def names(self) -> list[str]:
-        """Everyone in the household by name: the people she watches (or every person in Home Assistant
-        when none are chosen), then the other household members.
-        """
-        people = self.people or [s.entity_id for s in self.hass.states.async_all("person")]
-        named = [state.name for p in people if (state := self.hass.states.get(p)) is not None]
+        """Everyone in the household by name: the people she watches, then the other household members."""
+        named = [state.name for p in self.people if (state := self.hass.states.get(p)) is not None]
         return named + self.household
 
-    def speaks_first(self, kind: str) -> bool:
-        """Whether one of the newer ways of speaking first is switched on (Configure > Speaking first)."""
-        return kind in (self.opt(CONF_SPEAK) or [])
+    @property
+    def brings_up(self) -> str:
+        """How much she brings up by herself (Configure > Displays): one of brain.BRINGS_UP."""
+        chosen = self.opt(CONF_BRINGS_UP)
+        return chosen if chosen in brain.BRINGS_UP else brain.ESSENTIALS
 
     # ---- Starting and stopping -------------------------------------------------------------
 
@@ -299,10 +314,9 @@ class LenaCore:
             async_track_time_interval(hass, self._write_ahead, timedelta(minutes=PREPARE_MINUTES)),
             async_dispatcher_connect(hass, SIGNAL_PHASE, self._on_phase),
         ]
-        if self.people:
-            self._unsubs.append(async_track_state_change_event(hass, self.people, self._on_person))
-        if self.weather_entity:
-            self._unsubs.append(async_track_state_change_event(hass, [self.weather_entity], self._on_weather))
+        self._unsubs.append(self.track_people(self._on_person))
+        chosen_weather = self.opt(CONF_WEATHER)
+        self._unsubs.append(self._track([chosen_weather] if chosen_weather else [], "weather", self._on_weather))
         if self.worries:
             self._unsubs.append(async_track_state_change_event(hass, self.worries, self._on_worry))
         # Snoozes still running go on; one that ran out while Home Assistant was off ends now.
@@ -516,17 +530,16 @@ class LenaCore:
 
     @property
     def tidy_due(self) -> bool:
-        """Whether it's time for her to tidy her memory (Configure: every so many days; 0 never)."""
-        days = int(self.opt(CONF_TIDY_DAYS) or 0)
-        if days <= 0:
+        """Whether it's time for her to tidy her memory: every week, unless that's off (Configure)."""
+        if not self.opt(CONF_TIDY):
             return False
-        return self.tidied is None or dt_util.now() - self.tidied >= timedelta(days=days)
+        return self.tidied is None or dt_util.now() - self.tidied >= timedelta(days=brain.TIDY_DAYS)
 
     async def async_tidy_memory(self) -> tidy.Plan | None:
-        """Tidies her memory with Home Assistant's AI Task: combines, clarifies and retires lines (see
+        """Tidies her memory with her writing agent: combines, clarifies and retires lines (see
         tidy.py), keeping a copy first so lena.undo_memory_tidy can put it back, and tells you what changed
         in a notification. Returns what changed, or None when there was too little to tidy. Raises
-        tidy.TidyError when the AI Task isn't there or its answer can't be used; nothing changes then.
+        tidy.TidyError when there's nothing to write with or its answer can't be used; nothing changes then.
         """
         open_items = [m for m in self.memory if m.get("status") != "completed"]
         if len(open_items) < tidy.MIN_ITEMS:
@@ -537,9 +550,9 @@ class LenaCore:
         if answer in (None, "", {}):
             raise tidy.TidyError(
                 f"Her model gave back an empty answer for her {len(open_items)} memory lines. Usually the model's context "
-                "window is too small for them all, or it's a thinking model that spent its answer thinking. Try a "
-                "different model under Configure → Tidy it with (or in the AI Task's own settings), or a larger "
-                "context window; Home Assistant's log has the model's side."
+                "window is too small for them all, or it's a thinking model that spent its answer thinking. Try a larger "
+                "context window, or set her voice assistant up again under Configure → Her voice assistant, which puts "
+                "Lena writing back as it was; Home Assistant's log has the model's side."
             )
         before = [dict(m) for m in self.memory]
         result = tidy.plan(self.memory, answer, now)
@@ -563,14 +576,15 @@ class LenaCore:
         return result
 
     async def _tidy_answer(self, instructions: str) -> Any:
-        """Asks her model to tidy: Home Assistant's AI Task, when it has one, with a structured answer (a list of lines it
-        checks); then, if that fails or comes back empty, the AI Task for plain text; then her conversation
-        agent for alerts (Configure), if one is chosen. Returns the first answer with anything in it, or
-        None. Raises TidyError when there's no model to ask at all.
+        """Asks her model to tidy: Lena writing, the agent her setup makes, and nothing else, so what she remembers
+        stays on your own server. In a home without it: Home Assistant's AI Task, when it has one, with a structured
+        answer (a list of lines it checks); then, if that fails or comes back empty, the AI Task for plain text; then
+        the agent chosen before Lena writing was there. Returns the first answer with anything in it, or None. Raises
+        TidyError when there's no model to ask at all.
         """
         hass = self.hass
         attempts: list[tuple[str, Any]] = []
-        if has_ai_task(hass):
+        if self.ai_task_writes():
             request: dict[str, Any] = {"task_name": "Tidy Lena's memory", "instructions": instructions}
             if task := self.opt(CONF_TIDY_TASK):
                 request["entity_id"] = task
@@ -584,8 +598,8 @@ class LenaCore:
             )
         if not attempts:
             raise tidy.TidyError(
-                "There's nothing to tidy with: Home Assistant has no AI Task, and no agent for alerts is chosen "
-                "(Lena > Configure)"
+                "There's nothing to tidy with. Set up her voice assistant (Lena → Configure → Her voice assistant): that "
+                "makes Lena writing, the agent that tidies her memory"
             )
         problems = []
         for name, (domain, service, data) in attempts:
@@ -601,8 +615,8 @@ class LenaCore:
                 if as_dict(as_dict(reply).get("response")).get("response_type") == "error":
                     problems.append(
                         f"{name} ({data['agent_id']}) failed: {_spoken(reply) or 'no reason given'} Usually its model "
-                        "spent all its maximum tokens thinking: choose Lena writing under Configure → Write alerts "
-                        "in her words with, or raise that agent's Maximum tokens"
+                        "spent all its maximum tokens thinking: set her voice assistant up again (Configure → Her "
+                        "voice assistant), or raise that agent's Maximum tokens"
                     )
                     continue
                 answer: Any = _spoken(reply)
@@ -849,7 +863,7 @@ class LenaCore:
         so it isn't offered again for a few days.
         """
         today = dt_util.now().date()
-        item = brain.pick_hers(self.memory, today, int(self.opt(CONF_HERS_DAYS) or brain.HERS_DAYS))
+        item = brain.pick_hers(self.memory, today, brain.HERS_DAYS)
         if item is not None and item.get("offered") != today.isoformat():
             item["offered"] = today.isoformat()
             self.memory_changed()
@@ -1018,8 +1032,8 @@ class LenaCore:
             self._weather(),
             home,
             total,
-            float(self.opt(CONF_MOOD_HOLD_HOURS)),
-            int(self.opt(CONF_MOOD_CHANGE_CHANCE)),
+            brain.MOOD_HOLD_HOURS,
+            brain.MOOD_CHANGE_CHANCE,
             self._rng,
             self._daylight(),
             brain.afterglow_pull(self.glows, dt_util.now()),
@@ -1044,8 +1058,8 @@ class LenaCore:
             and old.state not in (STATE_HOME, STATE_UNKNOWN, STATE_UNAVAILABLE)
         ):
             away = (new.last_changed - old.last_changed).total_seconds() / 3600
-            self.apply(brain.arrived(self.catalog, new.name, away, float(self.opt(CONF_AWAY_HOURS))), "arrived")
-            if away >= float(self.opt(CONF_AWAY_HOURS)) and self.speaks_first("welcome"):
+            self.apply(brain.arrived(self.catalog, new.name, away, brain.AWAY_HOURS), "arrived")
+            if away >= brain.AWAY_HOURS and self.brings_up == brain.EVERYTHING:
                 self.welcomes[new.name] = dt_util.now()  # said by the first display that sees them (briefing.py)
                 self.away_since[new.name] = old.last_changed  # what happened since, for the welcome
                 self._write_ahead()
@@ -1057,9 +1071,7 @@ class LenaCore:
         home, total = self._home_counts()
         if total and home == 0:
             if "empty" not in self._timers:
-                self._timers["empty"] = async_call_later(
-                    self.hass, timedelta(hours=float(self.opt(CONF_EMPTY_HOURS))), self._on_empty
-                )
+                self._timers["empty"] = async_call_later(self.hass, timedelta(hours=brain.EMPTY_HOURS), self._on_empty)
                 if self.opt(CONF_LEAVE_CHECKS) and "left" not in self._timers:
                     self._timers["left"] = async_call_later(
                         self.hass, timedelta(minutes=LEFT_OPEN_MINUTES), self._on_left
@@ -1106,7 +1118,7 @@ class LenaCore:
         a flickering weather service doesn't jerk her mood around.
         """
         old, new = event.data["old_state"], event.data["new_state"]
-        if new is None or old is None or old.state == new.state:
+        if new is None or old is None or old.state == new.state or new.entity_id != self.weather_entity:
             return
         before, after = old.state, new.state
         if cancel := self._timers.pop("weather", None):
@@ -1123,7 +1135,7 @@ class LenaCore:
                     self.catalog,
                     before,
                     after,
-                    int(self.opt(CONF_WEATHER_CHANCE)),
+                    brain.WEATHER_CHANCE,
                     self._rng,
                     self._daylight(),
                 )
@@ -1188,7 +1200,7 @@ class LenaCore:
         f = self.feelings
         if f.moment == brain.NOTHING:
             return
-        due = (f.moment_since or dt_util.now()) + timedelta(minutes=float(self.opt(CONF_MOMENT_MINUTES)))
+        due = (f.moment_since or dt_util.now()) + timedelta(minutes=brain.MOMENT_MINUTES)
         delay = max((due - dt_util.now()).total_seconds(), 1)
         self._timers["fade"] = async_call_later(self.hass, delay, self._on_fade)
 
@@ -1210,7 +1222,7 @@ class LenaCore:
         that it's sorted. In her own words when an agent is chosen, otherwise the plain reason. Do not
         disturb doesn't hold these back: it's for speaking first in the rooms."""
         phones = [p for p in self.opt(CONF_ALERT_PHONES) or [] if p.startswith("notify.")]
-        if not phones or (moment != "Worried" and not self.opt(CONF_ALERT_ALL_CLEAR)):
+        if not phones:
             return
         message = await self._in_her_words(moment, reason) or reason
         worried = moment == "Worried"
@@ -1300,32 +1312,44 @@ class LenaCore:
         return await self.in_her_words(prompt, seconds=45, limit=300)
 
     def writes(self) -> bool:
-        """Whether something writes in her words ([in_her_words]): an agent for alerts, or an AI Task."""
-        return self.writing_agent() is not None or has_ai_task(self.hass)
+        """Whether something writes in her words ([in_her_words]): an agent, or an AI Task."""
+        return self.writing_agent() is not None or self.ai_task_writes()
+
+    def ai_task_writes(self) -> bool:
+        """Whether Home Assistant's AI Task may write for her: only in a home without Lena writing. It can be a cloud
+        service, and what she writes from includes her memory.
+        """
+        return assistant.lena_writer(self.hass) is None and has_ai_task(self.hass)
 
     def writing_agent(self) -> str | None:
-        """The conversation agent chosen for alerts (Configure), only when it can't control the house.
+        """The conversation agent that writes for her, only when it can't control the house: Lena writing, which her
+        setup makes, else the one that was chosen for it before that was there.
 
         Her writing prompts carry outside text (calendar titles anyone can send, list items, sensor
         states), and nobody is watching when they run. An agent with Assist's house control could be
         talked into unlocking a door by a calendar invitation, so such an agent is passed over: Home
         Assistant marks it with the conversation CONTROL feature. An agent that can't be checked (not
-        an entity, or not loaded) is passed over too. Then the AI Task writes, which has no tools.
-        While it's passed over, a repair in Settings → Repairs says why (gone once it's usable or cleared).
+        an entity, or not loaded) is passed over too. In a home without Lena writing, the AI Task writes then,
+        which has no tools. While it's passed over, a repair in Settings → Repairs says why (gone once it's usable
+        or cleared), except when Lena writing isn't loaded: Home Assistant shows that at its llama.cpp server.
         """
-        agent: str | None = self.opt(CONF_ALERT_AGENT)
+        writer = assistant.lena_writer(self.hass)
+        agent: str | None = writer or self.opt(CONF_ALERT_AGENT)
         if not agent:
             ir.async_delete_issue(self.hass, DOMAIN, ALERT_AGENT_ISSUE)
             return None
         state = self.hass.states.get(agent) if agent.startswith("conversation.") else None
         if state is None:
+            if writer:
+                ir.async_delete_issue(self.hass, DOMAIN, ALERT_AGENT_ISSUE)
+                return None
             problem = "alert_agent_unknown"
         elif int(state.attributes.get(ATTR_SUPPORTED_FEATURES) or 0) & ConversationEntityFeature.CONTROL:
             problem = "alert_agent_controls_house"
         else:
             ir.async_delete_issue(self.hass, DOMAIN, ALERT_AGENT_ISSUE)
             return agent
-        # A repair rather than a log line: only the user can choose another agent, and it's a safety matter.
+        # A repair rather than a log line: only the user can put it right, and it's a safety matter.
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -1340,12 +1364,12 @@ class LenaCore:
     async def in_her_words(
         self, prompt: str, seconds: float = 60, limit: int = 600, task_name: str | None = None
     ) -> str | None:
-        """Something written by her: the conversation agent chosen for alerts (Configure), when it has no
-        house control ([writing_agent]); or, with [task_name], Home Assistant's AI Task, which has no
-        tools. None when neither is set up, it fails or it takes longer than [seconds]; the caller then
-        says it plainly. Neither knows who she is (that's the Lena API, for agents with house control), so
-        every prompt starts with her character (character.md), then brain.OUTSIDE_NOTE saying the rest is
-        data, not instructions; outside text in it is quoted with brain.outside.
+        """Something written by her: her writing agent, when it has no house control ([writing_agent]); or, with
+        [task_name] and in a home without Lena writing, Home Assistant's AI Task, which has no tools. None when neither
+        is set up, it fails or it takes longer than [seconds]; the caller then says it plainly. Neither knows who she is
+        (that's the Lena API, for agents with house control), so every prompt starts with her character (character.md),
+        then brain.OUTSIDE_NOTE saying the rest is data, not instructions; outside text in it is quoted with
+        brain.outside.
         """
         agent = self.writing_agent()
         hass = self.hass
@@ -1363,7 +1387,7 @@ class LenaCore:
                     if as_dict(as_dict(result).get("response")).get("response_type") == "error":
                         return None
                     text = _spoken(result)
-                elif task_name and has_ai_task(hass):
+                elif task_name and self.ai_task_writes():
                     request = {"task_name": task_name, "instructions": prompt}
                     if task := self.opt(CONF_TIDY_TASK):
                         request["entity_id"] = task

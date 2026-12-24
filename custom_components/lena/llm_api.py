@@ -15,18 +15,17 @@ Assist's part (its rules and the device list), then hers:
 4. Her memory rules, and last the short reminder to call a tool before saying something's done. Hers
    comes after Assist's, so the reminder is the last thing the model reads before the conversation.
 
-Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm,
-set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them,
-or do something, when something happens: promises.py), household_chores
-(who did which chore, and whose turn it is: chores.py), emergency (someone needs help now, or answers her during one:
-emergency.py; not with that switched off), tell_story (made up for whoever's listening, and carried on another night:
-stories.py), when there's another room to talk with from here, call_room (a two-way call between two displays:
-calls.py), when she takes over the household's daily habits (Configure > Taking over), taken_over_tasks, when
-there's a calendar she may write to, add_calendar_event, when there are cameras she may look at (Configure >
-Cameras), look_at_camera and, on a device with a camera of its own, look_at_this (what someone's showing her:
-showing.py) and add_from_paper (what was on a paper they showed her, once they've said yes: papers.py). None of
-their names is one of Assist's, so Home Assistant gives them to the model as they are, without a prefix.
-Timers are Assist's own tools, there for every Lena display (an Assist satellite with timers).
+Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm, set_reminder,
+cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them, or do something,
+when something happens: promises.py), household_chores (who did which chore, and whose turn it is: chores.py), emergency
+(someone needs help now, or answers her during one: emergency.py; not with that switched off), tell_story (made up for
+whoever's listening, and carried on another night: stories.py), when there's another room to talk with from here,
+call_room (a two-way call between two displays: calls.py), when she takes over the household's daily habits (Configure >
+What she does on her own), taken_over_tasks, when there's a calendar she may write to, add_calendar_event, when there
+are cameras she may look at (Configure > Privacy and memory), look_at_camera and, on a device with a camera of its own,
+look_at_this (what someone's showing her: showing.py) and add_from_paper (what was on a paper they showed her, once
+they've said yes: papers.py). None of their names is one of Assist's, so Home Assistant gives them to the model as they
+are, without a prefix. Timers are Assist's own tools, there for every Lena display (an Assist satellite with timers).
 """
 
 from collections.abc import Awaitable
@@ -831,8 +830,8 @@ class TakenOverTool(llm.Tool):
 
 
 class LookTool(llm.Tool):
-    """look_at_camera: a still picture from one of the cameras she may look at (Configure > Cameras), described
-    by llama-server (seeing.py). The picture goes only to the llama-server her agent already uses.
+    """look_at_camera: a still picture from one of the cameras she may look at (Configure > Privacy and memory),
+    described by llama-server (seeing.py). The picture goes only to the llama-server her agent already uses.
     """
 
     name = "look_at_camera"

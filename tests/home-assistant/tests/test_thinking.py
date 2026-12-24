@@ -243,3 +243,17 @@ async def test_off_with_taking_over(hass: HomeAssistant, freezer) -> None:
     """She doesn't think about the house when she takes nothing over."""
     core = await _house(hass, freezer, take_over="off", thinking="on")
     assert core.thinking.mode == "off" and core.thinking._unsub is None
+
+
+async def test_not_to_be_asked_about(hass: HomeAssistant, freezer) -> None:
+    """What someone doesn't want to be asked about is held back when she'd ask, and still hers when she just does it."""
+    phones = ["notify.mobile_app_house"]
+    core = await _house(hass, freezer, thinking="on", never_ask=["light.porch"], alert_phones=phones)
+    phone = async_mock_service(hass, "notify", "mobile_app_house")
+    lights = async_mock_service(hass, "light", "turn_off")
+    _model(core, _idea(decision="ask", words="Porch light off?"), _idea())
+    await core.thinking.think()
+    assert core.thinking.ideas[0]["done"] == "held back: you'd rather not be asked about it" and phone == []
+    core.thinking._seen = ""
+    await core.thinking.think()
+    assert core.thinking.ideas[0]["done"] == "done" and len(lights) == 1

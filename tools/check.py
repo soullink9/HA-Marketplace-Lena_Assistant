@@ -493,11 +493,10 @@ check(
     "the photo on the wall: when, where, who, and its anniversary",
 )
 check(
-    set(brain.SPEAK_OPTIONAL) >= {"celebration", "season", "upkeep"}
-    and brain.DEFAULTS["speak_first"] == []
+    brain.DEFAULTS["brings_up"] == brain.ESSENTIALS != brain.EVERYTHING
     and "nickname" in brain.TOOL_KINDS
     and "nickname" not in brain.KINDS,
-    "the new ways of speaking first are off until chosen, and a nickname isn't a memory",
+    "she brings up only the essentials until someone chooses everything, and a nickname isn't a memory",
 )
 
 # ---- 4. Docker compose: the llama.cpp example --------------------------------------------------

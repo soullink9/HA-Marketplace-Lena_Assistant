@@ -66,16 +66,14 @@ Add a name and description under `moods`, `energy` or `moments` in `feelings.yam
 
 ### How she drifts
 
-In the integration's **Configure** dialog:
+Her day is yours to set (Configure → Your home → **She wakes up at**, **She winds down at**); the rest is hers:
 
-| Setting | What it does |
+| What | How it goes |
 |---|---|
-| She wakes up at, She winds down at | Her day, for her energy. |
-| Missed after being away | How long someone has to be out for her to be delighted when they're back. |
-| Lonely after the house is empty for | How long before an empty house makes her restless. |
-| Weather sensitivity | The chance she reacts when the weather turns. |
-| A mood lasts at least | How long a mood holds before it can drift. Moods with a reason stick. |
-| Chance per hour a mood moves on | Once it has lasted long enough. |
-| Reactions fade after | How long a moment lasts. |
+| Someone was away | After 4 hours she's delighted when they're back. |
+| The house is empty | After 3 hours it makes her restless. |
+| The weather turns | She reacts 60% of the time. |
+| A mood | Holds at least 3 hours, then moves on with a 40% chance every hour. Moods with a reason stick. |
+| A moment | Fades after 20 minutes. |
 
-Her temperament (which moods sit next to each other, and what pulls her where) is a set of short, commented lists at the top of `brain.py` in the integration's folder.
+These numbers and her temperament (which moods sit next to each other, and what pulls her where) are a set of short, commented lists at the top of `brain.py` in the integration's folder.

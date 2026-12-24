@@ -38,7 +38,7 @@ async def _ten_minutes_on(core: LenaCore) -> None:
 
 
 def _tap(hass: HomeAssistant, call: ServiceCall, button: int) -> None:
-    """Someone taps a button of that notification: 0 for Yes, 1 for Leave it."""
+    """Someone taps a button of that notification: 0 for Yes, 1 for Leave it, 2 for Stop asking."""
     hass.bus.async_fire(asks.EVENT_ACTION, {"action": call.data["data"]["actions"][button]["action"]})
 
 
@@ -53,7 +53,7 @@ async def test_yes(hass: HomeAssistant) -> None:
     assert len(lights) == 1  # closing up does the light by itself
     (question,) = phone
     assert question.data["message"] == "Everyone's out, and TV is still on. Turn it off?"
-    assert [b["title"] for b in question.data["data"]["actions"]] == ["Yes", "Leave it"]
+    assert [b["title"] for b in question.data["data"]["actions"]] == ["Yes", "Leave it", "Stop asking"]
     assert "nobody has answered yet: «Everyone's out, and TV is still on. Turn it off?»" in core.context()
     assert not await core.duties.ask_left_on()  # already asked
     hass.bus.async_fire(asks.EVENT_ACTION, {"action": "SOMEONE_ELSES"})
@@ -79,6 +79,25 @@ async def test_leave_it(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert lights == [] and phone[1].data["message"] == "clear_notification"
     assert core.asks.waiting == []
+
+
+async def test_stop_asking(hass: HomeAssistant) -> None:
+    """Stop asking leaves it as it is, says so, and she never asks about those things again, only about others."""
+    core, phone = await _everyone_out(hass)
+    players = async_mock_service(hass, "media_player", "turn_off")
+    await core.duties.ask_left_on()
+    _tap(hass, phone[0], 2)
+    await hass.async_block_till_done()
+    assert players == [] and phone[1].data["message"].startswith("Okay, I won't ask about TV again. To change that:")
+    assert phone[1].data["data"]["tag"] == phone[0].data["data"]["tag"]  # in the question's place
+    core = loaded_core(hass)  # the new option loaded her again
+    assert core is not None and core.entry.options["never_ask"] == ["media_player.tv"]
+    assert core.asks.waiting == [] and core.asks.today["count"] == 1  # settled, also in what was kept
+    assert not await core.duties.ask_left_on() and len(phone) == 2
+    assert not await core.asks.ask("tv", "Off?", [("media_player.tv", "turn_off")])
+    hass.states.async_set("media_player.den", "playing", {"friendly_name": "Den", "supported_features": TURN_OFF})
+    assert await core.duties.ask_left_on()
+    assert phone[-1].data["message"] == "Everyone's out, and Den is still on. Turn it off?"
 
 
 async def test_what_did_not_work(hass: HomeAssistant) -> None:
@@ -121,8 +140,8 @@ async def test_no_answer(hass: HomeAssistant, freezer) -> None:
 
 
 async def test_when_she_does_not_ask(hass: HomeAssistant) -> None:
-    """Not when it's switched off, more than four times a day, about what's not hers to touch, or with no phone
-    there; and not about closing up when that was handed back.
+    """Not when she does nothing on her own, more than four times a day, about what's not hers to touch, or with no
+    phone there; and not about closing up when that was handed back.
     """
     core, phone = await _everyone_out(hass)
     ask = core.asks.ask
@@ -139,7 +158,7 @@ async def test_when_she_does_not_ask(hass: HomeAssistant) -> None:
     assert not await ask("tv", "Off?", tv)
     core.duties.stop(["close_up"])
     assert not await core.duties.ask_left_on()
-    hass.config_entries.async_update_entry(core.entry, options=dict(core.entry.options, phone_asks=False))
+    hass.config_entries.async_update_entry(core.entry, options=dict(core.entry.options, take_over="off"))
     await hass.async_block_till_done()
     core = loaded_core(hass)
     assert core is not None and not core.asks.on and phone == []

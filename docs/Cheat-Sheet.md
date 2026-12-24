@@ -74,7 +74,7 @@ More: [Calls](home-assistant/Integration.md#calls-between-rooms), [stories](home
 
 She's an extra on top of your real alarms, never a replacement. **She can't call emergency services.**
 
-- **Smoke, gas, carbon monoxide or a leak** ⚙: every display says what's wrong and where, and the phones ring until someone answers. The lights go on, except for gas or a leak. In a leak she can shut the water off.
+- **Smoke, gas, carbon monoxide or a leak**: with a sensor for it in Home Assistant, every display says what's wrong and where, and the phones ⚙ ring until someone answers. The lights go on, except for gas or a leak. In a leak she can shut the water off ⚙.
 - **"Hey Lena, help!"** or **"I've fallen"** calls every room and every phone.
 - **Answer her:** "We're okay", "We need help" or "False alarm".
 - **Practice:** "Rehearse a fire drill."

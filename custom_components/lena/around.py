@@ -1,15 +1,15 @@
 """Around the house: the small things a person living here would know.
 
-- Goodnight: in the evening she knows what's still open or unlocked (Configure: Check these when everyone
-  leaves) and which lights are on, so "goodnight" gets "the back door's still unlocked, shall I lock it?".
+- Goodnight: in the evening she knows what's still open or unlocked (Configure > Worries and alerts > Check these
+  when everyone leaves) and which lights are on, so "goodnight" gets "the back door's still unlocked, shall I lock it?".
 - Celebrations: today's special days (the special days calendars and the holidays she knows, such as
   Christmas), greeted once per person; a display can say it first, and run a script or scene of yours.
 - The seasons: the solstices and equinoxes, the clocks changing, and the first frost and first snow of the
   winter (from your own weather station, or the weather entity).
 - Curiosity: now and then she asks one getting-to-know-you question, about whoever she knows least.
 - Music for the moment, on a Music Assistant speaker in the room.
-- The shopping list: she keeps it, and when someone's phone arrives at a shop (Configure: Shops) it gets
-  the list.
+- The shopping list: she keeps it, and when someone's phone arrives at a shop (Configure > Special days
+  and shopping > Shops) it gets the list.
 - The house's upkeep: batteries and filters running low, mentioned only if asked, or once a week first.
 - The photo on the wall: what the display's slideshow is showing (from Immich: when, where, who).
 - Nicknames: "the big light" saved as an alias of the device in Home Assistant, so it works everywhere.
@@ -38,11 +38,8 @@ from .const import (
     CONF_CALENDARS,
     CONF_CELEBRATE,
     CONF_CURIOUS,
-    CONF_GOODNIGHT,
     CONF_LOCAL_WEATHER,
-    CONF_SHOPPING_LIST,
     CONF_SHOPS,
-    CONF_UPKEEP,
     DOMAIN,
     OPEN_LENA,
 )
@@ -89,7 +86,7 @@ class AroundTheHouse:
             async_track_time_change(hass, self._on_hour, minute=12, second=0),
             async_track_time_change(hass, self._on_midnight, hour=0, minute=0, second=30),
         ]
-        if self.core.opt(CONF_SHOPPING_LIST) and self.core.opt(CONF_SHOPS):
+        if self.core.opt(CONF_SHOPS):
             people = [s.entity_id for s in hass.states.async_all("person")]
             if people:
                 self._unsubs.append(async_track_state_change_event(hass, people, self._on_person))
@@ -124,10 +121,9 @@ class AroundTheHouse:
         now = dt_util.now()
         today = now.date()
         parts = []
-        if self.core.opt(CONF_GOODNIGHT):
-            wake, bed = self.core._wake_bed()
-            if brain.goodnight_time(now, wake, bed):
-                parts.append(brain.goodnight_section(self.core.left_open(), self.lights_on()))
+        wake, bed = self.core._wake_bed()
+        if brain.goodnight_time(now, wake, bed):
+            parts.append(brain.goodnight_section(self.core.left_open(), self.lights_on()))
         lines = []
         special = self.special_days()
         who = person or (f"display:{device_id}" if device_id else "anyone")
@@ -153,9 +149,9 @@ class AroundTheHouse:
             lines.append(line)
         if line := brain.playing_line(self.playing(device_id), now):
             lines.append(line)
-        if (todo := self.core.opt(CONF_SHOPPING_LIST)) and (state := self.hass.states.get(todo)):
-            lines.append(brain.shopping_line(state.name))
-        if self.core.opt(CONF_UPKEEP) and (line := brain.upkeep_line(self.low())):
+        if shopping := self.core.papers.shopping_list():
+            lines.append(brain.shopping_line(shopping[0]))
+        if line := brain.upkeep_line(self.low()):
             lines.append(line)
         if device_id and (line := brain.photo_line(self.photos.get(device_id), today)):
             lines.append(line)
@@ -348,7 +344,9 @@ class AroundTheHouse:
         """Sends the open items on the shopping list to [person]'s phones, as from Lena. False when there's
         nothing on it, or no phone to send to.
         """
-        todo = self.core.opt(CONF_SHOPPING_LIST)
+        if (shopping := self.core.papers.shopping_list()) is None:
+            return False
+        todo = shopping[1]
         try:
             async with asyncio.timeout(15):
                 reply = await self.hass.services.async_call(

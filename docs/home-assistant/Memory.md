@@ -15,9 +15,9 @@ When someone asks her to remember something, or tells her a lasting fact that cl
 
 A memory can carry a little more, and she fills it in when it fits:
 
-- **Who it's about**: a person in Home Assistant, or someone under Configure → Rooms and household → **Also in the household** ("Yuki (dog)"). When she's talking with someone, their memories come first. It shows in the item's description.
-- **When to come back to it**: "Alex has a job interview on Thursday" can carry Friday as its follow-up day (the item's due date). On that day she asks how it went, once, naturally if the moment fits; with Speaking first → **Asking how something went** ticked, a display may ask when only Alex is home. After two days it's dropped quietly. Change or clear the due date on the list to change it.
-- **Hers**: her own opinions and running jokes ("Lena thinks the hallway light is too blue"). She has one of them in mind each day (none comes back sooner than Configure → Personality → **Bring one up again after**, 4 days), which keeps her her own person without repeating herself. They're never mixed with facts about the household when she tidies.
+- **Who it's about**: a person in Home Assistant, or someone under Configure → Your home → **Pets and others in the household** ("Yuki (dog)"). When she's talking with someone, their memories come first. It shows in the item's description.
+- **When to come back to it**: "Alex has a job interview on Thursday" can carry Friday as its follow-up day (the item's due date). On that day she asks how it went, once, naturally if the moment fits; with Configure → Displays → **What she brings up by herself** on **Everything**, a display may ask when only Alex is home. After two days it's dropped quietly. Change or clear the due date on the list to change it.
+- **Hers**: her own opinions and running jokes ("Lena thinks the hallway light is too blue"). She has one of them in mind each day (none comes back within 4 days), which keeps her her own person without repeating herself. They're never mixed with facts about the household when she tidies.
 
 **Nicknames aren't memories.** "Remember that the big light is the kitchen ceiling light" saves "the big light" as an alias of that light in Home Assistant instead of a line on the list, so it works in Assist everywhere, Lena or not. See [Around the house](Integration.md#around-the-house).
 
@@ -33,13 +33,13 @@ If she says she saved something and it isn't on the list, she didn't call the to
 
 ## She tidies it herself
 
-Every 7 days by default, at bedtime, Lena tidies her own memory with Home Assistant's **AI Task** (your own model, through **Settings → System → General → AI suggestions**, or the AI Task chosen under Configure → **Tidy it with**). Home Assistant's llama.cpp integration has no AI Task, so on llama.cpp she tidies it with the agent chosen under Configure → **Write alerts in her words with** instead: **Lena writing**, the agent with nothing ticked that setting up her voice assistant makes and chooses there, or a llama.cpp agent of your own with nothing ticked under Control Home Assistant and **Maximum tokens** raised (untick **Recommended**) so a thinking model has room to answer after it thinks ([Performance tuning](Performance-Tuning.md#3-thinking-before-answering)). The tidy:
+Once a week, at bedtime, Lena tidies her own memory with **Lena writing**, the agent that setting up her voice assistant makes for it, with room for a model that thinks before it answers ([Performance tuning](Performance-Tuning.md#3-thinking-before-answering)). Without that agent she uses Home Assistant's **AI Task**, if you have one (**Settings → System → General → AI suggestions**), which may be a cloud service. The tidy:
 
 - **Combines** lines about the same thing ("Alex likes coffee." and "Alex takes it black." become "Alex likes coffee, black.").
 - **Clarifies** a vague line into one clear sentence, using only what it says.
 - **Retires** lines that are outdated (a date that has passed, a fact a newer line replaces) or were only for a moment, by **ticking them off**: they stay on the list, out of her prompt, as when you tick one off yourself.
 
-She never touches lines you've ticked off, never retires more than half of what she remembers at once, and changes nothing if the model's answer doesn't add up. Afterwards a notification says exactly what changed; the action **Lena: Undo memory tidy** (`lena.undo_memory_tidy`) puts it all back. **Lena: Tidy memory** (`lena.tidy_memory`) runs it now, and so does **Optimize memory** in the Lena app (Settings → tap Software version → Development), which shows what changed with Undo. Set Configure → **She tidies her memory every** to 0 to turn it off.
+She never touches lines you've ticked off, never retires more than half of what she remembers at once, and changes nothing if the model's answer doesn't add up. Afterwards a notification says exactly what changed; the action **Lena: Undo memory tidy** (`lena.undo_memory_tidy`) puts it all back. **Lena: Tidy memory** (`lena.tidy_memory`) runs it now, and so does **Optimize memory** in the Lena app (Settings → tap Software version → Development), which shows what changed with Undo. Turn it off under Configure → Privacy and memory → **Tidy her memory every week**.
 
 Who told her is noted too, from the Home Assistant user who asked, so a follow-up goes to the right person.
 

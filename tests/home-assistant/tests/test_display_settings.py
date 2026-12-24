@@ -293,6 +293,8 @@ def page(**changed: Any) -> dict[str, Any]:
         "display_cameras": [],
         "display_wake_screen": "off",
         "display_speak_first": "off",
+        "brings_up": "worries",
+        "follow_up_listen": True,
         **changed,
     }
 
@@ -322,21 +324,13 @@ async def test_the_displays_page(hass: HomeAssistant, hass_client) -> None:
     assert (got["look"], got["screensaver_after"], got["cameras"], got["updates"]) == ("sheet", 0, [door], "")
     assert shed not in got["cameras"]
 
-    form = await open_page(hass, house.entry, "lena")
-    from custom_components.lena.brain import DEFAULTS as HERS
-    from custom_components.lena.const import SECTIONS
-
-    sections = {
-        name: {key: HERS[key] for key in keys if key in HERS}
-        for name, keys in SECTIONS.items()
-        if name != "voice_assistant"
-    }
-    done = await hass.config_entries.options.async_configure(
-        form["flow_id"], {**OPTIONS, "weather_chance": 5, **sections}
-    )
+    # Lena's own pages leave the displays' settings alone.
+    assert house.entry.options["brings_up"] == "worries" and house.entry.options["follow_up_listen"] is True
+    form = await open_page(hass, house.entry, "worries")
+    done = await hass.config_entries.options.async_configure(form["flow_id"], {"worries": ["binary_sensor.leak"]})
     assert done["type"] == "create_entry"
     await hass.async_block_till_done()
-    assert house.entry.options["weather_chance"] == 5 and house.entry.options["display_look"] == "sheet"
+    assert house.entry.options["display_look"] == "sheet" and house.entry.options["brings_up"] == "worries"
 
 
 def folder(title: str, media_id: str, *children: BrowseMedia, photo: bool = False) -> BrowseMedia:
@@ -448,4 +442,4 @@ async def test_the_menu_without_displays(hass: HomeAssistant) -> None:
     """One display is only there once there is one."""
     entry = await setup(hass)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert menu["menu_options"] == ["lena", "displays"]
+    assert "displays" in menu["menu_options"] and "display" not in menu["menu_options"]

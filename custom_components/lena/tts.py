@@ -6,7 +6,7 @@ one, asked for the variant of her voice that fits how she feels
 (feeling.py), and the everyday one (Piper), which says it instead when the expressive one doesn't start in time, isn't
 there, or doesn't speak the language. So a voice server that's off or out of memory never leaves her silent.
 
-It's there while an expressive engine is chosen (Configure → Her voice with feeling). The Lena app switches to it by
+It's there while an expressive engine is chosen (Configure → Her voice). The Lena app switches to it by
 itself (/api/lena/context names it); for a voice satellite, choose it as its assistant's text-to-speech.
 """
 

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Who's talking: whoever speaks to this display, told apart by their voice (Home Assistant → Lena → Configure →
- * Who's talking; off until it's turned on there and someone has taught her their voice, [VoicesActivity]).
+ * Privacy and memory; off until it's turned on there and someone has taught her their voice, [VoicesActivity]).
  *
  * A copy of each turn's sound is kept while she listens ([begin], [Turn.heard]), in memory only. When it ends,
  * [SpeakerModel] turns it into a voiceprint here on the device, while the words are still being turned into text,

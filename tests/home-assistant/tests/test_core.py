@@ -169,7 +169,7 @@ async def test_saved_feelings_she_no_longer_has(hass: HomeAssistant, hass_storag
 
 
 async def test_in_her_words(hass: HomeAssistant) -> None:
-    """Written by the agent for alerts (an error answer counts as none), or by the AI Task (its own entity
+    """Written by the writing agent (an error answer counts as none), or by the AI Task (its own entity
     when one is chosen); nothing to write with, or a failure, gives None.
     """
     hass.states.async_set("conversation.writer", "on", {"supported_features": 0})
@@ -212,7 +212,7 @@ async def test_tidy_problems(hass: HomeAssistant, caplog) -> None:
     async def broken(call: ServiceCall) -> dict[str, Any]:
         raise ValueError("model offline")
 
-    _, core = await _core(hass, alert_agent="conversation.writer", memory_tidy_days=7)
+    _, core = await _core(hass, alert_agent="conversation.writer", tidy_memory=True)
     hass.services.async_register("conversation", "process", broken, supports_response=SupportsResponse.ONLY)
     hass.services.async_register("ai_task", "generate_data", broken, supports_response=SupportsResponse.ONLY)
     for n in range(tidy.MIN_ITEMS):
@@ -231,13 +231,13 @@ async def test_tidy_problems(hass: HomeAssistant, caplog) -> None:
     assert core.tidy_due
     await core._tidy_if_due()
     assert "Lena didn't tidy her memory" in caplog.text
-    hass.config_entries.async_update_entry(core.entry, options={**core.entry.options, "memory_tidy_days": 0})
+    hass.config_entries.async_update_entry(core.entry, options={**core.entry.options, "tidy_memory": False})
     assert not core.tidy_due
     await core._tidy_if_due()
 
 
 async def test_tidy_agent_error(hass: HomeAssistant) -> None:
-    """On llama.cpp alone (no AI Task) the agent for alerts tidies. When its model writes nothing, Home Assistant
+    """On llama.cpp alone (no AI Task) the writing agent tidies. When its model writes nothing, Home Assistant
     answers with an error whose speech is "Unable to get response.": that's reported as the agent failing,
     never read as her new memory.
     """

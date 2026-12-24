@@ -1,5 +1,5 @@
 """Who may use Lena's web addresses (/api/lena/...): Home Assistant's admins, and the users an admin picks
-in Lena's options (Configure → Who may use Lena).
+in Lena's options (Configure → Privacy and memory).
 
 Home Assistant lets every signed-in user call any web address an integration adds. Lena's give out her
 memory (what the household told her about each other), who's home, the house's photos, and let a caller

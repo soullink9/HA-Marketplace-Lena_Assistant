@@ -1416,7 +1416,7 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
         }
-        Footnote("For instant alerts, written by her, pick this phone under Tell these phones when she's worried in the Lena integration's Configure (needs the Home Assistant companion app). Use this switch on phones without it.")
+        Footnote("For instant alerts, written by her, pick this phone in the Lena integration: Configure → Worries and alerts → Phones to tell (needs the Home Assistant companion app). Use this switch on phones without it.")
         Group {
             Item(Icons.AutoMirrored.Outlined.OpenInNew, "Android's notification settings", "Sounds, and which kinds of notification show") {
                 startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName))

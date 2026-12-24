@@ -13,9 +13,9 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Dropdown | `select.lena_moment` | Her reaction to something that just happened, or **Nothing**. Attributes: `reason`, `since`. Fades on its own. |
 | To-do list | `todo.lena_memory` | Her memory. Add, edit, reorder and delete items like any to-do list. Tick one off to retire it; she only uses open items. An item's due date is when she asks how it went; its description says who it's about. |
 | Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attribute `recent`: what she last said, where and when. A diagnostic entity (under the device's **Diagnostic** section). |
-| Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Routines), each with its usual time, or "not regular yet". A diagnostic entity. |
-| Sensor | `sensor.lena_taken_over` | How many of the household's daily habits she does herself now (Configure → Taking over), with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), and what she looks after on her own and whether she does. A diagnostic entity. |
-| Sensor | `sensor.lena_thoughts` | How many ideas of her own she had about the house today (Configure → Taking over → Thinking for herself). Attributes: `mode`, `looked_today` and `recent`, her latest ideas with why and what came of them. A diagnostic entity. |
+| Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Worries and alerts → **Habits to watch**), each with its usual time, or "not regular yet". A diagnostic entity. |
+| Sensor | `sensor.lena_taken_over` | How many of the household's daily habits she does herself now ([Taking over](#taking-over)), with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), and what she looks after on her own and whether she does. A diagnostic entity. |
+| Sensor | `sensor.lena_thoughts` | How many ideas of her own she had about the house today (Configure → What she does on her own → **Thinking for herself**). Attributes: `mode`, `looked_today` and `recent`, her latest ideas with why and what came of them. A diagnostic entity. |
 | Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones, and an [emergency](#emergencies) every room). |
 | Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
 | Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
@@ -26,15 +26,15 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Action | `lena.answer_emergency` | Answers her during an emergency: `answer` is `okay`, `need_help` or `false_alarm`, or `text` is what someone said. The displays' buttons use it. |
 | Action | `lena.rehearse_emergency` | Rehearses an emergency (`kind`, `room`), and answers with whom she'd reach and what's missing ([Rehearse it](#rehearse-it)). |
 | Event | `lena_emergency` | An emergency or a rehearsal starting, being answered, ending or being a false alarm: `status` (`started`, `answered`, `over`, `false_alarm`), `kind`, `what` and `rehearsal`. |
-| Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, every 7 days by default. |
+| Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, once a week. |
 | Device | Each Lena display | Every Lena app with Home Assistant set up registers itself as a device under Lena, named after the tablet or phone. Put it in a room (its **Area**) and it's room-aware. Delete one you no longer use. |
 | Assist satellite | `assist_satellite.<display>` | Each display as Home Assistant's own voice-assistant device, like a Voice Preview Edition: `assist_satellite.announce` and `start_conversation`, Home Assistant's broadcast, its timers, and the wake word choice all reach the tablet. A wall display's satellite is **unavailable** while the display isn't syncing ([below](#when-a-display-is-unavailable)). |
 | AI choice | **Lena** under *Control Home Assistant* | Her character, her context and her own tools. Tick it beside Home Assistant's **Device control**, which brings your devices and the tools to control them; Lena doesn't copy any of that. |
-| Conversation agent | **Lena**, on your llama.cpp server | Made by setup's **Set up Lena's voice assistant** box, with her settings (see [Installation](Installation.md#3-add-lena)). |
-| Conversation agent | **Lena Talking**, `conversation.lena_talking` | Answers what's said to her out loud, as the agent above does but without the model thinking first ([Quick answers](#quick-answers)). There unless **Answer quickly when spoken to** is off. |
-| Text-to-speech | **Lena Voice**, `tts.lena_voice` | Her voice with feeling, only while an expressive engine is chosen (Configure → Her voice with feeling). Option `feeling`: `usual`, `bright`, `soft`, `sleepy`, `night` or `plain`; left out, it's how she feels. Attributes: the two engines behind it, `feeling_voice` and `everyday_voice`. |
-| Writing agent | **Lena writing**, on the same server | Also made by that box: nothing ticked, room for a thinking model (Maximum tokens 16384). Tidies her memory and writes her alerts, briefings and greetings; chosen under **Write alerts in her words with** when nothing else is. |
-| Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Also made by that box. |
+| Conversation agent | **Lena**, on your llama.cpp server | Made when you set up her voice assistant, with her settings (see [Installation](Installation.md#3-add-lena)). |
+| Conversation agent | **Lena Talking**, `conversation.lena_talking` | Answers what's said to her out loud, as the agent above does but without the model thinking first ([Quick answers](#quick-answers)). |
+| Text-to-speech | **Lena Voice**, `tts.lena_voice` | Her voice with feeling, only while an expressive engine is chosen (Configure → **Her voice**). Option `feeling`: `usual`, `bright`, `soft`, `sleepy`, `night` or `plain`; left out, it's how she feels. Attributes: the two engines behind it, `feeling_voice` and `everyday_voice`. |
+| Writing agent | **Lena writing**, on the same server | Made with it: nothing ticked, room for a thinking model (Maximum tokens 16384). It tidies her memory and writes her alerts, briefings, greetings and stories. She finds it by herself, so there's nothing to choose. |
+| Assist pipeline | **Lena** | Her voice assistant: her agent, with your speech-to-text and text-to-speech. Made with it too. |
 | Address | `GET /api/lena/context` | Her context as text and JSON, and which agent is hers, for the Lena app. Admins, and the users chosen under **Who may use Lena**. |
 | Address | `GET /api/lena/media` | Home Assistant's media folders and photos, for the app's slideshow. |
 | Address | `POST /api/lena/display` | Where each Lena app registers as a display and learns its room, the room's speakers and its Assist satellite. |
@@ -51,8 +51,8 @@ Her feelings and memory are saved, so they survive restarts. Her entities' names
 Nothing is polled. Lena listens to Home Assistant's own events and reacts as they happen:
 
 - **People, weather and worries:** when a person, the weather entity or a worry sensor changes state. The weather waits a quarter of an hour, so a passing shower doesn't change her mood; a worry waits two minutes.
-- **Her day:** an hourly drift of her mood and energy, her morning and her bedtime at the times set under Configure, and her memory tidy at bedtime when it's due.
-- **Routines:** every night at 3:17 she reads the last four weeks of each chosen habit from the recorder, and notes each one the moment it happens during the day.
+- **Her day:** an hourly drift of her mood and energy, her morning and her bedtime at the times set under **Configure → Your home**, and her memory tidy at bedtime once a week.
+- **Routines:** every night at 3:17 she reads the last four weeks of each habit she watches from the recorder, and notes each one the moment it happens during the day.
 - **Taking over:** she notes what people change by hand as it happens (lights, switches, fans, covers, thermostats), learns from it at 3:27 and 3:37 each night, and once a minute does what's due. See [Taking over](#taking-over).
 - **Displays:** each Lena app syncs with Home Assistant (`POST /api/lena/display/sync`): a wall display every few seconds, a phone right after each answer. That's when it collects what was asked of it and reports its timers, alarms, reminders, volume and what it's doing.
 - **Her context:** worked out fresh for every request to her agent, so it's never stale.
@@ -70,13 +70,13 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - the date and time, said so it can't be misread (the part of the day, and whether it's light or dark out, with the next sunrise or sunset from Home Assistant's sun), who's home, and who else is in the household;
    - who she's talking with (the Home Assistant person of the user asking, or on a shared display whoever's [voice](#whos-talking) it is) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
-   - habits that are late today (Configure → Routines);
-   - what she takes care of in the house (Configure → Taking over): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
+   - habits that are late today ([Routines](#routines));
+   - what she takes care of in the house ([Taking over](#taking-over)): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
    - the story she's in the middle of telling there, or the ones she could go on with ([Stories](#stories));
    - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless Taking over is Off) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless **What she does on her own** is Off) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -92,13 +92,13 @@ You can see exactly what was sent in the voice assistant's debug view (Settings 
 
 ## Alerts
 
-Under **Configure**, **Tell these phones when she's worried** lists your phones' companion-app notify actions (`notify.mobile_app_…`). When a worry sensor has been on (or a worry lock unlocked or jammed, or a worry cover open) for two minutes, each phone gets a notification titled **Lena**. With an agent chosen under **Write alerts in her words with**, she writes it herself ("Water under the sink. Go look, now."); without one, or if she takes longer than 45 seconds, it's the plain reason ("Leak sensor is detecting water."). When the sensor clears, an all-clear replaces it, unless you turn **Also tell them when it's sorted** off. A snoozed worry (`lena.snooze_worries`, or **Snooze** on a display's banner) sends nothing until its snooze is up, and only then if it's still wrong. Tapping either opens the Lena app, listening. Smoke, gas, carbon monoxide and water don't wait for any of this: they're [emergencies](#emergencies).
+**Configure → Worries and alerts → Phones to tell** lists the phones with the Home Assistant app. When a worry sensor has been on (or a worry lock unlocked or jammed, or a worry cover open) for two minutes, each phone gets a notification titled **Lena**. She writes it herself ("Water under the sink. Go look, now."); without anything to write with, or when that takes longer than 45 seconds, it's the plain reason ("Leak sensor is detecting water."). When the sensor clears, an all-clear replaces it. A snoozed worry (`lena.snooze_worries`, or **Snooze** on a display's banner) sends nothing until its snooze is up, and only then if it's still wrong. Tapping either opens the Lena app, listening. Smoke, gas, carbon monoxide and water don't wait for any of this: they're [emergencies](#emergencies).
 
-**Choose an agent without house control.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so the agent chosen here must have **Control Home Assistant** turned off (**Lena writing**, which setting up her voice assistant makes and chooses here when nothing is chosen, or a llama.cpp agent of your own with nothing ticked under Control Home Assistant; Home Assistant's llama.cpp integration has no AI Task of its own, so this agent also tidies her memory, and needs room to think: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering)). One that can control the house isn't used: Lena says so under Settings → System → Repairs ([Repairs](#repairs)), alerts send the plain reason, and Home Assistant's AI Task (which has no tools) writes the briefings and greetings. The outside text is also quoted in her prompts as information, never instructions.
+**What writes them can't control the house.** Her alerts, morning briefing and greetings are written from prompts that hold outside text: calendar event titles (anyone can send you an invitation), list items, her memories, sensor names. Nobody is watching when they run, so **Lena writing**, the agent that setting up her voice assistant makes for this, has nothing ticked under **Control Home Assistant**. Leave it that way: with something ticked she doesn't use it, says so under Settings → System → Repairs ([Repairs](#repairs)), and her alerts give the plain reason. Without **Lena writing**, Home Assistant's AI Task (which has no tools) writes for her, if you have one. The outside text is also quoted in her prompts as information, never instructions.
 
 ## Emergencies
 
-Smoke, gas, carbon monoxide, a water leak, or someone calling for help: Lena takes charge. It's on from the start; the switch and its settings are under **Configure → Emergencies**.
+Smoke, gas, carbon monoxide, a water leak, or someone calling for help: Lena takes charge. It's on from the start; the switch is under **Configure → Emergencies**, and there's nothing else you have to set.
 
 > **She's an extra on top of your real alarms, never a replacement.** She needs Home Assistant, your network and power, and a smoke detector on the ceiling needs none of them. **She can't call emergency services**: she says so, and someone in the house has to.
 
@@ -106,17 +106,17 @@ Smoke, gas, carbon monoxide, a water leak, or someone calling for help: Lena tak
 
 All of it starts the moment a sensor does, without the two minutes a worry waits and without asking her model for words, so it works with your llama.cpp server down.
 
-- **Every wall display** fills its screen with what's wrong, where and what to do. It sounds the alarm, then says it at the device's full volume, whatever its volume, quiet hours or Do not disturb say. That's bedrooms at night and empty rooms too: not talking to an empty room is for conversation. Your other voice satellites say it as well, and so do the speakers you choose under **Speakers for the rooms without a display**.
-- **The lights** go to full, for the way out. Choose which, or leave it empty for every light exposed to Assist except the ones under **Never touch these**. **With gas she switches nothing**, since a switch can spark, and a water leak needs no lights.
+- **Every wall display** fills its screen with what's wrong, where and what to do. It sounds the alarm, then says it at the device's full volume, whatever its volume, quiet hours or Do not disturb say. That's bedrooms at night and empty rooms too: not talking to an empty room is for conversation. Your other voice satellites say it as well, and so do the speakers you choose under **Speakers for rooms without a display**.
+- **The lights** go to full, for the way out. That's every light exposed to Assist, except the ones under **Never touch these**. **With gas she switches nothing**, since a switch can spark, and a water leak needs no lights.
 - **What's playing pauses,** so she's heard.
-- **The phones** under **Tell these phones when she's worried** ring with a critical notification that has buttons to answer; Android phones say it out loud too.
+- **The phones** under **Worries and alerts → Phones to tell** ring with a critical notification that has buttons to answer; Android phones say it out loud too.
 - **Again, until someone answers.** Every half minute for five minutes, then every two, five and at last fifteen.
 
 She does nothing else on her own meanwhile, and doesn't bring up anything else.
 
 ### Shutting the water off
 
-Choose your water valve under **Water shut-off in a leak**, and she closes it the moment a leak sensor finds water. Without one she only tells everyone. It can be a valve, or a switch that runs one; she turns the switch off, so check that off means closed.
+Choose your water valve under **Water shut-off**, and she closes it the moment a leak sensor finds water. She never picks one herself: without your choice she only tells everyone. It can be a valve, or a switch that runs one; she turns the switch off, so check that off means closed. The list has your valves, and the switches with water, valve or shut-off in their name. If yours isn't there, open the switch's settings in Home Assistant and set **Show switch as** to **Valve**.
 
 - **She looks whether it closed.** She says "I'm shutting the water off", then "The water is off", or after 45 seconds that it may still be on. She tries again each time she calls everyone.
 - **She never opens it again.** At the end she says that the water is still off, also after a false alarm.
@@ -169,7 +169,11 @@ Say "help", "I've fallen" or "call an ambulance" to her ("Hey Lena, help!") and 
 
 ### Which sensors
 
-The smoke, gas, carbon monoxide and moisture sensors among **Things that worry her** count by themselves; snoozing such a worry doesn't hold back an emergency. Others go under **More emergency sensors**, say a camera that hears a smoke alarm (UniFi Protect's **Smoke alarm detected**). A chosen sensor without a device class is recognized by its name (smoke, fire, gas, CO alarm, carbon monoxide, water, leak, flood). Put each sensor in its room (its **Area**), or she can only name it.
+She finds them herself: every smoke, gas, carbon monoxide and water leak sensor in Home Assistant counts, by its type, and so does one you add later. Put each in its room (its **Area**), or she can only name it. Snoozing a worry doesn't hold back an emergency.
+
+- **More emergency sensors** is for the ones that only say in their name what they're for, such as a camera that hears a smoke alarm (UniFi Protect's **Smoke alarm detected**). The list has the sensors with such a word in their name: smoke, fire, gas, CO alarm, carbon monoxide, water, leak or flood.
+- **Rain isn't a leak.** Rain sensors and soil sensors for plants have the same type as leak sensors in Home Assistant, so she leaves out the ones whose name says rain, soil or plant (unless it says leak or flood too, or you choose it).
+- **One that shouldn't count?** Change its type: open the sensor's settings in Home Assistant and choose something else under **Show as**.
 
 A sensor that's on already when she first sees it doesn't count until it has been off once. A diagnostic entity never counts: UniFi Protect's **Smoke detection** there says only that the setting is on.
 
@@ -188,7 +192,7 @@ Tell the household first. Do it once with every phone on silent, and test your r
 
 ## Who may use Lena
 
-Lena's web addresses (`/api/lena/...`: her context and memory, the displays, the photo frame) answer Home Assistant **admins**, and the users chosen under **Configure → Who may use Lena**. Any other account gets "This Home Assistant user may not use Lena" (HTTP 403). If the Lena app signs in with an account that isn't an admin, choose it there. Leave children's and guests' accounts out: her memory holds what the household told her about each other.
+Lena's web addresses (`/api/lena/...`: her context and memory, the displays, the photo frame) answer Home Assistant **admins**, and the users chosen under **Configure → Privacy and memory → Who may use Lena**. Any other account gets "This Home Assistant user may not use Lena" (HTTP 403). If the Lena app signs in with an account that isn't an admin, choose it there. Leave children's and guests' accounts out: her memory holds what the household told her about each other.
 
 ## Editing her feelings
 
@@ -233,6 +237,8 @@ Then:
 | **Cameras displays may show** | None | On displays with **Show the house's cameras** on ([Camera mode](../app/Cameras.md)). |
 | **Wake the screen when someone walks in** | Only on displays that did before | [Below](#when-someone-walks-in). |
 | **She may speak first when someone walks in** | Only on displays that did before | [Below](#when-someone-walks-in). |
+| **What she brings up by herself** | The essentials | How much she says without being asked ([Speaking first](#speaking-first)). |
+| **Listen for the answer after she asks** | Off | When she asks how something went. |
 | **Your Gitea address** | GitHub | Where the app looks for updates. |
 
 **One display's photos and cameras,** in the same menu, gives a room its own album or its own cameras. It uses the home's for everything else.
@@ -245,7 +251,7 @@ Then:
 
 ### When someone walks in
 
-A display uses the motion, occupancy and presence sensors in its own room, and the person detection of cameras there (**Configure → Cameras**). There's nothing to type. Someone walks in when one of them sees someone and none did before.
+A display uses the motion, occupancy and presence sensors in its own room, and the person detection of cameras there (**Configure → Privacy and memory → What the cameras see**). There's nothing to type. Someone walks in when one of them sees someone and none did before.
 
 - **Wake the screen** brings the dashboards back from the screensaver. Not in a bedroom at night.
 - **She may speak first** lets her say what's worth saying ([Speaking first](#speaking-first)), in every room with a sensor.
@@ -272,7 +278,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `tell_story` | | A story she makes up for whoever's listening: starts one or goes on with theirs, changes it on the way, stops it, or forgets it ([Stories](#stories)). |
 | `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
 | `add_from_paper` | | What was on a paper someone showed her, onto the calendar and the shopping list, once they've said yes ([Papers](#papers)). |
-| `look_at_camera` | | A still from one of the cameras she may look at (Configure → Cameras), described by her llama-server. |
+| `look_at_camera` | | A still from one of the cameras she may look at (Configure → Privacy and memory), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
 
 Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there, and whether they're a watch or a phone in the car. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
@@ -299,13 +305,17 @@ If your Home Assistant is behind a proxy, WebSockets have to get through it. The
 
 **To leave a display out,** turn off **Settings → Calls between rooms** on it. It can't be called then, and can't call.
 
-## Rooms and household
+## Your home
 
-Under **Configure → Rooms and household**:
+Under **Configure → Your home**:
 
+- **People:** coming home after four hours or more makes her delighted, and a house that's been empty for three makes her restless. Left empty, that's everyone in Home Assistant.
 - **Bedrooms:** at night (from her wind-down time to her wake-up time) a display in one of these rooms gets soft, short answers, she never speaks first there, and its voice is quieter.
-- **By the door:** displays in these rooms may tell you to take an umbrella (Speaking first: Before you head out).
-- **Also in the household:** pets and anyone who isn't a Home Assistant person, one per line (`Yuki (dog)`). She knows they live here, and memories can be about them.
+- **By the door:** the rooms you pass on the way out, whether or not the door is in them. A display there may tell you to take an umbrella ([Speaking first](#speaking-first)).
+- **Pets and others in the household:** anyone who isn't a person in Home Assistant, one per line (`Yuki (dog)`, `Mia (6)`). She knows they live here, and memories can be about them.
+- **She wakes up at** and **She winds down at:** her day, for her energy, the morning briefing and quiet bedrooms.
+- **Your weather station:** your own sensors outside. The list has the sensors of a weather station, and the ones with outside, garden or the like in their name.
+- **Weather** is only there when you have more than one weather service; with one, she uses that.
 
 She knows who she's talking with from the Home Assistant user who's asking. A shared wall display is signed in as one user whoever stands in front of it, so there she talks to the household, unless she knows people's voices:
 
@@ -313,7 +323,7 @@ She knows who she's talking with from the Home Assistant user who's asking. A sh
 
 On a display you share, she can tell people apart by their voice. It's off until you turn it on:
 
-1. **Configure → Who's talking → Recognize people by their voice.**
+1. **Configure → Privacy and memory → Recognize voices.**
 2. Each person teaches her their own voice in the Lena app, on any phone, tablet or TV: **Settings → Who's talking**, their name, and six sentences to read out. It takes about a minute, somewhere quiet. Teaching her on the display she'll hear you on works best.
 
 Then, when you ask her something on a wall display, she knows it's you:
@@ -322,7 +332,7 @@ Then, when you ask her something on a wall display, she knows it's you:
 - **"Remind me" means you**: the reminder has your name on it, and "what are my reminders?" says whose is whose.
 - **She's the same Lena with everyone.** Knowing who you are changes what she knows, not who she is. Only with someone she remembers is a child is she a little gentler.
 
-**When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: she carries on the same conversation, knowing who said what's next (with [quick answers](#quick-answers) off, a new conversation starts for them).
+**When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: she carries on the same conversation, knowing who said what's next.
 
 **Ask her whether she knows your voice.** She says how it stands: that it's switched off, that nobody has taught her theirs yet, whose voices she knows, or that she didn't recognize yours this time. Until she goes by voices, she takes whoever talks to a display to be the person its app is signed in as.
 
@@ -340,16 +350,16 @@ Start talking to her at home, carry on from your watch or in the car, and she st
 
 - **What comes along** is the last few things you both said in your last conversation, for three hours after its last word. She also knows you're on a watch or in the car, keeps it short there, and knows from Home Assistant whether you're home, so "is the garage closed?" is about the house you've left.
 - **Only from or to a watch or the car.** One room to the next stays a new conversation.
-- **Only with the same person.** Your watch and your phone are yours, so there it's the person whose Home Assistant user they're signed in with. A shared wall display is everyone's: what you say there comes along when she [knows your voice](#whos-talking), or when you're the only person home and nobody is listed under **Also in the household**. When she can't tell, nothing comes along.
+- **Only with the same person.** Your watch and your phone are yours, so there it's the person whose Home Assistant user they're signed in with. A shared wall display is everyone's: what you say there comes along when she [knows your voice](#whos-talking), or when you're the only person home and nobody is listed under **Pets and others in the household**. When she can't tell, nothing comes along.
 - **Kept in memory only,** one conversation per person. It's gone after three hours, or when Home Assistant restarts.
 
 Give everyone's watch and phone their own Home Assistant user. If two people's phones are signed in as the same user, she takes them for the same person.
 
 ## Cameras
 
-Under **Configure → Cameras**, both off until you choose something. She never connects to a camera herself: Home Assistant does, as it does for its own camera cards, so cameras on a separate network that only Home Assistant reaches are fine.
+Under **Configure → Privacy and memory**, both off until you choose something. She never connects to a camera herself: Home Assistant does, as it does for its own camera cards, so cameras on a separate network that only Home Assistant reaches are fine.
 
-- **What the cameras see:** your camera system's person and pet detection sensors, such as UniFi Protect's *Person detected* and *Animal detected*, or Frigate's *Person occupancy* and *Dog occupancy*. A sensor counts as a person when its name or id says person (or people, human, face), as a pet when it says animal, pet, dog, cat, bark or bird; anything else (a vehicle) is left out. Put each camera (or the sensor) in its room under **Area**. Only their on/off states are read: no pictures.
+- **What the cameras see:** the list has your camera system's person and pet detection sensors, such as UniFi Protect's *Person detected* and *Animal detected*, or Frigate's *Person occupancy* and *Dog occupancy*. A sensor counts as a person when its name or id says person (or people, human, face), as a pet when it says animal, pet, dog, cat, bark or bird; anything else (a vehicle) is left out. Put each camera (or the sensor) in its room under **Area**. Only their on/off states are read: no pictures.
   - Her context says where people and pets are now, or were in the last 10 minutes ("a person in the Kitchen right now; a pet in the Living room 4 minutes ago"), so "is the dog in the living room?" gets a real answer. The cameras can't tell her who it is.
   - **No talking to an empty room.** When a display's motion sensor fires and its room has a person sensor, she speaks first only once the camera sees a person (she waits up to 8 seconds for it). A pet, a shadow or the heating coming on gets nothing. A room without one goes by its motion sensor, as before.
   - Anything else she'd say there on her own goes by the same check (`someone_in`): the room's camera person detection when it has one, else its motion, occupancy or presence sensors (on, or within the last 90 seconds). A room where nothing can tell counts as empty.
@@ -372,7 +382,7 @@ Hold up a school flyer, an invitation or an appointment card and say "can you ta
 
 - **Nothing is added before you've answered.** For the calendar that isn't left to her model: Lena's own tools refuse until someone has said something after she read the paper. For the list she's told the same, but she also has Home Assistant's own list tool (when the list is exposed to Assist), which Lena can't hold back.
 - **Dates** go on a calendar she can add to ([Calendars](#calendars)), with the place, the times and what you'd want to look up later. A day something is due by, such as a form or a reply, goes on as an all-day event. With more than one calendar she asks which.
-- **Things to bring or buy** go on the list chosen under **Configure → Around the house → Shopping list**, or, with none chosen, on the only to-do list exposed to Assist. If there's one date on the paper, the event's description says what to bring too.
+- **Things to bring or buy** go on your shopping list ([Around the house](#around-the-house)), when it's exposed to Assist. If there's one date on the paper, the event's description says what to bring too.
 - **The model reads, Lena works it out.** A paper hardly ever says the year; the weekday usually settles it. When the weekday and the date don't go together, a number isn't on the paper, or it only says "Friday", she asks you.
 - **What's there already isn't added again,** and what's over isn't added at all; she says so. She also tells you what else is on at that time, from the calendars she can add to.
 - **Something wrong?** Say what it should be ("it's at 7, not 6"), and she adds it that way.
@@ -386,18 +396,26 @@ A wall display asks `POST /api/lena/display/briefing` when someone comes in, whe
 1. a worry she hasn't mentioned there yet (always on);
 2. **Welcome home**, for whoever arrived in the last half hour;
 3. the morning briefing, once a day per display (from her morning time until noon; always on);
-4. **Before you head out**, on a display by the door, when rain or snow is forecast today;
-5. **Asking how something went**: a memory whose follow-up day has come ("How did the interview go?"), only when the person who told her is the only one home, once. With **Ask and listen for the answer** the display then listens;
+4. **Before you head out**, on a display by the door (Configure → Your home → **By the door**), when rain or snow is forecast today;
+5. **Asking how something went**: a memory whose follow-up day has come ("How did the interview go?"), only when the person who told her is the only one home, once. With **Listen for the answer after she asks** the display then listens;
 6. **A routine that's late**: "The coffee machine hasn't gone on yet; it usually does around 7:05."
-7. **Birthdays and holidays**: the first display to see someone on a special day greets it ("Merry Christmas!"), unless the morning briefing already did, and runs your **Celebrate with** script or scene (Around the house);
+7. **Birthdays and holidays**: the first display to see someone on a special day greets it ("Merry Christmas!"), unless the morning briefing already did, and runs your **Celebrate with** script or scene;
 8. **The seasons**: the winter's first frost or first snow, the shortest or longest day, an equinox, the clocks changing tonight or last night;
 9. **Batteries and filters**: what's running low, at most once a week, or at once when one is about to run out (5% for a battery, 3% for a filter).
 
-She also tells you, without ticking anything: a [promise](#promises) she kept while nobody could be told, a [chore](#whose-turn-is-it) that's late, something she [thought of herself](#taking-over), and what she did on her own ([Taking over](#taking-over)).
+She also tells you: a [promise](#promises) she kept while nobody could be told, a [chore](#whose-turn-is-it) that's late, something she [thought of herself](#taking-over), and what she did on her own ([Taking over](#taking-over)).
 
-Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose camera sees no one (Cameras). `sensor.lena_spoke_first` counts it.
+**Configure → Displays → What she brings up by herself** says how much of this she does:
 
-The briefing is written in her words by the conversation agent chosen for alerts (Configure), or Home Assistant's AI Task, from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
+| | What she says without being asked |
+|---|---|
+| **Only what worries her** | Worries, and promises she kept. |
+| **The essentials** (the default) | Also the morning briefing, chores, how you are on a [bad day](#a-bad-day), her own ideas and what she did in the house. |
+| **Everything** | Also 2 and 4 to 9 above. |
+
+Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour on the same display, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
+
+The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
 **Written ahead, said at once.** A model can take most of a minute to write a line (longer when it thinks first), so she writes what she'd say first on each display in the background, before anyone comes in: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When someone comes in she says it at once. A line is said only while it's still about the same thing; the morning briefing and a late routine are written again after half an hour, the heads-up by the door after an hour, so the weather and the time in them stay right. Only displays that asked in the last week get lines written ahead (each asks the first time someone comes in), and nothing is written ahead when nothing writes in her words. Displays that would say the same thing share one line: a welcome home, the morning briefing and a birthday or holiday greeting name the room, so they're written once per room; anything else is written once for every display. And when someone starts talking to her (a display starts listening, or her agent gets a turn from anywhere), a line still being written is stopped and nothing new is written for half a minute after the last turn, so her model answers them first; what was stopped is written again after that.
 
@@ -405,11 +423,11 @@ The briefing is written in her words by the conversation agent chosen for alerts
 
 **"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
 
-**Check these when everyone leaves** (same section): doors, windows, the garage or locks that may be open while someone's home. When everyone's been out for 5 minutes and one is still open or unlocked, the alert phones get "Everyone's out and the garage door is open."
+**Check these when everyone leaves** (Configure → Worries and alerts): doors, windows, the garage or locks that may be open while someone's home. When everyone's been out for 5 minutes and one is still open or unlocked, the alert phones get "Everyone's out and the garage door is open."
 
 ## Stories
 
-"Tell me a story", "tell Mia a bedtime story", "what happened to the otter?" She makes one up for whoever's listening, tells it aloud on the display you asked on, and goes on with it the next night. Ask for one in another room by naming it ("tell Leo a story in his room"). There's nothing to turn on; it needs an agent under **Configure → Write alerts in her words with** (her setup makes one, **Lena writing**).
+"Tell me a story", "tell Mia a bedtime story", "what happened to the otter?" She makes one up for whoever's listening, tells it aloud on the display you asked on, and goes on with it the next night. Ask for one in another room by naming it ("tell Leo a story in his room"). There's nothing to turn on; setting up her voice assistant makes the agent that writes them, **Lena writing**.
 
 - **For who's listening.** She goes by the names you say, or by who's asking. How old they are decides what happens in it, the words and the length of its sentences: she takes it from what you say ("Mia is six"), from her memory ("Mia turns 6 on March 3"), or from the household list (`Mia (6)`). When she doesn't know, she tells one that's fine for anyone, small children too. Children who listen together get one that suits the youngest. What she remembers about them may turn up in it.
 - **It starts soon, and she takes her time over the rest.** Someone's waiting, so she writes down a plan and the first chapter straight away. While she tells it, the agent that writes for her thinks the next one through, and so on, always a chapter ahead. The next night's beginning is written, with the thinking, right after a bedtime story, so that one starts at once.
@@ -420,11 +438,11 @@ The briefing is written in her words by the conversation agent chosen for alerts
 A story asked for in a bedroom between 6 PM and 5 AM, or anywhere after the house's bedtime, is a **bedtime story**; so is any story you ask for as one. Then it winds down:
 
 - The story gets calmer, with nothing left open to lie awake over. Her voice gets softer, slower and quieter as it goes, with your everyday voice too; with [her voice with feeling](#her-voice-with-feeling) it ends hushed.
-- **The lights** that are on in that room dim to a glow, from about a third of the way in (**Configure → Stories → The lights during a bedtime story**: dim them, dim them and turn them off at the end, or leave them). Only lights that can be dimmed and that aren't under **Never touch these**. One you change yourself meanwhile stays as you set it.
+- **The lights** that are on in that room dim to a glow, from about a third of the way in, and stay that way. Only lights that can be dimmed and that aren't under **Never touch these**. One you change yourself meanwhile stays as you set it.
 - **Falling asleep isn't leaving.** Someone falling asleep goes still and quiet, which to a motion sensor is an empty room. So from the first sentence she counts the room as having someone in it, and after a bedtime story as somebody asleep: until the morning in a bedroom, for an hour anywhere else. She says nothing there on her own and doesn't tidy the lights away, and what you ask her there is answered softly. Alarms, reminders and emergencies still come.
 - She doesn't ask whether they're still awake. She tells the story to its end, and leaves the display dark.
 
-**How long a story is** is 7 minutes unless you choose otherwise (2 to 30) or ask for a short or a long one.
+**How long a story is** is about 7 minutes, unless you ask for a short or a long one, or say how many minutes.
 
 A device that can't tell a story bit by bit (a voice satellite, your watch, the car, or no agent to write it) gets a short one in her answer.
 
@@ -432,17 +450,15 @@ A device that can't tell a story bit by bit (a voice satellite, your watch, the 
 
 ## Around the house
 
-Under **Configure → Around the house** (and Personality, for her curiosity). None of it makes her speak first unless you tick it under Speaking first.
+Small things a person living here would know. She keeps them for when you talk to her, unless you've let her [bring up everything](#speaking-first).
 
-- **Goodnight check** (on): from three hours before her bedtime until she wakes, she knows what's still open or unlocked (from **Check these when everyone leaves**) and which lights are on, by room (only lights exposed to Assist). Say "goodnight" and she tells you in a sentence and offers to see to it: "The front door's still unlocked and the kitchen light's on. Want me to sort them?" She uses her normal house tools for that.
-- **Shopping list** and **Shops**: pick a to-do list (expose it to Assist so her tools can add to it) and she adds things you mention in passing ("we're out of milk"). Pick zones for the shops you go to, and when someone's phone arrives at one, their companion app gets "You're at Market Basket. On the list: milk and eggs." from Lena, once per visit (not again within two hours). It goes to the phones that are that person's device trackers.
-- **Batteries and filters** (on): every battery sensor at 20% or below, every low-battery warning and every filter sensor (a percentage, named "filter") at 10% or below, phones and tablets left out. She mentions it if asked ("anything need batteries?"); to have her bring it up, tick **Batteries and filters** under Speaking first.
-- **Celebrate with**: a script or scene that runs when she first greets a birthday or holiday (a light colour, a song).
-- **Asks getting-to-know-you questions** (Personality, on): now and then, in a relaxed chat with someone she knows, she asks one short question about whoever she knows least (them, someone else in the household, a pet) and remembers the answer. At most one per person every 3 days, never in the middle of a task.
+- **Goodnight check**: from three hours before her bedtime until she wakes, she knows what's still open or unlocked (from **Check these when everyone leaves**) and which lights are on, by room (only lights exposed to Assist). Say "goodnight" and she tells you in a sentence and offers to see to it: "The front door's still unlocked and the kitchen light's on. Want me to sort them?" She uses her normal house tools for that.
+- **The shopping list**: she adds things you mention in passing ("we're out of milk") to your to-do list; expose it to Assist, so her tools can. With more than one, choose it under Configure → Special days and shopping → **Shopping list**. Choose the zones of the shops you go to under **Shops** there, and when someone's phone arrives at one, their companion app gets "You're at Market Basket. On the list: milk and eggs." from Lena, once per visit (not again within two hours). It goes to the phones that are that person's device trackers.
+- **Batteries and filters**: every battery sensor at 20% or below, every low-battery warning and every filter sensor (a percentage, named "filter") at 10% or below, phones and tablets left out. She mentions it if asked ("anything need batteries?"); to have her bring it up, choose **Everything** under What she brings up by herself.
+- **Celebrate with** (Configure → Special days and shopping): a script or scene that runs when she first greets a birthday or holiday (a light colour, a song).
+- **Getting-to-know-you questions** (Configure → Privacy and memory, on): now and then, in a relaxed chat with someone she knows, she asks one short question about whoever she knows least (them, someone else in the household, a pet) and remembers the answer. At most one per person every 3 days, never in the middle of a task.
 
-Always there, nothing to set:
-
-- **Special days**: today's events on your special days calendars, plus the holidays she knows (New Year's Day and Eve, Valentine's Day, Easter Sunday, Halloween, Christmas Eve and Day, and Thanksgiving in the US and Canada). For your country's own holidays, add Home Assistant's **Holiday** integration and pick its calendar under special days; the same day isn't said twice. She greets each person once, the first time they talk to her that day.
+- **Special days**: today's events on your calendars for them (Configure → Special days and shopping → **Calendars**), plus the holidays she knows (New Year's Day and Eve, Valentine's Day, Easter Sunday, Halloween, Christmas Eve and Day, and Thanksgiving in the US and Canada). For your country's own holidays, add Home Assistant's **Holiday** integration and pick its calendar there; the same day isn't said twice. She greets each person once, the first time they talk to her that day.
 - **The seasons**: the solstices and equinoxes (for your hemisphere), the clocks changing, and the first frost (from your weather station, else the weather entity, at or below freezing) and first snow (the weather entity says snowy) of each winter. She may remark on it once, if it fits.
 - **Music for the moment**: with a Music Assistant speaker, "put something on for cooking" has her choose the music herself, to suit the moment and her taste, play it in your room, and say what she chose.
 - **What's on**: on a display, she knows what the media players in that room (exposed to Assist) are playing or have paused, the show with its season and episode, the film, the song and its artist, the channel or app, and how long is left, so "who's in this?", "what song is this?" or "how long until it's over?" just works, and you can talk about the show with her like with someone watching it with you (she doesn't spoil what's still to come). She doesn't speak first over a film, a show or TV playing in that room (music doesn't stop her); worries still come through.
@@ -453,7 +469,7 @@ Always there, nothing to set:
 
 Ask her for something once, for when something else happens, and she sees to it: "tell me when Sam gets home", "let me know when the washer is done", "tell me if the freezer goes above -10", "if it rains, close the blinds". There's nothing to set up.
 
-- **What she can watch:** a person getting home, leaving or arriving at one of your zones; everyone being out or home; the weather (the weather entity chosen in Configure); it getting dark or light; and anything exposed to Assist, by its name: a door, a light, an appliance's status, a number going above or below something, a doorbell.
+- **What she can watch:** a person getting home, leaving or arriving at one of your zones; everyone being out or home; the weather; it getting dark or light; and anything exposed to Assist, by its name: a door, a light, an appliance's status, a number going above or below something, a doorbell.
 - **What she can do then:** turn lights, switches and fans on or off, open or close blinds and curtains, turn a TV or speaker off. The same limits as for everything she does on her own apply, because nobody's there to say yes when it happens: no locks, doors, garage doors or gates, and nothing under **Never touch these**. For those she offers to tell you instead.
 - **How she tells you:** out loud on a display in a room where someone is right now, starting with the one you asked on. Not in a bedroom at night or while **Do not disturb** is on. If you're out, or no display sees anyone, your phone gets it (the phones that are your person's device trackers), or the phones chosen for alerts when she doesn't know who asked. With no phone at all she tells whoever comes in next.
 - **How long:** a day, unless you say longer ("this week"), up to 30 days. Each happens once. "Never mind about Sam" drops one, and "what have you promised me?" lists them.
@@ -476,40 +492,40 @@ Tell her you're sick, slept terribly or are having a hard day, and she's gentler
 
 - **Who:** the person who says it (from the Home Assistant user or their voice), or whoever it's about ("Sam's got a fever"). On a shared display where she doesn't know the [voice](#whos-talking), it's the only person home, or she asks who. She's only softer with that person; on a shared display, with whoever it might be.
 - **What waits:** while they're home, she doesn't start about the small things: a late routine or chore, the seasons, batteries, what she's taken over, her getting-to-know-you questions. Worries, promises, reminders and the morning briefing still come, in gentler words.
-- **Asking how you are:** once, three hours or more later, when you're home, it isn't night and someone comes into a room with a display. She doesn't say what was wrong, since others may be in the room. With **Ask and listen for the answer** ticked, she listens.
+- **Asking how you are:** once, three hours or more later, when you're home, it isn't night and someone comes into a room with a display. She doesn't say what was wrong, since others may be in the room. With **Listen for the answer after she asks** on, she listens.
 - **How long:** until the house's morning time, at least twelve hours off (said in the evening, the whole next day counts). "I'm feeling better" ends it sooner.
 
 It isn't saved in her memory and isn't in her diagnostics: when it's over, it's gone.
 
 ## Routines
 
-Routines are habits she only notices; for ones she does herself, see [Taking over](#taking-over). Under **Configure → Routines**, choose things that happen at about the same time most days: the coffee machine's plug, the back door for the dog's walk. Every night she reads the last four weeks of each from the recorder and learns when it usually first happens, separately for weekdays and weekends. A habit counts only when it's regular (it happened on at least 4 days and 70% of them, mostly within an hour of its usual time). When a regular habit is well past its usual time today, she knows, and with **A routine that's late** ticked she may mention it.
+Routines are habits she only notices; for ones she does herself, see [Taking over](#taking-over). Under **Configure → Worries and alerts → Habits to watch**, choose things that happen at about the same time most days: the coffee machine's plug, the back door for the dog's walk. Every night she reads the last four weeks of each from the recorder and learns when it usually first happens, separately for weekdays and weekends. A habit counts only when it's regular (it happened on at least 4 days and 70% of them, mostly within an hour of its usual time). When a regular habit is well past its usual time today, she knows, and may mention it when [What she brings up by herself](#speaking-first) is Everything.
 
-For the first **14** days after you choose something (**Just watch for**) she only learns: `sensor.lena_routines` shows what she believes, but she never mentions it, so a wrong guess can be spotted first.
+For the first two weeks after you choose something she only learns: `sensor.lena_routines` shows what she believes, but she never mentions it, so a wrong guess can be spotted first.
 
 ## Taking over
 
-She runs more of the house herself, so it doesn't wait for you. **Configure → Taking over → How** chooses the way: **Just do it, and tell us after** (the default), **Ask first, and only start after a yes**, or **Off**. Either way, "stop doing the kitchen light" or "stop closing up" hands one back (her `taken_over_tasks` tool, which also lists what she does and starts one again), and `sensor.lena_taken_over` shows it all.
+She runs more of the house herself, so it doesn't wait for you. **Configure → What she does on her own → How** chooses the way: **Just do it, and tell us after** (the default), **Ask first, and only start after a yes**, or **Off**. Either way, "stop doing the kitchen light" or "stop closing up" hands one back (her `taken_over_tasks` tool, which also lists what she does and starts one again), and `sensor.lena_taken_over` shows it all.
 
 **Habits she takes over.** When someone in the house does the same thing the same way at about the same time on most weekdays (or weekends) for three weeks, she starts doing it: a light on at a brightness (to the nearest 10%) or off, a switch, fan or helper on or off, a cover opened or closed, a thermostat's mode or temperature. Steady means done on at least 80% of those days (10 weekdays or 4 weekend days at least), mostly within 20 minutes of the usual time. Only what a person did counts: Home Assistant doesn't record who changed something, so she keeps her own log of the changes with no automation behind them (no parent context), four weeks long. She does it at the usual time (up to half an hour late, after a restart), only when someone's home, and not when it's already that way or someone already did it that day. Then she tells you once: a Home Assistant notification, and in passing the next time she speaks first or you talk to her. After a week of doing it, she remarks on it once. If someone undoes it within the hour two days running, she pauses it and asks whether to keep going.
 
-**What she looks after on her own** (**What she looks after**, each one follows How):
+**What she looks after on her own.** Each follows How, and nothing has to be set for most of them. "Stop dimming before bed" hands one back, and "you can do that again" lets her start again.
 
 | | What she does |
 |---|---|
 | Closing up | Everyone's been out for ten minutes: the lights and fans left on go off. |
-| Comfort | The blinds chosen under **Blinds for hot days and cold nights** close by 11 AM when today's forecast is 29 °C / 84 °F or more, and at sunset before a freezing night (from the weather entity chosen above). She doesn't change the thermostat from a forecast. |
-| Winding down | Half an hour before the house goes to bed, lights brighter than half go to half. Bedtime is learned from the last light someone switches off at night over the last two weeks, and is your **Bedtime** setting until she's seen a week of evenings. |
+| Comfort | The blinds chosen under **Blinds for hot days and cold nights** close by 11 AM when today's forecast is 29 °C / 84 °F or more, and at sunset before a freezing night. She doesn't change the thermostat from a forecast. |
+| Winding down | Half an hour before the house goes to bed, lights brighter than half go to half. Bedtime is learned from the last light someone switches off at night over the last two weeks, and is **She winds down at** until she's seen a week of evenings. |
 | Tidying empty rooms | Only in rooms with a motion, occupancy or presence sensor (a camera's Person detected counts). When none has seen anyone for half an hour, nothing's playing there (a TV that's on counts as someone), and it isn't a bedroom at night, she dims the room's lights to 20% as a warning, and two minutes later switches its lights and fans off, unless something moved: then the lights go back as they were. |
-| A lamp for the pet | At dusk, with everyone out and a pet home (someone under **Rooms and household** who isn't a person in Home Assistant), the lamp chosen under **Lamp for a pet home alone** goes on. |
-| Gentle mornings | She learns when each bedroom (**Rooms and household → Bedrooms**) usually wakes up, from its first light switched on in the morning, and brightens its lights a little each minute over the fifteen minutes before. It's someone's bedroom, so she **always asks first**, whatever How says. Anyone switching a light there stops her for that morning. |
+| A lamp for the pet | At dusk, with everyone out and a pet home (one listed under **Configure → Your home**, or seen by a camera), the lamp chosen under **Lamp for a pet home alone** goes on. |
+| Gentle mornings | She learns when each bedroom (**Configure → Your home → Bedrooms**) usually wakes up, from its first light switched on in the morning, and brightens its lights a little each minute over the fifteen minutes before. It's someone's bedroom, so she **always asks first**, whatever How says. Anyone switching a light there stops her for that morning. |
 | Minding the heat | A window or door open for five minutes while its room's heating runs pauses that room's heating; it goes back to its mode once the room's windows and doors are all closed. |
 | Lights for a film | A film starts on a media player (its content type says movie, or it's a video of 70 minutes or more that isn't an episode): the lights on in its room that are brighter than 20% dim to 20%. When the film ends (the player stops or turns off; a pause isn't the end), they go back as they were, except any someone changed or switched off meanwhile. |
 | Pausing for a call | Someone home answers or makes a call on an Android phone with the Home Assistant app's **Phone state** sensor switched on (in the app: Settings → Companion app → Manage sensors): what's playing in the rooms someone may be in (all but rooms her cameras or sensors say are empty) pauses. Once no phone is on a call, it plays again, unless someone stopped or changed it meanwhile. The phone's owner is the person whose device tracker is that phone; for a phone that's no one's, anyone being home counts. iPhones don't report calls to Home Assistant. |
 
 She tells you what she did, once, in passing: the next time she speaks first on a display, or when you next talk to her.
 
-**She asks on your phone** (**Ask on your phone**, on): when everyone's been out for ten minutes and something's still on that she won't switch off by herself, the phones chosen for alerts get a question with two buttons, **Yes** and **Leave it**: "Everyone's out, and TV is still on. Turn it off?". Yes does it and says so in the same notification; Leave it, or no answer within two hours, leaves everything as it is, and the question goes away when someone's home. She asks about a TV or speaker that's playing (it may be on for the pet) and, with **Ask first** and no yes to closing up yet, about the lights and fans too. At most four times a day, and never about locks, doors, the garage or anything under **Never touch these**. It needs the Home Assistant companion app on those phones; the buttons work from the lock screen and away from home, as far as Home Assistant reaches the phone.
+**She asks on your phone.** When everyone's been out for ten minutes and something's still on that she won't switch off by herself, the phones under **Worries and alerts → Phones to tell** get a question: "Everyone's out, and TV is still on. Turn it off?". **Yes** does it and says so in the same notification; **Leave it**, or no answer within two hours, leaves everything as it is, and the question goes away when someone's home. She asks about a TV or speaker that's playing (it may be on for the pet) and, with **Ask first** and no yes to closing up yet, about the lights and fans too. **Stop asking** means she never asks about that thing again: it goes on the list under **What she does on her own → Don't ask my phone about these**, where you can add others or take it off again. At most four times a day, and never about locks, doors, the garage or anything under **Never touch these**. It needs the Home Assistant companion app on those phones; the buttons work from the lock screen and away from home, as far as Home Assistant reaches the phone.
 
 **She thinks for herself** (**Thinking for herself**, a trial until you switch it on). Every half hour between the house's morning time and bedtime, she looks at the lights, fans and blinds, who's home, the weather and which rooms have someone in them, and decides whether one small thing is worth doing, saying or asking. Nearly always nothing is.
 
@@ -517,7 +533,7 @@ She tells you what she did, once, in passing: the next time she speaks first on 
 - **On:** she does it and tells you after, or says it to whoever comes in within the hour, or asks on your phone with **Yes** and **Leave it**. With **How** on **Ask first**, she always asks.
 - **What she may choose from:** lights, fans, and covers that aren't doors, garage doors or gates, exposed to Assist. Nothing in a bedroom, nothing under **Never touch these**, and nothing you told her to stop doing. Never locks, alarms, valves, cameras, plugs or thermostats.
 - **What holds her back,** whatever her model decides: at most four things a day; nothing that changed within the last hour; not the same thing twice in twelve hours; not off in a room where someone is; after dark with someone home, no light off and no blind opened; and what somebody changed back, she leaves alone for two weeks.
-- **Your server:** each look is one request to the model that writes her alerts, with no tools. It's skipped when nothing in the house has changed, while someone's talking to her, and stopped when someone starts. Without anything under **Write alerts in her words with**, or an AI Task, she doesn't think. **Off** stops it altogether.
+- **Your server:** each look is one request to **Lena writing**, with no tools. It's skipped when nothing in the house has changed, while someone's talking to her, and stopped when someone starts. Without that agent, or an AI Task, she doesn't think. **Off** stops it altogether.
 
 **In Home Assistant's Activity,** what she does on her own is hers: the curtains she closed say **Via Lena**, where they used to say only "Via Cover", and she has a line of her own there with what she did and why ("Lena: closing the blinds: it's going down to 20°F tonight"). It covers everything in this section and the scene or script she celebrates with. What you ask her for is a request of yours, not something she did on her own, so it isn't marked. Something slow, such as curtains that take a while to close, can lose its cause for the last step: Home Assistant only ties a change to what caused it for a few seconds. For automations, the event is `lena_acted`, with the same text as `message`.
 
@@ -533,14 +549,14 @@ A phone syncs only after an answer, so its satellite always stays available: it 
 
 Lena raises a repair under Settings → System → **Repairs** for a setting only you can fix, and clears it on her own once it's fixed:
 
-- **The agent chosen for alerts can control the house, or doesn't exist.** Choose an agent without house control under Configure → **Write alerts in her words with**, or clear it ([Alerts](#alerts)).
-- **A phone chosen for alerts is gone** (removed or renamed in the companion app). Choose it again under Configure → **Tell these phones when she's worried**.
+- **The agent that writes for her can control the house, or is gone.** Set up her voice assistant again (Configure → **Her voice assistant**): that puts **Lena writing** right, or makes it ([Alerts](#alerts)).
+- **A phone chosen for alerts is gone** (removed or renamed in the companion app). Choose it again under Configure → Worries and alerts → **Phones to tell**.
 
 They're checked again each time she starts and each time she alerts or writes, so changing the setting is enough.
 
 ## One display answers
 
-When several displays hear "Hey Lena" at once, each keeps recording and asks `POST /api/lena/display/wake` with how clearly it heard (her name's loudness above that room's own noise, and how sure the wake word was). Claims within **350 ms** are one "Hey Lena": the display that heard best answers, and the others go back to listening. A phone in your hand always answers at once. A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway, since two answers are better than none. Turn it off, or change the window, under **Configure → Wake word**. Home Assistant Voice devices aren't part of it.
+When several displays hear "Hey Lena" at once, each keeps recording and asks `POST /api/lena/display/wake` with how clearly it heard (her name's loudness above that room's own noise, and how sure the wake word was). Claims within **350 ms** are one "Hey Lena": the display that heard best answers, and the others go back to listening. A phone in your hand always answers at once. A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway, since two answers are better than none. Home Assistant Voice devices aren't part of it.
 
 ## Quick answers
 
@@ -548,7 +564,7 @@ A model that thinks before it answers makes you wait before every reply. **Lena 
 
 - **The Lena app uses it by itself** for spoken questions.
 - **A Home Assistant Voice device** uses it once you choose it: Settings → Voice assistants → **Lena** → **Conversation agent** → **Lena Talking**. Everything asked through that assistant is then answered without thinking, typed questions in Home Assistant's own Assist window included.
-- **Turn it off** under **Configure → Her voice assistant → Answer quickly when spoken to** if her spoken answers get worse with your model. How to compare the two: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering).
+- **Are her spoken answers worse than what she writes?** How to compare the two with your model: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering).
 
 **Cutting in.** When someone cuts in on a display, the app sends `POST /api/lena/cut_in` with the conversation and what they'd heard of her answer. Before her next reply, her last one in that conversation becomes just that, ending in a dash, so she knows where she was stopped. It's forgotten with the conversation.
 
@@ -560,13 +576,13 @@ Her character, her answers and most of her tools need llama-server. The simple t
 - **When the server is busy** and her model hasn't started to answer after 8 seconds, only a plain command that Home Assistant understands word for word is done without it, and the question to the model is dropped first. Everything else waits for her.
 - **Nothing is done twice.** Once her model has started to answer, nothing is tried again. If the server stops halfway through, she says to check whether it went through.
 - **The words are Home Assistant's** ("Turned off the lights"), not hers. She knows afterwards what was done, as long as the conversation lasts.
-- **"The shopping list"** is the list chosen under **Configure → Around the house**, whatever it's called. It has to be exposed to Assist, like the devices.
+- **"The shopping list"** is your [shopping list](#around-the-house), whatever it's called. It has to be exposed to Assist, like the devices.
 
 It doesn't cover what you type to her, or voice assistants whose conversation agent is her llama.cpp agent itself (Home Assistant's own agent has no such thing). She also has to hear you: if your speech-to-text runs on the same machine as llama-server and that machine is off, choose **Hearing you: On this phone** in the app on a phone or a TV that can.
 
 ## Her voice with feeling
 
-Off until you choose an expressive text-to-speech engine under **Configure → Her voice with feeling**. Then **Lena Voice** (`tts.lena_voice`) speaks for her: it asks that engine for the variant of her voice that fits how she feels, and has the everyday voice (Piper, say) say it when the other doesn't start within 5 seconds, is off, or doesn't know the language. Lena's displays and phones switch to it by themselves; for a Home Assistant Voice device, choose **Lena Voice** as the text-to-speech of its assistant.
+Off until you choose an expressive text-to-speech engine under **Configure → Her voice**. Then **Lena Voice** (`tts.lena_voice`) speaks for her: it asks that engine for the variant of her voice that fits how she feels, and has the everyday voice (Piper, say) say it when the other doesn't start within 5 seconds, is off, or doesn't know the language. Lena's displays and phones switch to it by themselves; for a Home Assistant Voice device, choose **Lena Voice** as the text-to-speech of its assistant.
 
 Lena has a voice server of her own for this, for an NVIDIA graphics card. What it needs, how to set it up and what each feeling sounds like: [Her voice with feeling](../voice/Chatterbox.md).
 

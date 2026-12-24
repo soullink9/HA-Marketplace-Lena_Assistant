@@ -2,7 +2,7 @@
 
 [← Back to Development](Development.md)
 
-How Lena tells people apart by their voice (Configure → **Who's talking**, off by default), and how well. For what it does for a household, see [Who's talking](../home-assistant/Integration.md#whos-talking).
+How Lena tells people apart by their voice (Configure → Privacy and memory → **Recognize voices**, off by default), and how well. For what it does for a household, see [Who's talking](../home-assistant/Integration.md#whos-talking).
 
 ## The rules
 

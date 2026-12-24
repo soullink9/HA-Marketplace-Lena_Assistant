@@ -7,7 +7,7 @@ once in passing (when she next speaks first on a display, or when you next talk 
 Assistant notification. "Stop doing the kitchen light" hands it back (her taken_over_tasks tool), and what
 she looks after is on the Lena Taken over sensor.
 
-Configure > Taking over chooses how: Just do it and tell us (the default), Ask first (she offers once, and
+Configure > What she does on her own chooses how: Just do it and tell us (the default), Ask first (she offers once, and
 only starts when someone says yes) or Off; and lists what she must never touch.
 
 What she watches: lights, switches, fans, covers (not doors or gates), thermostats, humidifiers and helper
@@ -52,7 +52,7 @@ UNDO_MINUTES = 60  # someone changing it back within this long after she did it 
 NOTICE_DAYS = 7  # after a week of doing it, she remarks on it once
 UNDONE_DAYS = 2  # undone this many days running: she pauses it and asks
 NOTIFICATION = "lena_taken_over"
-MODES = ("do", "ask", "off")  # Configure > Taking over, in the order the choice shows them
+MODES = ("do", "ask", "off")  # Configure > What she does on her own, in the order the choice shows them
 
 
 def _snapshot(state: State | None) -> dict[str, Any]:
@@ -114,7 +114,9 @@ class TakeOver:
 
     @property
     def mode(self) -> str:
-        """Configure > Taking over: "do" (she just does it, and tells you), "ask" (she offers first) or "off"."""
+        """Configure > What she does on her own: "do" (she just does it, and tells you), "ask" (she offers first) or
+        "off".
+        """
         mode = self.core.opt(CONF_TAKE_OVER)
         return mode if mode in MODES else "off"
 
@@ -177,11 +179,15 @@ class TakeOver:
     # ---- Watching ----------------------------------------------------------------------------
 
     def may_touch(self, entity_id: str) -> bool:
-        """Whether she may take it over: a kind of thing she does, exposed to Assist, not a door or gate,
-        and not on the never-touch list.
+        """Whether she may take it over: something she could, and not on the never-touch list."""
+        return entity_id not in self.never_touch() and self.could_touch(entity_id)
+
+    def could_touch(self, entity_id: str) -> bool:
+        """Whether it's a kind of thing she does, exposed to Assist and not a door or gate: what Never touch these is
+        about.
         """
         domain = entity_id.split(".", 1)[0]
-        if domain not in brain.TAKE_OVER_DOMAINS or entity_id in self.never_touch():
+        if domain not in brain.TAKE_OVER_DOMAINS:
             return False
         state = self.hass.states.get(entity_id)
         if state is not None and state.attributes.get("device_class") in brain.TAKE_OVER_NEVER_CLASSES:
@@ -347,7 +353,7 @@ class TakeOver:
         else:
             message = (
                 f"I noticed you doing these by hand nearly every day, so I've started doing them myself:\n{lines}\n\n"
-                'Tell me "stop doing that" (or change Lena\'s Configure > Taking over) to have it back.'
+                'Tell me "stop doing that" (or change it under Configure > What she does on her own) to have it back.'
             )
             title = "Lena took something off your hands"
         persistent_notification.async_create(
@@ -365,12 +371,12 @@ class TakeOver:
         return brain.task_words(name, task["entity_id"].split(".", 1)[0], task["action"], unit)
 
     def never_touch(self) -> list[str]:
-        """What she must leave to the household (Configure > Taking over)."""
+        """What she must leave to the household (Configure > What she does on her own)."""
         return list(self.core.opt(CONF_NEVER_TOUCH) or [])
 
     def someone_home(self) -> bool:
         """Whether anyone's home: the people she watches, or every person (anyone, when there are none)."""
-        people = self.core.people or [s.entity_id for s in self.hass.states.async_all("person")]
+        people = self.core.people
         if not people:
             return True
         return any((s := self.hass.states.get(p)) is not None and s.state == STATE_HOME for p in people)

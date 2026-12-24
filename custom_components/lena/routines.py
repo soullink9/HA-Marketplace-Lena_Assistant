@@ -1,13 +1,13 @@
 """Routines she notices: the household's habits, learned from Home Assistant's history.
 
-You choose what she watches (Configure > Routines): the coffee machine's plug, the back door for the dog's
-walk, the bathroom light in the morning. Every night she reads the last four weeks of each from the
-recorder and learns when it usually first happens in a day, separately for weekdays and weekends; a habit
-only counts when it's regular (brain.learn_routine). During the day, when a regular habit is well past its
-usual time and hasn't happened yet, she knows ("Not like most weekdays: the coffee machine usually goes on
-around 7:05"), and can mention it if she speaks first.
+You choose what she watches (Configure > Worries and alerts > Habits to watch): the coffee machine's plug, the back door
+for the dog's walk, the bathroom light in the morning. Every night she reads the last four weeks of each from the
+recorder and learns when it usually first happens in a day, separately for weekdays and weekends; a habit only counts
+when it's regular (brain.learn_routine). During the day, when a regular habit is well past its usual time and hasn't
+happened yet, she knows ("Not like most weekdays: the coffee machine usually goes on around 7:05"), and can mention it
+if she speaks first.
 
-For the first two weeks after something is chosen (Configure: Just watch for) she only learns: what she
+For the first two weeks after something is chosen (brain.ROUTINE_WATCH_DAYS) she only learns: what she
 believes is shown on the Lena Routines sensor, but she never comments, so a wrong guess can be spotted
 first.
 """
@@ -23,7 +23,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import brain, history
-from .const import CONF_ROUTINE_WATCH_DAYS, CONF_ROUTINES, DOMAIN, SIGNAL_UPDATED
+from .const import CONF_ROUTINES, DOMAIN, SIGNAL_UPDATED
 
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module (directly or through hub.py)
@@ -129,8 +129,7 @@ class Routines:
     def watching_only(self, entity_id: str, today: date) -> bool:
         """Whether it's still in its first days, when she only learns."""
         since = dt_util.parse_date(self.watching_since.get(entity_id) or "") or today
-        days = int(self.core.opt(CONF_ROUTINE_WATCH_DAYS) or 0)
-        return (today - since).days < days
+        return (today - since).days < brain.ROUTINE_WATCH_DAYS
 
     def late(self, now: datetime) -> list[tuple[str, str, dict[str, Any]]]:
         """The regular habits that are late today, as (entity_id, name, learned groups)."""

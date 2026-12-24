@@ -113,7 +113,7 @@ object Loudness {
 
     /**
      * Whether the Lena integration says this display's room wants quiet now (a bedroom at night, Configure
-     * → Rooms and household), from the last sync.
+     * → Your home), from the last sync.
      */
     @Volatile var roomWantsQuiet = false
 

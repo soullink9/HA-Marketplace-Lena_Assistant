@@ -194,7 +194,7 @@ class VoicesActivity : ComponentActivity() {
                     error != null -> Footnote(error!!)
                     now == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     !now.on -> Footnote("Off. To let Lena tell people apart by their voice, turn it on in Home Assistant: " +
-                        "Settings → Devices and services → Lena → Configure → Who's talking.")
+                        "Settings → Devices and services → Lena → Configure → Privacy and memory.")
                     else -> {
                         Footnote("Lena knows who's talking on the displays you share once they've taught her their voice. " +
                             "She's the same with everyone; she just knows it's you.")

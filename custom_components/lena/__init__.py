@@ -31,12 +31,13 @@ import probatio
 from . import access, actions, display_settings, events, tidy
 from .briefing import LenaBriefingView
 from .calls import LenaCallSoundView, LenaCallView
-from .const import CONF_DUTIES, DOMAIN
+from .const import DOMAIN
 from .core import LenaCore, load_catalog
 from .displays import LenaDisplayView, display_id_of, displays
 from .figure import LenaFigureView
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
+from .migration import async_migrate
 from .runtime import LenaConfigEntry, require_core
 from .showing import LenaShownView, LenaShowView
 from .speaker import LenaHeardView, LenaVoicesView, async_forget_all
@@ -305,23 +306,8 @@ def _register_actions(hass: HomeAssistant) -> None:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> bool:
-    """Moves an entry saved by an older Lena to what this one stores (config_flow.LenaConfigFlow's VERSION and
-    MINOR_VERSION); an entry from a newer Lena (after a downgrade) can't be read, and Home Assistant says so
-    instead of setting her up.
-
-    1.1 to 1.2: what she looks after (Configure > Taking over) gained lights for a film and pausing for a call.
-    A saved list predates them, so they're added to it, as to everyone with the default; unticking them
-    afterwards is kept.
-    """
-    if entry.version != 1:
-        return False
-    if entry.minor_version < 2:
-        options = dict(entry.options)
-        if CONF_DUTIES in options:
-            saved = list(options[CONF_DUTIES] or [])
-            options[CONF_DUTIES] = saved + [d for d in ("movie_lights", "pause_for_calls") if d not in saved]
-        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
-    return True
+    """Moves an entry saved by an older Lena to what this one stores (migration.py)."""
+    return await async_migrate(hass, entry)
 
 
 async def async_remove_config_entry_device(

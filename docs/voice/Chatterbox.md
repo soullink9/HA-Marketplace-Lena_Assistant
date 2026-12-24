@@ -25,7 +25,7 @@ It speaks English only.
 
    Nothing is built: Lena's releases publish the image. If your own Gitea publishes it too ([Releasing](../../CONTRIBUTING.md#releasing)), you can pull it from there: change `image:` to `<your Gitea's address>/<owner>/lena-voice:latest`, without the `https://`, and run `docker login <your Gitea's address>` first if Gitea asks for a sign-in. The first start downloads the model, and then the log says `Ready on port 10304`.
 2. Home Assistant → Settings → Devices & services → **Add integration** → **Wyoming Protocol**: that machine's address, port `10304`. The port has no password, so keep it inside your network.
-3. Lena → **Configure** → **Her voice with feeling** → **Voice with feeling**: `chatterbox`. **Everyday voice** is the one that takes over, such as Piper; empty means the first one.
+3. Lena → **Configure** → **Her voice** → **Voice with feeling**: `chatterbox`. **Everyday voice** is the one that takes over, such as Piper. It's only asked when you have several; empty means the one your **Lena** assistant uses.
 4. **Lena's displays and phones** switch by themselves within ten minutes, when the voice of your **Lena** assistant (Settings → Voice assistants) is the everyday one. For **a Home Assistant Voice device**, open its assistant (Settings → Voice assistants) and choose **Lena Voice** as its text-to-speech.
 
 **To update it**, when a release's **What to update** says so: `docker compose pull && docker compose up -d`. Only what changed is downloaded.
@@ -60,7 +60,7 @@ If there isn't enough room, set `MODEL=nano` in the compose file, a smaller mode
 | `lena-bright` | Something just amused, delighted or flattered her, or she's cheerful or playful |
 | `lena-sleepy` | She's groggy or drained: early in the morning, late in the evening |
 | `lena-soft` | Something worries or touches her, someone at home is having a bad day, or she's wistful, uneasy or fond. There's no recording for it, so she uses her usual voice |
-| `lena-night` | In a bedroom at night (Configure → Rooms and household): low and hushed |
+| `lena-night` | In a bedroom at night (Configure → Your home → **Bedrooms**): low and hushed |
 
 What just happened counts first, then how awake she is, then her mood; a bedroom at night comes before everything. The volume isn't part of it: the app already lowers that at night.
 

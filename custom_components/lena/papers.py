@@ -669,7 +669,8 @@ class Papers:
         chosen = self.shopping_list()
         if chosen is None:
             problems.append(
-                "There's no shopping list to put things on: one is chosen under Configure, Around the house"
+                "There's no shopping list to put things on: the house has none you may add to, or several and none is "
+                "chosen under Configure, Special days and shopping"
             )
             return
         name, entity_id = chosen

@@ -8,9 +8,10 @@ from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.lena import routines
+from custom_components.lena import brain, routines
 from custom_components.lena.history import HistoryError
 from custom_components.lena.runtime import loaded_core
 
@@ -33,6 +34,12 @@ def _weekday_mornings(start: datetime, today: datetime, minute: int = 5) -> list
     return states
 
 
+@pytest.fixture(autouse=True)
+def watched_long_enough(monkeypatch: pytest.MonkeyPatch) -> None:
+    """She has been watching for long enough to say that something's late."""
+    monkeypatch.setattr(brain, "ROUTINE_WATCH_DAYS", 0)
+
+
 async def _lena(hass: HomeAssistant, recorded: list[State], **options: Any):
     """Lena watching the coffee machine, with [recorded] as its history."""
     hass.states.async_set(COFFEE, "off", {"friendly_name": "Coffee machine"})
@@ -41,7 +48,7 @@ async def _lena(hass: HomeAssistant, recorded: list[State], **options: Any):
         return {COFFEE: [s for s in recorded if s.last_changed >= start - timedelta(days=1)]}
 
     with patch("custom_components.lena.history._changes", changes):
-        entry = await setup(hass, {**OPTIONS, "routines": [COFFEE], "routine_watch_days": 0, **options})
+        entry = await setup(hass, {**OPTIONS, "routines": [COFFEE], **options})
         await hass.async_block_till_done()
     core = loaded_core(hass)
     assert core is not None
@@ -73,11 +80,12 @@ async def test_learns_and_notices_late(hass: HomeAssistant, freezer) -> None:
     assert core.routines.late(eight) == []
 
 
-async def test_just_watching_first(hass: HomeAssistant, freezer) -> None:
+async def test_just_watching_first(hass: HomeAssistant, freezer, monkeypatch) -> None:
     """For its first days she only learns: shown on the sensor, never late."""
+    monkeypatch.setattr(brain, "ROUTINE_WATCH_DAYS", 14)
     freezer.move_to("2026-11-30 14:00:00")
     today = dt_util.start_of_local_day()
-    _, core = await _lena(hass, _weekday_mornings(today - timedelta(days=28), today), routine_watch_days=14)
+    _, core = await _lena(hass, _weekday_mornings(today - timedelta(days=28), today))
     assert core.routines.describe() == {"Coffee machine": "around 7:05 AM on weekdays (still just watching)"}
     assert core.routines.watching_only(COFFEE, today.date())
     assert core.routines.late(today.replace(hour=8)) == []

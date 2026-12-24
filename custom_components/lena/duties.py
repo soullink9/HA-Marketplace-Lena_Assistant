@@ -16,7 +16,7 @@
   person; cameras can tell better), she turns on the lamp chosen in Configure.
 - Gentle mornings (gentle_mornings): she learns when each bedroom usually wakes up (its first light switched
   on in the morning) and brightens its lights a little each minute over the fifteen minutes before. It's
-  someone's bedroom, so she always asks first, whatever Taking over says. Anyone switching a light there
+  someone's bedroom, so she always asks first, whatever Configure says. Anyone switching a light there
   stops her for the morning.
 - Minding the heat (mind_heat): a window or door left open for five minutes while its room's heating runs
   pauses that heating; it goes back as it was once the room's windows and doors are all closed.
@@ -27,12 +27,11 @@
   sensor, Android only) goes to a call while its owner is home, so what's playing in the rooms someone's in
   pauses; once no phone is on a call, what she paused (and nobody touched since) plays again.
 
-Each follows Configure > Taking over: Just do it (she does it and tells you after), Ask first (she offers
-each once, and only starts after a yes) or Off; and each can be left out there (What she looks after). What
-she did goes into her context until she's told someone, and "stop closing up" (her taken_over_tasks tool)
-hands one back. She only touches what she may take over (takeover.TakeOver.may_touch): lights, fans,
-switches, covers, exposed to Assist and not on the never-touch list; for a call, media players (pause and
-play only), exposed and not on the never-touch list (may_pause).
+Each follows Configure > What she does on her own: Just do it (she does it and tells you after), Ask first (she offers
+each once, and only starts after a yes) or Off. What she did goes into her context until she's told someone, and "stop
+closing up" (her taken_over_tasks tool) hands one back, until someone asks her to do it again. She only touches what she
+may take over (takeover.TakeOver.may_touch): lights, fans, switches, covers, exposed to Assist and not on the
+never-touch list; for a call, media players (pause and play only), exposed and not on the never-touch list (may_pause).
 """
 
 from datetime import datetime, timedelta
@@ -45,7 +44,6 @@ from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, Home
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
-    async_track_state_change_event,
     async_track_sunset,
     async_track_time_change,
 )
@@ -53,7 +51,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import brain, history
-from .const import CONF_BEDROOMS, CONF_BEDTIME, CONF_COMFORT_COVERS, CONF_DUTIES, CONF_PET_LAMP, DOMAIN
+from .const import CONF_BEDROOMS, CONF_BEDTIME, CONF_COMFORT_COVERS, CONF_PET_LAMP, DOMAIN
 from .takeover import Deed
 
 if TYPE_CHECKING:
@@ -62,7 +60,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# What she looks after, in the order Configure shows them, and how she says each.
+# What she looks after, and how she says each.
 DUTIES = {
     "close_up": "closing up when everyone leaves (turning off lights and fans left on)",
     "comfort": "closing the blinds on hot days and before freezing nights",
@@ -74,7 +72,7 @@ DUTIES = {
     "movie_lights": "lights for a film (dimming the room's lights when one starts, and putting them back after)",
     "pause_for_calls": "pausing for a call (the TV or music, while someone home is on the phone)",
 }
-ALWAYS_ASK = {"gentle_mornings"}  # someone's bedroom: she always asks first, whatever Taking over says
+ALWAYS_ASK = {"gentle_mornings"}  # someone's bedroom: she always asks first, whatever Configure says
 MORNING_MINUTES = 15  # gentle mornings brighten over this long, up to the usual time
 OPEN_MINUTES = 5  # a window or door open this long while the heating runs pauses it
 OPENING_CLASSES = {"window", "door", "opening"}
@@ -105,7 +103,7 @@ class Duties:
         self.hass = hass
         self.core = core
         self.accepted: list[str] = []  # asking first: what someone said yes to
-        self.stopped: list[str] = []  # handed back by voice
+        self.stopped: list[str] = []  # handed back: she was told to stop, or it was unticked when it was a setting
         self.offered: list[str] = []  # asking first: what she's offered
         self.did: list[dict[str, Any]] = []  # {"at", "what", "told"}
         self.bed: dict[str, int] = {}  # evening -> minutes after noon the last light went off
@@ -126,12 +124,11 @@ class Duties:
     # ---- Settings ----------------------------------------------------------------------------
 
     def chosen(self, name: str) -> bool:
-        """Whether it's switched on (Configure) and not handed back."""
-        chosen = self.core.opt(CONF_DUTIES)
-        return self.core.takeover.on and name in (chosen or []) and name not in self.stopped
+        """Whether it's hers to look after: not with What she does on her own off, nor handed back."""
+        return self.core.takeover.on and name not in self.stopped
 
     def needs_yes(self, name: str) -> bool:
-        """Whether she asks before doing it: always for gentle mornings, else when Taking over says so."""
+        """Whether she asks before doing it: always for gentle mornings, else when Configure says so."""
         return name in ALWAYS_ASK or self.core.takeover.mode == "ask"
 
     def allowed(self, name: str) -> bool:
@@ -226,8 +223,7 @@ class Duties:
             async_track_sunset(hass, self._on_sunset),
             async_track_time_change(hass, self._on_night, hour=3, minute=37, second=0),
         ]
-        if self.core.people:
-            self._unsubs.append(async_track_state_change_event(hass, self.core.people, self._on_person))
+        self._unsubs.append(self.core.track_people(self._on_person))
 
     @callback
     def async_stop(self) -> None:
@@ -341,6 +337,7 @@ class Duties:
             for s in self.hass.states.async_all("media_player")
             if s.state in LEFT_PLAYING and self.core.takeover.may_do(s.entity_id, "turn_off")
         ]
+        left = [e for e in left if self.core.asks.may_ask_about(e)]
         names = [s.name for e in left if (s := self.hass.states.get(e))]
         if not names:
             return False
@@ -624,7 +621,7 @@ class Duties:
 
     async def _pet_home_alone(self) -> bool:
         """Whether a pet's at home with no one: a household member who isn't a person in Home Assistant
-        (Configure: Rooms and household) means a pet lives here, and so does a pet her cameras saw in the last
+        (Configure > Your home) means a pet lives here, and so does a pet her cameras saw in the last
         hours (seeing.py).
         """
         return bool(self.core.household) or self.core.seeing.pet_seen_lately()

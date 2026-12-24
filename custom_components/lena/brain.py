@@ -137,44 +137,26 @@ def worry_clear(entity_id: str, state: str) -> bool:
 DEFAULTS: dict[str, Any] = {
     "morning": "06:30:00",
     "bedtime": "22:30:00",
-    "away_hours": 4,
-    "empty_hours": 3,
-    "weather_chance": 60,
-    "mood_hold_hours": 3,
-    "mood_change_chance": 40,
-    "moment_minutes": 20,
-    "alert_all_clear": True,
-    "memory_tidy_days": 7,
-    "speak_first": [],  # each new way of speaking first is off until it's switched on
-    "speak_daily": 6,
+    "tidy_memory": True,
+    "brings_up": "essentials",  # what she says without being asked (BRINGS_UP)
     "follow_up_listen": False,
     "know_voices": False,  # voices are personal: a household turns it on, and each person teaches theirs
-    "wake_one_answers": True,
-    "wake_window": 350,
-    "routine_watch_days": 14,
-    "duties": [
-        "close_up",
-        "comfort",
-        "wind_down",
-        "tidy_rooms",
-        "pet_lamp",
-        "gentle_mornings",
-        "mind_heat",
-        "movie_lights",
-        "pause_for_calls",
-    ],  # what she looks after on her own (duties.py)
     "take_over": "do",  # she takes over what the household does by hand every day, and tells them (takeover.py)
     "thinking": "trial",  # she has ideas of her own about the house, and only notes them (thinking.py)
-    "phone_asks": True,  # she may ask on the phones for alerts, with Yes and Leave it (asks.py)
     "emergencies_on": True,  # she takes charge when there's smoke, gas or a leak, or someone calls for help (emergency.py)
-    "hers_days": 4,
     "curious": True,  # now and then she asks a getting-to-know-you question
-    "goodnight": True,  # in the evening she knows what's still open or on, for "goodnight"
-    "quick_answers": True,  # what's spoken to her is answered without thinking first (talking.py)
-    "story_lights": "dim",  # a bedtime story takes the room's lights down to a glow (stories.py)
-    "story_minutes": 7,
-    "upkeep": True,  # she knows which batteries and filters are running low
 }
+
+# What used to be settings and isn't any more: how these are for everyone.
+AWAY_HOURS = 4  # out this long, someone is missed, and she's delighted when they're back
+EMPTY_HOURS = 3  # the house empty this long makes her restless
+WEATHER_CHANCE = 60  # percent: how likely she is to react when the weather turns
+MOOD_HOLD_HOURS = 3  # a mood holds this long before it can drift
+MOOD_CHANGE_CHANCE = 40  # percent an hour, once it can
+MOMENT_MINUTES = 20  # a reaction fades after this
+TIDY_DAYS = 7  # how often she tidies her memory
+SPEAK_DAILY = 6  # how many times a day she speaks first at most (worries and promises don't count)
+ROUTINE_WATCH_DAYS = 14  # a habit is only watched this long before she mentions it's late
 
 
 @dataclass
@@ -724,7 +706,7 @@ def room_manner(area: str | None, bedroom: bool, now: datetime, wake: time, bed:
 # ---- One display answers ----------------------------------------------------------------------
 # When several displays hear her name at once, each sends a claim; the one that heard you best answers.
 
-WAKE_WINDOW_MS: int = DEFAULTS["wake_window"]  # how long claims are gathered before deciding (Configure)
+WAKE_WINDOW_MS = 350  # how long claims are gathered before deciding
 WAKE_LINGER_MS = 1500  # a claim this soon after the first is the same "Hey Lena", heard late
 
 
@@ -757,7 +739,7 @@ NICKNAME = "nickname"  # not a memory: the house's own word for a device or room
 ROUGH_DAY = "rough_day"  # not a memory either: someone's sick or having a hard day, until tomorrow (rough_days.py)
 TOOL_KINDS = (*KINDS, NICKNAME, ROUGH_DAY)  # what her remember tool takes
 FOLLOW_UP_DAYS = 2  # a follow-up stays due this many days past its date, then she lets it go
-HERS_DAYS: int = DEFAULTS["hers_days"]  # one of her own opinions isn't brought up again for this many days
+HERS_DAYS = 4  # one of her own opinions isn't brought up again for this many days
 
 
 def match_name(wanted: str | None, names: list[str]) -> str | None:
@@ -924,15 +906,11 @@ def afterglow_pull(glows: list[dict[str, Any]], now: datetime) -> list[str]:
 # ---- Speaking first ------------------------------------------------------------------------------
 # Every time she speaks up without being asked goes through one gate, so the house never feels nagged.
 
-SPEAK_OPTIONAL = (  # each switched on in Configure
-    "welcome",
-    "heading_out",
-    "follow_up",
-    "routine",
-    "celebration",
-    "season",
-    "upkeep",
-)
+# How much she brings up by herself (Configure > Displays), in the order the choice shows them: only what worries her
+# (and what someone asked to be told); the morning briefing, chores and what she did in the house too; or everything,
+# with a welcome home, an umbrella, how something went, a late routine, special days, the seasons and low batteries.
+WORRIES_ONLY, ESSENTIALS, EVERYTHING = "worries", "essentials", "everything"
+BRINGS_UP = (WORRIES_ONLY, ESSENTIALS, EVERYTHING)
 SPEAK_QUIET_MINUTES = 30  # never twice within this long on the same display
 
 

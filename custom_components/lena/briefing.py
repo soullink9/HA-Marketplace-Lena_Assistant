@@ -6,19 +6,19 @@ this order, the first that applies:
 
 - When she's worried about something at home that she hasn't mentioned on that display yet: once.
 - A promise she kept while nobody could be told ("tell me when Sam gets home", promises.py): once.
-- Welcome home (Configure > Speaking first): someone she missed just got home; the first display that
+- Welcome home: someone she missed just got home; the first display that
   sees someone within half an hour says it, with a word on anything worth it that happened while they were
   out (from the house's history: someone coming or going, a door, a delivery).
 - In the morning (from her morning time in Configure until noon), once a day per display: a short
   greeting and briefing (the weather, from your own weather sensors first, today's calendar, trash or
   recycling day, anything that needs attention).
-- Before you head out: in the morning, on a display by the door (Configure: Entrances), when it's going
+- Before you head out: in the morning, on a display by the door (Configure > Your home), when it's going
   to rain or snow today: once a day.
 - Asking someone who's having a bad day how they're doing (rough_days.py), a few hours after they said so: once.
 - A follow-up: something she was told to come back to ("the vet on Thursday") is due, and the person who
-  told her is the only one home. With "Ask and listen" on, she asks and listens for the answer.
+  told her is the only one home. With "Listen for the answer after she asks" on, she asks and listens for the answer.
 - Something she's just taken over from the household's daily habits (takeover.py): once, to tell them; or,
-  when she asks first (Configure > Taking over), to offer, and she listens for the answer.
+  when she asks first (Configure > What she does on her own), to offer, and she listens for the answer.
 - A chore that was due a while ago and nobody has ticked off (chores.py): one light nudge each time.
 - Something she thought of herself, looking at the house (thinking.py), within the hour.
 - A routine that's late today (routines.py).
@@ -31,17 +31,21 @@ In time, or not at all: right before a line is said she looks again whether some
 (seeing.here_now). If they've gone, or it took so long to write that the motion no longer says anything, it isn't
 said and is kept for the next time someone comes in.
 
-First, when the display's room has a camera that tells people apart (Configure > Cameras), the motion has to
+First, when the display's room has a camera that tells people apart (Configure > Privacy and memory), the motion has to
 be a person: she waits a few seconds for the camera to see one, and a pet, a shadow or an empty room gets
 nothing (seeing.someone_there).
 
+How much of this she says is Configure > Displays > What she brings up by herself (brain.BRINGS_UP). Welcome home,
+before you head out, follow-ups, late routines, birthdays, the seasons and batteries are the extras that "Everything"
+adds; "Only what worries her" leaves the worries and the promises.
+
 While someone's having a bad day at home, the small things wait for another day (rough_days.SMALL_THINGS).
 
-Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there,
-never twice within half an hour on the same display, and, except for worries (and promises, for the day's number), not in a bedroom at night,
-not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on (switch.lena_do_not_disturb) and no more than the day's number (Configure).
-What's been said is kept, so a restart of Home Assistant doesn't bring the morning briefing back, and the
-last few are on the Lena Spoke first sensor with why.
+Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there, never twice
+within half an hour on the same display, and, except for worries (and promises, for the day's number), not in a bedroom
+at night, not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on
+(switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. What's been said is kept, so a restart of
+Home Assistant doesn't bring the morning briefing back, and the last few are on the Lena Spoke first sensor with why.
 
 Her lines are written by a model, which takes a while, so they're written ahead (Briefings.prepare_soon) and
 said the moment someone comes in. Displays that would say the same thing share one line, and writing ahead
@@ -66,7 +70,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import access, brain, chores, history
-from .const import CONF_DISPLAY_SPEAK_FIRST, CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
+from .const import CONF_DISPLAY_SPEAK_FIRST, CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, DOMAIN
 from .display_settings import OFF
 from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
@@ -320,6 +324,7 @@ class Briefings:
         day = today.isoformat()
 
         gentle = core.rough_days.at_home()
+        everything = core.brings_up == brain.EVERYTHING
 
         def may(kind: str) -> bool:
             if gentle and kind in SMALL_THINGS:
@@ -329,7 +334,7 @@ class Briefings:
                 now,
                 None if ahead else dt_util.parse_datetime(said.get("last") or ""),
                 spoken["count"],
-                int(core.opt(CONF_SPEAK_DAILY) or 0),
+                0 if core.brings_up == brain.WORRIES_ONLY else brain.SPEAK_DAILY,
                 core.quiet(device.id) or core.around.watching(device.id),
                 busy,
                 bool(core.presence.get("do_not_disturb")),
@@ -396,7 +401,7 @@ class Briefings:
             )
         if (
             morning
-            and core.speaks_first("heading_out")
+            and everything
             and said.get("heading_out") != day
             and device.area_id in (core.opt(CONF_ENTRANCES) or [])
             and may("heading_out")
@@ -412,7 +417,7 @@ class Briefings:
                 lambda: core.rough_days.asked(who),
                 listen=bool(core.opt(CONF_FOLLOW_UP_LISTEN)),
             )
-        if core.speaks_first("follow_up") and (item := follow_up_for(core, now)) and may("follow_up"):
+        if everything and (item := follow_up_for(core, now)) and may("follow_up"):
             asked = item
 
             def followed() -> None:
@@ -439,7 +444,7 @@ class Briefings:
         if (thought := core.thinking.to_say(now)) and may("thought"):
             idea = thought
             return Plan("thought", idea["at"], lambda: core.thinking.words(idea), lambda: core.thinking.said(idea))
-        if core.speaks_first("routine") and (late := core.routines.to_mention(now)) and may("routine"):
+        if everything and (late := core.routines.to_mention(now)) and may("routine"):
             name, words, groups = late
             return Plan(
                 "routine",
@@ -448,7 +453,7 @@ class Briefings:
                 lambda: core.routines.mention(name),
             )
         if (
-            core.speaks_first("celebration")
+            everything
             and (special := around.special_days())
             and around.said("celebration") != day
             and may("celebration")
@@ -462,17 +467,12 @@ class Briefings:
                 celebrate=True,
                 room=device.area_id,
             )
-        if (
-            core.speaks_first("season")
-            and (season := around.season_today(today))
-            and around.said("season") != day
-            and may("season")
-        ):
+        if everything and (season := around.season_today(today)) and around.said("season") != day and may("season"):
             what = season
             return Plan(
                 "season", "; ".join(what), lambda: seasonal(core, what), lambda: around.note_said("season", today)
             )
-        if core.speaks_first("upkeep") and (low := around.upkeep_to_mention(today)) and may("upkeep"):
+        if everything and (low := around.upkeep_to_mention(today)) and may("upkeep"):
             running = low
             return Plan(
                 "upkeep",
@@ -911,8 +911,8 @@ async def todays_events(hass: HomeAssistant) -> list[str]:
 
 
 async def morning_briefing(core: LenaCore, device: dr.BaseDeviceEntry) -> str:
-    """The morning greeting and briefing, in her own words: through her conversation agent (Configure:
-    alerts in her words) if one is chosen, else Home Assistant's AI Task, else plainly from the facts.
+    """The morning greeting and briefing, in her own words: through her writing agent if there is
+    one, else Home Assistant's AI Task, else plainly from the facts.
     """
     lines = await facts(core, device)
     prompt = (

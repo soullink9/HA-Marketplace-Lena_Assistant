@@ -314,7 +314,9 @@ async def test_what_she_watches(hass: HomeAssistant, hass_client, freezer) -> No
     with pytest.raises(PromiseError, match="home, or away"):
         watched("everyone", "purple")
     hass.config_entries.async_update_entry(core.entry, options={**core.entry.options, "weather": None})
-    with pytest.raises(PromiseError, match="No weather entity"):
+    assert core.promises.watched("weather", "rain", None)  # the only one there is
+    hass.states.async_set("weather.cabin", "sunny")
+    with pytest.raises(PromiseError, match="none is chosen"):
         core.promises.watched("weather", "rain", None)
 
 

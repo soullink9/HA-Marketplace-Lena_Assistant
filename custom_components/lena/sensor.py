@@ -2,7 +2,7 @@
 
 - Lena Spoke first (sensor.lena_spoke_first): how many times she spoke first today (worries not counted),
   with the last few as attributes: when, on which display, why (worry, welcome, morning, heading_out,
-  follow_up, routine) and what she said. For tuning Configure > Speaking first.
+  follow_up, routine) and what she said. For choosing what she brings up (Configure > Displays).
 - Lena Routines (sensor.lena_routines): how many of the habits she watches are regular, with what she
   believes about each ("around 7:05 AM on weekdays"), so a wrong guess can be spotted.
 - Lena Taken over (sensor.lena_taken_over): how many of the household's daily habits she does herself now,

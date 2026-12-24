@@ -5,7 +5,7 @@ the promise is kept. Made, listed and cancelled with her make_promise tool (llm_
 are reminders; for something every day, habits (takeover.py) or an automation.
 
 - What she can watch: a person getting home, leaving or arriving at a zone; everyone out or home; the weather
-  (the weather entity chosen in Configure); the sun; and anything exposed to Assist: a door, a light, an
+  (her weather entity); the sun; and anything exposed to Assist: a door, a light, an
   appliance's status, a number going above or below something. [Watched] is what a promise waits for, checked
   against each new state. Something that's already so isn't promised: she's told, and says so.
 - What she can do then: turn on or off, open or close what she may touch on her own (TakeOver.may_do: lights,
@@ -352,7 +352,8 @@ class Promises:
             begins, ends, _, states = kind
             if not core.weather_entity:
                 raise PromiseError(
-                    "No weather entity is chosen under Configure, so you can't tell. A rain sensor works"
+                    "There's no weather in Home Assistant to go by (or several, and none is chosen under Configure, Your "
+                    "home), so you can't tell. A rain sensor works"
                 )
             if both & NEGATIVE or "dry" in both:
                 return Watched(core.weather_entity, ends, other_than=states)

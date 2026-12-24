@@ -11,7 +11,7 @@
 
 ## She answers, but not as Lena
 
-The app is talking to another agent. Settings → Connections → **Her agent** should say "The one the Lena integration set up". If it does, check the integration made her agent (Home Assistant → Settings → Devices & services → Lena → Configure → **Her voice assistant**), and see [Home Assistant troubleshooting](../home-assistant/Troubleshooting.md).
+Check the integration made her agent (Home Assistant → Settings → Devices & services → Lena → Configure → **Her voice assistant**), and see [Home Assistant troubleshooting](../home-assistant/Troubleshooting.md).
 
 ## The assistant gesture opens something else
 
@@ -109,18 +109,18 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 She should start speaking once her first sentence is written. If she still speaks only at the end:
 
 - The app's log (Settings → Logs) says "Couldn't open Home Assistant's WebSocket" when the connection that hears her answer as it's written couldn't be made; check that your reverse proxy passes WebSockets through to `/api/websocket` (camera mode needs the same).
-- Home Assistant's llama.cpp integration streams only when the server was added with streaming, which it checks by itself when you add the server. If the server was down or answering oddly then, delete the llama.cpp server in Home Assistant and add it again, then tick Configure → **Set up Lena's voice assistant** in Lena once to make her agents again.
+- Home Assistant's llama.cpp integration streams only when the server was added with streaming, which it checks by itself when you add the server. If the server was down or answering oddly then, delete the llama.cpp server in Home Assistant and add it again, then use Lena's Configure → **Her voice assistant** once to make her agents again.
 - A short answer ("Done.") is one sentence anyway, so it's spoken when it's finished.
 
 ## Speaking first doesn't say anything
 
 - It needs **She may speak first when someone walks in** on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in), the display put in a room, and a motion, occupancy or presence sensor in that room (or a camera there that tells people apart). It only works while Lena is on screen as the home screen.
-- The morning briefing comes once a day, from her morning time (the integration's Configure) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
+- The morning briefing comes once a day, from the time **She wakes up at** (the integration's Configure → Your home) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
 
 ## Speaking first comes late
 
 - The first time a display asks after the integration is updated (or after a week without asking), the line is written while you wait. From then on she writes it ahead, so it's ready when you come in.
-- She writes ahead only with an agent chosen under Configure → **Write alerts in her words with** (or an AI Task). If that agent is slow even in the background, see [Performance tuning](../home-assistant/Performance-Tuning.md).
+- She writes ahead only with **Lena writing**, the agent that setting up her voice assistant makes (or an AI Task). If that agent is slow even in the background, see [Performance tuning](../home-assistant/Performance-Tuning.md).
 - Home Assistant tells the display the moment its sensor turns on. While that connection is down (Home Assistant restarting) it looks every 3 seconds instead.
 - She looks again right before she speaks, and says nothing when you've already left. A motion sensor stays on for a while after you've gone, so she trusts it only for the first 15 seconds; a presence (occupancy) sensor, or a camera that tells people apart, lets her take longer when you stay in the room.
 

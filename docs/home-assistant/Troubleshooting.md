@@ -33,25 +33,25 @@ Add the Lena integration first (Settings → Devices & services → Add integrat
 ## Setting up her voice assistant failed
 
 - **No llama.cpp server, or "That llama.cpp server isn't set up in Home Assistant any more":** add Home Assistant's **llama.cpp** integration first, then Lena → Configure → **Her voice assistant**.
-- **"The Lena agent didn't appear":** the llama.cpp integration isn't loaded (llama-server didn't answer when Home Assistant started). Check it under Settings → Devices & services, reload it, and tick the box again.
+- **"The Lena agent didn't appear":** the llama.cpp integration isn't loaded (llama-server didn't answer when Home Assistant started). Check it under Settings → Devices & services, reload it, and set her voice assistant up again (Lena → Configure → **Her voice assistant**).
 - **She was set up but doesn't answer:** the model isn't on the llama.cpp server. Check her agent's model is spelled exactly as `curl http://<llama-server>:8080/v1/models` lists it.
-- **No pipeline was made:** Home Assistant had no speech-to-text or text-to-speech yet. Add Whisper and Piper (or others), then tick the box again; her agent is kept and the pipeline is added.
+- **No pipeline was made:** Home Assistant had no speech-to-text or text-to-speech yet. Add Whisper and Piper (or others), then set her voice assistant up again; her agent is kept and the pipeline is added.
 
 ## Her memory tidy fails with "Unable to get response"
 
-Home Assistant's log says "Lena didn't tidy her memory: Her model didn't answer: conversation agent (…) failed: Unable to get response." and Home Assistant's own conversation log says "Last content in chat log is not an AssistantContent". The model wrote no answer, almost always because llama-server lets it think first and the thinking used up the agent's maximum tokens (3000 by default) before the answer started: rewriting a long memory takes a lot of thinking. Tick **Set up Lena's voice assistant** under Lena → Configure: it makes **Lena writing**, an agent with room to think, and chooses it under **Write alerts in her words with** when nothing is chosen there. If you keep your own agent there, open it (Settings → Devices & services → llama.cpp → the agent), untick **Recommended** and raise **Maximum tokens** to 16384. Then run **Lena: Tidy memory** to check. See [Thinking before answering](Performance-Tuning.md#3-thinking-before-answering) for how to tell whether it thinks.
+Home Assistant's log says "Lena didn't tidy her memory: Her model didn't answer: conversation agent (…) failed: Unable to get response." and Home Assistant's own conversation log says "Last content in chat log is not an AssistantContent". The model wrote no answer, almost always because llama-server lets it think first and the thinking used up the agent's maximum tokens (3000 by default) before the answer started: rewriting a long memory takes a lot of thinking. Use Lena → Configure → **Her voice assistant**: it makes **Lena writing**, an agent with room to think, or puts its settings back. Then run **Lena: Tidy memory** to check. See [Thinking before answering](Performance-Tuning.md#3-thinking-before-answering) for how to tell whether it thinks.
 
 ## Her feelings don't change
 
-- Open **Configure** on the Lena integration and check her day, people, weather and sensors.
-- Her mood only drifts once it has lasted the "A mood lasts at least" time, and then only with the hourly chance you set. Set **Lena Mood** by hand to see her react straight away.
+- Open **Configure** on the Lena integration and check **Your home** (people, her day, weather) and **Worries and alerts**.
+- A mood lasts at least three hours, and then moves on with a 40% chance every hour. Set **Lena Mood** by hand to see her react straight away.
 - Settings → System → Logs, filtered for `lena`, shows what moved her if you turn on debug logging for the integration (Settings → Devices & services → Lena → ⋮ → Enable debug logging).
 
 ## Alerts don't arrive
 
-- The phone must appear under **Tell these phones when she's worried**; it does once the Home Assistant companion app is signed in on it. Test it from Developer tools → Actions with `notify.mobile_app_…`.
+- The phone must be chosen under Configure → Worries and alerts → **Phones to tell**; it's in the list once the Home Assistant companion app is signed in on it. Test it from Developer tools → Actions with `notify.mobile_app_…`.
 - The sensor has to stay on for two minutes before she worries, so a quick blip doesn't wake anyone. Smoke, gas, carbon monoxide and water don't wait ([Emergencies](Integration.md#emergencies)).
-- Alerts that arrive with the plain reason instead of her words: check the agent under **Write alerts in her words with** answers in Developer tools → Actions → `conversation.process`.
+- Alerts that arrive with the plain reason instead of her words: check that **Lena writing** answers in Developer tools → Actions → `conversation.process`.
 
 ## A phone or display stays quiet in an emergency
 
@@ -59,8 +59,8 @@ Run **Lena: Rehearse an emergency** and read the notification afterwards: it say
 
 - **A phone gets it without a sound:** allow critical notifications (iPhone), or let the Home Assistant app's **alarm_stream** category override Do not disturb and check the alarm volume (Android). See [Calling the phones](Integration.md#calling-the-phones).
 - **A display said nothing:** its screen was off, or another app was in front. As the tablet's home screen, Lena stays in front.
-- **The water isn't shut off:** choose the valve under **Configure → Emergencies → Water shut-off in a leak**, and try it by hand from Home Assistant. She leaves it open with smoke or gas about, and in a rehearsal.
-- **A sensor does nothing:** it has to be under **Things that worry her** with the right device class, or under **More emergency sensors**, and it counts only once it has been off.
+- **The water isn't shut off:** choose the valve under **Configure → Emergencies → Water shut-off**, and try it by hand from Home Assistant. She leaves it open with smoke or gas about, and in a rehearsal.
+- **A sensor does nothing:** it needs the right type in Home Assistant (open its settings and look at **Show as**: smoke, gas, carbon monoxide or moisture), or be chosen under **Configure → Emergencies → More emergency sensors**. A rain or soil sensor counts only when it's chosen there. And it counts only once it has been off.
 
 ## A display shows unavailable
 
@@ -68,11 +68,11 @@ Only wall displays go unavailable, after a minute without syncing. Check the tab
 
 ## Something under Repairs mentions Lena
 
-Lena only raises a repair for a setting you need to change: an alert agent that can control the house (or is gone), or an alert phone that's gone. Fix the setting under Lena → Configure and the repair goes away by itself. See [Repairs](Integration.md#repairs).
+Lena only raises a repair for a setting you need to change: the agent that writes for her can control the house (or is gone), or a phone to tell is gone. Fix the setting under Lena → Configure and the repair goes away by itself. See [Repairs](Integration.md#repairs).
 
 ## Her feelings don't show in the app
 
-Check Settings → Connections → Home Assistant → **Test connection** in the app. Open `https://<your Home Assistant>/api/lena/context` with the app's token to test: a 403 means that user isn't an admin and isn't chosen under the integration's **Who may use Lena**.
+Check Settings → Connections → Home Assistant → **Test connection** in the app. Open `https://<your Home Assistant>/api/lena/context` with the app's token to test: a 403 means that user isn't an admin and isn't chosen under the integration's Configure → Privacy and memory → **Who may use Lena**.
 
 ## I edited feelings.yaml and nothing changed
 

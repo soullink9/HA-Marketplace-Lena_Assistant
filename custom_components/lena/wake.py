@@ -3,14 +3,14 @@ best answers and the others go back to listening.
 
 Each display that hears her name keeps recording (so nothing you say is lost) and claims the turn here
 (POST /api/lena/display/wake) with how clearly it heard you: your voice's level above that room's own
-background noise, and how sure its wake word was. Claims that arrive within a short window (Configure:
-350 ms) are one "Hey Lena"; then brain.wake_winner picks one, and every display gets its answer on the
+background noise, and how sure its wake word was. Claims that arrive within a short window
+(brain.WAKE_WINDOW_MS) are one "Hey Lena"; then brain.wake_winner picks one, and every display gets its answer on the
 same request. A claim that comes later, but soon enough to be the same words heard late (WAKE_LINGER_MS),
 loses to the one already chosen, unless it's a phone in someone's hand: that one always answers, and its
 app doesn't wait for the answer (a phone that heard her a moment after a tablet used to stay silent).
 
 A display that gets no answer in time (Home Assistant restarting, a slow network) answers anyway: two
-answers are better than none. With Configure's "Only one display answers" off, every claim wins at once.
+answers are better than none.
 """
 
 import asyncio
@@ -23,7 +23,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access, brain
-from .const import CONF_WAKE_ONE, CONF_WAKE_WINDOW
 from .displays import display_id_of, displays
 from .runtime import loaded_core
 
@@ -53,14 +52,11 @@ class Arbiter:
 
     async def claim(self, device_id: str, level: float, score: float, handheld: bool) -> bool:
         """Claims the turn for a display, and waits until it's decided. True if this display answers."""
-        if not self.core.opt(CONF_WAKE_ONE):
-            return True
-        window = max(0.1, min(1.0, float(self.core.opt(CONF_WAKE_WINDOW) or brain.WAKE_WINDOW_MS) / 1000))
         now = time.monotonic()
         current = self._round
         if current is None or now - current.started > brain.WAKE_LINGER_MS / 1000:
             current = self._round = _Round(started=now)
-            self.hass.loop.call_later(window, self._decide, current)
+            self.hass.loop.call_later(brain.WAKE_WINDOW_MS / 1000, self._decide, current)
         if current.decided.is_set():
             # The same words heard late: the display that already answered keeps the turn, except that a phone
             # in someone's hand always answers (the app doesn't wait for this answer there anyway).
@@ -77,7 +73,7 @@ class Arbiter:
         if handheld:
             self._decide(current)  # someone's holding a phone and talking to it: no need to wait
         try:
-            async with asyncio.timeout(window + 1.0):
+            async with asyncio.timeout(brain.WAKE_WINDOW_MS / 1000 + 1.0):
                 await current.decided.wait()
         except TimeoutError:
             return True

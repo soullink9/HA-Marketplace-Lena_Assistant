@@ -40,8 +40,6 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import intent
 
-from .const import CONF_SHOPPING_LIST
-
 if TYPE_CHECKING:
     from .core import LenaCore
 
@@ -284,14 +282,12 @@ class SimpleCommands:
 
     @callback
     def _with_her_list(self, user_input: ConversationInput) -> ConversationInput:
-        """What was said, with "the shopping list" and "the list" by the name of the list chosen in her options
+        """What was said, with "the shopping list" and "the list" by the name of her shopping list
         ("Groceries"): her model is told which one it is (around.py), Home Assistant isn't.
         """
-        chosen = self.core.opt(CONF_SHOPPING_LIST)
-        state = self.hass.states.get(chosen) if chosen else None
-        if state is None:
+        if (shopping := self.core.papers.shopping_list()) is None:
             return user_input
-        return replace(user_input, text=THE_LIST.sub(lambda _: state.name, user_input.text))
+        return replace(user_input, text=THE_LIST.sub(lambda _: shopping[0], user_input.text))
 
     # ---- Saying it ------------------------------------------------------------------------------
 

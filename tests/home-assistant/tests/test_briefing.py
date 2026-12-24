@@ -18,14 +18,12 @@ from custom_components.lena.runtime import loaded_core
 
 from .test_lena import OPTIONS, _display, ordinary_day, setup
 
-ALL_KINDS = ["welcome", "heading_out", "follow_up", "routine", "celebration", "season", "upkeep"]
-
 
 async def _lena(
     hass: HomeAssistant, hass_client: Callable[[], Awaitable[Any]], room: str = "Hall", **options: object
 ) -> tuple[LenaCore, dr.DeviceEntry, Any]:
-    """Lena with every way of speaking first switched on, and one display in [room]."""
-    await setup(hass, options=dict(OPTIONS, speak_first=ALL_KINDS, **options))
+    """Lena who brings up everything, and one display in [room]."""
+    await setup(hass, options=dict(OPTIONS, brings_up="everything", **options))
     client = await hass_client()
     device = dr.async_get(hass).async_get(await _display(hass, client, "hall-tab", "Hall tablet", room))
     core = loaded_core(hass)

@@ -42,13 +42,15 @@ Settings → Devices & services → Add integration → **llama.cpp**, with your
 
 Settings → Devices & services → **Add integration** → **Lena**. There's only ever one Lena.
 
-Leave **Set up Lena's voice assistant** ticked, pick your llama.cpp server and type the model's name as the server offers it (in router mode, the file name without `.gguf`: `gemma-4-12b-it-qat-q4_0`), then Submit. Lena then makes, on that llama.cpp server:
+It takes two short steps. In the first, leave **Set up Lena's voice assistant** ticked and pick the model your server offers (and the server, if you have more than one; a model that isn't in the list can be typed, in router mode as its file name without `.gguf`: `gemma-4-12b-it-qat-q4_0`). Lena then makes, on that llama.cpp server:
 
 - **A conversation agent called Lena**, with her settings: Home Assistant's **Device control** and **Lena** ticked under Control Home Assistant, in that order (Device control brings your devices and the tools to control them, Lena her character, context and own tools), a one-line Instructions that hands over to her character, and **Recommended settings** on (Home Assistant's own temperature, 0.7, and answer length for the agent). The context window is llama-server's, not the agent's.
-- **A second agent called Lena writing**, with nothing ticked under Control Home Assistant and **Maximum tokens** 16384 (Recommended off; Home Assistant's own temperature, 0.7), so a model that thinks first has room to answer after it. It tidies her memory and writes her alerts, briefings and greetings, and setup chooses it under Configure → **Write alerts in her words with** when nothing is chosen there.
+- **A second agent called Lena writing**, with nothing ticked under Control Home Assistant and **Maximum tokens** 16384 (Recommended off; Home Assistant's own temperature, 0.7), so a model that thinks first has room to answer after it. It tidies her memory and writes her alerts, briefings, greetings and stories.
 - **An Assist pipeline called Lena** that uses that agent, with your default pipeline's speech-to-text and text-to-speech, and **Prefer handling commands locally** off, so every answer is hers, in her voice.
 
-It changes no other agent or pipeline. Ticking the box again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without a llama.cpp server in Home Assistant the box isn't shown: add llama.cpp first, then use Configure → **Her voice assistant**. Before making anything, setup asks llama-server what context window it gives the model, and stops with an error if it's less than 32768: llama-server shrinks it on its own when the GPU can't fit what it was given, and her prompt would then be cut without any error (the first request loads the model, so Submit can take a minute).
+It changes no other agent or pipeline. Doing it again later (Configure → **Her voice assistant**) puts her settings back, or moves her to another server or model. Without a llama.cpp server in Home Assistant this step isn't shown: add llama.cpp first, then use Configure → **Her voice assistant**. Before making anything, setup asks llama-server what context window it gives the model, and stops with an error if it's less than 32768: llama-server shrinks it on its own when the GPU can't fit what it was given, and her prompt would then be cut without any error (the first request loads the model, so it can take a minute).
+
+The second step, **Who lives here**, asks for the people in the house, the bedrooms (the ones she recognizes by their name are filled in) and the phones to tell when something's wrong. Everything else has a good default.
 
 It also creates a **Lena** device with:
 
@@ -65,17 +67,17 @@ You can change any of the three dropdowns by hand, use them in automations, or p
 
 Settings → Devices & services → Lena → **Configure**:
 
-- **People she misses:** coming home after a while makes her delighted; an empty house makes her restless.
-- **Weather:** a weather entity, such as your forecast. Rain, storms, snow and sunshine color her mood.
-- **Your weather station:** your own weather sensors (an Ecowitt in the backyard: temperature, humidity, wind, rain). She uses them for what it's like outside right now, before any forecast, in conversations and her morning briefing.
-- **Special days calendars:** birthdays, anniversaries or holidays. Anything on them today puts her in a good mood, and she knows why.
-- **Things that worry her:** problem sensors like leaks, smoke or a door left open, locks left unlocked or jammed, and covers such as a garage door left open, each after two minutes. She's worried until they clear (off, locked, closed), then relieved. With people working on the house coming and going, **Snooze** on a display's red banner (or the `lena.snooze_worries` action) puts a worry off for up to 8 hours. A lock that's fine unlocked while someone's home belongs under **Check these when everyone leaves** instead.
-- **Her day:** when she wakes up and winds down.
-- **Alerts:** the phones she tells when something worries her (they need the Home Assistant companion app), and your Lena agent, so she writes each alert herself. Tapping an alert opens the Lena app, listening. See [House alerts](../app/How-It-Works.md#house-alerts).
-- **Emergencies:** what she does with smoke, gas, carbon monoxide, a water leak or someone calling for help, on from the start as an extra beside your real alarms. Rehearse it once: [Emergencies](Integration.md#emergencies).
-- **How quickly her feelings move:** the defaults are a good start. See [Her feelings](../personality/Moods.md).
-- **Displays** (a page of its own there): what's the same on every wall display, tablet, phone and TV with the Lena app, such as her wake word, her look, the screensaver and the cameras. See [The same on every display](Integration.md#the-same-on-every-display).
-- **Her memory:** how often she tidies it (every 7 days by default; 0 never) and with which AI Task. See [Memory](Memory.md).
+- **Your home:** who lives here, bedrooms, the rooms you pass on the way out, her day, and your own weather station (an Ecowitt in the backyard: temperature, humidity, wind, rain), which she uses for what it's like outside right now, before any forecast. See [Your home](Integration.md#your-home).
+- **Displays:** her wake word, her look, the screensaver and photos, and what she brings up by herself, once for every display in the home. See [The same on every display](Integration.md#the-same-on-every-display).
+- **Worries and alerts:** the phones she tells (they need the Home Assistant companion app), and what worries her: problem sensors, a door left open, locks left unlocked or jammed, and covers such as a garage door left open, each after two minutes. She's worried until they clear, then relieved. With people working on the house coming and going, **Snooze** on a display's red banner (or the `lena.snooze_worries` action) puts a worry off for up to 8 hours. A lock that's fine unlocked while someone's home belongs under **Check these when everyone leaves** instead. See [Alerts](Integration.md#alerts).
+- **Emergencies:** what she does with smoke, gas, carbon monoxide, a water leak or someone calling for help, on from the start as an extra beside your real alarms. She finds the sensors herself. Rehearse it once: [Emergencies](Integration.md#emergencies).
+- **What she does on her own:** whether she takes over steady habits and tidies up after you, and what she must never touch. See [Taking over](Integration.md#taking-over).
+- **Special days and shopping:** calendars with birthdays, anniversaries or holidays, which put her in a good mood, and the shops where your phone gets the shopping list. See [Around the house](Integration.md#around-the-house).
+- **Privacy and memory:** who may use her, telling voices apart, your cameras, and her weekly memory tidy. See [Memory](Memory.md).
+- **Her voice:** an expressive voice, if you have an engine for it. See [Her voice with feeling](../voice/Chatterbox.md).
+- **Her voice assistant:** makes her agents and her pipeline again, on another model if you like.
+
+A page shows only what fits it: cameras under cameras, locks and doors under what to check when everyone leaves. A setting with nothing to choose from (no water valve, one weather service) isn't there at all.
 
 All optional; she still has a day of her own without them.
 
@@ -110,7 +112,7 @@ Settings → Devices & services → **Lena** → ⋮ → **Delete**. That remove
 Up to 2026.12.5 her setup made her agent on Home Assistant's Ollama integration. From 2026.12.6 it makes it on llama.cpp:
 
 1. Run llama-server with her model and a context of at least 32768, and add Home Assistant's **llama.cpp** integration (step 2).
-2. Lena → Configure → **Her voice assistant**: tick **Set up Lena's voice assistant**, pick the llama.cpp server and the model, Submit. Her **Lena** voice assistant switches to the new agent.
+2. Lena → Configure → **Her voice assistant**: pick the model (and the llama.cpp server, if there's more than one), Submit. Her **Lena** voice assistant switches to the new agent.
 3. Delete her old agent under the Ollama integration (and Ollama, if nothing else uses it).
 
 ## Moving from Open WebUI and the Modelfile (before 0.7.0)
@@ -118,6 +120,6 @@ Up to 2026.12.5 her setup made her agent on Home Assistant's Ollama integration.
 Before 0.7.0 her character was built into an Ollama model (`ollama create lena`), and she also ran in Open WebUI with a filter, a tool and a voice bridge. From 0.7.0 she's only in Home Assistant, and the app talks to her through Assist. To move:
 
 1. Update the integration and the app.
-2. Set up llama.cpp with her base model (see [Moving from Ollama to llama.cpp](#moving-from-ollama-to-llamacpp-2026126) and step 2), then Settings → Devices & services → Lena → Configure → **Her voice assistant**: tick **Set up Lena's voice assistant**, pick the server and the model, Submit.
+2. Set up llama.cpp with her base model (see [Moving from Ollama to llama.cpp](#moving-from-ollama-to-llamacpp-2026126) and step 2), then Settings → Devices & services → Lena → Configure → **Her voice assistant**: pick the model, Submit.
 3. Use the new **Lena** voice assistant (step 6). Your old agent with the `lena` model, and the old voice assistant, can go.
 4. Delete what's left over: the `lena` model (`ollama rm lena`), Lena's filter, tool and model settings in Open WebUI (and Open WebUI itself, if nothing else uses it), and the voice bridge container. Her memory and feelings are in Home Assistant, so nothing is lost.

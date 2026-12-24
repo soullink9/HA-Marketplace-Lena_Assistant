@@ -12,7 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.lena import brain, llm_api
-from custom_components.lena.const import DOMAIN, SECTIONS
+from custom_components.lena.const import DOMAIN
 from custom_components.lena.runtime import loaded_core
 
 OPTIONS = {
@@ -21,12 +21,6 @@ OPTIONS = {
     "worries": ["binary_sensor.leak"],
     "morning": "06:30:00",
     "bedtime": "22:30:00",
-    "away_hours": 4,
-    "empty_hours": 3,
-    "weather_chance": 100,
-    "mood_hold_hours": 3,
-    "mood_change_chance": 100,
-    "moment_minutes": 20,
 }
 
 
@@ -314,11 +308,12 @@ async def test_sunset_is_not_news(hass: HomeAssistant, freezer) -> None:
         ("above_horizon", "rainy", "It's raining.", "It's raining."),
     ],
 )
-async def test_mood_reason_stays_true(hass: HomeAssistant, sun, weather, reason, expected) -> None:
+async def test_mood_reason_stays_true(hass: HomeAssistant, monkeypatch, sun, weather, reason, expected) -> None:
     """Each hour her mood's reason is checked: news becomes how things are, and what's no longer true
     is dropped, while the mood stays.
     """
-    await setup(hass, dict(OPTIONS, mood_change_chance=0))
+    monkeypatch.setattr(brain, "MOOD_CHANGE_CHANCE", 0)
+    await setup(hass)
     core = loaded_core(hass)
     hass.states.async_set("sun.sun", sun)
     hass.states.async_set("weather.home", weather, {"temperature": 60})
@@ -421,57 +416,6 @@ async def open_page(hass: HomeAssistant, entry: MockConfigEntry, page: str) -> C
     return form
 
 
-async def test_options_flow(hass: HomeAssistant) -> None:
-    """Configure saves the options it's given."""
-    entry = await setup(hass, options={})
-    result = await open_page(hass, entry, "lena")
-    # The frontend sends every section, even closed ones; their settings are saved flat beside the rest.
-    from custom_components.lena.brain import DEFAULTS
-
-    sections = {
-        name: {key: DEFAULTS[key] for key in keys if key in DEFAULTS}
-        for name, keys in SECTIONS.items()
-        if name != "voice_assistant"
-    }
-    sections["rooms"] = {"bedrooms": ["bedroom"]}
-    user_input = dict(OPTIONS, weather_chance=30, **sections)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input=user_input)
-    assert result["type"] == "create_entry"
-    await hass.async_block_till_done()
-    assert entry.options["weather_chance"] == 30
-    assert entry.options["bedrooms"] == ["bedroom"]
-    assert "rooms" not in entry.options
-    assert hass.states.get("select.lena_mood") is not None  # reloaded fine
-
-
-async def test_set_up_chooses_her_writing_agent(hass: HomeAssistant) -> None:
-    """Setting up her voice assistant chooses Lena writing for alerts and tidying when nothing is chosen there,
-    and leaves an agent someone chose alone.
-    """
-    from unittest.mock import AsyncMock, patch
-
-    from custom_components.lena import assistant, config_flow
-
-    made = assistant.SetupResult("conversation.lena", "Lena", "conversation.lena_writing")
-    with patch.object(assistant, "async_set_up", AsyncMock(return_value=made)):
-        empty: dict[str, Any] = {"set_up_assistant": True, "assistant_server": "x", "assistant_model": "m"}
-        assert await config_flow._async_assistant(hass, empty) == {}
-        assert empty["alert_agent"] == "conversation.lena_writing" and "set_up_assistant" not in empty
-        chosen: dict[str, Any] = {"set_up_assistant": True, "alert_agent": "conversation.mine"}
-        assert await config_flow._async_assistant(hass, chosen) == {}
-        assert chosen["alert_agent"] == "conversation.mine"
-
-
-async def test_config_flow_single(hass: HomeAssistant) -> None:
-    """Lena can only be added once."""
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert result["type"] == "form"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input={})
-    assert result["type"] == "create_entry" and result["title"] == "Lena"
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    assert result["type"] == "abort"
-
-
 async def _leak(hass: HomeAssistant, state: str) -> None:
     """Turns the leak sensor on or off and lets two minutes pass, so a worry (or its end) registers."""
     hass.states.async_set("binary_sensor.leak", state, {"friendly_name": "Leak sensor", "device_class": "moisture"})
@@ -498,14 +442,13 @@ async def test_alerts_plain(hass: HomeAssistant) -> None:
     assert calls[1].data["message"] == "Leak sensor is back to normal."
 
 
-async def test_alerts_in_her_words_and_no_all_clear(hass: HomeAssistant) -> None:
-    """With an agent, the alert is in her words, and with the all-clear off only the alert is sent."""
+async def test_alerts_in_her_words(hass: HomeAssistant) -> None:
+    """With an agent, the alert is in her words, and so is the all-clear."""
     calls = async_mock_service(hass, "notify", "mobile_app_pixel")
     options = dict(
         OPTIONS,
         alert_phones=["notify.mobile_app_pixel"],
         alert_agent="conversation.lena",
-        alert_all_clear=False,
         emergencies_on=False,
     )
     hass.states.async_set("conversation.lena", "unknown", {"supported_features": 0})  # no house control
@@ -529,7 +472,7 @@ async def test_alerts_in_her_words_and_no_all_clear(hass: HomeAssistant) -> None
     assert "Leak sensor is detecting water." in asked[0].data["text"]
     assert calls[0].data["message"] == "Water under the sink. Go look, now."
     await _leak(hass, "off")
-    assert len(calls) == 1  # no all-clear
+    assert len(calls) == 2 and "back to normal" in asked[1].data["text"]
 
 
 async def test_alert_agent_with_house_control_not_used(hass: HomeAssistant) -> None:
@@ -543,7 +486,6 @@ async def test_alert_agent_with_house_control_not_used(hass: HomeAssistant) -> N
         OPTIONS,
         alert_phones=["notify.mobile_app_pixel"],
         alert_agent="conversation.lena",
-        alert_all_clear=False,
         emergencies_on=False,
     )
     hass.states.async_set("conversation.lena", "unknown", {"supported_features": 1})  # CONTROL
@@ -767,8 +709,8 @@ async def test_displays_rooms_and_announcements(hass: HomeAssistant, hass_client
 
 
 async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
-    """She tidies her memory with the AI Task at bedtime once it's due: combining, clarifying and
-    retiring (ticking off) lines, telling you what changed, and undo puts it all back. An answer that
+    """In a home without Lena writing, she tidies her memory with the AI Task at bedtime once it's due: combining,
+    clarifying and retiring (ticking off) lines, telling you what changed, and undo puts it all back. An answer that
     would retire too much changes nothing.
     """
     from homeassistant.exceptions import ServiceValidationError
@@ -845,8 +787,8 @@ async def test_memory_tidy_and_undo(hass: HomeAssistant, freezer) -> None:
 
 
 async def test_memory_tidy_without_ai_task(hass: HomeAssistant) -> None:
-    """With no AI Task entity (Home Assistant's llama.cpp integration has none), she tidies with her agent
-    for alerts, without first calling the ai_task action, which is there with nothing behind it.
+    """With no AI Task entity (Home Assistant's llama.cpp integration has none), she tidies with her writing
+    agent, without first calling the ai_task action, which is there with nothing behind it.
     """
     entry = await setup(hass, options=dict(OPTIONS, alert_agent="conversation.writer"))
     hass.states.async_set("conversation.writer", "unknown", {"supported_features": 0})  # no house control

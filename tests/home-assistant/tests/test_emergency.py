@@ -304,16 +304,16 @@ async def test_water_needs_no_lights(house: House) -> None:
     assert house.calls["turn_on"] == []
 
 
-async def test_the_chosen_lights(house: House) -> None:
-    """The lights chosen for the way out are the only ones she turns on; one that isn't there is left out."""
-    await house.start(emergency_lights=["light.stairs", "light.gone"])
+async def test_never_touched_lights(house: House) -> None:
+    """The way out is lit by every light, except the ones she must never touch."""
+    await house.start(never_touch=["light.hall"])
     await house.set(SMOKE, "on")
     assert house.calls["turn_on"][0].data["entity_id"] == ["light.stairs"]
 
 
 async def test_which_sensors(hass: HomeAssistant, house: House) -> None:
-    """One chosen for it may say what it is with its name (a camera that hears the alarm has no device class); among
-    the worries, only one of the right class counts; a diagnostic entity (the camera's setting) never does.
+    """One chosen for it may say what it is with its name (a camera that hears the alarm has no device class); any
+    other only counts with the right class; a diagnostic entity (the camera's setting) never does.
     """
     chosen = {
         "binary_sensor.g5_smoke_alarm_detected": "smoke",
@@ -335,13 +335,16 @@ async def test_which_sensors(hass: HomeAssistant, house: House) -> None:
     unavailable = er.async_get(hass).async_get_or_create(
         "binary_sensor", "test", "co", suggested_object_id="hall_co", original_device_class="carbon_monoxide"
     )
+    hass.states.async_set(unavailable.entity_id, "unavailable", {"restored": True})  # it doesn't say its type now
     await house.start(
-        worries=[LEAK, "binary_sensor.water_heater", unavailable.entity_id, "lock.front_door"],
+        worries=["binary_sensor.water_heater", "lock.front_door"],
         emergency_sensors=[*chosen, setting.entity_id],
     )
     assert house.core.emergency.sensors() == {
         **{sensor: kind for sensor, kind in chosen.items() if kind},
         LEAK: "water",
+        SMOKE: "smoke",
+        GAS: "gas",
         unavailable.entity_id: "carbon_monoxide",
     }
     await house.set("binary_sensor.front_door", "on")
@@ -363,6 +366,56 @@ async def test_on_already(hass: HomeAssistant, house: House, caplog) -> None:
     await house.set(SMOKE, "off")
     await house.set(SMOKE, "on")
     assert len(house.loud) == 1
+
+
+async def test_finds_them_herself(hass: HomeAssistant, house: House, caplog) -> None:
+    """Nobody chose a sensor: the right type is enough, also for one that's only there later. Rain and a plant's soil
+    are no leak, unless someone chose them.
+    """
+    await house.start(worries=[], emergency_sensors=["binary_sensor.garden_shed"])
+    emergency = house.core.emergency
+    for name in ("rain_detector", "monstera_soil", "garden_shed", "garden_room_leak"):
+        hass.states.async_set(f"binary_sensor.{name}", "off", {"device_class": "moisture"})
+    assert set(emergency.sensors()) == {
+        SMOKE,
+        GAS,
+        LEAK,
+        "binary_sensor.garden_shed",
+        "binary_sensor.garden_room_leak",
+    }
+    hass.states.async_set("binary_sensor.rain_detector", "on", {"device_class": "moisture"})
+    await hass.async_block_till_done()
+    assert emergency.incident is None and not emergency.covers("binary_sensor.rain_detector")
+
+    # New, and on from the first moment: she can't tell since when. Off and on again is news.
+    new = "binary_sensor.cellar"
+    hass.states.async_set(new, "on", {"device_class": "gas"})
+    await hass.async_block_till_done()
+    assert emergency.incident is None and f"{new} was already on" in caplog.text
+    hass.states.async_set(new, "off", {"device_class": "gas"})
+    hass.states.async_set(new, "on", {"device_class": "gas"})
+    await hass.async_block_till_done()
+    assert len(house.loud) == 1
+
+
+async def test_while_home_assistant_starts(hass: HomeAssistant, house: House) -> None:
+    """One whose integration isn't there yet has only its last registration. A sensor she knows that then comes back on
+    is an emergency; one she never saw may have been on for weeks.
+    """
+    late, new = "binary_sensor.late", "binary_sensor.new"
+    hass.states.async_set(late, "off", {"device_class": "smoke"})
+    await house.start()
+    for sensor in (late, new):
+        hass.states.async_set(sensor, "unavailable", {"device_class": "smoke", "restored": True})
+    await hass.config_entries.async_reload(house.entry.entry_id)
+    core = loaded_core(hass)
+    assert core is not None
+    hass.states.async_set(new, "on", {"device_class": "smoke"})
+    await hass.async_block_till_done()
+    assert core.emergency.incident is None
+    hass.states.async_set(late, "on", {"device_class": "smoke"})
+    await hass.async_block_till_done()
+    assert core.emergency.incident is not None and set(core.emergency.incident.on) == {late}
 
 
 async def test_switched_off(hass: HomeAssistant, house: House, hass_client) -> None:
@@ -891,10 +944,10 @@ async def test_a_restart_in_the_middle(hass: HomeAssistant, house: House) -> Non
     assert core.emergency.incident is not None and len(house.loud) == count + 1
     assert core.emergency.incident.lights == {"light.stairs": None, "light.hall": 64.0}
 
-    # An answered call for help still ends by itself after one, and a sensor taken out of her list isn't waited for.
+    # An answered call for help still ends by itself after a restart; a sensor of another type now isn't waited for.
     core.emergency.call_for_help("Sam")
     await core.emergency.answer(OKAY)
-    hass.config_entries.async_update_entry(house.entry, options={**house.entry.options, "worries": [LEAK]})
+    hass.states.async_set(SMOKE, "on", {"device_class": "occupancy"})
     await hass.config_entries.async_reload(house.entry.entry_id)
     await hass.async_block_till_done()
     core = loaded_core(hass)
@@ -994,6 +1047,8 @@ async def test_a_real_one_in_a_rehearsal(hass: HomeAssistant, house: House, hass
 async def test_nothing_to_reach(hass: HomeAssistant, house: House) -> None:
     """The plan says what's missing in a house with no sensors, phones or displays, and a speaker without a voice."""
     await house.start(worries=[], alert_phones=[])
+    for sensor in CLASS:
+        hass.states.async_remove(sensor)
     missing = house.core.emergency.plan("smoke")["missing"]
     assert [line.split(":")[0] for line in missing] == [
         "No smoke, gas, carbon monoxide or water sensor to watch",

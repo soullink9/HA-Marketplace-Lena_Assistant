@@ -111,6 +111,12 @@ def writer() -> Iterator[Writer]:
         yield writes
 
 
+@pytest.fixture(autouse=True)
+def short_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Five minutes is a story here."""
+    monkeypatch.setattr(stories, "USUAL_MINUTES", 5)
+
+
 async def _settle(hass: HomeAssistant) -> None:
     """Lets what runs in the background get as far as it can."""
     for _ in range(5):
@@ -123,7 +129,7 @@ async def _bedroom(
 ) -> tuple[LenaCore, App, str]:
     """Lena with a display in Mia's room, a bedroom; returns her core, a client and the display's device."""
     room = ar.async_get(hass).async_create("Mia's room")
-    chosen = {"bedrooms": [room.id], "household": ["Mia (6)", "Yuki (dog)"], "story_minutes": 5, **(options or {})}
+    chosen = {"bedrooms": [room.id], "household": ["Mia (6)", "Yuki (dog)"], **(options or {})}
     await setup_with_assist(hass, chosen)
     app = await client()
     device_id = await _display(hass, app, "tab", "Mia's tablet", room.id, **said)
@@ -520,13 +526,12 @@ def _light(hass: HomeAssistant, name: str, area: str, brightness: int | None, st
     return entry.entity_id
 
 
-@pytest.mark.parametrize("lights", ["dim", "off", "leave"])
-async def test_the_lights_go_down(hass: HomeAssistant, lena_app: Client, writer: Writer, freezer, lights: str) -> None:
+async def test_the_lights_go_down(hass: HomeAssistant, lena_app: Client, writer: Writer, freezer) -> None:
     """The lights that are on in that room go down with the story from its middle, as hers; one somebody changes is
     theirs again, one that's off stays off, and one that can't be dimmed is left alone.
     """
     freezer.move_to(ordinary_day(hass).replace(hour=19, minute=30))
-    core, app, device_id = await _bedroom(hass, lena_app, {"story_lights": lights})
+    core, app, device_id = await _bedroom(hass, lena_app)
     area = dr.async_get(hass).async_get(device_id).area_id  # type: ignore[union-attr]
     assert area is not None
     lamp, reading = _light(hass, "lamp", area, 204), _light(hass, "reading", area, 255)
@@ -552,14 +557,11 @@ async def test_the_lights_go_down(hass: HomeAssistant, lena_app: Client, writer:
             await _settle(hass)
             if n == 5:
                 hass.states.async_set(reading, "on", {"brightness": 255})  # Mia wants to look at a picture
-    if lights == "leave":
-        assert not seen and not off
-        return
     steps = [percent for entity_id, percent in seen if entity_id == lamp]
     assert steps == sorted(steps, reverse=True) and steps[0] < 80 and steps[-1] == stories.GLOW_PERCENT
     assert {entity_id for entity_id, _ in seen} == {lamp, reading}
     assert min(percent for entity_id, percent in seen if entity_id == reading) > 40
-    assert [call.data["entity_id"] for call in off] == ([lamp] if lights == "off" else [])
+    assert not off
 
 
 async def test_her_other_habits_leave_the_room_alone(
@@ -567,7 +569,7 @@ async def test_her_other_habits_leave_the_room_alone(
 ) -> None:
     """While Mia's asleep there: no closing up of that room, and no dimming it for everyone's bedtime."""
     freezer.move_to(ordinary_day(hass).replace(hour=19, minute=30))
-    core, app, device_id = await _bedroom(hass, lena_app, {"story_lights": "leave"})
+    core, app, device_id = await _bedroom(hass, lena_app)
     area = dr.async_get(hass).async_get(device_id).area_id  # type: ignore[union-attr]
     assert area is not None
     kitchen = ar.async_get(hass).async_create("Kitchen")
@@ -581,7 +583,8 @@ async def test_her_other_habits_leave_the_room_alone(
     freezer.move_to(dt_util.now().replace(hour=22, minute=2))
     await core.duties.wind_down(dt_util.now())
     assert [call.data["entity_id"] for call in on] == [counter]
-    hass.states.async_set("person.alex", "not_home")
+    for person in ("alex", "sam"):
+        hass.states.async_set(f"person.{person}", "not_home")
     await core.duties.close_up()
     assert [call.data["entity_id"] for call in off] == [counter]
 

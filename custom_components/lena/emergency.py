@@ -21,6 +21,9 @@ who's out answers only for the phones, so nobody at home sleeps through it becau
 turns it into a call for help. "False alarm" ends it and puts the lights back. When every sensor has been clear for
 SETTLE_SECONDS, she says so and it's over; a sensor that's unavailable (it may have burned) isn't clear.
 
+Nobody has to choose the sensors: every smoke, gas, carbon monoxide and water leak sensor in the home is one of hers,
+by the type it has in Home Assistant (kind_of). Configure is for the ones that only say so with their name.
+
 While it lasts nothing else of hers happens: what she does on her own holds off (takeover.Deed), and she doesn't
 start about anything else (briefing.py). She never touches locks, doors or the garage, here neither. An automation of
 your own can, on the lena_emergency event.
@@ -45,10 +48,10 @@ import uuid
 
 from homeassistant.components import assist_pipeline, persistent_notification
 from homeassistant.components.media_player import MediaPlayerEntityFeature
-from homeassistant.const import STATE_HOME, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import ATTR_RESTORED, STATE_HOME, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, entity_registry as er
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import TrackStates, async_call_later, async_track_state_change_filtered
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util, slugify
 
@@ -56,7 +59,6 @@ from . import brain, calls, history, seeing
 from .asks import EVENT_ACTION
 from .const import (
     CONF_EMERGENCIES,
-    CONF_EMERGENCY_LIGHTS,
     CONF_EMERGENCY_SENSORS,
     CONF_EMERGENCY_SPEAKERS,
     CONF_EMERGENCY_VALVES,
@@ -87,6 +89,11 @@ NAME_WORDS = {
     "gas": ("gas",),
     "water": ("leak", "water", "flood", "moisture"),
 }
+
+# Home Assistant's type for a leak sensor is moisture, which a rain sensor or a plant's soil has too. Wet is what those
+# are for, so one of these in a name means it's only hers when it's chosen in Configure.
+WET_WORDS = re.compile(r"\b(rain\w*|soil|plants?|garden|lawn|irrigation|sprinklers?)\b")
+LEAK_WORDS = re.compile(r"\b(leak\w*|flood\w*)\b")
 
 ROUND_SECONDS = 30
 SETTLE_SECONDS = 60  # clear for this long before it's over: detectors come and go, and a camera hears one in beeps
@@ -275,6 +282,11 @@ class Incident:
         return not self.false_alarm and not (self.rooms_answered and self.phones_answered)
 
 
+def wet_anyway(name: str) -> bool:
+    """Whether water at a sensor with this [name] (in lower case) is nothing unusual: rain, a plant's soil."""
+    return bool(WET_WORDS.search(name)) and not LEAK_WORDS.search(name)
+
+
 class Emergency:
     """Watches for emergencies and takes charge of one."""
 
@@ -286,9 +298,10 @@ class Emergency:
         self.reached: dict[str, int] = {}  # display -> the last round it took
         self.phoned: set[str] = set()  # the phones that took a notification
         # Sensors that were on already when she first saw them: something she can't tell (it may have been so for
-        # weeks), so they only count once they've been clear.
+        # weeks), so they only count once they've been clear. The ones she has seen before are in _known.
         self._unseen: set[str] = set()
-        self._watched: set[str] = set()
+        self._known: set[str] = set()
+        self._watched: set[str] = set()  # the ones that are hers, also while one can't say what it is
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.emergency")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._timers: dict[str, CALLBACK_TYPE] = {}
@@ -303,7 +316,7 @@ class Emergency:
 
     def kind_of(self, entity_id: str, chosen: bool) -> str | None:
         """What a sensor being on means, or None when it's no emergency sensor. One [chosen] for it in Configure may
-        say so with its name alone; a worry has to be of the right class. A diagnostic entity is never one: "Smoke
+        say so with its name alone; any other has to be of the right class. A diagnostic entity is never one: "Smoke
         detection" there says that a camera's setting is on, not that there's smoke.
         """
         entry = er.async_get(self.hass).async_get(entity_id)
@@ -313,34 +326,35 @@ class Emergency:
         device_class = state.attributes.get("device_class") if state else None
         if device_class is None and entry is not None:
             device_class = entry.device_class or entry.original_device_class
-        if device_class in CLASSES:
+        name = f"{state.name if state else ''} {entity_id.replace('.', ' ').replace('_', ' ')}".lower()
+        if device_class in CLASSES and (chosen or CLASSES[device_class] != "water" or not wet_anyway(name)):
             return CLASSES[device_class]
         if not chosen:
             return None
-        name = f"{state.name if state else ''} {entity_id.replace('_', ' ')}".lower()
         return next((kind for kind, said in NAME_WORDS.items() if any(w in name for w in said)), None)
 
     def sensors(self) -> dict[str, str]:
-        """The sensors she watches and what each one means: those chosen for it, and the smoke, gas, carbon monoxide
-        and water sensors among her worries.
+        """The sensors she watches and what each one means: every smoke, gas, carbon monoxide and water leak sensor in
+        the home, and those chosen in Configure.
         """
-        found = {}
-        chosen = list(self.core.opt(CONF_EMERGENCY_SENSORS) or [])
-        for entity_id in dict.fromkeys(chosen + self.core.worries):
-            if kind := self.kind_of(entity_id, entity_id in chosen):
-                found[entity_id] = kind
-        return found
+        return {
+            entity_id: kind
+            for entity_id in dict.fromkeys(
+                [*self._chosen_sensors(), *self.hass.states.async_entity_ids("binary_sensor")]
+            )
+            if (kind := self._hers(entity_id))
+        }
 
-    def _candidates(self) -> list[str]:
-        """Every binary sensor that may be one of hers: not only [sensors], since right after a restart one that isn't
-        there yet can't say what it is.
-        """
-        chosen = list(self.core.opt(CONF_EMERGENCY_SENSORS) or [])
-        return [e for e in dict.fromkeys(chosen + self.core.worries) if e.startswith("binary_sensor.")]
+    def _chosen_sensors(self) -> list[str]:
+        return list(self.core.opt(CONF_EMERGENCY_SENSORS) or [])
+
+    def _hers(self, entity_id: str) -> str | None:
+        """What it means when this sensor is on, or None when it isn't one of hers."""
+        return self.kind_of(entity_id, entity_id in self._chosen_sensors())
 
     def covers(self, entity_id: str) -> bool:
         """Whether a worry is hers to take charge of, so the usual two minutes' wait and alert aren't needed."""
-        return self.on and entity_id in self._watched
+        return self.on and (entity_id in self._watched or self._hers(entity_id) is not None)
 
     # ---- Starting and stopping ---------------------------------------------------------------
 
@@ -350,16 +364,17 @@ class Emergency:
         if not self.on:
             return
         self._unsubs.append(self.hass.bus.async_listen(EVENT_ACTION, self._on_button))
-        candidates = self._candidates()
-        self._watched = set(self.sensors())
-        known = set(saved.get("known") or [])
-        self._unseen = {e for e in candidates if e not in known and self._state(e) == STATE_ON}
-        if candidates:
-            self._unsubs.append(async_track_state_change_event(self.hass, candidates, self._on_sensor))
+        self._known = set(saved.get("known") or [])
+        sensors = self.sensors()
+        for entity_id in sensors:
+            self._meet(self.hass.states.get(entity_id))
+        # Every binary sensor, so one that's added, or only gets there once Home Assistant has started, is hers at once.
+        everything = TrackStates(False, set(), {"binary_sensor"})
+        self._unsubs.append(async_track_state_change_filtered(self.hass, everything, self._on_sensor).async_remove)
         if saved.get("incident"):
             fields = Incident.__dataclass_fields__
             incident = Incident(**{k: v for k, v in saved["incident"].items() if k in fields})
-            for entity_id in [e for e in incident.on if e not in candidates]:
+            for entity_id in [e for e in incident.on if self._state(e) is not None and e not in sensors]:
                 del incident.on[entity_id]  # no longer one of her sensors
             self.incident = incident
             self._settle_later()
@@ -372,7 +387,7 @@ class Emergency:
                 self._next_round(0)
             elif incident.help:
                 self._over_later()
-        for entity_id in candidates:
+        for entity_id in sensors:
             if self._state(entity_id) == STATE_ON:
                 self._detected(entity_id)
         self._save()
@@ -388,8 +403,7 @@ class Emergency:
     def _save(self) -> None:
         """Written at once: a restart in an emergency isn't a rare thing."""
         incident = self.incident if self.incident and not self.incident.rehearsal else None
-        known = [e for e in self._candidates() if e not in self._unseen]
-        data = {"incident": asdict(incident) if incident else None, "known": known}
+        data = {"incident": asdict(incident) if incident else None, "known": sorted(self._known)}
         self.hass.async_create_task(self._store.async_save(data))
 
     def _state(self, entity_id: str) -> str | None:
@@ -417,18 +431,41 @@ class Emergency:
     # ---- What sets it off --------------------------------------------------------------------
 
     @callback
+    def _meet(self, state: State | None) -> None:
+        """Her first look at one of her sensors: on already, and it only counts once it has been clear. While Home
+        Assistant starts, one that hasn't said anything yet (only its last registration is there) waits for its turn.
+        """
+        if state is None or state.attributes.get(ATTR_RESTORED):
+            return
+        self._watched.add(state.entity_id)
+        if state.entity_id in self._known or state.entity_id in self._unseen:
+            return
+        if state.state == STATE_ON:
+            self._unseen.add(state.entity_id)
+        else:
+            self._known.add(state.entity_id)
+
+    @callback
     def _on_sensor(self, event: Event[EventStateChangedData]) -> None:
-        """A sensor changed: on starts it at once, off starts the wait for the all-clear. Anything else (unavailable)
-        changes nothing.
+        """A binary sensor changed. When it's one of hers, on starts it at once, off starts the wait for the all-clear.
+        Anything else (unavailable) changes nothing.
         """
         new, old, entity_id = event.data["new_state"], event.data["old_state"], event.data["entity_id"]
         if new is None or (old is not None and old.state == new.state):
             return
+        if entity_id not in self._watched:
+            if self._hers(entity_id) is None:
+                return
+            # The state before says whether it was there already: turning on now is news, being on from the start isn't.
+            self._meet(old)
+            self._meet(new)
+            self._save()
         if new.state == STATE_ON:
             self._detected(entity_id)
         elif new.state == STATE_OFF:
             if entity_id in self._unseen:
                 self._unseen.discard(entity_id)
+                self._known.add(entity_id)
                 self._save()
             if self.incident and self.incident.on.pop(entity_id, None):
                 self._save()
@@ -437,10 +474,9 @@ class Emergency:
     @callback
     def _detected(self, entity_id: str) -> None:
         """A sensor detects something: an emergency starts, or this one is added to it."""
-        kind = self.kind_of(entity_id, entity_id in (self.core.opt(CONF_EMERGENCY_SENSORS) or []))
+        kind = self._hers(entity_id)
         if kind is None:
             return
-        self._watched.add(entity_id)
         if entity_id in self._unseen:
             _LOGGER.warning(
                 "%s was already on when Lena started watching it, so she takes no charge of it until it has been off",
@@ -664,11 +700,8 @@ class Emergency:
         return True
 
     def _way_out(self) -> list[str]:
-        """The lights for the way out: the chosen ones, else every light she may touch (exposed to Assist, and not
-        under Never touch these).
-        """
-        chosen = [e for e in self.core.opt(CONF_EMERGENCY_LIGHTS) or [] if self.hass.states.get(e)]
-        lights = chosen or [e for e in self.hass.states.async_entity_ids("light") if self.core.takeover.may_touch(e)]
+        """The lights for the way out: every light she may touch (exposed to Assist, not under Never touch these)."""
+        lights = [e for e in self.hass.states.async_entity_ids("light") if self.core.takeover.may_touch(e)]
         return [e for e in lights if self._state(e) != STATE_UNAVAILABLE]
 
     async def _light_up(self, incident: Incident) -> None:
@@ -1161,7 +1194,7 @@ class Emergency:
         if not watching:
             missing.append("No smoke, gas, carbon monoxide or water sensor to watch")
         if not phones:
-            missing.append("No phone to call: choose them under Tell these phones when she's worried")
+            missing.append("No phone to call: choose them under Phones to tell")
         if not ready and not self._other_satellites() and not self._chosen_speakers():
             missing.append("No room that can say it")
         if self._chosen_speakers() and self._voice() is None:

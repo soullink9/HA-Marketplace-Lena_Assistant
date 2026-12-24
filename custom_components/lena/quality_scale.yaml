@@ -58,7 +58,7 @@ rules:
   config-entry-unloading: done
   docs-configuration-parameters:
     status: done
-    comment: docs/home-assistant/Installation.md (4. Tell her about your house) and Integration.md, each Configure section.
+    comment: docs/home-assistant/Installation.md (4. Tell her about your house) and Integration.md, each page of Configure.
   docs-installation-parameters:
     status: done
     comment: docs/home-assistant/Installation.md (3. Add Lena).

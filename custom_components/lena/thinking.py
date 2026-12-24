@@ -2,13 +2,13 @@
 whether anything's worth doing, saying or asking. Most of the time nothing is.
 
 Unlike what she looks after by rule (duties.py), nobody wrote down what she might notice: the porch light still on at
-noon, the blinds shut on the first sunny day in a week. So it starts as a trial (Configure > Taking over > Thinking
-for herself):
+noon, the blinds shut on the first sunny day in a week. So it starts as a trial (Configure > What she does on her
+own > Thinking for herself):
 
 - Trial (the default): she thinks and decides, and does nothing. Each idea goes on the Lena Thoughts sensor
   (sensor.lena_thoughts) with why, and what would have held it back, so the household can see what she'd be like.
 - On: she does it as herself, and tells someone after; or says it, the next time someone comes into a room with a
-  display (briefing.py, kind thought); or asks on the phones, with Yes and Leave it (asks.py).
+  display (briefing.py, kind thought); or asks on the phones, with Yes, Leave it and Stop asking (asks.py).
 - Off.
 
 Her model only picks from a numbered list of lights, fans and covers made here: no locks, doors, garage, alarms,
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-MODES = ("trial", "on", "off")  # Configure > Taking over > Thinking for herself, in the order the choice shows them
+MODES = ("trial", "on", "off")  # Thinking for herself in Configure, in the order the choice shows them
 THINK_MINUTES = 30
 LOOK_MINUTES = 5  # how often she sees whether it's time: one that was stopped by someone talking is made up soon
 THINK_SECONDS = 180  # her model may think a while; nobody's waiting for it
@@ -269,6 +269,8 @@ class Thinking:
     async def _act_on(self, idea: dict[str, Any], things: list[tuple[State, str | None]], now: datetime) -> None:
         """Does, says or asks it when she may, and notes it either way."""
         decision, why = idea["decision"], idea["why"] or "it seemed right"
+        if decision == "do" and self.core.takeover.mode == "ask":
+            decision = "ask"
         self.today["ideas"] += 1
         if decision == "say":
             what = idea["words"]
@@ -279,6 +281,8 @@ class Thinking:
             thing, area = things[idea["device"] - 1]
             what = f"{idea['action'].replace('_', ' ')} {thing.name}"
             held = self.held(thing.entity_id, area, idea["action"], now)
+            if held is None and decision == "ask" and not self.core.asks.may_ask_about(thing.entity_id):
+                held = "held back: you'd rather not be asked about it"
             if held is None:
                 self.today["deeds"] += 1
                 self.did[f"{thing.entity_id}|{idea['action']}"] = now.isoformat()
@@ -290,7 +294,7 @@ class Thinking:
             self.say = {"at": now.isoformat(), "words": what}
             self.core.briefings.prepare_soon(self.core)
             done = "to say"
-        elif decision == "ask" or self.core.takeover.mode == "ask":
+        elif decision == "ask":
             question = idea.get("words") or f"Shall I {what}? {why[0].upper() + why[1:]}."
             asked = await self.core.asks.ask("thought", question, [(thing.entity_id, idea["action"])])
             done = "asked" if asked else "held back: she couldn't ask on a phone"

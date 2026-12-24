@@ -6,12 +6,12 @@ OpenAI-compatible connection to the server). Without this, an install needs a ha
 by hand in two places, and an empty Instructions field puts Home Assistant's generic "You are a voice
 assistant" text ahead of who she is.
 
-It only runs when you tick "Set up Lena's voice assistant" (when adding her, or later under Configure),
-and it only writes what it made itself: a conversation agent marked as Lena's (its unique id) on the
-llama.cpp server you pick, her writing agent beside it, and a pipeline called "Lena". Running it again puts
-those settings back. It never installs llama.cpp, downloads a model or changes any other agent or pipeline.
-Her agent ticks Home Assistant's own Assist ("Device control") and Lena side by side; her writing agent
-ticks nothing, so outside text in what it writes can't control the house (core.writing_agent).
+It only runs when you ask for it (when adding her, or later under Configure > Her voice assistant), and it only writes
+what it made itself: a conversation agent marked as Lena's (its unique id) on the llama.cpp server you pick, her writing
+agent beside it, and a pipeline called "Lena". Running it again puts those settings back. It never installs llama.cpp,
+downloads a model or changes any other agent or pipeline. Her agent ticks Home Assistant's own Assist ("Device control")
+and Lena side by side; her writing agent ticks nothing, so outside text in what it writes can't control the house
+(core.writing_agent).
 
 Her context window isn't an agent setting here: llama-server sets it for the model it serves
 (LLAMA_ARG_CTX_SIZE, see llama-cpp/docker-compose.example.yml). When llama-server can't fit the size it was
@@ -56,8 +56,7 @@ INSTRUCTIONS = "You are Lena. Who you are and how you talk follow below, after H
 # reads (llm_api.py).
 AGENT_APIS = [llm.LLM_API_ASSIST, DOMAIN]
 
-# Her writing agent: the agent for tidying her memory and writing her alerts, used when Configure → "Write
-# alerts in her words with" is empty (setup fills it in). It ticks nothing.
+# Her writing agent: the one that tidies her memory and writes her alerts (core.writing_agent). It ticks nothing.
 WRITER_UNIQUE_ID = "lena_writer"
 WRITER_NAME = f"{NAME} writing"
 WRITER_INSTRUCTIONS = "You write for Lena, a household assistant. Do exactly what each request asks."
@@ -123,10 +122,20 @@ def lena_agent(hass: HomeAssistant) -> str | None:
     """The conversation entity of the agent Lena made, on whichever llama.cpp server it is, or None. The Lena
     app asks for it (in /api/lena/context) so it talks to her without being told which agent she is.
     """
+    return _made(hass, AGENT_UNIQUE_ID)
+
+
+def lena_writer(hass: HomeAssistant) -> str | None:
+    """The conversation entity of Lena writing, on whichever llama.cpp server it is, or None without one."""
+    return _made(hass, WRITER_UNIQUE_ID)
+
+
+def _made(hass: HomeAssistant, unique_id: str) -> str | None:
+    """The conversation entity of the agent setup marked [unique_id], or None."""
     registry = er.async_get(hass)
     for entry in hass.config_entries.async_entries(LLAMA_CPP):
         for subentry in entry.subentries.values():
-            if subentry.unique_id == AGENT_UNIQUE_ID:
+            if subentry.unique_id == unique_id:
                 return agent_entity(registry, entry.entry_id, subentry.subentry_id)
     return None
 

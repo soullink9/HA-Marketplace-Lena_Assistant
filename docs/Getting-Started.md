@@ -27,8 +27,8 @@ Full details: [Home Assistant installation](home-assistant/Installation.md). Eve
 
 1. **Install the integration** from Home Assistant's Marketplace (or copy `custom_components/lena` into your config folder and restart).
 2. **Connect llama.cpp:** Settings → Devices & services → Add integration → **llama.cpp**, with your server's address (`http://<llama-server>:8080/v1`) and its API key.
-3. **Add Lena:** Add integration → **Lena**. Leave **Set up Lena's voice assistant** ticked, pick your llama.cpp server and type the model's name (`gemma-4-12b-it-qat-q4_0`). She makes her own conversation agent and a voice assistant called Lena, with her settings.
-4. **Configure** it (optional): the people she misses, your weather, special-days calendars and sensors that worry her.
+3. **Add Lena:** Add integration → **Lena**. Leave **Set up Lena's voice assistant** ticked, and pick the model (`gemma-4-12b-it-qat-q4_0`). She makes her own conversation agent and a voice assistant called Lena, with her settings.
+4. **Configure** it (optional): your weather station, special-days calendars, what worries her, and how much she does and says by herself.
 5. **Make Lena your preferred voice assistant** (Settings → Voice assistants), with your speech-to-text and text-to-speech, for example Whisper and Piper ([Piper](voice/Piper.md)).
 
 **Test:** in Assist, "Who are you?", "Remember that Alex likes the office at seventy degrees", then set **Lena Mood** by hand and ask the same thing again.

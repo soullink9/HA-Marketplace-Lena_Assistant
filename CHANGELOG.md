@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Setting up the displays takes one page in Home Assistant instead of a walk around the house. The voice server's packages have their security fixes. **Update the integration and the app, and the voice server if you use it.**
+Setting up the displays takes one page in Home Assistant instead of a walk around the house, and Lena's own options there are a few short pages. The voice server's packages have their security fixes. **Update the integration and the app, and the voice server if you use it.**
 
 - **Set once, for every display.** **Configure → Displays** in Home Assistant now has her wake word and how sure she must be, keep listening, cutting in, her look, the screensaver and its photo album, which cameras may be shown, what happens when someone walks in, and where updates come from. Every display has a change within seconds ([The same on every display](docs/home-assistant/Integration.md#the-same-on-every-display)).
 - **A room can still differ.** Give one display its own photos or its own cameras there.
@@ -24,6 +24,39 @@ Setting up the displays takes one page in Home Assistant instead of a walk aroun
 - **Two reports stay open for now.** Pillow has no fixed version yet, and PyTorch's last one (low, in a part she doesn't use) needs a newer NVIDIA driver than the voice server asks for today. This version needs no newer one.
 - The image is a bigger download, about 4.5 GB instead of 3.4, because PyTorch brings more of NVIDIA's libraries.
 - **A cheat sheet.** [Everything she can do](docs/Cheat-Sheet.md), with something to say for each, and [a guide to print](docs/One-Page-Guide.pdf) (one sheet, both sides) and leave out for the family.
+
+### Lena's options in Home Assistant
+
+Lena → **Configure** is a menu of short pages now. Beside the displays' settings above there are 34 instead of 60, and up to four more when there's something to choose. What's left is what differs from home to home; the rest is the same for everyone, or she works it out. **What you chose is kept** wherever it's still a choice.
+
+- **Every list shows only what fits.** Calendars under Calendars, blinds under blinds, doors and locks under what to check when everyone leaves, instead of everything in your home. A setting with nothing to choose from isn't there: no water valve, one weather service, one shopping list.
+- **She finds the smoke, gas, carbon monoxide and water leak sensors herself**, so an emergency doesn't depend on whether you chose them, and one you add later counts at once. Rain and plant sensors are left out ([Which sensors](docs/home-assistant/Integration.md#which-sensors)). Taking charge stays off where you had switched it off, and she still never picks the water valve herself.
+- **Stop asking.** Her questions on your phone ("Everyone's out, and TV is still on. Turn it off?") have a third button, and she never asks about that thing again. The list is under What she does on her own → **Don't ask my phone about these**, where you can add things and take them off.
+- **One choice for what she brings up by herself**, under Displays: only what worries her, the essentials, or everything. It takes the place of seven ticks and a number. If you had ticked any of them, it's on everything.
+- **Adding Lena** has a short second step: who lives here, the bedrooms and the phones to tell. Her model is a list of what your server offers.
+
+These settings are gone, and this is what holds now:
+
+| Was | Now |
+|---|---|
+| Missed after being away; Lonely after the house is empty for | 4 hours; 3 hours |
+| Weather sensitivity; A mood lasts at least; Chance per hour a mood moves on; Reactions fade after | 60%; 3 hours; 40%; 20 minutes |
+| Write alerts in her words with; Tidy it with | **Lena writing**, the agent that setting up her voice assistant makes. An agent of your own carries on until that one is there |
+| She tidies her memory every | Every week, or off (Privacy and memory). It stays off where it was 0 |
+| Bring one up again after (her opinions) | 4 days |
+| Also tell them when it's sorted | Always |
+| Also speak first for; At most this many times a day | What she brings up by herself, and six times a day. 0 a day became **Only what worries her** |
+| Just watch for (new routines) | Two weeks |
+| What she looks after (nine ticks) | All of it, unless you tell her "stop doing that". What you had unticked, she leaves alone |
+| Ask on your phone | On, when there's a phone to ask. Not when What she does on her own is off |
+| Lights for the way out (emergencies) | Every light exposed to Assist, except the ones she must never touch |
+| Goodnight check; Batteries and filters | Always there when you talk to her |
+| How long a story is; The lights during a bedtime story | About 7 minutes, or as long as you ask for; they dim to a glow |
+| Only one display answers; Listen for other displays for | Always; 0.35 seconds |
+| Answer quickly when spoken to | Always, for what you say out loud |
+| Set up Lena's voice assistant (a tick) | A page of its own, **Her voice assistant** |
+
+**After updating,** look once at Lena → Configure → Emergencies and Worries and alerts → **Phones to tell**: she takes charge with every smoke, gas, carbon monoxide and leak sensor now, also ones you hadn't chosen. Run **Lena: Rehearse an emergency** to hear it.
 
 ### What to update
 

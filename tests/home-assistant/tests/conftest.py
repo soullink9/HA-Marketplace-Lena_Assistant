@@ -6,6 +6,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 import pytest
 
+from custom_components.lena import brain
+
 
 @pytest.fixture(autouse=True)
 async def home_assistant_core(hass: HomeAssistant) -> None:
@@ -13,6 +15,13 @@ async def home_assistant_core(hass: HomeAssistant) -> None:
     conversation integrations Lena loads need it (for which entities are exposed to Assist).
     """
     assert await async_setup_component(hass, "homeassistant", {})
+
+
+@pytest.fixture(autouse=True)
+def nothing_left_to_chance(monkeypatch: pytest.MonkeyPatch) -> None:
+    """She always reacts when the weather turns, and a mood always moves on once it can."""
+    monkeypatch.setattr(brain, "WEATHER_CHANCE", 100)
+    monkeypatch.setattr(brain, "MOOD_CHANGE_CHANCE", 100)
 
 
 @pytest.fixture

@@ -1,8 +1,8 @@
 """Stories, made up for whoever's listening and carried on another night.
 
 "Tell me a story" is enough. She plans one and writes it a chapter ahead of what she's telling (storywriting.py): the
-plan and the first chapter straight away, since someone's waiting, and the rest with her writing agent (Configure >
-Write alerts in her words with), which thinks first. The display they asked on, or the one in the room they named,
+plan and the first chapter straight away, since someone's waiting, and the rest with her writing agent
+(core.writing_agent), which thinks first. The display they asked on, or the one in the room they named,
 tells it paragraph by paragraph: the Lena app is asked to (hub.py) and then fetches each one here (LenaStoryView).
 They can talk to her in the middle of it, and she goes on where she was; "can there be a dragon?" rewrites what's
 still to come, and "stop" ends it.
@@ -12,7 +12,7 @@ kept for each listener (or for the ones who listen together), and the next night
 it can begin at once.
 
 At bedtime it winds down: calmer chapters, a softer voice, slower and quieter, and the lights in the room, those that
-are on and that she may touch, dimming to a glow (Configure > Stories). Whoever listens then goes quiet and still,
+are on and that she may touch, dimming to a glow. Whoever listens then goes quiet and still,
 which is what a story is for and not an empty room: until the morning in a bedroom, and for a while anywhere else, she
 counts the room as somebody asleep ([Stories.asleep_in]). Nothing is said there unasked and no light is tidied away.
 
@@ -22,7 +22,6 @@ Talking (conversation.py).
 """
 
 import asyncio
-from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
@@ -37,7 +36,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import access, brain, feeling, storywriting as writing
-from .const import CONF_STORY_LIGHTS, CONF_STORY_MINUTES, DOMAIN, EVENT_EMERGENCY
+from .const import DOMAIN, EVENT_EMERGENCY
 from .displays import display_id_of, displays
 from .hub import TargetError
 from .runtime import loaded_core
@@ -51,7 +50,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-LIGHTS = ("dim", "off", "leave")  # Configure > Stories > The lights, in the order the choice shows them
+USUAL_MINUTES = 7  # how long a story is when nobody says
 MOST_MINUTES = 30
 LEAST_MINUTES = 2
 OPENING_SECONDS = 240  # the plan and first chapter; the writer thinks first
@@ -314,9 +313,8 @@ class Stories:
     # ---- Starting ----------------------------------------------------------------------------
 
     def _minutes(self, asked: float | None) -> float:
-        """How long it is: as they asked, else as chosen in Configure."""
-        chosen = float(self.core.opt(CONF_STORY_MINUTES) or brain.DEFAULTS[CONF_STORY_MINUTES])
-        return max(LEAST_MINUTES, min(MOST_MINUTES, asked or chosen))
+        """How long it is: as they asked, else the usual."""
+        return max(LEAST_MINUTES, min(MOST_MINUTES, asked or USUAL_MINUTES))
 
     def _bedtime(self, area_id: str | None) -> bool:
         """Whether a story there now is a bedtime story, when nobody says: in a bedroom in the evening, or anywhere
@@ -491,8 +489,8 @@ class Stories:
             story = await self._opening(telling.brief, telling.before, waiting=True)
             if story is None:
                 _LOGGER.warning(
-                    "Lena couldn't think of a story: the agent that writes for her (Configure > Write alerts in her "
-                    "words with) didn't answer with one"
+                    "Lena couldn't think of a story: the agent that writes for her (Lena writing) didn't answer "
+                    "with one"
                 )
                 self.finish(telling, "failed")
                 return
@@ -810,8 +808,6 @@ class Stories:
         far = telling.told() if far is None else far
         if not telling.brief.bedtime or telling.area_id is None or far < DIM_FROM:
             return
-        if self.core.opt(CONF_STORY_LIGHTS) not in ("dim", "off"):
-            return
         if telling.lights is None:
             lights = self.core.duties.lights_on(telling.area_id)
             telling.lights = {
@@ -841,17 +837,8 @@ class Stories:
                 del telling.lights[light]
 
     async def _lights_out(self, telling: Telling) -> None:
-        """The story's told to its end: the lights at a glow, or off when that's what's chosen."""
+        """The story's told to its end: the lights at a glow."""
         await self._dim(telling, 1.0)
-        if self.core.opt(CONF_STORY_LIGHTS) != "off" or telling.lights is None or telling.deed is None:
-            return
-        await asyncio.sleep(FADE_SECONDS * 2)
-        for light in telling.lights:
-            now = self._percent(light)
-            if now is None or now > GLOW_PERCENT + BY_HAND:
-                continue
-            with suppress(Exception):  # a glow that stays on is no harm
-                await telling.deed.act("light", "turn_off", {"entity_id": light, "transition": FADE_SECONDS})
 
     # ---- What she knows of it ------------------------------------------------------------------
 

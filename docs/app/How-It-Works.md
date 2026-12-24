@@ -214,7 +214,7 @@ With the Lena integration, she can do more than answer:
 
 ### Who's talking
 
-On a display you share, Lena can know it's you by your voice, once you've turned that on in the integration (**Configure → Who's talking**) and taught her your voice: **Settings → Who's talking**, your name, then six sentences to read out somewhere quiet. Tap a name again to teach her afresh (after a cold, or when she's often unsure), or the bin to have her forget it.
+On a display you share, Lena can know it's you by your voice, once you've turned that on in the integration (**Configure → Privacy and memory → Recognize voices**) and taught her your voice: **Settings → Who's talking**, your name, then six sentences to read out somewhere quiet. Tap a name again to teach her afresh (after a cold, or when she's often unsure), or the bin to have her forget it.
 
 The display works out who it is by itself while your words are being turned into text, so she isn't slower for it, and the recording is dropped. She's the same with everyone, she doesn't guess when she isn't sure, and a voice never unlocks anything. More in [Who's talking](../home-assistant/Integration.md#whos-talking).
 
@@ -224,18 +224,18 @@ The display works out who it is by itself while your words are being turned into
 
 Under **She may speak first when someone walks in** on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in), choose every display whose room has a sensor. The motion and presence sensors in a display's room are found by themselves. The screen can stay on its photos meanwhile: waking it is its own switch. When someone comes in:
 
-- **In the morning** (from her morning time in the integration's Configure until noon), once a day: a short greeting and briefing, the weather from your own weather station, today's calendar, trash or recycling if it's today, anything that needs attention.
+- **In the morning** (from the time **She wakes up at**, in the integration's Configure → Your home, until noon), once a day: a short greeting and briefing, the weather from your own weather station, today's calendar, trash or recycling if it's today, anything that needs attention.
 - **When something at home needs attention** that she hasn't mentioned on that display yet: once.
 
 Never more than once every half hour on the same display. She writes what she'd say ahead of time, so she says it as soon as you walk in, and if you ask "what did you say?" afterwards she knows. If you've already walked on by the time she has something to say, she keeps it for the next time you come in instead of talking to an empty room.
 
-In the integration (Configure → Speaking first) she can also welcome you home, tell you to take an umbrella on a display by the door, ask how something went, or mention a habit that's late. Those are off until you tick them, and never in a bedroom at night or while **Do not disturb** is on. See [Speaking first](../home-assistant/Integration.md#speaking-first).
+With **What she brings up by herself** on **Everything** (the integration's Configure → Displays) she also welcomes you home, tells you to take an umbrella on a display by the door, asks how something went, or mentions a habit that's late. Never in a bedroom at night or while **Do not disturb** is on. See [Speaking first](../home-assistant/Integration.md#speaking-first).
 
 ## House alerts
 
 When something in your house worries her (a leak, smoke, a door left open: the sensors you chose in the Lena integration), she can tell you on your phone, and tapping the alert opens Lena listening so you can ask what's going on.
 
-- **Instant, in her words:** in Home Assistant, Lena integration → Configure → **Tell these phones when she's worried**, pick your phones (they need the Home Assistant companion app), and choose your Lena agent under **Write alerts in her words with**. Each alert is written by her, and an "all clear" replaces it when the sensor clears.
+- **Instant, in her words:** in Home Assistant, Lena integration → Configure → Worries and alerts → **Phones to tell**, pick your phones (they need the Home Assistant companion app). Each alert is written by her, and an "all clear" replaces it when the sensor clears.
 - **Backup on this phone:** Settings → Notifications → **Alerts on this device**. The app checks every 15 minutes, the shortest Android allows an app without Google's push service, so an alert can arrive up to 15 minutes late and uses the plain reason ("Leak sensor is detecting water."). Use it on phones without the companion app; on phones with both, you'd get each alert twice.
 
 ## Emergencies

@@ -2,17 +2,31 @@
   "config": {
     "step": {
       "user": {
-        "title": "Lena",
-        "description": "Adds Lena: her character, feelings, memory list and tools. With a llama.cpp server in Home Assistant, she can also set up her voice assistant for you. Afterwards, open Configure to tell her about your house.",
+        "title": "Her voice assistant",
+        "description": "Lena talks through a llama.cpp server at home. She can set up everything Home Assistant needs for it.",
         "data": {
           "set_up_assistant": "Set up Lena's voice assistant",
-          "assistant_server": "llama.cpp server",
-          "assistant_model": "Model"
+          "assistant_model": "Model",
+          "assistant_server": "llama.cpp server"
         },
         "data_description": {
-          "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), an Assist pipeline called Lena that uses it, and a second agent called Lena writing (nothing ticked, room to think) that tidies her memory and writes her alerts when no other agent is chosen for them. Running it again puts those settings back. It changes no other agent or pipeline.",
-          "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
-          "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling."
+          "set_up_assistant": "Makes a conversation agent called Lena, an Assist pipeline called Lena that uses it, and a second agent called Lena writing, which tidies her memory and writes her alerts. It changes no other agent or pipeline. You can also do this later, under Configure.",
+          "assistant_model": "The model on your llama.cpp server, at least as big as Gemma 4 12B, with tool calling and a context window of at least 32768 (LLAMA_ARG_CTX_SIZE). If it isn't in the list, type its name (its file name without .gguf).",
+          "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration."
+        }
+      },
+      "home": {
+        "title": "Who lives here",
+        "description": "The rest has good defaults, and is under Configure whenever you want it.",
+        "data": {
+          "people": "People",
+          "bedrooms": "Bedrooms",
+          "alert_phones": "Phones to tell"
+        },
+        "data_description": {
+          "people": "Coming home after a while makes her delighted; an empty house makes her restless.",
+          "bedrooms": "At night she answers softly and briefly here, and doesn't speak first.",
+          "alert_phones": "She tells these phones when something's wrong at home, and rings them in an emergency. Phones with the Home Assistant app are listed."
         }
       }
     },
@@ -30,256 +44,51 @@
       "init": {
         "title": "Lena",
         "menu_options": {
-          "lena": "Lena herself",
+          "home": "Your home",
           "displays": "Displays",
-          "display": "One display's photos and cameras"
+          "display": "One display's photos and cameras",
+          "worries": "Worries and alerts",
+          "emergencies": "Emergencies",
+          "by_herself": "What she does on her own",
+          "special_days": "Special days and shopping",
+          "privacy": "Privacy and memory",
+          "voice": "Her voice",
+          "voice_assistant": "Her voice assistant"
         },
         "menu_option_descriptions": {
-          "lena": "Who she misses, what she notices, her day and what she does by herself",
-          "displays": "What's the same on every display in the home",
-          "display": "When one room should show something else"
+          "home": "Who lives here, bedrooms, and when her day starts and ends",
+          "displays": "What's the same on every display, and what she brings up by herself",
+          "display": "When one room should show something else",
+          "worries": "What she keeps an eye on, and the phones she tells",
+          "emergencies": "Smoke, gas, a water leak, or someone calling for help",
+          "by_herself": "How much she runs the house, and what she leaves alone",
+          "special_days": "Birthdays, holidays and the shopping list",
+          "privacy": "Who may use her, voices, cameras and her memory",
+          "voice": "Sounding the way she feels",
+          "voice_assistant": "Set it up, or put it back as it should be"
         }
       },
-      "lena": {
-        "title": "Lena herself",
-        "description": "Who she misses, what she notices, her day, and who she tells when something's wrong. Her feelings' descriptions are in feelings.yaml in the integration's folder.",
+      "home": {
+        "title": "Your home",
         "data": {
-          "people": "People she misses",
-          "weather": "Weather",
-          "special_days": "Special days calendars",
-          "worries": "Things that worry her",
+          "people": "People",
+          "household": "Pets and others in the household",
+          "bedrooms": "Bedrooms",
+          "entrances": "By the door",
           "morning": "She wakes up at",
           "bedtime": "She winds down at",
-          "away_hours": "Missed after being away",
-          "empty_hours": "Lonely after the house is empty for",
-          "weather_chance": "Weather sensitivity",
-          "mood_hold_hours": "A mood lasts at least",
-          "mood_change_chance": "Chance per hour a mood moves on",
-          "moment_minutes": "Reactions fade after",
-          "alert_phones": "Tell these phones when she's worried",
-          "alert_agent": "Write alerts in her words with",
-          "alert_all_clear": "Also tell them when it's sorted",
-          "memory_tidy_days": "She tidies her memory every",
-          "memory_tidy_task": "Tidy it with",
-          "local_weather": "Your weather station"
+          "local_weather": "Your weather station",
+          "weather": "Weather"
         },
         "data_description": {
-          "people": "Coming home after a while makes her delighted; an empty house makes her restless.",
-          "weather": "Rain, storms, snow and sunshine colour her mood.",
-          "special_days": "Birthdays, anniversaries or holidays: anything on these today puts her in a good mood.",
-          "worries": "Problem sensors she frets about while they're on (leaks, smoke, a door left open), locks left unlocked or jammed, and covers such as a garage door left open. Each counts after two minutes. For locks that are only a worry when nobody's home, use Speaking first: Check these when everyone leaves instead.",
+          "people": "Coming home after a while makes her delighted; an empty house makes her restless. Empty means everyone.",
+          "household": "Anyone who isn't a person in Home Assistant, one per line, like Yuki (dog) or Mia (6). Her memories can be about them.",
+          "bedrooms": "At night (from her wind-down time to her wake-up time) she answers softly and briefly here, and doesn't speak first.",
+          "entrances": "Rooms you pass on the way out. A display there can tell you to take an umbrella in the morning.",
           "morning": "Her day starts here: her energy follows it, and the morning briefing waits until then.",
           "bedtime": "Her day ends here: she gets quieter, and at night bedrooms get soft, brief answers.",
-          "away_hours": "How long someone has to be out for her to be delighted when they're back.",
-          "empty_hours": "How long the house can be empty before she gets restless.",
-          "weather_chance": "The chance she reacts when the weather turns. 0 turns weather reactions off.",
-          "mood_hold_hours": "How long a mood holds before it can drift. Moods with a reason stick.",
-          "mood_change_chance": "Once a mood has lasted long enough.",
-          "moment_minutes": "How long a reaction, like being pleased or exasperated, lasts.",
-          "alert_phones": "Phones with the Home Assistant companion app. Tapping the alert opens the Lena app, listening.",
-          "alert_agent": "A conversation agent with nothing ticked under Control Home Assistant, such as Lena writing, which setting up her voice assistant makes (her alerts and briefings hold outside text, like calendar invitations, so an agent that can control the house isn't used). Without an AI Task in Home Assistant, it also tidies her memory. Empty: alerts send the plain reason, and an AI Task, if you have one, writes her briefings and greetings.",
-          "alert_all_clear": "A second alert when the sensor clears, replacing the first.",
-          "memory_tidy_days": "She combines lines about the same thing, makes vague ones clear and ticks off outdated ones, at bedtime, then tells you what changed (Lena: Undo memory tidy puts it back). 0 never.",
-          "memory_tidy_task": "Only if Home Assistant has an AI Task entity (its llama.cpp integration has none). Without one, the agent chosen above for alerts tidies her memory. Empty: Home Assistant's default AI Task (Settings > System > General > AI suggestions).",
-          "local_weather": "Your own weather sensors (an Ecowitt in the backyard: temperature, humidity, wind, rain). She uses them for what it's like outside right now, before any forecast service, in conversations and her morning briefing."
-        },
-        "sections": {
-          "rooms": {
-            "name": "Rooms and household",
-            "description": "Which rooms are bedrooms and which are by the door, and who else lives here.",
-            "data": {
-              "bedrooms": "Bedrooms",
-              "entrances": "By the door",
-              "household": "Also in the household"
-            },
-            "data_description": {
-              "bedrooms": "At night (from her wind-down time to her wake-up time) she answers softly and briefly here, and doesn't speak first.",
-              "entrances": "A display in one of these rooms can tell you to take an umbrella in the morning (Speaking first: Before you head out).",
-              "household": "Pets and anyone who isn't a person in Home Assistant, one per line, like Yuki (dog). Her memories can be about them."
-            }
-          },
-          "whos_talking": {
-            "name": "Who's talking",
-            "description": "Telling people apart by their voice, on displays you share. Off until you turn it on, and then only for people who taught her their voice themselves, in the Lena app (Settings → Who's talking).",
-            "data": {
-              "know_voices": "Recognize people by their voice"
-            },
-            "data_description": {
-              "know_voices": "The display works out what a voice is like by itself; only those numbers are kept, in your Home Assistant. Ask before anyone is taught, guests and children too. A voice is never proof of who someone is, so it unlocks nothing. Turning this off deletes every voice she knows."
-            }
-          },
-          "speaking_first": {
-            "name": "Speaking first",
-            "description": "What she may say without being asked when someone comes into a display's room, where the Displays page lets her speak first. Worries and the morning briefing are always among it.",
-            "data": {
-              "speak_first": "Also speak first for",
-              "speak_daily": "At most this many times a day",
-              "follow_up_listen": "Ask and listen for the answer",
-              "leave_checks": "Check these when everyone leaves"
-            },
-            "data_description": {
-              "speak_first": "Each is off until it's ticked.",
-              "speak_daily": "Worries don't count. Never twice within half an hour on the same display, never in a bedroom at night, never while Do not disturb is on.",
-              "follow_up_listen": "When she asks how something went, the display listens for the answer and she replies.",
-              "leave_checks": "Doors, windows, the garage and locks that are fine open while someone's home: when everyone's been out for 5 minutes and one is still open or unlocked, the alert phones are told."
-            }
-          },
-          "wake_word": {
-            "name": "Wake word",
-            "description": "When several displays hear her name at once.",
-            "data": {
-              "wake_one_answers": "Only one display answers",
-              "wake_window": "Listen for other displays for"
-            },
-            "data_description": {
-              "wake_one_answers": "The display that heard you most clearly (above its own room's noise) answers; the others go back to listening. A phone in your hand always answers.",
-              "wake_window": "How long to wait for the other displays' claims. Longer copes with a slow network; every answer starts this much later."
-            }
-          },
-          "routines": {
-            "name": "Routines",
-            "description": "Habits she learns from Home Assistant's history, and notices when they're late.",
-            "data": {
-              "routines": "Watch these",
-              "routine_watch_days": "Just watch for"
-            },
-            "data_description": {
-              "routines": "Things that turn on or open at about the same time most days: the coffee machine's plug, the back door for the dog's walk. What she's learned is on the Lena Routines sensor.",
-              "routine_watch_days": "After you choose something, she only learns for this long before she mentions anything."
-            }
-          },
-          "taking_over": {
-            "name": "Taking over",
-            "description": "She runs more of the house herself: the habits she sees you keep by hand every day (dimming a light at the same time, three weeks running), and the things she looks after on her own. She tells you after, or asks first.",
-            "data": {
-              "take_over": "How",
-              "duties": "What she looks after",
-              "comfort_covers": "Blinds for hot days and cold nights",
-              "pet_lamp": "Lamp for a pet home alone",
-              "thinking": "Thinking for herself",
-              "phone_asks": "Ask on your phone",
-              "never_touch": "Never touch these"
-            },
-            "data_description": {
-              "take_over": "Locks, alarms, valves, cameras, doors and gates are never taken over. What she does is on the Lena Taken over sensor; tell her \"stop doing that\" to have one back.",
-              "duties": "Each one follows How. Gentle mornings always asks first, since it's someone's bedroom. Tidying empty rooms only works in rooms with a motion, occupancy or presence sensor, and dims first as a warning. Pausing for a call needs the Phone state sensor switched on in the Home Assistant app on an Android phone.",
-              "comfort_covers": "Closed by 11 AM when today's forecast is hot (29 °C / 84 °F or more), and at sunset before a freezing night. Uses the weather entity chosen above.",
-              "pet_lamp": "Turned on at dusk when everyone's out and a pet is home (a household member under Rooms and household).",
-              "thinking": "Every half hour in the daytime and evening she looks at the lights, fans and blinds and decides whether anything's worth doing, saying or asking. As a trial she only notes her ideas on the Lena Thoughts sensor, so you can see what she'd do first. Never in bedrooms, and never locks, doors or the garage. Not when How is Off.",
-              "phone_asks": "When everyone's out and something's still on that she won't switch off by herself, she asks on the phones chosen for alerts above, with the buttons Yes and Leave it. At most four times a day, and never about locks, doors or the garage. Not when How is Off.",
-              "never_touch": "Lights, switches, fans, covers, thermostats and humidifiers she must leave to you, whatever you do with them every day."
-            }
-          },
-          "emergencies": {
-            "name": "Emergencies",
-            "description": "Smoke, gas, carbon monoxide, a water leak, or someone calling for help: she says what's wrong and where on every display at full volume, lights the way out and rings the phones chosen for alerts until someone answers. She's an extra on top of your real alarms, never a replacement, and she can't call emergency services. Try it with the action Lena: Rehearse an emergency.",
-            "data": {
-              "emergencies_on": "Take charge in an emergency",
-              "emergency_sensors": "More emergency sensors",
-              "emergency_lights": "Lights for the way out",
-              "emergency_speakers": "Speakers for the rooms without a display",
-              "emergency_valves": "Water shut-off in a leak"
-            },
-            "data_description": {
-              "emergencies_on": "She doesn't wait or ask first, and Do not disturb doesn't hold it back. Snoozing a worry doesn't either.",
-              "emergency_sensors": "The smoke, gas, carbon monoxide and water sensors under Things that worry her count already. Add others here, such as a camera that hears a smoke alarm (UniFi Protect's Smoke alarm detected). Put each one in its room (Area), so she can say where.",
-              "emergency_lights": "Turned on at full for smoke, carbon monoxide and a call for help. Empty: every light exposed to Assist, except the ones under Never touch these. Never for gas, since a switch can spark.",
-              "emergency_speakers": "They say it too, with Home Assistant's text-to-speech, at 80% volume, and go back to their volume after. Voice satellites say it without being chosen here.",
-              "emergency_valves": "The water valve she closes when a leak sensor finds water, and the only one she ever touches. A switch that runs a valve is turned off, so check that off means closed. Not with smoke or gas about: the water may be a sprinkler's. She never opens it again; that's up to you. Empty: she only tells everyone."
-            }
-          },
-          "personality": {
-            "name": "Personality",
-            "description": "Her own opinions and running jokes (memories she saved as hers), and her curiosity.",
-            "data": {
-              "hers_days": "Bring one up again after",
-              "curious": "Asks getting-to-know-you questions"
-            },
-            "data_description": {
-              "hers_days": "She has one of them in mind a day, and none comes back sooner than this.",
-              "curious": "Now and then, in a relaxed chat, she asks one short question about whoever she knows least (you, someone in the household, a pet) and remembers the answer. At most one per person every 3 days."
-            }
-          },
-          "around_the_house": {
-            "name": "Around the house",
-            "description": "Goodnight, the shopping list, the house's batteries and filters, and celebrations.",
-            "data": {
-              "goodnight": "Goodnight check",
-              "shopping_list": "Shopping list",
-              "shops": "Shops",
-              "upkeep": "Batteries and filters",
-              "celebrate_with": "Celebrate with"
-            },
-            "data_description": {
-              "goodnight": "From three hours before her bedtime, when someone says goodnight she tells them what's still open or unlocked (Speaking first: Check these when everyone leaves) and which lights are on, and offers to see to it.",
-              "shopping_list": "The to-do list she adds to when someone mentions running out of something. Expose it to Assist so her tools can add to it.",
-              "shops": "Zones for the shops you go to. When someone's phone arrives at one, it gets the list (their companion app, as a notification from Lena). Needs a shopping list.",
-              "upkeep": "She knows which batteries and filters are running low (20% for batteries, 10% for filters; phones left out), and mentions it if asked. To have her bring it up, tick Speaking first: Batteries and filters.",
-              "celebrate_with": "A script or scene to run when she first greets a birthday or holiday, such as a light colour or a song."
-            }
-          },
-          "stories": {
-            "name": "Stories",
-            "description": "\"Tell me a story\": she makes one up for whoever's listening, tells it on the display and carries on with it another night. The agent under Write alerts in her words with writes them. A story asked for in a bedroom in the evening is a bedtime story, and winds down.",
-            "data": {
-              "story_lights": "The lights during a bedtime story",
-              "story_minutes": "How long a story is"
-            },
-            "data_description": {
-              "story_lights": "Only the lights that are on in that room, can be dimmed and aren't under Never touch these. One you change yourself meanwhile stays as you set it.",
-              "story_minutes": "Unless you ask for a short or a long one."
-            }
-          },
-          "cameras": {
-            "name": "Cameras",
-            "description": "What she sees on your cameras. Both are off until you choose something. She never talks to a camera herself, and no picture is kept.",
-            "data": {
-              "seeing": "What the cameras see",
-              "look_cameras": "Cameras she may look at"
-            },
-            "data_description": {
-              "seeing": "Your camera system's person and pet detection sensors, like UniFi Protect's Person detected and Animal detected, or Frigate's Person occupancy and Dog occupancy. Put each camera in its room (Area). She knows where people and pets are, and she only speaks on her own in a room where a person is: a pet or an empty room keeps her quiet.",
-              "look_cameras": "When someone asks her to check one, a still picture from it goes to your llama-server, which says what it shows. Needs the model's vision file (mmproj) on the server. Leave out cameras in private rooms."
-            }
-          },
-          "access": {
-            "name": "Who may use Lena",
-            "description": "Admins can always use Lena's web addresses, which give out her memory, who's home and the house's photos. Choose anyone else here.",
-            "data": {
-              "access_users": "Also allow"
-            },
-            "data_description": {
-              "access_users": "Home Assistant users who aren't admins but sign in the Lena app. Leave out children's and guests' accounts."
-            }
-          },
-          "her_voice": {
-            "name": "Her voice with feeling",
-            "description": "Lena sounds the way she feels: amused, worried, sleepy, soft at night, with a laugh or a sigh now and then. It needs an expressive text-to-speech engine at home. Off while none is chosen, and her voice stays as it is.",
-            "data": {
-              "feeling_voice": "Voice with feeling",
-              "everyday_voice": "Everyday voice"
-            },
-            "data_description": {
-              "feeling_voice": "The expressive engine. Lena's displays switch to it by themselves; for a voice satellite, choose Lena Voice as the text-to-speech of its assistant. Clear it to turn this off.",
-              "everyday_voice": "The ordinary engine, such as Piper. It speaks when the expressive one doesn't start within a few seconds, is off, or doesn't know the language. Empty: the first one."
-            }
-          },
-          "voice_assistant": {
-            "name": "Her voice assistant",
-            "description": "The llama.cpp agents (Lena and Lena writing) and the Assist pipeline called Lena. Tick the box to make them, or to put their settings back.",
-            "data": {
-              "set_up_assistant": "Set up Lena's voice assistant",
-              "assistant_server": "llama.cpp server",
-              "assistant_model": "Model",
-              "quick_answers": "Answer quickly when spoken to"
-            },
-            "data_description": {
-              "set_up_assistant": "Makes a conversation agent called Lena on this llama.cpp server, with her settings (Device control and Lena ticked, her Instructions line), an Assist pipeline called Lena that uses it, and a second agent called Lena writing (nothing ticked, room to think) that tidies her memory and writes her alerts when no other agent is chosen for them. Running it again puts those settings back. It changes no other agent or pipeline.",
-              "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration. Give it a context window of at least 32768 (LLAMA_ARG_CTX_SIZE).",
-              "assistant_model": "The model's name on that server (in router mode, its file name without .gguf, such as gemma-4-12b-it-qat-q4_0), at least as big as Gemma 4 12B, with tool calling.",
-              "quick_answers": "What you say to her out loud is answered without the model thinking first, so she starts talking sooner. What you type to her, her alerts and her memory still get the thinking, and your llama.cpp server's own setting isn't changed. Turn it off if her spoken answers get worse with your model."
-            }
-          }
+          "local_weather": "Your own sensors outside (temperature, humidity, wind, rain). She uses them for what it's like out right now, before any forecast.",
+          "weather": "You have more than one weather service. This is the one she goes by."
         }
       },
       "displays": {
@@ -297,6 +106,8 @@
           "display_cameras": "Cameras displays may show",
           "display_wake_screen": "Wake the screen when someone walks in",
           "display_speak_first": "She may speak first when someone walks in",
+          "brings_up": "What she brings up by herself",
+          "follow_up_listen": "Listen for the answer after she asks",
           "display_updates": "Your Gitea address, for the app's updates"
         },
         "data_description": {
@@ -310,7 +121,9 @@
           "display_screensaver_after": "How long a wall display waits without a touch.",
           "display_cameras": "Only on displays where Show the house's cameras is on.",
           "display_wake_screen": "With the motion, occupancy and presence sensors in the display's room, and the cameras' person detection. Not in a bedroom at night.",
-          "display_speak_first": "What she brings up is under Lena herself, in Speaking first. She stays quiet in a bedroom at night, and in a room without a sensor.",
+          "display_speak_first": "She stays quiet in a bedroom at night, in a room without a sensor, and while Do not disturb is on.",
+          "brings_up": "At most six times a day, and never twice within half an hour on the same display. Worries don't count.",
+          "follow_up_listen": "When she asks how something went, the display listens for the answer and she replies.",
           "display_updates": "Its https address, ending in your account there. Leave it empty for GitHub."
         }
       },
@@ -348,6 +161,116 @@
         },
         "data_description": {
           "folder": "Immich's albums, people and tags, and the folders in My media."
+        }
+      },
+      "worries": {
+        "title": "Worries and alerts",
+        "data": {
+          "alert_phones": "Phones to tell",
+          "worries": "Things that worry her",
+          "leave_checks": "Check these when everyone leaves",
+          "routines": "Habits to watch"
+        },
+        "data_description": {
+          "alert_phones": "She tells these phones when something worries her and when it's sorted, and rings them in an emergency. With What she does on her own switched on, she may also ask on them whether to turn something off. Phones with the Home Assistant app are listed.",
+          "worries": "She worries while one of these is on, open or unlocked for two minutes. For locks and doors that are fine while someone's home, use Check these when everyone leaves instead.",
+          "leave_checks": "When everyone's been out for 5 minutes and one of these is still open or unlocked, she tells the phones. She also mentions them when you say goodnight.",
+          "routines": "Things you turn on or open at about the same time most days, like the coffee machine's plug. She learns for two weeks before she mentions that one is late."
+        }
+      },
+      "emergencies": {
+        "title": "Emergencies",
+        "description": "She says what's wrong and where on every display at full volume, lights the way out and rings your phones until someone answers. She finds the smoke, gas, carbon monoxide and water leak sensors in your home by herself. She's an extra on top of your real alarms, never a replacement, and she can't call emergency services. Try it with the action Lena: Rehearse an emergency.",
+        "data": {
+          "emergencies_on": "Take charge in an emergency",
+          "emergency_sensors": "More emergency sensors",
+          "emergency_speakers": "Speakers for rooms without a display",
+          "emergency_valves": "Water shut-off"
+        },
+        "data_description": {
+          "emergencies_on": "She doesn't wait or ask first, and Do not disturb doesn't hold it back. Snoozing a worry doesn't either.",
+          "emergency_sensors": "Sensors that only say in their name what they're for, such as a camera that hears a smoke alarm. Put each one in its room (Area), so she can say where.",
+          "emergency_speakers": "They say it too, with Home Assistant's text-to-speech, at 80% volume, and go back to their volume after. Voice satellites say it without being chosen here.",
+          "emergency_valves": "The water valve she closes when a leak sensor finds water, and the only one she ever touches. A switch that runs a valve is turned off, so check that off means closed. Not with smoke or gas about: the water may be a sprinkler's. She never opens it again; that's up to you. Empty: she only tells everyone."
+        }
+      },
+      "by_herself": {
+        "title": "What she does on her own",
+        "description": "The habits she sees you keep by hand every day, and things like closing up when everyone leaves, dimming before bed and lights for a film. Say \"stop doing that\" to have one back.",
+        "data": {
+          "take_over": "How",
+          "thinking": "Thinking for herself",
+          "never_touch": "Never touch these",
+          "never_ask": "Don't ask my phone about these",
+          "comfort_covers": "Blinds for hot days and cold nights",
+          "pet_lamp": "Lamp for a pet home alone"
+        },
+        "data_description": {
+          "take_over": "Locks, alarms, valves, cameras, doors and gates are never hers. What she does is on the Lena Taken over sensor.",
+          "thinking": "Every half hour in the daytime and evening she looks at the lights, fans and blinds and decides whether anything's worth doing, saying or asking. As a trial she only notes her ideas on the Lena Thoughts sensor, so you can see what she'd do first. Never in bedrooms, and never locks, doors or the garage. Not when How is Off.",
+          "never_touch": "She leaves these to you, whatever you do with them every day.",
+          "never_ask": "When everyone's out and something's still on, she asks on your phone whether to turn it off. Not about these. Stop asking on the notification adds one here too.",
+          "comfort_covers": "Closed by 11 AM when today's forecast is hot (29 °C / 84 °F or more), and at sunset before a freezing night.",
+          "pet_lamp": "Turned on at dusk when everyone's out and a pet is home (one listed under Your home, or seen by a camera)."
+        }
+      },
+      "special_days": {
+        "title": "Special days and shopping",
+        "data": {
+          "special_days": "Calendars",
+          "celebrate_with": "Celebrate with",
+          "shops": "Shops",
+          "shopping_list": "Shopping list"
+        },
+        "data_description": {
+          "special_days": "Birthdays, anniversaries or holidays: anything on these today puts her in a good mood.",
+          "celebrate_with": "A script or scene to run when she first greets a birthday or holiday, such as a light colour or a song.",
+          "shops": "When someone's phone arrives at one of these zones, it gets the shopping list as a notification from Lena.",
+          "shopping_list": "You have more than one to-do list. This is the one she adds to when something runs out. Expose it to Assist so she can."
+        }
+      },
+      "privacy": {
+        "title": "Privacy and memory",
+        "data": {
+          "access_users": "Who may use Lena",
+          "know_voices": "Recognize voices",
+          "seeing": "What the cameras see",
+          "look_cameras": "Cameras she may look at",
+          "curious": "Getting-to-know-you questions",
+          "tidy_memory": "Tidy her memory every week"
+        },
+        "data_description": {
+          "access_users": "Admins always can. Choose anyone else who signs in to the Lena app: it shows her memory, who's home and the house's photos. Leave out children's and guests' accounts.",
+          "know_voices": "She tells people apart on a display you share, once they've taught her their voice in the Lena app (Settings → Who's talking). Only numbers that describe a voice are kept, in your Home Assistant. Ask before anyone is taught, guests and children too. A voice never unlocks anything. Turning this off deletes every voice she knows.",
+          "seeing": "Your camera system's person and pet detection sensors, like UniFi Protect's Person detected and Animal detected, or Frigate's Person occupancy and Dog occupancy. Put each camera in its room (Area). She knows where people and pets are, and she only speaks on her own in a room where a person is: a pet or an empty room keeps her quiet.",
+          "look_cameras": "When someone asks her to check one, a still picture from it goes to your llama-server, which says what it shows. Needs the model's vision file (mmproj) on the server. Leave out cameras in private rooms. No picture is kept.",
+          "curious": "Now and then, in a relaxed chat, she asks one short question about whoever she knows least (you, someone in the household, a pet) and remembers the answer. At most one per person every 3 days.",
+          "tidy_memory": "At bedtime she combines lines about the same thing, makes vague ones clear and ticks off outdated ones, then tells you what changed. Lena: Undo memory tidy puts it back."
+        }
+      },
+      "voice": {
+        "title": "Her voice",
+        "description": "Lena sounds the way she feels: amused, worried, sleepy, soft at night, with a laugh or a sigh now and then. It needs an expressive text-to-speech engine at home. Off while none is chosen, and her voice stays as it is.",
+        "data": {
+          "feeling_voice": "Voice with feeling",
+          "everyday_voice": "Everyday voice"
+        },
+        "data_description": {
+          "feeling_voice": "The expressive engine. Lena's displays switch to it by themselves; for a voice satellite, choose Lena Voice as the text-to-speech of its assistant. Clear it to turn this off.",
+          "everyday_voice": "The ordinary engine, such as Piper. It speaks when the expressive one doesn't start within a few seconds, is off, or doesn't know the language. Empty: the one your Lena assistant uses."
+        }
+      },
+      "voice_assistant": {
+        "title": "Her voice assistant",
+        "description": "This makes a conversation agent called Lena, an Assist pipeline called Lena that uses it, and a second agent called Lena writing, which tidies her memory and writes her alerts. If they're there already, it puts their settings back. It changes no other agent or pipeline.",
+        "submit": "Set up her voice assistant",
+        "data": {
+          "assistant_model": "Model",
+          "assistant_server": "llama.cpp server"
+        },
+        "data_description": {
+          "assistant_model": "The model on your llama.cpp server, at least as big as Gemma 4 12B, with tool calling and a context window of at least 32768 (LLAMA_ARG_CTX_SIZE). If it isn't in the list, type its name (its file name without .gguf).",
+          "assistant_server": "The llama.cpp server, from Home Assistant's llama.cpp integration."
         }
       }
     },
@@ -479,7 +402,7 @@
     },
     "tidy_memory": {
       "name": "Tidy memory",
-      "description": "Lena tidies her memory now: she combines lines about the same thing, makes vague ones clear and retires (ticks off) outdated ones, using Home Assistant's AI Task. She also does this on her own; see Configure."
+      "description": "Lena tidies her memory now: she combines lines about the same thing, makes vague ones clear and retires (ticks off) outdated ones, with Lena writing, the agent her setup makes. She also does this every week by herself, unless that's off (Configure > Privacy and memory)."
     },
     "undo_memory_tidy": {
       "name": "Undo memory tidy",
@@ -495,7 +418,7 @@
         },
         "entity_id": {
           "name": "Worries",
-          "description": "Which of her worries (Configure > Things that worry her). Leave empty for the ones worrying her right now (or, with 0 minutes, every snoozed one)."
+          "description": "Which of her worries (Configure > Worries and alerts > Things that worry her). Leave empty for the ones worrying her right now (or, with 0 minutes, every snoozed one)."
         }
       }
     },
@@ -709,7 +632,7 @@
         },
         "about": {
           "name": "About",
-          "description": "A person or household member's name (Configure: Also in the household); for a nickname, the device or room."
+          "description": "A person or household member's name (Configure > Your home); for a nickname, the device or room."
         },
         "follow_up": {
           "name": "Follow up on",
@@ -773,15 +696,11 @@
     }
   },
   "selector": {
-    "speak_first": {
+    "brings_up": {
       "options": {
-        "welcome": "Welcome home",
-        "heading_out": "Before you head out (rain or snow today)",
-        "follow_up": "Asking how something went",
-        "routine": "A routine that's late",
-        "celebration": "Birthdays and holidays (Merry Christmas)",
-        "season": "The seasons (first frost, first snow, the shortest day, the clocks changing)",
-        "upkeep": "Batteries and filters running low (at most once a week)"
+        "worries": "Only what worries her",
+        "essentials": "The essentials: worries, the morning briefing, chores and what she did in the house",
+        "everything": "Everything: also welcome home, an umbrella before you leave, how something went, a late routine, birthdays, the seasons and low batteries"
       }
     },
     "take_over": {
@@ -798,19 +717,6 @@
         "off": "Off"
       }
     },
-    "duties": {
-      "options": {
-        "close_up": "Closing up when everyone leaves (lights and fans left on)",
-        "comfort": "Comfort: blinds on hot days and before freezing nights",
-        "wind_down": "Winding down: dimming bright lights before bedtime",
-        "tidy_rooms": "Tidying empty rooms: lights off after half an hour with no one",
-        "pet_lamp": "A lamp at dusk for a pet home alone",
-        "gentle_mornings": "Gentle mornings: bedroom lights brighten before you usually get up (always asks first)",
-        "mind_heat": "Minding the heat: pausing it while a window or door is open",
-        "movie_lights": "Lights for a film: dimming the room's lights when a film starts, back after",
-        "pause_for_calls": "Pausing for a call: what's playing pauses while someone home is on the phone (Android's Phone state sensor)"
-      }
-    },
     "emergency_answer": {
       "options": {
         "okay": "Okay, someone's got it",
@@ -825,13 +731,6 @@
         "carbon_monoxide": "Carbon monoxide",
         "water": "Water leak",
         "help": "Someone calling for help"
-      }
-    },
-    "story_lights": {
-      "options": {
-        "dim": "Dim them to a glow as it winds down",
-        "off": "Dim them, and turn them off at the end",
-        "leave": "Leave them as they are"
       }
     },
     "display_wake_word": {
@@ -925,7 +824,7 @@
   },
   "exceptions": {
     "no_everyday_voice": {
-      "message": "Lena has no everyday voice to speak with: add a text-to-speech engine such as Piper to Home Assistant, or choose one in Configure > Her voice with feeling."
+      "message": "Lena has no everyday voice to speak with: add a text-to-speech engine such as Piper to Home Assistant, or choose one in Configure > Her voice."
     },
     "no_sound": {
       "message": "The text-to-speech engine made no sound."
@@ -937,7 +836,7 @@
       "message": "This Home Assistant user may not snooze her worries. An admin can allow it in Lena's options (Who may use Lena)."
     },
     "not_a_worry": {
-      "message": "{entities} isn't one of her worries (Configure > Things that worry her)."
+      "message": "{entities} isn't one of her worries (Configure > Worries and alerts > Things that worry her)."
     },
     "calendar_problem": {
       "message": "{reason}"
@@ -1006,15 +905,15 @@
   "issues": {
     "alert_phone_missing": {
       "title": "Lena can't alert {phone}",
-      "description": "Lena's alerts go to {phone}, but Home Assistant has no such notify action any more (the phone was removed from the companion app, or renamed). Open Settings → Devices & services → Lena → Configure and choose the phone again under **Tell these phones when she's worried**."
+      "description": "Lena's alerts go to {phone}, but Home Assistant has no such notify action any more (the phone was removed from the companion app, or renamed). Open Settings → Devices & services → Lena → Configure → Worries and alerts and choose the phone again under **Phones to tell**."
     },
     "alert_agent_unknown": {
       "title": "Lena doesn't write with {agent}",
-      "description": "Lena's alerts and briefings are set to be written by **{agent}**, but it isn't a conversation agent she can check, so she doesn't use it. Open Settings → Devices & services → Lena → Configure and choose an agent under **Write alerts in her words with**, or clear it to use Home Assistant's AI Task."
+      "description": "Lena's alerts and briefings are set to be written by **{agent}**, but it isn't a conversation agent she can check, so she doesn't use it. Open Settings → Devices & services → Lena → Configure → Her voice assistant and set it up: that makes **Lena writing**, which writes for her instead."
     },
     "alert_agent_controls_house": {
       "title": "Lena doesn't write with {agent}",
-      "description": "Lena's alerts and briefings are set to be written by **{agent}**, but it can control Home Assistant. Those prompts hold outside text, like calendar invitations, that could steer an agent with house control, so she doesn't use it. Open Settings → Devices & services → Lena → Configure and choose an agent with nothing ticked under **Control Home Assistant** for **Write alerts in her words with**, or clear it to use Home Assistant's AI Task."
+      "description": "Lena's alerts and briefings are written by **{agent}**, but it can control Home Assistant. Those prompts hold outside text, like calendar invitations, that could steer an agent with house control, so she doesn't use it. Open Settings → Devices & services → Lena → Configure → Her voice assistant and set it up: that puts **Lena writing** back with nothing ticked under **Control Home Assistant**."
     }
   }
 }

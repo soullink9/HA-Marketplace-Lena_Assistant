@@ -1,6 +1,6 @@
 """What Lena sees on the house's cameras: who's in a room (a person, a pet), and a look at a camera when asked.
 
-Two ways, both off until chosen in Configure > Cameras, and neither ever talks to a camera itself: Home
+Two ways, both off until chosen in Configure > Privacy and memory, and neither ever talks to a camera itself: Home
 Assistant does, as it does for its own camera cards.
 
 - **Who's in the room**: the camera system's own detections. UniFi Protect's "Person detected" and "Animal
@@ -220,7 +220,7 @@ class Seeing:
 
     @property
     def sensors(self) -> list[str]:
-        """The detection sensors chosen in Configure (Cameras > What the cameras see)."""
+        """The detection sensors chosen in Configure (Privacy and memory > What the cameras see)."""
         return list(self.core.opt(CONF_SEEING) or [])
 
     @property

@@ -1,7 +1,7 @@
 """Her voice with feeling, the part that decides: how she sounds right now, and which sounds she may make.
 
-The voice itself is tts.py; it's off until an expressive text-to-speech engine is chosen (Configure → Her voice with
-feeling). Her character and her words never change with any of this, only how they sound.
+The voice itself is tts.py; it's off until an expressive text-to-speech engine is chosen (Configure → Her
+voice). Her character and her words never change with any of this, only how they sound.
 """
 
 import asyncio

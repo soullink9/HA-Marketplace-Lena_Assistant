@@ -57,6 +57,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── access.py                  who may use /api/lena/...: admins and the users chosen under Who may use Lena
 │   ├── select.py, todo.py         her dropdowns and her memory list
 │   ├── config_flow.py             adding and configuring her in the UI
+│   ├── choices.py                 what fits each option, so its list shows only that
+│   ├── migration.py               moving what an older version saved to the options there are now
 │   ├── diagnostics.py             Download diagnostics, with everything personal left out
 │   ├── translations/en.json, strings.json   every name, form text and error message (the two are the same file)
 │   ├── icons.json                 her entities' and actions' icons
@@ -154,6 +156,7 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | The version | One version for the whole project: `versionName` in `android/app/build.gradle.kts` (and a higher `versionCode`), `version` in the integration's `manifest.json`, and a section in `CHANGELOG.md`. `tools/check.py` checks they match (the list is `project_versions` in `scripts/release_notes.py`), and the release workflows check the tag against them. |
 | A setting in the app | `Settings` and `Prefs` in `Prefs.kt` (its default comes from `Defaults.kt`, written from `adjustments/defaults.env` by `tools/defaults.py`; add an entry to its `SETTINGS` for a new one), its row in `SettingsActivity.kt`, a line in that file's `findable` list (so **Search settings** finds it), and the [app guide](../app/How-It-Works.md#settings). Only for what one device needs for itself; anything else is the next row. |
 | A setting for every display | `SETTINGS` in `tools/defaults.py` (then `apply`, which writes `Defaults.kt` and `display_defaults.py`), `CONF_DISPLAY_*` in `const.py`, the Displays page in `config_flow.py` with its text in `strings.json` and `translations/en.json`, `display_settings.py` (what a display is sent, and what an older one had), `SharedSettings.kt` in the app, and [the integration](../home-assistant/Integration.md#the-same-on-every-display) |
+| An option of hers in Home Assistant | First whether it has to be one: a constant in `brain.py` will do when homes don't differ in it. Then its key in `const.py`, a default in `brain.DEFAULTS`, its page in `config_flow.py`, what its list may show in `choices.py`, its text in `strings.json` and `translations/en.json`, and [the integration](../home-assistant/Integration.md). When one goes or changes, a step in `migration.py` and a higher `MINOR_VERSION` |
 | A Home Assistant call the app makes | `HomeAssistant.kt`, and the call list in [App development](App.md) |
 | A new screen (activity) in the app | `WallDisplay.watch(this)` in its `onCreate` and `WallDisplay.touched()` in `onUserInteraction`, so the wall display keeps the screen on and its screen saver comes on there too |
 

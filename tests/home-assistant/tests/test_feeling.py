@@ -368,7 +368,10 @@ async def test_when_she_may_laugh(hass: HomeAssistant, hass_client, freezer) -> 
 async def test_configure(hass: HomeAssistant) -> None:
     """Her own voice can't be chosen as one of the two behind it."""
     _, entry = await lena(hass, Engine("Chatterbox", HERS), Engine("Piper"))
-    form = await open_page(hass, entry, "lena")
-    fields = form["data_schema"].schema["her_voice"].schema.schema
+    fields = (await open_page(hass, entry, "voice"))["data_schema"].schema
+    assert [str(key) for key in fields] == ["feeling_voice"]  # only one it could speak with when that one can't
+    listed = fields["feeling_voice"].config["include_entities"]
+    assert len(listed) == 2 and VOICE not in listed
+    hass.states.async_set("tts.google", "unknown")
+    fields = (await open_page(hass, entry, "voice"))["data_schema"].schema
     assert [str(key) for key in fields] == ["feeling_voice", "everyday_voice"]
-    assert all(field.config["exclude_entities"] == [VOICE] for field in fields.values())

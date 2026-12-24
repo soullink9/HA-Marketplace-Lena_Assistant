@@ -248,6 +248,8 @@ async def test_shopping_list_at_the_shop(hass: HomeAssistant, freezer) -> None:
 async def test_shopping_list_problem(hass: HomeAssistant, caplog) -> None:
     """A shopping list that can't be read sends nothing."""
     core = await _core(hass, shopping_list="todo.gone")
+    assert await core.around.send_list("person.alex", "Aldi") is False  # nor one that isn't there
+    hass.states.async_set("todo.gone", "2")
     assert await core.around.send_list("person.alex", "Aldi") is False
     assert "Couldn't read the shopping list" in caplog.text
 

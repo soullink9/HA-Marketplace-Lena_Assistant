@@ -19,7 +19,7 @@ from pytest_homeassistant.common import (
     async_mock_service,
 )
 
-from custom_components.lena import async_migrate_entry, briefing, duties, takeover
+from custom_components.lena import briefing, duties, takeover
 from custom_components.lena.const import EVENT_ACTED
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
@@ -498,17 +498,3 @@ async def test_pause_for_calls_away_or_two_calls(hass: HomeAssistant, freezer) -
     hass.states.async_set("sensor.pixel_phone_state", "idle")
     await hass.async_block_till_done()
     assert [c.data["entity_id"] for c in played] == ["media_player.tv"]
-
-
-async def test_new_duties_added_to_saved_choice(hass: HomeAssistant) -> None:
-    """An entry saved before lights for a film and pausing for a call has them added to what she looks after;
-    one from a newer Lena isn't loaded.
-    """
-    entry = MockConfigEntry(domain="lena", options={"duties": ["close_up"]}, version=1, minor_version=1)
-    entry.add_to_hass(hass)
-    assert await async_migrate_entry(hass, entry)
-    assert entry.options["duties"] == ["close_up", "movie_lights", "pause_for_calls"]
-    assert entry.minor_version == 2
-    newer = MockConfigEntry(domain="lena", version=2)
-    newer.add_to_hass(hass)
-    assert not await async_migrate_entry(hass, newer)

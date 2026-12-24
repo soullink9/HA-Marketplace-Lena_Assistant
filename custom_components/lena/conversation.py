@@ -3,9 +3,8 @@
 
 The Lena app sends what it hears here (/api/lena/context names it) and what's typed to her usual agent. It can
 also be picked as the conversation agent of an Assist pipeline, for a voice satellite. When her model can't answer,
-simple things are still done (simple_commands.py). It's there while
-**Configure → Her voice assistant → Answer quickly when spoken to** is on, and available while there's a llama.cpp
-agent of hers to take its settings from.
+simple things are still done (simple_commands.py). It's available while there's a llama.cpp agent of hers to take its
+settings from.
 """
 
 from functools import partial
@@ -20,7 +19,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import assistant, talking
-from .const import CONF_QUICK_ANSWERS, DOMAIN
+from .const import DOMAIN
 from .core import LenaCore
 from .entity import LenaEntity
 from .runtime import LenaConfigEntry
@@ -33,21 +32,15 @@ UNIQUE_ID = "lena_talking"
 async def async_setup_entry(
     hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Adds it while quick answers are on; switched off, it's removed rather than left behind."""
-    core = entry.runtime_data
-    if core.opt(CONF_QUICK_ANSWERS):
-        async_add_entities([LenaTalking(core)])
-        return
-    registry = er.async_get(hass)
-    if entity_id := registry.async_get_entity_id("conversation", DOMAIN, UNIQUE_ID):
-        registry.async_remove(entity_id)
+    """Adds it. It's unavailable while there's no agent of hers to take its settings from."""
+    async_add_entities([LenaTalking(entry.runtime_data)])
 
 
 @callback
 def talking_entity(hass: HomeAssistant) -> dict[str, str | None] | None:
     """For the Lena app: the entity that answers spoken questions ("agent"), and the agent of hers it answers
-    for ("for"), so an app where someone chose another agent keeps to that one. None while it's switched off or
-    has no agent of hers to take its settings from.
+    for ("for"), so an app where someone chose another agent keeps to that one. None while it
+    isn't there yet or has no agent of hers to take its settings from.
     """
     registry = er.async_get(hass)
     entity_id = registry.async_get_entity_id("conversation", DOMAIN, UNIQUE_ID)

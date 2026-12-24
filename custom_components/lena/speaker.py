@@ -1,6 +1,6 @@
 """Who's talking: the people whose voices she knows, and whose voice a display just heard.
 
-Off until it's turned on (Configure > Who's talking), and then only for people who taught her their voice
+Off until it's turned on (Configure > Privacy and memory), and then only for people who taught her their voice
 themselves in the Lena app (Settings > Who's talking). It works like this:
 
 1. The display that hears someone turns the sound into a **voiceprint** itself: a few hundred numbers that say
@@ -177,7 +177,7 @@ class Voices:
 
     @property
     def on(self) -> bool:
-        """Whether she may tell people apart by voice (Configure > Who's talking)."""
+        """Whether she may tell people apart by voice (Configure > Privacy and memory > Recognize voices)."""
         return bool(self.core.opt(CONF_VOICES))
 
     @property
@@ -316,7 +316,7 @@ class Voices:
         if not self.on:
             why = (
                 "you can learn to, but it's switched off. An admin turns it on in Home Assistant, in Lena's settings "
-                "(Configure) under Who's talking"
+                "(Configure) under Privacy and memory"
             )
         elif not self.known:
             why = f"you can, but nobody has taught you their voice yet; {TEACH}"
