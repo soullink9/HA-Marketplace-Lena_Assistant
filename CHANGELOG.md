@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026.12.24
 
-Setting up the displays takes one page in Home Assistant instead of a walk around the house, and Lena's own options there are a few short pages. The voice server's packages have their security fixes. **Update the integration and the app, and the voice server if you use it.**
+Setting up the displays takes one page in Home Assistant instead of a walk around the house, and Lena's own options there are a few short pages. Two displays in one room no longer talk over each other, and you can talk over her on another speaker too. The voice server's packages have their security fixes. **Update the integration and the app, and the voice server if you use it.**
 
 - **Set once, for every display.** **Configure → Displays** in Home Assistant now has her wake word and how sure she must be, keep listening, cutting in, her look, the screensaver and its photo album, which cameras may be shown, what happens when someone walks in, and where updates come from. Every display has a change within seconds ([The same on every display](docs/home-assistant/Integration.md#the-same-on-every-display)).
 - **A room can still differ.** Give one display its own photos or its own cameras there.
@@ -26,6 +26,7 @@ Setting up the displays takes one page in Home Assistant instead of a walk aroun
 - **Newer packages in the voice server.** PyTorch, Transformers, Diffusers, safetensors and setuptools move to versions without the problems GitHub's Dependabot reported. Nothing in the voice server let anyone outside use those: it's given only text, and loads only Resemble AI's own model at one exact version. How she sounds doesn't change.
 - **Two reports stay open for now.** Pillow has no fixed version yet, and PyTorch's last one (low, in a part she doesn't use) needs a newer NVIDIA driver than the voice server asks for today. This version needs no newer one.
 - The image is a bigger download, about 4.5 GB instead of 3.4, because PyTorch brings more of NVIDIA's libraries.
+- **Not tried on a graphics card yet,** only on a processor. If the new image gives you trouble, put `:2026.12.23.5` in place of `:latest` in your compose file and run `docker compose up -d`: the image from before works with this release too.
 - **A cheat sheet.** [Everything she can do](docs/Cheat-Sheet.md), with something to say for each, and [a guide to print](docs/One-Page-Guide.pdf) (one sheet, both sides) and leave out for the family.
 
 ### Lena's options in Home Assistant
