@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.23.5
+
+Tuning Lena to a room now says why she can't hear you over herself. **Update the app.**
+
+- **It says what gets in the way.** When **Tune her to this room** finds that she doesn't catch her name well while she's speaking, it now says the most likely reason: the display loses bits of sound, she overloads the microphone, the speaker changes her voice too much, she can't find her own voice in the microphone, or she's simply too loud. Below that are the numbers for each volume; a photo of them is enough to look into a display that can't be talked over ([what they mean](docs/development/Cutting-In.md#tuning-her-to-a-room)).
+- **She says two more sentences,** with the display's own echo removal, to see whether that does better there. The numbers show it; how she listens doesn't change.
+- This doesn't yet fix displays where she can't hear her name over herself at any volume. It's there to find out why.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.23.4)
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.23)
+
 ## 2026.12.23.4
 
 Call another room and talk with whoever is there, show her a paper and it's handled, and she still does the simple things by voice when her AI server is down. Each display can tune itself to its room, and all of them hear you better over Lena's voice. **Update the integration and the app.**

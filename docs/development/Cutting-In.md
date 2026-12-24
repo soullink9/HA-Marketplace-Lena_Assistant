@@ -60,8 +60,21 @@ What comes of it (`KnownRoom.kt`):
 
 In 11 of 14 simulated rooms the usual way of listening was as good as any; in the other three another one found about 10 more names in 100. What differed a lot from room to room was the volume from which she no longer hears her name. So that's mainly what the screen is for.
 
+**When it comes out badly** (less than 8 times in 10 at the volume she has), the screen says what most likely gets in the way, with the numbers behind it, and the same numbers go into the app's log (`RoomReport.kt`). For each volume:
+
+| Number | What it tells |
+|---|---|
+| dB louder than you | Her voice next to yours in the microphone, the louder half of each |
+| dB taken out | How much of her the filter removes, once it knows the room. A plain speaker gives 25 to 30 in simulation; much less means the speaker or the tablet's own sound processing changes her voice in ways that can't be predicted |
+| peak, and how much is flat | The loudest the microphone got. More than 0.5% of the samples right at that level means the sound is cut off there |
+| ms lost | Microphone sound that never arrived, from when each piece came in |
+| place found, moved | How often it could tell how far apart the speaker and the microphone are. That distance never moves unless sound gets lost |
+| off | How wrong Android was about it |
+
+She also says two sentences with the device's own echo removal, once as usual and once the way a call does, and the report says how loud she still is with each. Nothing is chosen by that: it only shows whether it would be better on this device.
+
 What this leaves out: someone talking over her speaks up a little, which helps, and stands somewhere else tomorrow. About ten names for each volume are also few, so the times in 10 are a rough figure.
 
 ## Checking a change
 
-`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, and when she lowers her voice. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, and that what she learned can be kept. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.
+`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, and when she lowers her voice. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, and that what she learned can be kept. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.

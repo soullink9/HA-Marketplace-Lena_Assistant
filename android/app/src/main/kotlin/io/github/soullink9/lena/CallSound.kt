@@ -34,7 +34,6 @@ class CallSound(private val c: Context, private val onPiece: (ShortArray) -> Uni
     private companion object {
         const val RATE = 16_000
         const val PIECE = JitterBuffer.PIECE
-        const val STREAM = AudioManager.STREAM_VOICE_CALL
 
         /** Louder than this (dB below full scale), someone's talking, or at least there. */
         const val VOICE_DB = -50.0
@@ -76,8 +75,8 @@ class CallSound(private val c: Context, private val onPiece: (ShortArray) -> Uni
         lastVoice = SystemClock.elapsedRealtime()
         audio.requestAudioFocus(focus) // music here stops for as long as the call lasts
         audio.mode = AudioManager.MODE_IN_COMMUNICATION
-        runCatching { aloud(true) }.onFailure { Logs.w("Call", "Couldn't choose the speaker for a call", it) }
-        runCatching { asLoudAsHer() }.onFailure { Logs.w("Call", "Couldn't set the volume for a call", it) }
+        runCatching { CallMode.aloud(audio, true) }.onFailure { Logs.w("Call", "Couldn't choose the speaker for a call", it) }
+        runCatching { volumeBefore = CallMode.asLoudAsHer(c, audio) }.onFailure { Logs.w("Call", "Couldn't set the volume for a call", it) }
         Thread({ speak() }, "Lena call speaker").start()
         Thread({ listen() }, "Lena call microphone").start()
     }
@@ -87,31 +86,11 @@ class CallSound(private val c: Context, private val onPiece: (ShortArray) -> Uni
         if (!running) return
         running = false
         runCatching {
-            volumeBefore?.let { audio.setStreamVolume(STREAM, it, 0) }
-            aloud(false)
+            volumeBefore?.let { audio.setStreamVolume(CallMode.STREAM, it, 0) }
+            CallMode.aloud(audio, false)
         }.onFailure { Logs.w("Call", "Couldn't put the sound back after a call", it) }
         audio.mode = AudioManager.MODE_NORMAL
         audio.abandonAudioFocusRequest(focus)
-    }
-
-    /** Through the loudspeaker, unless something's plugged in or connected to talk through. */
-    @Suppress("DEPRECATION") // the only way before Android 12
-    private fun aloud(on: Boolean) {
-        val worn = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-        }
-        if (Compat.choosesCallDevice) {
-            if (!on) return audio.clearCommunicationDevice()
-            if (!worn) audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let(audio::setCommunicationDevice)
-        } else audio.isSpeakerphoneOn = on && !worn
-    }
-
-    /** Calls have a volume of their own in Android, which nobody ever set on a wall display: it starts at hers. */
-    private fun asLoudAsHer() {
-        if (audio.isVolumeFixed) return
-        volumeBefore = audio.getStreamVolume(STREAM)
-        val most = audio.getStreamMaxVolume(STREAM)
-        audio.setStreamVolume(STREAM, (Loudness.level(c) * most / 100.0).roundToInt().coerceIn(audio.getStreamMinVolume(STREAM).coerceAtLeast(1), most), 0)
     }
 
     /** The other side's voice, a piece after the other, silence included, until [stop]. */
@@ -240,5 +219,49 @@ class CallSound(private val c: Context, private val onPiece: (ShortArray) -> Uni
 
     private fun noteVoice(piece: ShortArray) {
         if (RoomNoise.level(piece) > VOICE_DB) lastVoice = SystemClock.elapsedRealtime()
+    }
+}
+
+/** How a call sounds on this device; also for trying that out ([RoomActivity]). */
+object CallMode {
+    const val STREAM = AudioManager.STREAM_VOICE_CALL
+
+    /** Through the loudspeaker, unless something's plugged in or connected to talk through. */
+    @Suppress("DEPRECATION") // the only way before Android 12
+    fun aloud(audio: AudioManager, on: Boolean) {
+        val worn = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+        if (Compat.choosesCallDevice) {
+            if (!on) return audio.clearCommunicationDevice()
+            if (!worn) audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let(audio::setCommunicationDevice)
+        } else audio.isSpeakerphoneOn = on && !worn
+    }
+
+    /** Calls have a volume of their own in Android, which nobody ever set on a wall display: it starts at hers. Returns what it was. */
+    fun asLoudAsHer(c: Context, audio: AudioManager): Int? {
+        if (audio.isVolumeFixed) return null
+        val before = audio.getStreamVolume(STREAM)
+        val most = audio.getStreamMaxVolume(STREAM)
+        audio.setStreamVolume(STREAM, (Loudness.level(c) * most / 100.0).roundToInt().coerceIn(audio.getStreamMinVolume(STREAM).coerceAtLeast(1), most), 0)
+        return before
+    }
+
+    /** Runs [block] with the device set up as in a call, as loud as she is now, then leaves its sound as it was. */
+    suspend fun <T> asInCall(c: Context, block: suspend () -> T): T {
+        val audio = c.getSystemService(AudioManager::class.java)
+        var before: Int? = null
+        try {
+            audio.mode = AudioManager.MODE_IN_COMMUNICATION
+            aloud(audio, true)
+            before = asLoudAsHer(c, audio)
+            return block()
+        } finally {
+            runCatching {
+                before?.let { audio.setStreamVolume(STREAM, it, 0) }
+                aloud(audio, false)
+            }.onFailure { Logs.w("Call", "Couldn't put the sound back after trying out a call", it) }
+            audio.mode = AudioManager.MODE_NORMAL
+        }
     }
 }

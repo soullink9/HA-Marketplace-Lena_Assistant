@@ -134,7 +134,7 @@ class Played {
 }
 
 /** How far what she plays and what the microphone hears are apart, found by laying one over the other. */
-private class Delay {
+internal class Delay {
     private companion object {
         const val SIZE = 1 shl 15
         const val HEARD = 1 shl 14 // about a second of the microphone

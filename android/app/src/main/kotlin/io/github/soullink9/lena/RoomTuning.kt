@@ -51,6 +51,8 @@ object RoomTuning {
         val handed: LongArray,
         /** And which sample was coming out of the speaker, as well as Android could say; -1 when it couldn't. */
         val sounding: LongArray,
+        /** When each piece of the microphone had come in, on a clock in nanoseconds. */
+        val came: LongArray = LongArray(0),
     )
 
     /** Something that listens for her name, as [WakeEngine] does; a new one for every try. */
@@ -181,7 +183,7 @@ object RoomTuning {
     }
 
     /** Runs a [take], with [over] on top, through [filter] as if it were happening now; [out] gets each piece without her. */
-    private fun replay(take: Take, filter: EchoFilter, over: FloatArray?, out: (ShortArray, OwnVoice) -> Unit) {
+    internal fun replay(take: Take, filter: EchoFilter, over: FloatArray?, out: (ShortArray, OwnVoice) -> Unit) {
         val own = OwnVoice(filter)
         val played = Played()
         val chunk = ShortArray(CHUNK)

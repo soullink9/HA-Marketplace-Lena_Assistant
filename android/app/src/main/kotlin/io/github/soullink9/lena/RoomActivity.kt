@@ -7,10 +7,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -63,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import kotlin.math.roundToInt
 
 /**
  * Tune her to this room: she finds out how to hear someone best over her own voice, where this device hangs or stands
@@ -102,6 +105,12 @@ class RoomActivity : ComponentActivity() {
             "Thank you for being so patient with me. One more sentence like this one, and then I'll do some thinking.",
         )
 
+        /** And two more, with the device's own echo removal ([ownEchoRemoval]). */
+        private val OTHER_EARS = listOf(
+            "Two more now, and for these I'm borrowing another pair of ears, to find out whether they do any better.",
+            "And this is the very last one, spoken the way I would on a call, so I know how that sounds from in here.",
+        )
+
         fun open(c: Context) = c.startActivity(Intent(c, RoomActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
         /** Why she can't be tuned here, or null when she can. Only her own player knows exactly what she plays. */
@@ -128,7 +137,7 @@ class RoomActivity : ComponentActivity() {
         data class Names(val heard: Int, val note: String) : Step
         data class Speaking(val sentence: Int, val of: Int) : Step
         data class Working(val done: Float) : Step
-        data class Done(val found: RoomTuning.Tuned, val now: Int) : Step
+        data class Done(val found: RoomTuning.Tuned, val now: Int, val measured: List<RoomReport.Measured>, val others: String) : Step
         data class Failed(val why: String) : Step
     }
 
@@ -209,16 +218,17 @@ class RoomActivity : ComponentActivity() {
         val voice = async {
             val engine = Room.voiceEngine(c).ifBlank { ha.voices().firstOrNull()?.entityId }
                 ?: throw Problem("Home Assistant has no text-to-speech set up (Settings → Voice assistants).")
-            SENTENCES.take(2 * volumes.size).map { withContext(Dispatchers.Default) { VoiceSound.of(ha.speech(engine, it)) } }
+            (SENTENCES.take(2 * volumes.size) + OTHER_EARS).map { withContext(Dispatchers.Default) { VoiceSound.of(ha.speech(engine, it)) } }
         }
         val mic = withContext(Dispatchers.IO) { Mic.open() }
             ?: throw Problem("Couldn't open the microphone. Something else may be using it.")
         val takes = mutableListOf<RoomTuning.Take>()
         val names: List<ShortArray>
+        val sentences: List<VoiceSound>
         try {
             names = names(mic)
-            val sentences = voice.await()
-            for ((i, sound) in sentences.withIndex()) {
+            sentences = voice.await()
+            for ((i, sound) in sentences.dropLast(OTHER_EARS.size).withIndex()) {
                 step = Step.Speaking(i + 1, sentences.size)
                 takes += Loudness.atVolume(c, volumes[i / 2]) {
                     delay(150) // Android turns the volume over a moment
@@ -228,7 +238,9 @@ class RoomActivity : ComponentActivity() {
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { mic.close() }
         }
+        val others = ownEchoRemoval(sentences, now, names)
         step = Step.Working(0f)
+        val measured = withContext(Dispatchers.Default) { RoomReport.of(takes, names) }
         val found = withContext(Dispatchers.Default) {
             val here = currentCoroutineContext()
             RoomTuning.work(
@@ -244,7 +256,42 @@ class RoomActivity : ComponentActivity() {
             )
         }
         withContext(Dispatchers.IO) { KnownRoom.tuned(c, found) }
-        step = Step.Done(found, volumes.minBy { kotlin.math.abs(it - now) })
+        val here = volumes.minBy { kotlin.math.abs(it - now) }
+        if (found.heard.getValue(here) < RoomTuning.GOOD) Logs.w("Room", "At $here% she hears her name ${RoomTuning.inTen(found.heard.getValue(here))} " +
+            "while she speaks. " + measured.joinToString("; ") + ". " + others)
+        step = Step.Done(found, here, measured, others)
+    }
+
+    /**
+     * What this device's own echo removal makes of her, as she speaks now and the way a call does: how much louder than
+     * whoever said the [names] she still is, in words for the report. Many tablets only have it in calls.
+     */
+    private suspend fun ownEchoRemoval(sentences: List<VoiceSound>, now: Int, names: List<ShortArray>): String {
+        val you = names.map(RoomReport::loudness).average()
+        suspend fun left(i: Int, attributes: AudioAttributes): String {
+            step = Step.Speaking(sentences.size - OTHER_EARS.size + i + 1, sentences.size)
+            val mic = withContext(Dispatchers.IO) { Mic.open(MediaRecorder.AudioSource.VOICE_COMMUNICATION) } ?: return "couldn't listen"
+            return try {
+                delay(300)
+                val take = take(mic, now, sentences[sentences.size - OTHER_EARS.size + i], attributes)
+                val db = RoomReport.loudness(take.mic) - you
+                "${db.roundToInt()} dB louder than you"
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { mic.close() }
+            }
+        }
+        /** It's only for the report, so what goes wrong here doesn't end the tuning. */
+        suspend fun tried(block: suspend () -> String) = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.i("Room", "The device's own echo removal couldn't be tried: $e")
+            "couldn't be tried"
+        }
+        val plain = tried { left(0, speechAttributes) }
+        val call = tried { CallMode.asInCall(this) { left(1, callAttributes) } }
+        return "With the device's own echo removal: $plain; as in a call: $call"
     }
 
     /** The volumes to try: the one she has, one step louder and two quieter, within her limits. */
@@ -263,7 +310,7 @@ class RoomActivity : ComponentActivity() {
     }
 
     /** The plain microphone, as she listens while she speaks ([CutInListener]), one piece at a time. */
-    private class Mic private constructor(private val record: AudioRecord) {
+    private class Mic private constructor(private val record: AudioRecord, private val echo: AcousticEchoCanceler?) {
         private val chunk = ShortArray(OwnVoice.CHUNK)
 
         fun next(): ShortArray {
@@ -278,28 +325,31 @@ class RoomActivity : ComponentActivity() {
 
         fun close() {
             runCatching { record.stop() }
+            echo?.release()
             record.release()
             WakeListener.closed()
         }
 
         companion object {
-            /** Waits for whatever listens now to let go of it first. */
+            /** Waits for whatever listens now to let go of it first. For calls ([source]), Android takes out the echo, where it can. */
             @SuppressLint("MissingPermission") // begin() asks for it
-            fun open(): Mic? {
+            fun open(source: Int = MediaRecorder.AudioSource.VOICE_RECOGNITION): Mic? {
                 val until = System.currentTimeMillis() + 3_000
                 while (WakeListener.micsOpen > 0) if (System.currentTimeMillis() > until) return null else Thread.sleep(20)
                 val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                 val record = runCatching {
-                    AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                    AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO,
                         AudioFormat.ENCODING_PCM_16BIT, maxOf(min, OwnVoice.CHUNK * 2 * 8))
                 }.getOrNull()
                 if (record?.state != AudioRecord.STATE_INITIALIZED) {
                     record?.release()
                     return null
                 }
+                val echo = if (source == MediaRecorder.AudioSource.VOICE_COMMUNICATION && AcousticEchoCanceler.isAvailable())
+                    runCatching { AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
                 record.startRecording()
                 WakeListener.opened()
-                return Mic(record)
+                return Mic(record, echo)
             }
         }
     }
@@ -355,11 +405,14 @@ class RoomActivity : ComponentActivity() {
     }
 
     /** She says [sound], and the microphone and what was playing are kept side by side. */
-    private suspend fun take(mic: Mic, volume: Int, sound: VoiceSound): RoomTuning.Take = coroutineScope {
-        val player = VoicePlayer(speechAttributes)
+    private suspend fun take(
+        mic: Mic, volume: Int, sound: VoiceSound, attributes: AudioAttributes = speechAttributes,
+    ): RoomTuning.Take = coroutineScope {
+        val player = VoicePlayer(attributes)
         val heard = mutableListOf<ShortArray>()
         val handed = mutableListOf<Long>()
         val sounding = mutableListOf<Long>()
+        val came = mutableListOf<Long>()
         var her = FloatArray(0)
         var speaking: Job? = null
         var left = AFTER
@@ -369,6 +422,7 @@ class RoomActivity : ComponentActivity() {
                     ensureActive()
                     if (heard.size == BEFORE) speaking = this@coroutineScope.launch { player.play(sound) {} }
                     val chunk = mic.next()
+                    came += System.nanoTime()
                     val now = player.playing
                     if (now != null) {
                         val new = FloatArray((now.played.total - her.size).toInt().coerceAtLeast(0))
@@ -386,7 +440,7 @@ class RoomActivity : ComponentActivity() {
         }
         val all = ShortArray(heard.size * OwnVoice.CHUNK)
         heard.forEachIndexed { i, chunk -> chunk.copyInto(all, i * OwnVoice.CHUNK) }
-        RoomTuning.Take(volume, all, her, handed.toLongArray(), sounding.toLongArray())
+        RoomTuning.Take(volume, all, her, handed.toLongArray(), sounding.toLongArray(), came.toLongArray())
     }
 
     @Composable
@@ -421,7 +475,7 @@ class RoomActivity : ComponentActivity() {
                         (now.sentence - 1f) / now.of,
                     )
                     is Step.Working -> Progress("Working out how to hear you best…", "This takes a minute or two. You can talk again.", now.done)
-                    is Step.Done -> Result(now.found, now.now)
+                    is Step.Done -> Result(now)
                     is Step.Failed -> {
                         Text(now.why, style = MaterialTheme.typography.titleLarge)
                         Button(onClick = ::begin) { Text("Try again") }
@@ -467,7 +521,8 @@ class RoomActivity : ComponentActivity() {
 
     /** What she found, in plain words, and the volume she hears best at when that isn't the one she has. */
     @Composable
-    private fun Result(found: RoomTuning.Tuned, now: Int) {
+    private fun Result(done: Step.Done) {
+        val (found, now) = done
         val here = found.heard.getValue(now)
         val best = found.best
         val better = best != now && (best < now || here >= RoomTuning.GOOD) && found.heard.getValue(best) > here + 0.1f
@@ -497,7 +552,28 @@ class RoomActivity : ComponentActivity() {
         } else Button(onClick = { finish() }) { Text("Done") }
         if (here < RoomTuning.GOOD && !better) Text("Moving ${Tv.thisDevice(this)} away from a corner, or taking it out of a frame that covers its " +
             "speaker or microphone, can help more than any setting. Then tune her again.", style = MaterialTheme.typography.bodyMedium)
+        if (here < RoomTuning.GOOD) Why(done)
         if (found.hearsHerself && Prefs.cuttingIn(this) == CuttingIn.TALKING) Text("Cutting in by just talking doesn't work well in here: " +
             "she'd take her own voice for yours. By saying her name works better.", style = MaterialTheme.typography.bodyMedium)
+    }
+
+    /** What gets in the way here, and the numbers that say so: a photo of them is enough to look into it. */
+    @Composable
+    private fun Why(done: Step.Done) {
+        val device = Tv.thisDevice(this)
+        val at = done.measured.first { it.volume == done.now }
+        Text("What gets in the way", style = MaterialTheme.typography.titleMedium)
+        Text(
+            when (RoomReport.reason(at)) {
+                RoomReport.Reason.LOSES_SOUND -> "Bits of what the microphone hears get lost on $device, so she can't take her own voice out of it."
+                RoomReport.Reason.OVERLOADED -> "She's so loud here that she overloads the microphone. Turning the volume down should help."
+                RoomReport.Reason.NOT_FOUND -> "She can't find her own voice in what the microphone hears, so she can't take it out."
+                RoomReport.Reason.DISTORTED -> "The speaker changes her voice too much at this volume to take it out of what the microphone hears."
+                RoomReport.Reason.JUST_LOUD -> "Her voice is taken out, but she's ${at.louder} dB louder than you here, and what's left still covers you."
+            },
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text((done.measured.map { it.toString() } + done.others).joinToString("\n"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

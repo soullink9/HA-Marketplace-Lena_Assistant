@@ -3,6 +3,7 @@
 import io.github.soullink9.lena.EchoFilter
 import io.github.soullink9.lena.OwnVoice
 import io.github.soullink9.lena.Played
+import io.github.soullink9.lena.RoomReport
 import io.github.soullink9.lena.RoomTuning
 import java.util.Random
 import kotlin.math.PI
@@ -172,6 +173,31 @@ fun main() {
     broken.goOnFrom(FloatArray(5))
     broken.goOnFrom(learned.copyOf().also { it[7] = Float.NaN })
     check(broken.heardHer == 0, "a file that's cut short or broken is left alone")
+
+    // Why she isn't heard over, from the same recordings.
+    fun report(room: ARoom, change: (RoomTuning.Take) -> RoomTuning.Take = { it }) =
+        RoomReport.of(List(2) { change(room.take(sentences[it], 60)) }, listOf(NAME)).single()
+    val fine = report(ARoom(1f, 0f, 5))
+    check(fine.out >= 15 && fine.moves == 0 && fine.lost == 0 && fine.found > fine.looks / 2 && RoomReport.reason(fine) == RoomReport.Reason.JUST_LOUD,
+        "a plain speaker: she's just loud ($fine)")
+    val bent = report(ARoom(1f, 1f, 5))
+    check(RoomReport.reason(bent) == RoomReport.Reason.DISTORTED, "a speaker that distorts ($bent)")
+    val over = report(ARoom(1f, 0f, 5)) { take ->
+        val most = take.mic.maxOf { abs(it.toInt()) } / 5
+        RoomTuning.Take(take.volume, ShortArray(take.mic.size) { take.mic[it].toInt().coerceIn(-most, most).toShort() }, take.her, take.handed, take.sounding)
+    }
+    check(RoomReport.reason(over) == RoomReport.Reason.OVERLOADED, "a microphone that's overloaded ($over)")
+    // 60 ms of the microphone gone every second: the sound that comes after it is early, and comes late.
+    val holes = report(ARoom(1f, 0f, 5)) { take ->
+        val left = take.mic.filterIndexed { i, _ -> i % RATE >= RATE * 6 / 100 }.toShortArray()
+        val chunks = left.size / CHUNK
+        fun at(c: Int) = minOf((c + 1) * CHUNK * 100 / 94 / CHUNK, take.handed.size - 1)
+        RoomTuning.Take(take.volume, left.copyOf(chunks * CHUNK), take.her, LongArray(chunks) { take.handed[at(it)] }, LongArray(chunks) { take.sounding[at(it)] },
+            LongArray(chunks) { (it + 1) * 80_000_000L * 100 / 94 })
+    }
+    check(holes.lost > 200 && holes.moves > 2 && RoomReport.reason(holes) == RoomReport.Reason.LOSES_SOUND, "a tablet that loses sound ($holes)")
+    val other = report(ARoom(1f, 0f, 5)) { take -> RoomTuning.Take(take.volume, room.take(voice(6, 99), 60).mic, take.her, take.handed, take.sounding) }
+    check(RoomReport.reason(other) == RoomReport.Reason.NOT_FOUND, "a microphone she isn't in ($other)")
 
     check(RoomTuning.inTen(1f) == "every time" && RoomTuning.inTen(0.72f) == "7 times in 10" && RoomTuning.inTen(0.02f) == "hardly ever", "how often, in words")
 

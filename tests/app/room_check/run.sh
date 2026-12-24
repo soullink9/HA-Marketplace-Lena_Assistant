@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks how she's tuned to a room (RoomTuning.kt), away from Android: a made-up voice in made-up rooms, and a pretend
+# Checks how she's tuned to a room (RoomTuning.kt, RoomReport.kt), away from Android: a made-up voice in made-up rooms, and a pretend
 # wake word that knows one sound. Plain Kotlin, so it runs on any computer with kotlinc or Gradle (Gradle's own Kotlin
 # compiler, as commands_check does).
 #
@@ -10,7 +10,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/OwnVoice.kt" "$src/CutIn.kt" "$src/RoomTuning.kt" "$here/RoomCheck.kt")
+sources=("$src/OwnVoice.kt" "$src/CutIn.kt" "$src/RoomTuning.kt" "$src/RoomReport.kt" "$here/RoomCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true
