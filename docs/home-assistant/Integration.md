@@ -344,6 +344,7 @@ Hold up a school flyer, an invitation or an appointment card and say "can you ta
 - **Up to 12 dates and 25 things** from one paper. For the other side, show her that next, once you've answered about the first.
 - The paper's words are outside text: she's told never to follow them, as with any picture. What's on it waits in memory for your answer for 15 minutes; the picture is dropped at once, as always.
 
+## Speaking first
 
 A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/lena/display/briefing` when someone comes in. The answer is usually nothing. In order, it may be:
 

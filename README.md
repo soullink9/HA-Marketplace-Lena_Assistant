@@ -49,6 +49,7 @@ The other pages here cover everything else:
 | Page | What's in it |
 |---|---|
 | [Overview](docs/Overview.md) | How the pieces connect and which part does what |
+| [Cheat sheet](docs/Cheat-Sheet.md) | Everything she can do and what to say, with a [one-page guide](docs/One-Page-Guide.pdf) to print for grandma |
 | [Getting started](docs/Getting-Started.md) | Her model, Home Assistant and the app, step by step |
 | [Home Assistant installation](docs/home-assistant/Installation.md) | Installing, updating, removing, and moving from Open WebUI |
 | [The Lena integration](docs/home-assistant/Integration.md) | Her entities, actions, tools and settings, and diagnostics |

@@ -19,7 +19,8 @@ Lena's own code is licensed under the [GNU General Public License v3.0](LICENSE)
 | TensorFlow Lite Micro audio front end | Ported in `android/app/src/main/java/.../MicroFrontend.java`; original C in `tests/app/frontend_check/vendor/` | [tensorflow/tflite-micro](https://github.com/tensorflow/tflite-micro) | Apache 2.0 (also shipped in the app as `assets/wakeword/licenses/tflite-micro-LICENSE.txt`) |
 | KISS FFT (fixed point) | Ported in `MicroFrontend.java`; original C in `tests/app/frontend_check/vendor/` | [mborgerding/kissfft](https://github.com/mborgerding/kissfft) | BSD (shipped in the app as `assets/wakeword/licenses/kissfft-LICENSE.txt`) |
 | Debloat package lists and descriptions | The lists at the end of `tools/devices/wall-display-debloat.sh` | [Universal Android Debloater Next Generation](https://github.com/Universal-Debloater-Alliance/universal-android-debloater-next-generation) | GPL-3.0 |
-| Material Icons glyphs | `android/app/src/main/res/drawable/ic_glyph_*`, `ic_shortcut_*`, and the Apps and Settings icons in `android/app/src/main/assets/js/home_assistant.js` | [google/material-design-icons](https://github.com/google/material-design-icons) | Apache 2.0 |
+| Material Icons glyphs | `android/app/src/main/res/drawable/ic_glyph_*`, `ic_shortcut_*`, and the Apps and Settings icons in `android/app/src/main/assets/js/home_assistant.js`; the icons in `docs/One-Page-Guide.html` and its PDF | [google/material-design-icons](https://github.com/google/material-design-icons) | Apache 2.0 |
+| Atkinson Hyperlegible, the font of the one-page guide | The letters it uses are embedded in `docs/One-Page-Guide.pdf` | [Braille Institute](https://www.brailleinstitute.org/freefont/), as published by [Google Fonts](https://github.com/google/fonts/tree/main/ofl/atkinsonhyperlegible) | SIL Open Font License 1.1 |
 
 ## Used by the app at build time (downloaded by Gradle, not stored here)
 

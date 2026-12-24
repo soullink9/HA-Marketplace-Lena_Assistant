@@ -7,6 +7,7 @@ The voice server's packages have their security fixes. **Update the voice server
 - **Newer packages in the voice server.** PyTorch, Transformers, Diffusers, safetensors and setuptools move to versions without the problems GitHub's Dependabot reported. Nothing in the voice server let anyone outside use those: it's given only text, and loads only Resemble AI's own model at one exact version. How she sounds doesn't change.
 - **Two reports stay open for now.** Pillow has no fixed version yet, and PyTorch's last one (low, in a part she doesn't use) needs a newer NVIDIA driver than the voice server asks for today. This version needs no newer one.
 - The image is a bigger download, about 4.5 GB instead of 3.4, because PyTorch brings more of NVIDIA's libraries.
+- **A cheat sheet.** [Everything she can do](docs/Cheat-Sheet.md), with something to say for each, and a [one-page guide](docs/One-Page-Guide.pdf) to print and leave out for someone who's new to her.
 
 ### What to update
 
