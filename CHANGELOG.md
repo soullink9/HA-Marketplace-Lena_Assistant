@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Her memory is managed in Home Assistant only
+
+- **Her memory is in Home Assistant.** **What she remembers** and **Optimize memory** are gone from the app. The **Lena Memory** list under **To-do lists** does the same and more: add, change, delete, reorder, tick off, and set the day she comes back to something. **Lena: Tidy memory** and **Lena: Undo memory tidy** are under **Developer tools → Actions**. Telling her to remember or forget something works as before ([Memory](docs/home-assistant/Memory.md)).
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.24)
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
+
 ## 2026.12.24
 
 Setting up the displays takes one page in Home Assistant instead of a walk around the house, and Lena's own options there are a few short pages. Two displays in one room no longer talk over each other, and you can talk over her on another speaker too. The voice server's packages have their security fixes. **Update the integration and the app, and the voice server if you use it.**

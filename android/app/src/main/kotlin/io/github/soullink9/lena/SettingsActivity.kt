@@ -7,7 +7,6 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Videocam
 import android.Manifest
 import android.app.StatusBarManager
@@ -64,7 +63,6 @@ import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Speaker
-import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.Bolt
@@ -400,9 +398,6 @@ class SettingsActivity : ComponentActivity() {
             }
             Item(Icons.Outlined.Home, "Set in Home Assistant", if (house) shared else "Needs Home Assistant") {
                 open(if (house) Page.SHARED else Page.HOME_ASSISTANT)
-            }
-            Item(Icons.Outlined.Psychology, "What she remembers", if (house) "Fix, forget or add a memory" else "Needs Home Assistant") {
-                if (house) startActivity(Intent(this@SettingsActivity, MemoryActivity::class.java)) else open(Page.HOME_ASSISTANT)
             }
             Item(Icons.Outlined.RecordVoiceOver, "Who's talking", if (house) "Teach her your voice, or have it forgotten" else "Needs Home Assistant") {
                 if (house) startActivity(Intent(this@SettingsActivity, VoicesActivity::class.java)) else open(Page.HOME_ASSISTANT)
@@ -872,66 +867,6 @@ class SettingsActivity : ComponentActivity() {
                 resetting = true
             }
         }
-        OptimizeMemory()
-    }
-
-    /**
-     * Optimize memory: runs Lena's memory tidy now (combining, clarifying and retiring lines, as she does by
-     * herself every week), to try it or to run it early, and shows what changed, with Undo.
-     */
-    @Composable
-    private fun OptimizeMemory() {
-        val ha = remember { HomeAssistant.from(this) } ?: return
-        val scope = rememberCoroutineScope()
-        var working by remember { mutableStateOf(false) }
-        var result by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // what happened, and whether Undo applies
-        result?.let { (text, canUndo) ->
-            AlertDialog(
-                onDismissRequest = { result = null },
-                title = { Text("Her memory") },
-                text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
-                confirmButton = { TextButton(onClick = { result = null }) { Text("OK") } },
-                dismissButton = if (!canUndo) null else {
-                    {
-                        TextButton(onClick = {
-                            result = null
-                            scope.launch {
-                                result = try {
-                                    ha.undoMemoryTidy()
-                                    "Back as it was before the tidy." to false
-                                } catch (e: HaHttpException) {
-                                    (e.detail ?: "Couldn't undo it.") to false
-                                } catch (e: Exception) {
-                                    "Couldn't reach Home Assistant." to false
-                                }
-                            }
-                        }) { Text("Undo") }
-                    }
-                },
-            )
-        }
-        Group {
-            Item(Icons.Outlined.AutoFixHigh, "Optimize memory",
-                if (working) "Optimizing… her model can take a minute" else "Tidy her memory now instead of waiting for her weekly tidy") {
-                if (working) return@Item
-                working = true
-                scope.launch {
-                    result = try {
-                        val (changed, summary) = ha.tidyMemory()
-                        (if (changed) "She tidied her memory:\n\n$summary" else summary) to changed
-                    } catch (e: HaHttpException) {
-                        (e.detail ?: if (e.code == 400) "She couldn't tidy it this time." else
-                            "Home Assistant doesn't know this yet: update the Lena integration.") to false
-                    } catch (e: Exception) {
-                        "Couldn't reach Home Assistant." to false
-                    } finally {
-                        working = false
-                    }
-                }
-            }
-        }
-        Footnote("Optimize memory asks her model (Home Assistant's AI Task) to combine lines about the same thing, make vague ones " +
-            "clear and tick off outdated ones. You'll see exactly what changed, and Undo puts it back.")
     }
 
     /** Whether the Return to defaults question is showing. */
@@ -1082,9 +1017,6 @@ class SettingsActivity : ComponentActivity() {
             Findable("Calls between rooms", "call intercom talk room ring", Page.MAIN, Area.HERE).takeIf { Calls.possible(this) },
             Findable("Show the house's cameras", "camera cameras security unifi protect doorbell cctv video live camera mode", Page.MAIN, Area.HERE),
             Findable("Cameras", "which cameras security unifi protect doorbell choose", Page.SHARED),
-            Findable("What she remembers", "memory memories remember forget facts notes", null, Area.HOME) {
-                startActivity(Intent(this, MemoryActivity::class.java))
-            },
             Findable("Who's talking", "voice voices recognize recognise know people person family speaker teach learn forget voiceprint", null, Area.HOME) {
                 startActivity(Intent(this, VoicesActivity::class.java))
             },
@@ -1328,7 +1260,7 @@ class SettingsActivity : ComponentActivity() {
         var tokenSaved by remember { mutableStateOf(Secrets.has(this, Secrets.HA_TOKEN)) }
         var check by remember { mutableStateOf<String?>(null) }
         // Signing in from a phone (no typing on a TV) is Set up from your phone, the first item in Settings.
-        Footnote("Optional. With the Lena integration in your Home Assistant, the app shows how she feels and lets you see and edit her memory.")
+        Footnote("Optional. With the Lena integration in your Home Assistant, the app shows how she feels.")
         Group {
             FieldItem {
                 val bad = s.haServer.isNotBlank() && Prefs.normalize(s.haServer) == null

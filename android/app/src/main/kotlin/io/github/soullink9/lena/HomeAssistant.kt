@@ -41,9 +41,6 @@ data class SnoozedWorry(val entityId: String, val name: String, val until: Long)
 /** How she feels, the weather and the worries snoozed for now, together, for the display. */
 data class HouseNow(val feelings: Feelings?, val weather: Weather?, val snoozed: List<SnoozedWorry> = emptyList())
 
-/** One item on her shared memory list. */
-data class HouseMemory(val uid: String, val text: String)
-
 /** Assist's answer, and the conversation it belongs to (sent back with the next question, to continue it). */
 data class AssistReply(val speech: String, val conversationId: String?)
 
@@ -402,17 +399,6 @@ class HomeAssistant(
     )
 
     /**
-     * Asks Lena to tidy her memory now (lena.tidy_memory): returns whether anything changed and what. Her
-     * model takes a while, hence the long wait. Throws [HaHttpException] with her reason when she can't
-     * (no AI Task set up, an answer she couldn't use).
-     */
-    suspend fun tidyMemory(): Pair<Boolean, String> {
-        val r = JSONObject(call("POST", "/api/services/lena/tidy_memory?return_response", JSONObject(), readTimeoutMs = 300_000))
-        val answer = r.optJSONObject("service_response") ?: JSONObject()
-        return answer.optBoolean("changed") to answer.optString("summary")
-    }
-
-    /**
      * Snoozes what's worrying her right now for [minutes] (lena.snooze_worries): while snoozed, a door left
      * open or unlocked doesn't worry her, so the banner goes, on every display, and the bar shows it counting
      * down instead. When the time is up and it's still open, she's worried again. 0 minutes with an [entityId]
@@ -422,11 +408,6 @@ class HomeAssistant(
         call("POST", "/api/services/lena/snooze_worries", JSONObject().put("minutes", minutes).apply {
             if (entityId != null) put("entity_id", entityId)
         })
-    }
-
-    /** Puts her memory back as it was before her last tidy (lena.undo_memory_tidy). */
-    suspend fun undoMemoryTidy() {
-        call("POST", "/api/services/lena/undo_memory_tidy", JSONObject())
     }
 
     /**
@@ -826,38 +807,6 @@ class HomeAssistant(
         JSONObject(call("GET", "/api/states/${enc(entityId)}")).optString("state")
     } catch (e: IOException) {
         if (e.message == "HTTP 404") null else throw e
-    }
-
-    /**
-     * Calls one of Home Assistant's to-do actions on her memory list, asking for the response when reading
-     * it.
-     */
-    private suspend fun todo(service: String, list: String, data: JSONObject = JSONObject(), response: Boolean = false): String =
-        call("POST", "/api/services/todo/$service" + if (response) "?return_response" else "", data.put("entity_id", list))
-
-    /** The open items on her memory list, newest last, as Home Assistant keeps them. */
-    suspend fun memories(list: String): List<HouseMemory> {
-        val r = JSONObject(todo("get_items", list, JSONObject().put("status", "needs_action"), response = true))
-        val items = r.optJSONObject("service_response")?.optJSONObject(list)?.optJSONArray("items") ?: JSONArray()
-        return List(items.length()) { i ->
-            val o = items.getJSONObject(i)
-            HouseMemory(o.optString("uid").ifBlank { o.optString("summary") }, o.optString("summary"))
-        }.filter { it.text.isNotBlank() }
-    }
-
-    /** Adds a fact to her shared memory. */
-    suspend fun addMemory(list: String, text: String) {
-        todo("add_item", list, JSONObject().put("item", text))
-    }
-
-    /** Changes a fact's text, keeping its place in the list. */
-    suspend fun updateMemory(list: String, m: HouseMemory, text: String) {
-        todo("update_item", list, JSONObject().put("item", m.uid).put("rename", text))
-    }
-
-    /** Removes a fact from her shared memory. */
-    suspend fun removeMemory(list: String, m: HouseMemory) {
-        todo("remove_item", list, JSONObject().put("item", m.uid))
     }
 }
 

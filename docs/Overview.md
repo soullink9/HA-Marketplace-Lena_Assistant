@@ -37,7 +37,7 @@ More: [Her personality](personality/Personality.md) and [Her feelings](personali
 
 ## One memory
 
-Her memory is one Home Assistant to-do list, **Lena Memory** (`todo.lena_memory`), shared everywhere: the integration adds it to every request, and her tools save, correct and forget. The app's **Her memory** screen shows and edits the same list. See [Memory](home-assistant/Memory.md).
+Her memory is one Home Assistant to-do list, **Lena Memory** (`todo.lena_memory`), shared everywhere: the integration adds it to every request, and her tools save, correct and forget. You see and edit it there, under **To-do lists**. See [Memory](home-assistant/Memory.md).
 
 ## One context size
 

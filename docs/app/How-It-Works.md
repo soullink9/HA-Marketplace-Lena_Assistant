@@ -13,7 +13,7 @@ There's no chat screen. You talk to her in the **Ask sheet**: the assistant gest
 - **One conversation at a time:** talking to her continues the ongoing Assist conversation, so she knows what was just said; **New conversation** in the sheet starts another. Home Assistant forgets a conversation a few minutes after the last message, and then the next one simply starts fresh.
 - **Her voice is Home Assistant's:** by default the sheet records you and sends the recording to Home Assistant's speech-to-text (Whisper, say), and plays her answer in Home Assistant's text-to-speech voice (Piper, say), so she sounds the same on the wall and on your phone. Both are the ones of your **Lena** assistant there (Settings → Voice assistants), so that's where you change them. On a phone or a TV, **Hearing you** can be the device's own recognizer instead.
 - **Words only:** Assist takes no photos. It can switch things in your home, so from the lock screen the sheet waits until you unlock, unless **On the lock screen** is on, and then it starts a fresh, private conversation.
-- **Her memory:** Settings → **What she remembers** shows what she remembers, from the Lena integration, to fix, forget or add to.
+- **Her memory** is a to-do list in Home Assistant, **Lena Memory**. Look at it and change it there ([Memory](../home-assistant/Memory.md)), or just tell her what to remember or forget.
 
 **Away from the wall** there's a small screen for [your watch](Watch.md), and [your car's voice button](In-the-Car.md). What you were talking about comes along.
 
@@ -29,7 +29,7 @@ What's left in the app is what belongs to one device. A setting with several cho
 |---|---|
 | **Connections** | **Set up from your phone**, **Home Assistant** (address, token, test, this display's room) and **Refresh all connections** (checks Home Assistant, and reloads your dashboards when you go back to them). Under Home Assistant, how it answered its last check: working, and when, or what went wrong. |
 | **On this tablet** (or phone, or TV) | **Listen for her name**, **Where she speaks**, **Hearing you** (phones and TVs), **Show her things**, **Calls between rooms**, **Show the house's cameras**, **Alarm volume**, **Alarms and timers** and **Tune her to this room**. |
-| **The same everywhere** | **Set in Home Assistant** (what's set there, to look at), **What she remembers** (her memory) and **Who's talking** (the people whose voices she knows). |
+| **The same everywhere** | **Set in Home Assistant** (what's set there, to look at) and **Who's talking** (the people whose voices she knows). |
 | **Your phone** (or tablet) | Not on a wall display or a TV, unless something in it is still in use there: **On the lock screen**, **Your car** ([in the car](In-the-Car.md)), **Notifications** (house alerts), **Widgets and tile**, **Quick prompts** and **Scheduled prompts**. |
 | **In Android's settings** | **Make it this device's home screen** ↗ (dashboard mode), **Make it this device's screensaver** ↗ (Android's screen saver while charging) and **Make Lena your digital assistant** ↗. |
 | **About** | The **software version**. Tap it for **Development**, a page with no row of its own: **Updates**, **Logs** and **Return to defaults**. |

@@ -2,7 +2,7 @@
 
 [← Back to README](../../README.md)
 
-*Last changed December 23, 2026.*
+*Last changed December 24, 2026.*
 
 This is the privacy policy of the Lena app for Android phones, tablets, TVs and watches (`io.github.soullink9.lena`), published by soullink9 on [GitHub](https://github.com/soullink9/HA-Marketplace-Lena_Assistant). Lena is a voice assistant for your own Home Assistant. [Privacy and Security](Privacy-and-Security.md) explains the same things in more technical detail.
 
@@ -23,7 +23,7 @@ This is the privacy policy of the Lena app for Android phones, tablets, TVs and 
 | **What a voice is like** (a voiceprint: numbers, not a recording), only once your household has turned on **Who's talking** and someone has taught Lena their voice | To know who's talking on a display you share | Worked out on the device from what you ask her, and sent only to your Home Assistant, which compares it with the voices it was taught. Only the voices people taught her are kept, until they're forgotten there. The recording is dropped. |
 | **Your Home Assistant's address and access token** | To connect to it | Kept on the device, the token encrypted. Sent only to your Home Assistant. |
 | **A picture of what you show her**, from the device's own camera, only when you ask her something she needs to see | To answer you | Your Home Assistant, which has the AI model you run there look at it. One picture each time, after a countdown on the screen. The app doesn't save it, and leaves out the place, time and device a camera app would write into it. If it's a paper with dates or things to bring, your Home Assistant adds them to your calendar and shopping list only after you've said yes. |
-| **Camera pictures, photos, dashboards and her memory list** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
+| **Camera pictures, photos and dashboards** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
 | **Which paired device is your car**, only if you choose one | To answer its voice button, and to keep it short while you drive | The device's name and address are kept on the phone. Your Home Assistant is told only that you're talking from a car. |
 | **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
 | **A reply you report**, with what you asked | So something offensive or harmful she said can be fixed | GitHub, once you've looked it over and tapped **Continue to GitHub**. It's posted as a public issue only if you submit it there, with your own GitHub account. |
@@ -51,7 +51,7 @@ The app never asks for your location, contacts or files.
 
 ## Keeping and deleting
 
-Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there, or in the app under **What she remembers** and **Who's talking**. We hold nothing about you beyond any issue you've posted on GitHub, which you can edit there, or ask us to delete.
+Everything the app keeps is in its private storage, isn't in Android's backups, and is deleted when you uninstall it or clear its data in Android's settings. What your Home Assistant keeps (her memory, for example) you delete there; the voices she knows you can also delete in the app, under **Who's talking**. We hold nothing about you beyond any issue you've posted on GitHub, which you can edit there, or ask us to delete.
 
 ## Security
 

@@ -35,7 +35,7 @@ Away from home, the phone needs a route to Home Assistant (VPN or Tailscale). Le
 
 - **Settings → Home Assistant → Test connection.** "Connected, but the Lena integration isn't set up" means the app reached Home Assistant but the [integration](../home-assistant/Installation.md) hasn't been added there yet.
 - If the test fails, check the address is the `https://` one you use from your phone, and that the token hasn't been revoked. Paste a new one to replace it.
-- **What she remembers** reads `todo.lena_memory`. If you renamed that entity in Home Assistant, rename it back.
+- **Her memory** isn't in the app: it's the **Lena Memory** list under **To-do lists** in Home Assistant ([Memory](../home-assistant/Memory.md)).
 
 ## The wall display shows Home Assistant's login page
 

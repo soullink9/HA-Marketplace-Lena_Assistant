@@ -12,7 +12,7 @@ Links to other sites open in your normal browser, not in Lena, so those sites ne
 
 ## Home Assistant
 
-Lena uses a long-lived access token you create in Home Assistant (or that **Sign in with Home Assistant** makes for you) to talk to her voice assistant (Assist, speech-to-text and text-to-speech), read her feelings and the weather from the Lena integration, check for house alerts if you turn them on, read her shared memory list and change it when you edit it, and show your dashboards.
+Lena uses a long-lived access token you create in Home Assistant (or that **Sign in with Home Assistant** makes for you) to talk to her voice assistant (Assist, speech-to-text and text-to-speech), read her feelings and the weather from the Lena integration, check for house alerts if you turn them on, and show your dashboards.
 
 - The token is encrypted with a key kept in the phone's keystore, which can't be copied off the phone, and is sent only to the Home Assistant address you entered (HTTPS only).
 - Lena never shows the saved token again. Paste a new one to replace it, or remove it with the bin icon.

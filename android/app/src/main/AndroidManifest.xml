@@ -198,11 +198,6 @@
             android:launchMode="singleTask"
             android:theme="@style/Lena.Watch" />
 
-        <activity
-            android:name=".MemoryActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
         <!-- Who's talking: the people whose voices Lena knows. -->
         <activity
             android:name=".VoicesActivity"

@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  * In dashboard mode (Lena's wall display is this device's home screen, see
  * [DashboardActivity.isHomeScreen]) every screen keeps the display on, so it never goes dark. After
  * the home's Screensaver after ([Prefs.dimSeconds]) without a touch, on whichever screen is
- * showing (Memory, Settings, Logs), the dashboard comes forward with its screensaver
+ * showing (Settings, Logs), the dashboard comes forward with its screensaver
  * on, and a touch on the screensaver shows the dashboard.
  *
  * One clock is shared by every screen, so moving from one to another doesn't start the wait again.

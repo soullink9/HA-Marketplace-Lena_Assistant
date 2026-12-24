@@ -156,9 +156,6 @@ data class Settings(
     val schedules: List<Schedule> = emptyList(),
 )
 
-/** Her memory to-do list, created by the Lena integration in Home Assistant. */
-const val DEFAULT_MEMORY_LIST = "todo.lena_memory"
-
 /** Lena's settings, stored privately on the phone (and kept out of backups). */
 object Prefs {
 

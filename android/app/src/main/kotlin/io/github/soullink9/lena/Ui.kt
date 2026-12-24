@@ -44,9 +44,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 
 // Lena's look: rows in rounded groups with a thin gap between them, like a phone's own
-// settings. Settings, Memory and knowledge and the drawer all use these.
+// settings. Settings, Logs and the other pages all use these.
 
 /** A row's background. [container] defaults to the page's raised surface. */
 @Composable
@@ -146,6 +158,47 @@ fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
 fun SectionTitle(title: String, modifier: Modifier = Modifier) {
     Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(start = 20.dp, top = 4.dp).semantics { heading() })
+}
+
+/**
+ * The rounded, filled search box used in Logs and Settings.
+ *
+ * On a TV the remote's arrows move focus onto the box on their way down the screen, and a text field that
+ * gets focus opens the keyboard at once, covering the screen; Settings has its search box at the top, so
+ * the keyboard came up every time. So on a TV the box stays read-only (no keyboard) while it only has
+ * focus, and OK on the remote turns typing on: Compose's text field starts typing, and opens the keyboard,
+ * as soon as a focused field stops being read-only. Moving off the box turns typing off again. On a phone
+ * or tablet it's an ordinary text field.
+ */
+@Composable
+fun SearchField(value: String, placeholder: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    val tv = Tv.isTv(LocalContext.current)
+    var typing by remember { mutableStateOf(false) } // TV only: OK was pressed on the box
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+        trailingIcon = { if (value.isNotEmpty()) IconButton(onClick = { onChange("") }) { Icon(Icons.Outlined.Close, "Clear") } },
+        readOnly = tv && !typing,
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { if (tv && typing && !it.isFocused && !it.hasFocus) typing = false }
+            .onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (!tv || typing || !ok) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) typing = true
+                true
+            },
+    )
 }
 
 /** A short explanation between groups. */

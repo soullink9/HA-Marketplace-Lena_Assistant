@@ -49,7 +49,6 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Connections.kt` | Keeping Home Assistant ready: tries a dropped connection again once the network is back (`retrying`, used by `HomeAssistant.kt`), checks it before asking (`ensure`), and checks it every few minutes on the wall display, and at once when the network comes back (`keepAlive`, `watchNetwork`). What each check found (`state`) is shown in Settings and the wall display's bar. |
 | `Retry.kt` | Which failed requests are tried again and how long to wait (never a POST that may have reached the server), whether a question that got no reply may still be answered, and how often to look at an answer being written; the exceptions for refusals (a 403 says how to lift a Home Assistant ban). Plain Kotlin, checked by `tests/app/connection_check`. |
 | `WallDisplay.kt` | The wall display on every screen: in dashboard mode each screen keeps the display on and, after **Screensaver after** without a touch (one clock for all screens), brings up the dashboard's screen saver. Every screen calls `WallDisplay.watch` in `onCreate` and `WallDisplay.touched` from `onUserInteraction`; a new screen needs both. `touched` also says that someone used this display, which Home Assistant goes by when a room has two (`rooms.py`); `waitAgain` only starts the wait again. |
-| `MemoryActivity.kt` | What she remembers (in Settings): her shared memory list from the Lena integration, to fix, forget or add to. |
 | `Background.kt` | Notifications, the scheduled-prompt worker (asking her agent), schedule alarms, boot handling and quick prompt shortcuts. |
 | `Alerts.kt` | This phone's own 15-minute check for her worries. |
 | `Updates.kt` | Updating from GitHub releases (or your Gitea's): checking, downloading, verifying and installing. |
@@ -127,8 +126,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `POST /api/tts_get_url`, then the file it names | Her voice through Home Assistant, played on the device, or on a speaker while the device takes it out of its microphone |
 | `POST /api/services/media_player/play_media`, `media_stop`, `volume_mute`, `volume_set` | Speaking through a Home Assistant speaker, stopping her there, and its volume |
 | `POST /api/lena/display`, `/display/sync`, `/display/wake`, `/display/briefing` | This display: registering, its room, what her tools asked of it, One display answers, Speaking first |
-| `POST /api/services/lena/cancel_timer`, `pause_timer`, `resume_timer`, `tidy_memory`, `undo_memory_tidy`, `snooze_worries`, `answer_emergency` | Cancelling, pausing or resuming a Home Assistant timer from the display; tidying her memory from Settings; the worried banner's Snooze; an answer during an emergency |
-| `POST /api/services/todo/get_items?return_response`, `add_item`, `update_item`, `remove_item` | Her shared memory list, `todo.lena_memory` |
+| `POST /api/services/lena/cancel_timer`, `pause_timer`, `resume_timer`, `snooze_worries`, `answer_emergency` | Cancelling, pausing or resuming a Home Assistant timer from the display; the worried banner's Snooze; an answer during an emergency |
 | `POST /api/lena/show`, then `/api/lena/show/{look}` | While a question is open: whether she wants to see something, held open until she does; then the picture, or why there's none |
 | `POST /api/lena/cut_in` | Someone cut in on her answer, and how much of it they'd heard |
 | `GET /api/lena/media`, `?photos=1` | Picking the slideshow's album, and its photos |
