@@ -1,6 +1,6 @@
 package io.github.soullink9.lena
 
-/** What counts as motion for camera mode's spotlight (Settings → Cameras → What counts as motion). */
+/** What counts as motion for camera mode's spotlight (Defaults.CAMERA_MOTION, adjustments/defaults.env). */
 enum class MotionKind(val label: String) {
     PEOPLE_VEHICLES_DOORBELL("People, vehicles and the doorbell"),
     ANY("Any motion"),
@@ -78,18 +78,15 @@ object CameraFinder {
     }
 
     /**
-     * The entities whose changes put [camera] in the spotlight, for [kind]; [chosen] is the one picked by hand
-     * in Settings ("" for none, null to use these). People and vehicles fall back to plain motion for a
-     * camera that can't tell them apart.
+     * The entities whose changes put [camera] in the spotlight, for [kind]. People and vehicles fall back to plain
+     * motion for a camera that can't tell them apart.
      */
-    fun triggers(camera: FoundCamera, kind: MotionKind, chosen: String?): List<String> {
-        if (chosen != null) return if (chosen.isBlank()) emptyList() else listOf(chosen)
-        return when (kind) {
+    fun triggers(camera: FoundCamera, kind: MotionKind): List<String> =
+        when (kind) {
             MotionKind.ANY -> camera.motion + camera.detected + camera.doorbell
             MotionKind.PEOPLE_VEHICLES_DOORBELL -> (camera.detected.ifEmpty { camera.motion }) + camera.doorbell
             MotionKind.DOORBELL -> camera.doorbell
         }.distinct()
-    }
 
     /** Whether a new state means motion: on for a sensor; any new state for an event entity, which is a moment. */
     fun isMotion(entityId: String, state: String): Boolean =

@@ -59,7 +59,7 @@ STILL_HERE_SECONDS = 10
 MOTION_TRUSTED_SECONDS = 15
 # The room's own sensors that say someone's there, for rooms without a camera's person detection.
 ROOM_CLASSES = ("occupancy", "presence", "motion")
-# What a sensor says when someone's there (the app takes the same ones for its Speaking first sensor).
+# What a sensor says when someone's there (the app takes the same ones).
 PRESENT_STATES = {"on", "home", "detected", "occupied"}
 # Sensors still settling after Lena starts (Home Assistant starting): their changes aren't detections.
 STARTUP_SECONDS = 30
@@ -283,6 +283,14 @@ class Seeing:
             if area_of(self.hass, state.entity_id) == area_id:
                 out.append(state.entity_id)
         return out
+
+    def arrival_sensors(self, area_id: str | None) -> list[str]:
+        """The sensors in a room that turn on when someone comes in, for the displays there: the cameras' person
+        detections chosen in Configure, then the room's own occupancy, presence and motion sensors.
+        """
+        if not area_id:
+            return []
+        return self._sensors_in(area_id, PERSON) + sorted(self._room_sensors(area_id))
 
     def someone_in(self, area_id: str | None) -> bool | None:
         """Whether a person is in the room now, for anything she'd say there on her own. The room's camera

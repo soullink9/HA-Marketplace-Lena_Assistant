@@ -6,7 +6,7 @@ package io.github.soullink9.lena
  * you. This file is the part that decides, in plain Kotlin, checked by tests/app/presence_check.
  */
 
-/** What makes her stop and listen while she's talking (Settings → How she looks and sounds → Cutting in). */
+/** What makes her stop and listen while she's talking (Cutting in, the same on every display: [SharedSettings]). */
 enum class CuttingIn {
     /** Her name, with the wake word on. Also while she's still thinking. */
     NAME,

@@ -1,7 +1,7 @@
 """Speaking first: what Lena says without being asked, when someone comes into a room with one of her displays.
 
-The display watches its own motion sensor (chosen in the app) and asks here (POST
-/api/lena/display/briefing) whenever someone comes in. The answer is usually nothing. It's something, in
+The display watches its room's motion and presence sensors (display_settings.py finds them) and asks here (POST
+/api/lena/display/briefing) whenever one says someone came in. The answer is usually nothing. It's something, in
 this order, the first that applies:
 
 - When she's worried about something at home that she hasn't mentioned on that display yet: once.
@@ -66,7 +66,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import access, brain, chores, history
-from .const import CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
+from .const import CONF_DISPLAY_SPEAK_FIRST, CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, CONF_SPEAK_DAILY, DOMAIN
+from .display_settings import OFF
 from .displays import display_id_of, displays
 from .hub import OFFLINE_SECONDS
 from .replies import as_dict, as_list, as_str
@@ -90,7 +91,7 @@ TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins"
 # ahead is said only while it's still about the same thing (Plan.key); a few go stale with the clock too.
 PREPARE_MINUTES = 5  # how often she looks again at what she'd say first
 STALE_MINUTES = {"morning": 30, "heading_out": 60, "routine": 30}  # these mention the weather or the time
-ASKED_DAYS = 7  # only displays that asked lately (that watch a Speaking first sensor) get lines written ahead
+ASKED_DAYS = 7  # only displays that asked lately (where she may speak first) get lines written ahead
 TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits this long (again with every turn)
 
 
@@ -232,6 +233,8 @@ class Briefings:
         """
         if core.emergency.holding:
             return "", False  # nothing else matters now
+        if not may_start(core):  # an app from before this was the home's still asks
+            return "", False
         # Motion isn't always a person: when the room's camera tells people apart, she waits a moment for it to
         # see one, and says nothing to a pet or an empty room (seeing.py).
         if not await core.seeing.someone_there(device.area_id):
@@ -287,7 +290,7 @@ class Briefings:
         return text, bool(text and still.listen)
 
     def sensor_of(self, device_id: str) -> str | None:
-        """The Speaking first sensor a display last asked with, for telling whether someone's in its room now."""
+        """The sensor a display last asked with, for telling whether someone's in its room now."""
         sensor: str | None = self._said.get(device_id, {}).get("sensor")
         return sensor
 
@@ -494,8 +497,8 @@ class Briefings:
         """One display at a time, so her model isn't asked for them all at once."""
         while True:
             self._again = False
-            if not core.writes():
-                self._ready.clear()  # said plainly, a line takes no time to write
+            if not core.writes() or not may_start(core):
+                self._ready.clear()  # said plainly, a line takes no time to write; and not at all needs none
                 return
             now = dt_util.now()
             if self.talking(core, now):
@@ -525,6 +528,11 @@ class Briefings:
                 await asyncio.wait([ready.task])
             if not self._again:
                 return
+
+
+def may_start(core: LenaCore) -> bool:
+    """Whether she speaks first anywhere: not when that's switched off for the whole home (Configure > Displays)."""
+    return bool(core.opt(CONF_DISPLAY_SPEAK_FIRST) != OFF)
 
 
 WELCOME_MINUTES = 30  # a welcome home waits this long for a display to see them

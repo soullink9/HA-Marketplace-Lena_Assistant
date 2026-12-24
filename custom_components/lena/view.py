@@ -12,10 +12,9 @@ memory out, or ?reasons=0 to leave out why she feels the way she does.
 import re
 
 from aiohttp import web
-from homeassistant.components.media_player import BrowseMedia
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
-from . import access, assistant, figure, immich
+from . import access, albums, assistant, figure, immich
 from .conversation import talking_entity
 from .runtime import loaded_core
 from .tts import voice_for_app
@@ -99,7 +98,7 @@ class LenaMediaView(HomeAssistantView):
 
         media_id = request.query.get("id") or None
         try:
-            folder = await media_source.async_browse_media(hass, media_id, content_filter=_is_photo)
+            folder = await media_source.async_browse_media(hass, media_id, content_filter=albums.is_photo)
         except Exception as err:  # noqa: BLE001 - shown to the person picking an album
             return self.json_message(f"Couldn't open that: {err}", status_code=400)
         children = folder.children or []
@@ -109,7 +108,12 @@ class LenaMediaView(HomeAssistantView):
                 {
                     "title": folder.title,
                     "children": [
-                        {"id": c.media_content_id, "title": c.title, "folder": c.can_expand, "photo": _is_photo(c)}
+                        {
+                            "id": c.media_content_id,
+                            "title": c.title,
+                            "folder": c.can_expand,
+                            "photo": albums.is_photo(c),
+                        }
                         for c in children
                     ],
                 }
@@ -117,7 +121,7 @@ class LenaMediaView(HomeAssistantView):
 
         photos: list[str] = []
         for c in children:
-            if c.can_expand or not _is_photo(c):
+            if c.can_expand or not albums.is_photo(c):
                 continue
             try:
                 resolved = await media_source.async_resolve_media(hass, c.media_content_id, None)
@@ -143,13 +147,3 @@ def _screen_sized(url: str) -> str:
     if m := _IMMICH.match(url):
         return f"/immich/{m.group(1)}/{m.group(2)}/preview/image/jpeg"
     return url
-
-
-def _is_photo(item: BrowseMedia) -> bool:
-    """Whether a media item is a photo. Sources report it differently: some give a MIME type, some only
-    a media class.
-    """
-    return (
-        str(getattr(item, "media_content_type", "") or "").startswith("image/")
-        or str(getattr(item, "media_class", "")) == "image"
-    )

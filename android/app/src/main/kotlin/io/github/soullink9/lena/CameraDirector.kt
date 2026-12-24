@@ -1,6 +1,6 @@
 package io.github.soullink9.lena
 
-/** Camera mode's five views (Settings → Cameras → Show at first, and Menu in camera mode). */
+/** Camera mode's five views (chosen in camera mode, which opens with the one used last). */
 enum class CameraView(val label: String, val detail: String) {
     SHOW_ALL("Show all", "Every included camera"),
     SELECTED("Selected only", "The cameras you selected"),
@@ -23,7 +23,7 @@ enum class CameraView(val label: String, val detail: String) {
  *
  * In any grid, choosing a camera ([choose]) puts it in the spotlight until [back].
  *
- * @param included the cameras switched on in Settings → Cameras, in their order there (device IDs).
+ * @param included the cameras chosen in Home Assistant, in their order there (device IDs).
  */
 class CameraDirector(
     included: List<String>,

@@ -87,3 +87,28 @@ class WakeLevel {
 object OnScreen {
     @Volatile var photo: String = ""
 }
+
+/**
+ * Someone walking in, from what a room's sensors say: the moment one of them sees someone while none did. Staying, or
+ * walking on to where another sensor sees them, isn't walking in; nor is someone who's there already when it starts
+ * watching, or when the home's settings name other sensors.
+ */
+class WalkIn {
+    private var watched = emptyList<String>()
+    private var someone: Boolean? = null
+
+    /** The one of [sensors] that someone just walked in by, or null. [states]: what each last said, of those that did. */
+    fun by(sensors: List<String>, states: Map<String, String>): String? {
+        val before = someone.takeIf { sensors == watched }
+        watched = sensors
+        val by = sensors.firstOrNull { states[it] in SOMEONE }
+        // Not known until one has said something.
+        someone = if (sensors.none { it in states }) null else by != null
+        return by.takeIf { before == false }
+    }
+
+    private companion object {
+        /** What a sensor says when someone's there (the integration's seeing.py takes the same ones). */
+        val SOMEONE = setOf("on", "home", "detected", "occupied")
+    }
+}

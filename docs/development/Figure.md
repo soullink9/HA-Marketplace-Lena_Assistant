@@ -2,7 +2,7 @@
 
 [← Back to Development](Development.md)
 
-Lena can have a body: a 3D model of her that flies around the screen, listens, thinks, talks and shows how she feels. There's no such model yet, so nothing in the app, Home Assistant or the user guides mentions it. Everything around it is built and waiting. Once a model file is in place, every display that runs the Lena app picks it up within about a minute, and **Settings → How she looks and sounds → Lena in 3D** appears, switched off.
+Lena can have a body: a 3D model of her that flies around the screen, listens, thinks, talks and shows how she feels. There's no such model yet, so nothing in the app, Home Assistant or the user guides mentions it. Everything around it is built and waiting. Once a model file is in place, every display that runs the Lena app picks it up within about a minute, and **Settings → Lena in 3D** appears, switched off.
 
 ## Dropping a model in
 

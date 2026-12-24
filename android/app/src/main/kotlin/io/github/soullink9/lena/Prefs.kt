@@ -1,6 +1,7 @@
 package io.github.soullink9.lena
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,22 +10,17 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * What the assistant gesture opens: talk (the Ask sheet, listening) or type (the Ask sheet, keyboard). (A
- * saved choice that no longer exists, such as a new chat, reads as the default, talk.)
- */
-enum class AssistAction { ASK, TYPE }
-
-/**
  * Who turns your voice into text in the Ask sheet: Home Assistant (the speech-to-text its voice assistants
  * use) or the phone's own recognizer. (A saved "your server" from the Open WebUI days reads as the default.)
  */
 enum class Hearing { PHONE, HOME_ASSISTANT }
 
 /**
- * Who reads Lena's spoken replies aloud: Home Assistant's text-to-speech (played here), the phone's own
- * voice, or nobody. (A saved "your server's voice" reads as the default.)
+ * Whether Lena's spoken replies are read aloud, with Home Assistant's text-to-speech: here or on a speaker
+ * ([Room.voiceSpeaker]), or not at all. (A saved "the phone's voice" from before v2026.12.24 reads as the default; that
+ * voice still steps in when Home Assistant's can't speak.)
  */
-enum class Speaking { HOME_ASSISTANT, PHONE, OFF }
+enum class Speaking { HOME_ASSISTANT, OFF }
 
 /** When the mic opens again after Lena answers a spoken question. */
 enum class FollowUp { ALWAYS, QUESTIONS, OFF }
@@ -49,34 +45,19 @@ enum class Framing(val label: String, val detail: String) {
     WHOLE("Whole photo", "Every photo shown whole, on a blurred copy of itself"),
 }
 
-/** The photo slideshow in the screen saver, display mode and dashboard mode's idle screen. */
-data class Slides(
-    val on: Boolean = false,
-    val album: String = "",
-    val albumName: String = "",
-    val seconds: Int = Defaults.SLIDE_SECONDS,
-    val transition: SlideTransition = Defaults.SLIDE_TRANSITION,
-    val shuffle: Boolean = Defaults.SLIDE_SHUFFLE,
-    val framing: Framing = Defaults.SLIDE_FRAMING,
-    val overlay: Boolean = Defaults.SLIDE_OVERLAY,
-    val clockAtNight: Boolean = Defaults.SLIDE_CLOCK_AT_NIGHT,
-)
+/** The photo slideshow in the screen saver, display mode and dashboard mode's idle screen: whether it's on, and of which album. */
+data class Slides(val on: Boolean = false, val album: String = "", val albumName: String = "")
 
-/**
- * Camera mode (Settings → Cameras, [CameraActivity]): off unless switched on. Which cameras are included,
- * selected and their motion sensors are kept apart ([Cameras]), as Return to defaults doesn't touch them.
- */
-data class CameraSettings(
-    val on: Boolean = Defaults.CAMERA_MODE,
-    val view: CameraView = Defaults.CAMERA_VIEW,
-    val motion: MotionKind = Defaults.CAMERA_MOTION,
-    val rotateSeconds: Int = Defaults.CAMERA_ROTATE_SECONDS,
-    val holdSeconds: Int = Defaults.CAMERA_HOLD_SECONDS,
-    val sound: Boolean = Defaults.CAMERA_SOUND,
-)
-
-/** One of your Home Assistant dashboards, shown as a tab in dashboard mode. */
-data class Dashboard(val name: String, val path: String)
+/** A Home Assistant dashboard, by its path there. */
+data class Dashboard(val name: String, val path: String) {
+    companion object {
+        /**
+         * The default dashboard, the one every display opens: at Home Assistant's bare address it shows whichever is set as
+         * default there, for everyone or for the token's user. The others are in Home Assistant's menu.
+         */
+        val DEFAULT = Dashboard("Home", "")
+    }
+}
 
 /** The word that wakes her in display mode, and the model file the build adds for it. */
 enum class WakePhrase(val label: String, val file: String, val detail: String) {
@@ -147,48 +128,32 @@ data class Schedule(
     }
 }
 
-/** Everything on the settings screen. */
+/**
+ * Everything on the settings screen: what's set on this device alone. What's the same on every display (her wake word,
+ * her look, the screensaver...) is set in Home Assistant and arrives with each sync ([SharedSettings]), so it isn't
+ * here, and saving these never touches it.
+ */
 data class Settings(
-    val assist: AssistAction = Defaults.ASSIST,
-    val quickPrompts: List<String> = emptyList(),
-    val schedules: List<Schedule> = emptyList(),
-    val hearing: Hearing = Defaults.HEARING,
-    val speaking: Speaking = Defaults.SPEAKING,
-    val followUp: FollowUp = Defaults.FOLLOW_UP,
-    val cuttingIn: CuttingIn = Defaults.CUTTING_IN,
     val haServer: String = "",
-    val moodVoice: Boolean = Defaults.MOOD_VOICE,
-    /** Quieter early in the morning and late at night, louder when the room is noisy ([Loudness]). */
-    val autoVolume: Boolean = Defaults.AUTO_VOLUME,
-    /**
-     * Her quietest and loudest (0 to 100), the limits of every change she makes to the volume ([Loudness]);
-     * null is this kind of device's own (see [quietestVolume]), which is also what Return to defaults gives.
-     */
-    val quietestVolume: Int? = null,
-    val loudestVolume: Int? = null,
-    val widgetMood: Boolean = Defaults.WIDGET_MOOD,
-    val lockScreen: Boolean = Defaults.LOCK_SCREEN,
+    /** It listens for her name. Which name is the home's ([wakePhrase]). */
+    val wakeWord: Boolean = Defaults.WAKE_WORD,
     /** She may open this device's camera when you ask about something you're holding ([Showing]). */
     val showThings: Boolean = Defaults.SHOW_THINGS,
-    /** Her 3D figure is on this device's screens; there's only something to switch on once there's a model ([FigureShow]). */
-    val figure: Boolean = false,
     /** This display can call other rooms, and be called when it's on a wall ([Calls]). */
     val roomCalls: Boolean = Defaults.ROOM_CALLS,
-    val askStyle: AskStyle = Defaults.ASK_STYLE,
+    /** Camera mode ([CameraActivity]): this device may show the house's cameras. Which ones is the home's ([Cameras]). */
+    val cameraMode: Boolean = Defaults.CAMERA_MODE,
+    val speaking: Speaking = Defaults.SPEAKING,
+    val hearing: Hearing = Defaults.HEARING,
+    /** Only a watch sets this itself; everywhere else it's the home's. */
+    val followUp: FollowUp = Defaults.FOLLOW_UP,
+    val lockScreen: Boolean = Defaults.LOCK_SCREEN,
     val alerts: Boolean = Defaults.ALERTS,
-    val wakeWord: Boolean = Defaults.WAKE_WORD,
-    val wakePhrase: WakePhrase = Defaults.WAKE_PHRASE,
-    val wakeSensitivity: WakeSensitivity = Defaults.WAKE_SENSITIVITY,
-    val dashboards: List<Dashboard> = listOf(Dashboard("Home", "lovelace")),
-    /** Seconds without a touch before the wall display's screen saver; 0 never. */
-    val dimSeconds: Int = Defaults.DIM_SECONDS,
-    /** The wake word listens whenever Lena is open, not only on the wall display. */
-    val wakeEverywhere: Boolean = Defaults.WAKE_EVERYWHERE,
-    /** Her conversation agent (a conversation.* entity), or blank for the one the Lena integration's setup made. */
-    val assistAgent: String = "",
-    val motionEntity: String = "",
-    val slides: Slides = Slides(),
-    val cameras: CameraSettings = CameraSettings(),
+    val widgetMood: Boolean = Defaults.WIDGET_MOOD,
+    /** Her 3D figure is on this device's screens; there's only something to switch on once there's a model ([FigureShow]). */
+    val figure: Boolean = false,
+    val quickPrompts: List<String> = emptyList(),
+    val schedules: List<Schedule> = emptyList(),
 )
 
 /** Her memory to-do list, created by the Lena integration in Home Assistant. */
@@ -206,24 +171,6 @@ object Prefs {
      */
     private inline fun <reified E : Enum<E>> enumPref(c: Context, key: String, default: E): E =
         p(c).getString(key, null)?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
-
-    /** Her voice gets a little slower, faster, lower or brighter with her mood (needs Home Assistant). */
-    fun moodVoice(c: Context): Boolean = p(c).getBoolean("mood_voice", Defaults.MOOD_VOICE)
-    fun autoVolume(c: Context): Boolean = p(c).getBoolean("auto_volume", Defaults.AUTO_VOLUME)
-
-    /**
-     * Her quietest and loudest on this device, 0 to 100: what she keeps her own volume changes within
-     * (Adjust her volume, and "speak louder"). Unless you've chosen one, each kind of device has its own: on
-     * a TV box the volume is the volume of everything on the TV, so she keeps it higher there than on a
-     * phone or tablet (Defaults.TV_QUIETEST_VOLUME).
-     */
-    fun quietestVolume(c: Context): Int = chosenVolume(c, "quietest_volume")
-        ?: if (Tv.isTv(c)) Defaults.TV_QUIETEST_VOLUME else Defaults.QUIETEST_VOLUME
-    fun loudestVolume(c: Context): Int = chosenVolume(c, "loudest_volume")
-        ?: if (Tv.isTv(c)) Defaults.TV_LOUDEST_VOLUME else Defaults.LOUDEST_VOLUME
-
-    /** A volume limit you've chosen, or null for the device's own. */
-    private fun chosenVolume(c: Context, key: String): Int? = p(c).getInt(key, -1).takeIf { it in 0..100 }
 
     /** The widget shows how she feels (needs Home Assistant). */
     fun widgetMood(c: Context): Boolean = p(c).getBoolean("widget_mood", Defaults.WIDGET_MOOD)
@@ -247,15 +194,12 @@ object Prefs {
 
     /** Your Home Assistant, for Lena's feelings and shared memory. Null when not set. */
     fun haServer(c: Context): String? = p(c).getString("ha_server", "")?.ifBlank { null }
-    /** What the assistant gesture opens. */
-    fun assistAction(c: Context): AssistAction =
-        enumPref(c, "assist_action", Defaults.ASSIST)
 
     /** Who turns your voice into text: Home Assistant or the phone. */
     fun hearing(c: Context): Hearing =
         enumPref(c, "hearing", Defaults.HEARING)
 
-    /** Who reads her replies aloud: Home Assistant's voice, the phone's, or nobody. */
+    /** Whether her replies are read aloud. */
     fun speaking(c: Context): Speaking =
         enumPref(c, "speaking", Defaults.SPEAKING)
 
@@ -266,9 +210,6 @@ object Prefs {
     /** What makes her stop and listen while she's talking. */
     fun cuttingIn(c: Context): CuttingIn =
         enumPref(c, "cutting_in", Defaults.CUTTING_IN)
-
-    /** Her conversation agent as chosen in Settings, or null for the one the Lena integration's setup made. */
-    fun assistAgent(c: Context): String? = p(c).getString("assist_agent", "")?.ifBlank { null }
 
     /**
      * The ongoing Assist conversation (Home Assistant's conversation id), so talking to Lena continues it.
@@ -290,57 +231,37 @@ object Prefs {
     }
 
     /**
-     * Settings → Return to defaults: every preference back to how a new install starts, keeping what
-     * connects Lena and what's yours. Kept: the Home Assistant connection (address and token), her agent,
-     * the dashboards and motion sensor, the screensaver's album (and whether the photo frame is on),
-     * whether she listens for her name (turning the microphone on or off is yours to decide, never a
-     * reset's), and your quick and scheduled prompts. Whether this is the home screen is Android's setting,
-     * so it isn't touched either.
+     * Settings → Return to defaults: what's set on this device back to how a new install starts, keeping what
+     * connects Lena and what's yours. Kept: the Home Assistant connection (address and token), whether she listens for
+     * her name and whether it shows the house's cameras (turning a microphone or a camera on or off is yours to decide,
+     * never a reset's), and your quick and scheduled prompts. Whether this is the home screen is Android's setting, and
+     * what every display shares is Home Assistant's ([SharedSettings]), so neither is touched.
      */
     fun defaultsKeeping(current: Settings): Settings = Settings(
         haServer = current.haServer,
-        assistAgent = current.assistAgent,
-        dashboards = current.dashboards,
-        motionEntity = current.motionEntity,
+        wakeWord = current.wakeWord,
+        cameraMode = current.cameraMode,
+        followUp = current.followUp,
         quickPrompts = current.quickPrompts,
         schedules = current.schedules,
-        slides = Slides(on = current.slides.on, album = current.slides.album, albumName = current.slides.albumName),
-        wakeWord = current.wakeWord,
-        // Camera mode stays on or off: it's whether this device shows cameras at all, not a preference.
-        cameras = CameraSettings(on = current.cameras.on),
     )
 
     /** Every setting at once, for the Settings screen. */
     fun load(c: Context) = Settings(
-        assist = assistAction(c),
+        haServer = haServer(c) ?: "",
+        wakeWord = wakeWord(c),
+        showThings = showThings(c),
+        roomCalls = roomCalls(c),
+        cameraMode = cameraMode(c),
+        speaking = speaking(c),
+        hearing = hearing(c),
+        followUp = followUp(c),
+        lockScreen = lockScreen(c),
+        alerts = alerts(c),
+        widgetMood = widgetMood(c),
+        figure = figure(c),
         quickPrompts = quickPrompts(c),
         schedules = schedules(c),
-        hearing = hearing(c),
-        speaking = speaking(c),
-        followUp = followUp(c),
-        cuttingIn = cuttingIn(c),
-        haServer = haServer(c) ?: "",
-        moodVoice = moodVoice(c),
-        autoVolume = autoVolume(c),
-        quietestVolume = chosenVolume(c, "quietest_volume"),
-        loudestVolume = chosenVolume(c, "loudest_volume"),
-        widgetMood = widgetMood(c),
-        lockScreen = lockScreen(c),
-        showThings = showThings(c),
-        figure = figure(c),
-        roomCalls = roomCalls(c),
-        askStyle = askStyle(c),
-        alerts = alerts(c),
-        wakeWord = wakeWord(c),
-        wakePhrase = wakePhrase(c),
-        wakeSensitivity = wakeSensitivity(c),
-        dashboards = dashboards(c),
-        dimSeconds = dimSeconds(c),
-        wakeEverywhere = wakeEverywhere(c),
-        assistAgent = assistAgent(c) ?: "",
-        motionEntity = motionEntity(c),
-        slides = slides(c),
-        cameras = cameras(c),
     )
 
     /**
@@ -349,53 +270,27 @@ object Prefs {
      */
     fun save(c: Context, s: Settings) {
         val schedules = JSONArray(s.schedules.map { it.toJson() })
-        p(c).edit()
-            .putString("assist_action", s.assist.name)
+        edit(c)
+            .putString("ha_server", s.haServer)
+            .putBoolean("wake_word", s.wakeWord)
+            .putBoolean("show_things", s.showThings)
+            .putBoolean("room_calls", s.roomCalls)
+            .putBoolean("cameras_on", s.cameraMode)
+            .putString("speaking", s.speaking.name)
+            .putString("hearing", s.hearing.name)
+            // The home's anywhere but on a watch: Settings held open mustn't put an older one back.
+            .apply { if (Watch.isWatch(c)) putString("follow_up", s.followUp.name) }
+            .putBoolean("lock_screen", s.lockScreen)
+            .putBoolean("alerts", s.alerts)
+            .putBoolean("widget_mood", s.widgetMood)
+            .putBoolean("figure", s.figure)
             .putString("quick_prompts", JSONArray(s.quickPrompts.filter { it.isNotBlank() }).toString())
             .putString("schedules", schedules.toString())
-            .putString("hearing", s.hearing.name)
-            .putString("speaking", s.speaking.name)
-            .putString("follow_up", s.followUp.name)
-            .putString("cutting_in", s.cuttingIn.name)
-            .putString("ha_server", s.haServer)
-            .putBoolean("mood_voice", s.moodVoice)
-            .putBoolean("auto_volume", s.autoVolume)
-            .putInt("quietest_volume", s.quietestVolume ?: -1)
-            .putInt("loudest_volume", s.loudestVolume ?: -1)
-            .putBoolean("widget_mood", s.widgetMood)
-            .putBoolean("lock_screen", s.lockScreen)
-            .putBoolean("show_things", s.showThings)
-            .putBoolean("figure", s.figure)
-            .putBoolean("room_calls", s.roomCalls)
-            .putString("ask_style", s.askStyle.name)
-            .putBoolean("alerts", s.alerts)
-            .putBoolean("wake_word", s.wakeWord)
-            .putString("wake_phrase", s.wakePhrase.name)
-            .putString("wake_sensitivity", s.wakeSensitivity.name)
-            .putBoolean("wake_everywhere", s.wakeEverywhere)
-            .putString("assist_agent", s.assistAgent)
-            .putString("dashboards", JSONArray().apply {
-                s.dashboards.filter { it.path.isNotBlank() }.forEach { put(JSONObject().put("name", it.name).put("path", it.path)) }
-            }.toString())
-            .putInt("dim_seconds", s.dimSeconds)
-            .putString("motion_entity", s.motionEntity.trim())
-            .putBoolean("slides_on", s.slides.on)
-            .putString("slides_album", s.slides.album)
-            .putString("slides_album_name", s.slides.albumName)
-            .putInt("slides_seconds", s.slides.seconds)
-            .putString("slides_transition", s.slides.transition.name)
-            .putBoolean("slides_shuffle", s.slides.shuffle)
-            .putString("slides_framing", s.slides.framing.name)
-            .putBoolean("slides_overlay", s.slides.overlay)
-            .putBoolean("slides_night", s.slides.clockAtNight)
-            .putBoolean("cameras_on", s.cameras.on)
-            .putString("cameras_view", s.cameras.view.name)
-            .putString("cameras_motion", s.cameras.motion.name)
-            .putInt("cameras_rotate_seconds", s.cameras.rotateSeconds)
-            .putInt("cameras_hold_seconds", s.cameras.holdSeconds)
-            .putBoolean("cameras_sound", s.cameras.sound)
             .apply()
     }
+
+    /** For [SharedSettings], which writes what Home Assistant says under the same names as they're read here. */
+    internal fun edit(c: Context): SharedPreferences.Editor = p(c).edit()
 
     /** This phone checks Home Assistant every 15 minutes and tells you when she's worried. */
     fun alerts(c: Context): Boolean = p(c).getBoolean("alerts", Defaults.ALERTS)
@@ -408,45 +303,22 @@ object Prefs {
     /** Display mode and the screen saver listen for the wake word. */
     fun wakeWord(c: Context): Boolean = p(c).getBoolean("wake_word", Defaults.WAKE_WORD)
 
-    /** Dashboard mode's tabs; Home Assistant's default dashboard until you add your own. */
-    fun dashboards(c: Context): List<Dashboard> {
-        val a = runCatching { JSONArray(p(c).getString("dashboards", null) ?: "[]") }.getOrDefault(JSONArray())
-        val list = List(a.length()) { i -> a.getJSONObject(i).let { Dashboard(it.optString("name"), it.optString("path")) } }
-            .filter { it.path.isNotBlank() }
-        return list.ifEmpty { listOf(Dashboard("Home", "lovelace")) }
-    }
-
-    /** The photo frame's settings. */
+    /** The photo frame: whether the screensaver shows one, and of which album. */
     fun slides(c: Context): Slides = Slides(
         on = p(c).getBoolean("slides_on", false),
         album = p(c).getString("slides_album", "") ?: "",
         albumName = p(c).getString("slides_album_name", "") ?: "",
-        seconds = p(c).getInt("slides_seconds", Defaults.SLIDE_SECONDS),
-        transition = enumPref(c, "slides_transition", Defaults.SLIDE_TRANSITION),
-        shuffle = p(c).getBoolean("slides_shuffle", Defaults.SLIDE_SHUFFLE),
-        framing = enumPref(c, "slides_framing", Defaults.SLIDE_FRAMING),
-        overlay = p(c).getBoolean("slides_overlay", Defaults.SLIDE_OVERLAY),
-        clockAtNight = p(c).getBoolean("slides_night", Defaults.SLIDE_CLOCK_AT_NIGHT),
     )
 
-    /** Camera mode's settings. */
-    fun cameras(c: Context): CameraSettings = CameraSettings(
-        on = p(c).getBoolean("cameras_on", Defaults.CAMERA_MODE),
-        view = enumPref(c, "cameras_view", Defaults.CAMERA_VIEW),
-        motion = enumPref(c, "cameras_motion", Defaults.CAMERA_MOTION),
-        rotateSeconds = p(c).getInt("cameras_rotate_seconds", Defaults.CAMERA_ROTATE_SECONDS),
-        holdSeconds = p(c).getInt("cameras_hold_seconds", Defaults.CAMERA_HOLD_SECONDS),
-        sound = p(c).getBoolean("cameras_sound", Defaults.CAMERA_SOUND),
-    )
+    /** Whether camera mode is on: this device may show the house's cameras. */
+    fun cameraMode(c: Context): Boolean = p(c).getBoolean("cameras_on", Defaults.CAMERA_MODE)
+
+    /** The view camera mode opens with: the one used last on this device. */
+    fun cameraView(c: Context): CameraView = enumPref(c, "cameras_view", Defaults.CAMERA_VIEW)
+    fun setCameraView(c: Context, view: CameraView) = edit(c).putString("cameras_view", view.name).apply()
 
     /** Seconds without a touch before the wall display's screen saver; 0 never. */
     fun dimSeconds(c: Context): Int = p(c).getInt("dim_seconds", Defaults.DIM_SECONDS)
-
-    /**
-     * Where the wake word listens: false only on the wall display and its screen saver, true whenever
-     * Lena is open.
-     */
-    fun wakeEverywhere(c: Context): Boolean = p(c).getBoolean("wake_everywhere", Defaults.WAKE_EVERYWHERE)
 
     /**
      * Apps left out of Lena's apps list (package names). Only the list: Android isn't changed. Not a
@@ -470,7 +342,15 @@ object Prefs {
     fun wakeSensitivity(c: Context): WakeSensitivity =
         enumPref(c, "wake_sensitivity", Defaults.WAKE_SENSITIVITY)
 
-    /** A motion or presence sensor that wakes dashboard mode, or blank. */
+    /**
+     * The sensors that say someone walked in, for bringing the dashboards back from the screensaver: the ones in this
+     * display's room, as Home Assistant says ([SharedSettings]), or none. Before it has said, the one that was typed in
+     * here up to v2026.12.23.5.
+     */
+    fun wakeSensors(c: Context): List<String> =
+        if (p(c).contains("wake_sensors")) idList(c, "wake_sensors") else listOfNotNull(motionEntity(c).ifBlank { null })
+
+    /** The sensor typed in up to v2026.12.23.5, or blank. */
     fun motionEntity(c: Context): String = p(c).getString("motion_entity", "") ?: ""
 
     /** Which wake word: Hey Lena unless you chose another. */

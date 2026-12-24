@@ -63,6 +63,9 @@
     try { return JSON.stringify(e) || String(e); } catch (ignored) { return String(e); }
   }
 
+  // Turns the camera's sound on or off while it plays.
+  window.lenaSound = function (on) { video.muted = !on; };
+
   // Starts WebRTC: an offer to receive video and sound, with Home Assistant's ICE servers ([config]).
   window.lenaStart = function (config, sound) {
     lenaStop();

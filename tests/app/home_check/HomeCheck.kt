@@ -19,6 +19,9 @@ fun main() {
     check(HomePages.isHome("home", true) && HomePages.isHome("/home/", true), "/home is the Home page")
     check(HomePages.isHome("lovelace", oldOverview = false), "lovelace is the Home page without an old Overview")
     check(!HomePages.isHome("lovelace", oldOverview = true), "lovelace is your own dashboard when there's an old Overview")
+    check(HomePages.mayBeHome("") && HomePages.opens("", null, null) == "home" && HomePages.opens("/", null, "lovelace") == "lovelace" &&
+        HomePages.opens("", "dashboard-mine", "lovelace") == "dashboard-mine" && HomePages.opens("home", "dashboard-mine", null) == "home",
+        "the default dashboard is the user's own choice, else everyone's, else the Home page")
     check(!HomePages.mayBeHome("dashboard-tv") && !HomePages.mayBeHome("lovelace/kitchen"), "other dashboards aren't")
 
     // ---- Favorites and rooms ----

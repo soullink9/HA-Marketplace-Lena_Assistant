@@ -64,7 +64,6 @@ class CameraLive(
     private val socket: HaSocket,
     private val ha: HomeAssistant,
     private val base: String,
-    private val sound: Boolean,
     private val scope: CoroutineScope,
     private val onState: (State) -> Unit,
     /** A new picture for [camera] (its stream entity) from the picture stream, to show in its spotlight. */
@@ -89,6 +88,15 @@ class CameraLive(
         private const val ASSETS = "appassets.androidplatform.net"
         private const val PAGE = "https://$ASSETS/assets/camera/live.html"
     }
+
+    /** Whether the camera is heard as well as seen; off until someone turns it on ([CameraActivity]). */
+    var sound = false
+        set(on) {
+            if (field == on) return
+            field = on
+            if (pageReady) js("lenaSound($on)")
+            video.sound(on)
+        }
 
     private var entity: String? = null
     private var subscription: Int? = null

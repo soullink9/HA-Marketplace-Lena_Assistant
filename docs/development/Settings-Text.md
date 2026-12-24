@@ -17,7 +17,7 @@ How the words in Lena's Settings are written, so every page sounds like the same
 | sign in (verb), sign-in (noun) | log in, login | What Home Assistant says |
 | address | URL, host | What people type |
 | this TV, this tablet, this phone (`Tv.thisDevice`) | "this phone" on every device | Say the device it's on |
-| and | & | One style, and it reads aloud the same |
+| and | & | One style, and it reads aloud the same. Home Assistant's own menu is quoted as it writes it ("Devices & services"). |
 | US spelling: color, optimize, customize | colour, optimise, customise | One spelling |
 | 8 AM, 10 PM | 8am, 20:00 | Android's default in the US |
 
@@ -25,10 +25,10 @@ How the words in Lena's Settings are written, so every page sounds like the same
 
 | Part | Rule | Example |
 |---|---|---|
-| Title | What it is or does, sentence case, no period, about 4 words | Adjust her volume |
-| Detail | One line: the current value, or what it does; under about 90 characters | Quieter before 8 AM and after 10 PM |
-| Needs something | Ends the detail: "Needs Home Assistant." | Her voice follows her mood |
-| Off state | "Off: …" when off isn't obvious | Off: always muted |
+| Title | What it is or does, sentence case, no period, about 4 words | Where she speaks |
+| Detail | One line: the current value, or what it does; under about 90 characters | Her replies only show on the screen |
+| Needs something | Ends the detail: "Needs Home Assistant." | Her mood on the widget |
+| Off state | "Off: …" when off isn't obvious | Off: she never opens this camera |
 | Example in a field | The placeholder, never the label | https://ha.example.com |
 | In progress | Ends with … | Looking in Home Assistant… |
 | Steps | Numbered titles only where order matters | 1. Let Lena install apps |

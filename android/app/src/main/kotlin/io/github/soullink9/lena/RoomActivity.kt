@@ -115,11 +115,11 @@ class RoomActivity : ComponentActivity() {
 
         /** Why she can't be tuned here, or null when she can. Only her own player knows exactly what she plays. */
         fun missing(c: Context): String? = when {
-            !Prefs.wakeWord(c) -> "Needs the wake word, which is off"
-            Prefs.cuttingIn(c) == CuttingIn.OFF -> "Needs Cutting in, which is off"
+            !Prefs.wakeWord(c) -> "Needs her to listen for her name, which is off"
+            Prefs.cuttingIn(c) == CuttingIn.OFF -> "Needs Cutting in, which is off in Home Assistant"
             HomeAssistant.from(c) == null -> "Needs Home Assistant"
-            Prefs.speaking(c) != Speaking.HOME_ASSISTANT || Room.voiceSpeaker(c).isNotEmpty() ->
-                "Needs Home Assistant's voice, played on ${Tv.thisDevice(c)}"
+            Prefs.speaking(c) == Speaking.OFF || Room.voiceSpeaker(c).isNotEmpty() ->
+                "Needs her to speak on ${Tv.thisDevice(c)}"
             !c.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) -> "Needs a microphone"
             else -> null
         }
@@ -216,9 +216,8 @@ class RoomActivity : ComponentActivity() {
         val volumes = volumes(now)
         // Her sentences are made while the names are said.
         val voice = async {
-            val engine = Room.voiceEngine(c).ifBlank { ha.voices().firstOrNull()?.entityId }
-                ?: throw Problem("Home Assistant has no text-to-speech set up (Settings → Voice assistants).")
-            (SENTENCES.take(2 * volumes.size) + OTHER_EARS).map { withContext(Dispatchers.Default) { VoiceSound.of(ha.speech(engine, it)) } }
+            val hers = runCatching { ha.voice(Room.voice(c)) }.getOrElse { throw Problem(it.message ?: "Home Assistant's voice didn't answer.") }
+            (SENTENCES.take(2 * volumes.size) + OTHER_EARS).map { withContext(Dispatchers.Default) { VoiceSound.of(ha.speech(hers, it)) } }
         }
         val mic = withContext(Dispatchers.IO) { Mic.open() }
             ?: throw Problem("Couldn't open the microphone. Something else may be using it.")
@@ -378,7 +377,7 @@ class RoomActivity : ComponentActivity() {
                     step = Step.Names(found.size, "")
                 } else if (System.currentTimeMillis() - since > NAME_WAIT_MS) {
                     if (++missed >= MISSES) throw Problem("I can't hear my name here, even while it's quiet. Come a little closer, or see " +
-                        "Settings → Wake word → Try it.")
+                        "Settings → Listen for her name.")
                     step = Step.Names(found.size, "I didn't catch that. Say it once more, a little clearer.")
                     since = System.currentTimeMillis()
                 }

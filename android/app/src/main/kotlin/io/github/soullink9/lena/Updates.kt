@@ -46,10 +46,10 @@ object Updates {
     /** Where the updater keeps its own state (what's waiting to install, your Gitea's address). */
     private fun p(c: Context) = c.getSharedPreferences("lena-updates", Context.MODE_PRIVATE)
 
-    /** Your Gitea's address as you typed it (empty: updates come from GitHub). */
+    /** Your Gitea's address, for every display set in Home Assistant ([SharedSettings]); empty: updates come from GitHub. */
     fun giteaAddress(c: Context): String = p(c).getString("gitea", "") ?: ""
 
-    /** Saves your Gitea's address as typed; it's only used once it's one Lena can use ([UpdateSource.gitea]). */
+    /** Saves your Gitea's address, or "" for GitHub. */
     fun setGiteaAddress(c: Context, typed: String) = p(c).edit().putString("gitea", typed.trim()).apply()
 
     /** Where updates come from now: GitHub, your Gitea, or null when the typed address can't be used. */

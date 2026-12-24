@@ -1,4 +1,4 @@
-// Checks what a display reports it's doing (DisplayPhase), how clearly it heard her name (WakeLevel), and cutting
+// Checks what a display reports it's doing (DisplayPhase), someone walking in (WalkIn), how clearly it heard her name (WakeLevel), and cutting
 // in on her (EndOfTurn, TalkedOver, Speech, Words), away from Android. Run by run.sh next to this file.
 import io.github.soullink9.lena.DisplayPhase
 import io.github.soullink9.lena.DisplayPhase.Phase
@@ -6,6 +6,7 @@ import io.github.soullink9.lena.EndOfTurn
 import io.github.soullink9.lena.Speech
 import io.github.soullink9.lena.TalkedOver
 import io.github.soullink9.lena.WakeLevel
+import io.github.soullink9.lena.WalkIn
 import io.github.soullink9.lena.Words
 
 private var failures = 0
@@ -81,6 +82,19 @@ private fun cuttingIn() {
     check((1..TalkedOver.LEARN).none { quietRoom.hear(-22.0, true) }, "each time she starts, her echo is learned again")
 
     var now = 0L
+    val room = listOf("binary_sensor.door", "binary_sensor.table")
+    val walk = WalkIn()
+    check(walk.by(room, emptyMap()) == null && walk.by(room, mapOf("binary_sensor.door" to "on")) == null,
+        "someone who's there when it starts watching didn't walk in")
+    check(walk.by(room, mapOf("binary_sensor.door" to "off")) == null, "an empty room is nobody walking in")
+    check(walk.by(room, mapOf("binary_sensor.door" to "off", "binary_sensor.table" to "on")) == "binary_sensor.table",
+        "a sensor turning on in an empty room is someone walking in, and says by which")
+    check(walk.by(room, mapOf("binary_sensor.door" to "on", "binary_sensor.table" to "on")) == null &&
+        walk.by(room, mapOf("binary_sensor.door" to "on", "binary_sensor.table" to "off")) == null, "moving about the room isn't walking in again")
+    walk.by(room, mapOf("binary_sensor.door" to "off", "binary_sensor.table" to "unavailable"))
+    check(walk.by(listOf("binary_sensor.hall"), mapOf("binary_sensor.hall" to "on")) == null, "other sensors start afresh")
+    check(WalkIn().by(emptyList(), mapOf("binary_sensor.hall" to "on")) == null, "with no sensors to watch, nobody walks in")
+
     val speech = Speech { now }
     val whole = "It's raining.  Take your coat with you today. And your umbrella."
     check(speech.rest(whole) == "It's raining. Take your coat with you today. And your umbrella.", "stopped before she began, all of it is left")

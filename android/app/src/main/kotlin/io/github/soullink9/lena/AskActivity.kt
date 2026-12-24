@@ -147,7 +147,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Ask Lena: talk (or type) to Lena over whatever app you're in, like Google Assistant or Home
- * Assistant's Assist. [Sheet] holds the conversation; one of six looks (Settings → How she looks)
+ * Assistant's Assist. [Sheet] holds the conversation; one of six looks (set in Home Assistant, [SharedSettings])
  * draws it. Answers come from her agent through Home Assistant's Assist, with its tools; follow-ups
  * continue the same Assist conversation.
  */
@@ -379,11 +379,10 @@ class AskActivity : ComponentActivity() {
     }
 
     /**
-     * Whether this intent should start listening straight away: Talk to Lena, or the assistant gesture set
-     * to talk.
+     * Whether this intent should start listening straight away: Talk to Lena, or the assistant gesture. The keyboard is
+     * a tap away on the sheet.
      */
-    private fun wantsTalk(i: Intent) = i.action == ACTION_TALK ||
-        (i.action == Intent.ACTION_ASSIST && Prefs.assistAction(this) == AssistAction.ASK)
+    private fun wantsTalk(i: Intent) = i.action == ACTION_TALK || i.action == Intent.ACTION_ASSIST
 
     /**
      * Called again while already open (the gesture twice, the wake word): listen again rather than open a
@@ -429,29 +428,25 @@ class AskActivity : ComponentActivity() {
     private fun newEar(): Ear {
         val ha = HomeAssistant.from(this)
         return when (Prefs.hearing(this)) {
-            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(this, ha, Room.sttEngine(this)) else PhoneEar(this)
+            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(this, ha, Room.hearing(this)) else PhoneEar(this)
             Hearing.PHONE -> if (PhoneEar.available(this)) PhoneEar(this) else otherEar() ?: PhoneEar(this)
         }
     }
 
     /** Another way of hearing when the phone can't: Home Assistant's speech-to-text. */
-    private fun otherEar(): Ear? = HomeAssistant.from(this)?.let { HaEar(this, it, Room.sttEngine(this)) }
+    private fun otherEar(): Ear? = HomeAssistant.from(this)?.let { HaEar(this, it, Room.hearing(this)) }
 
     /**
-     * The voice chosen in Settings, or none when replies aren't read aloud: Home Assistant's text-to-speech
-     * (played on this device) or the phone's. With a Home Assistant speaker chosen (Speak through), she
-     * speaks there.
+     * Home Assistant's voice where Settings says she speaks: on this device or on a speaker, or none when replies
+     * aren't read aloud. Without Home Assistant, the phone's own voice.
      */
     private fun newMouth(): Mouth? {
         val ha = HomeAssistant.from(this)
-        // Speaking through a Home Assistant speaker: everything she says goes there.
-        if (Prefs.speaking(this) != Speaking.OFF && ha != null && Room.speaksThroughSpeaker(this)) {
-            return HaSpeakerMouth(ha, Room.voiceSpeaker(this), Room.voiceEngine(this))
-        }
-        return when (Prefs.speaking(this)) {
-            Speaking.HOME_ASSISTANT -> if (ha != null) HaMouth(ha, Room.voiceEngine(this)) else PhoneMouth(this)
-            Speaking.PHONE -> PhoneMouth(this)
-            Speaking.OFF -> null
+        return when {
+            Prefs.speaking(this) == Speaking.OFF -> null
+            ha == null -> PhoneMouth(this)
+            Room.speaksThroughSpeaker(this) -> HaSpeakerMouth(ha, Room.voiceSpeaker(this), Room.voice(this))
+            else -> HaMouth(ha, Room.voice(this))
         }
     }
 
@@ -678,8 +673,6 @@ class AskActivity : ComponentActivity() {
                 ""
             }
             phase = Phase.SPEAKING
-            val tone = if (Prefs.moodVoice(this@AskActivity)) VoiceTone.of(feelings) else VoiceTone()
-            voice.tone = tone
             voice.manner = null
             voice.withFeeling = true
             voice.hush(false)
@@ -699,7 +692,7 @@ class AskActivity : ComponentActivity() {
                     if (fallback) {
                         val left = speech.rest(whole())
                         runCatching {
-                            val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.tone = tone; it.onPiece = speech::starts }
+                            val phone = PhoneMouth(this@AskActivity).also { mouth = it; it.onPiece = speech::starts }
                             answering = Answering(phone, answer, listenAfter)
                             speech.resumes()
                             withSpeechFocus(this@AskActivity) { phone.say(left) }
@@ -852,7 +845,7 @@ class AskActivity : ComponentActivity() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: HaAuthException) {
-                    note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant.")
+                    note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Home Assistant.")
                     phase = Phase.IDLE
                 } catch (e: IllegalStateException) {
                     Logs.w("Ask", "Couldn't ask", e)
@@ -943,7 +936,7 @@ class AskActivity : ComponentActivity() {
                     }
                 }
             } catch (e: HaAuthException) {
-                note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Connections → Home Assistant.")
+                note = e.explained("Home Assistant didn't accept Lena's token. Check Settings → Home Assistant.")
                 ""
             } catch (e: Exception) {
                 Logs.w("Voice", "Listening failed", e)

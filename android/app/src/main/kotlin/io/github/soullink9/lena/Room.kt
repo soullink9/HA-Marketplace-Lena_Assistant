@@ -93,37 +93,43 @@ object Room {
         }
     }
 
-    /** Home Assistant's speech-to-text engine for Hearing you → Home Assistant, or "" for its first one. */
-    fun sttEngine(c: Context): String = p(c).getString("stt_engine", "") ?: ""
+    /** Whose speech-to-text hears you, and whose voice she has: those of Lena's voice assistant ([SharedSettings]). */
+    fun hearing(c: Context) = HaHearing(text(c, "stt_engine"), text(c, "stt_language"))
+    fun voice(c: Context) = HaVoice(text(c, "voice_engine"), text(c, "voice_language"), text(c, "voice_name"))
 
-    fun chooseSttEngine(c: Context, entityId: String) {
-        p(c).edit().putString("stt_engine", entityId).apply()
+    fun setSpeech(c: Context, hearing: HaHearing, voice: HaVoice) {
+        p(c).edit().putString("stt_engine", hearing.engine).putString("stt_language", hearing.language)
+            .putString("voice_engine", voice.engine).putString("voice_language", voice.language).putString("voice_name", voice.name).apply()
     }
 
-    /** The Home Assistant speaker she speaks through (Speak through), or "" for this device. */
-    fun voiceSpeaker(c: Context): String = p(c).getString("voice_speaker", "") ?: ""
+    private fun text(c: Context, key: String): String = p(c).getString(key, "") ?: ""
 
-    /** Home Assistant's text-to-speech voice (a tts entity) used on that speaker, or on this device with Her voice set to Home Assistant's. */
-    fun voiceEngine(c: Context): String = p(c).getString("voice_engine", "") ?: ""
+    /** The Home Assistant speaker she speaks on (Where she speaks), or "" for this device. */
+    fun voiceSpeaker(c: Context): String = text(c, "voice_speaker")
 
-    /** Chooses the speaker and voice; empty speaker means she speaks on this device again. */
-    fun chooseVoiceSpeaker(c: Context, speaker: String, engine: String) {
-        p(c).edit().putString("voice_speaker", speaker).putString("voice_engine", engine).apply()
+    /** Chooses the speaker; "" means she speaks on this device again. */
+    fun chooseVoiceSpeaker(c: Context, speaker: String) {
+        p(c).edit().putString("voice_speaker", speaker).apply()
     }
 
     /** Whether everything she says goes to a Home Assistant speaker instead of this device. */
-    fun speaksThroughSpeaker(c: Context): Boolean =
-        voiceSpeaker(c).isNotBlank() && voiceEngine(c).isNotBlank() && HomeAssistant.from(c) != null
+    fun speaksThroughSpeaker(c: Context): Boolean = voiceSpeaker(c).isNotBlank() && HomeAssistant.from(c) != null
 
     /**
-     * The motion sensor that makes her speak first (Settings → Wall display → Speaking first), or "".
-     * Separate from the screensaver's, so a photo frame can stay a photo frame and still get a briefing.
+     * The sensors that make her speak first when someone walks in: the ones in this display's room, as Home Assistant
+     * says ([SharedSettings]), or none where she isn't to. Before it has said, the one typed in here before.
      */
-    fun briefingSensor(c: Context): String = p(c).getString("briefing_sensor", "") ?: ""
-
-    fun chooseBriefingSensor(c: Context, entityId: String) {
-        p(c).edit().putString("briefing_sensor", entityId.trim()).apply()
+    fun speakSensors(c: Context): List<String> {
+        val said = p(c).getString("speak_sensors", null) ?: return listOfNotNull(briefingSensor(c).ifBlank { null })
+        return runCatching { JSONArray(said).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
     }
+
+    fun setSpeakSensors(c: Context, sensors: List<String>) {
+        p(c).edit().putString("speak_sensors", JSONArray(sensors).toString()).apply()
+    }
+
+    /** The sensor typed in up to v2026.12.23.5, or "". */
+    fun briefingSensor(c: Context): String = text(c, "briefing_sensor")
 
     private fun save(c: Context, info: RoomInfo?) {
         current.value = info

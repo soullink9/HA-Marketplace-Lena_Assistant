@@ -16,7 +16,7 @@ Later updates come through Lena herself, as on a phone (**Settings → Software 
 
 Lena opens on **Connect Home Assistant**. Choose **Set up from your phone**: the TV shows an address and its QR code.
 
-1. **From your phone**: scan the QR code with your phone's camera, on the same Wi-Fi as the TV. On the page that opens, check your Home Assistant's address and tap **Sign in with Home Assistant**; you sign in on your Home Assistant's own page (your password manager works there), and Lena on the TV makes herself a long-lived token, named after the TV, which you'll see in your Home Assistant profile under **Security**. The same page takes everything else you'd otherwise type with the remote: a token you made yourself, your Gitea for updates, and the motion sensors. **Send to this TV**, then press **Save** on the TV, which lists what will change. What you type is encrypted on the phone with a key in the QR code ([how](Privacy-and-Security.md)). It's also the first item in **Settings**: **Set up from your phone**.
+1. **From your phone**: scan the QR code with your phone's camera, on the same Wi-Fi as the TV. On the page that opens, check your Home Assistant's address and tap **Sign in with Home Assistant**; you sign in on your Home Assistant's own page (your password manager works there), and Lena on the TV makes herself a long-lived token, named after the TV, which you'll see in your Home Assistant profile under **Security**. The same page takes a token you made yourself instead. **Send to this TV**, then press **Save** on the TV, which lists what will change. What you type is encrypted on the phone with a key in the QR code ([how](Privacy-and-Security.md)). It's also the first item in **Settings**: **Set up from your phone**.
 
 If the page says Home Assistant won't talk to the TV (HTTP 403), Home Assistant has most likely banned the TV's address after earlier failed sign-ins (a token mistyped with the remote counts). Its notifications name the address; remove that line from `ip_bans.yaml` in Home Assistant's config folder (with the File editor or Studio Code Server add-on) and restart Home Assistant. A proxy or firewall in front of Home Assistant can also refuse a device.
 
@@ -41,10 +41,10 @@ To strip the TV down as well (Nvidia's and Google's extras, keeping what the TV 
 On a TV, Lena's home screen is rows you move through with the remote, over your photo slideshow (dimmed) if you've chosen an album. It keeps inside the TV's safe area, as some TVs crop the edges of the picture. A dashboard and camera mode use the whole screen, edge to edge.
 
 - At the top, the time, the date and weather, and how Lena feels.
-- **Lena**: **Talk to Lena**, chosen when the screen opens, so pressing OK talks straight away; every timer, alarm and reminder that's running, with the time left; your wall display dashboards (Settings → Home Assistant → Wall display dashboards), each opening full screen with Lena's bar (Back from its first page, or Home, returns to the rows); and Lena's settings and the TV's.
+- **Lena**: **Talk to Lena**, chosen when the screen opens, so pressing OK talks straight away; every timer, alarm and reminder that's running, with the time left; **Home**, Home Assistant's default dashboard, full screen with Lena's bar (Back from its first page, or Home, returns to the rows); and Lena's settings and the TV's.
 - **Apps**: your TV apps, the ones you open most first; **Choose apps**; and **All apps**.
 
-With camera mode on (Settings → Cameras), the Lena row also has **Cameras**, right after **Talk to Lena**: it opens your Home Assistant's cameras straight away, on a security monitor's screen, in a grid or live ([Camera mode](Cameras.md)). It's the way in on a TV; the dashboards' bar has no camera button there.
+With **Settings → Show the house's cameras** on, the Lena row also has **Cameras**, right after **Talk to Lena**: it opens your Home Assistant's cameras straight away, on a security monitor's screen, in a grid or live ([Camera mode](Cameras.md)). It's the way in on a TV; the dashboards' bar has no camera button there.
 
 **Choose apps** lists every TV app; press OK on one to hide it from the Apps row, and again to show it. It stays installed, and Back is done. Hidden apps are still in **All apps**.
 
@@ -52,7 +52,7 @@ Lena's screens are always dark on a TV (Android TV has no dark mode setting of i
 
 ## The Home page
 
-Home Assistant's own Home page is made for touch and a mouse, so on a TV Lena draws a simple one of her own instead: a quick way to check the lights and the rest from the sofa. It opens from the **Home** card (any wall display dashboard whose path is `home`, or `lovelace` unless you still have an old Overview dashboard of your own), and the arrows go where they point.
+Home Assistant's own Home page is made for touch and a mouse, so on a TV Lena draws a simple one of her own instead: a quick way to check the lights and the rest from the sofa. It opens from the **Home** card, unless another dashboard is set as the default in Home Assistant (then that one opens), and the arrows go where they point.
 
 - **Favorites**: the ones on Home Assistant's Home page, then its suggestions if you leave those on. Press OK to switch one on or off, or to run a scene or script.
 - **Your rooms**, by floor, each with its temperature (when the room has a temperature sensor chosen in Home Assistant) and how many lights are on. OK opens a room, with its lights, switches, fans, covers, thermostats, media players, locks, scenes and scripts; Back returns.
@@ -85,7 +85,7 @@ Either way she listens through **The TV's voice search**. Some remotes send thei
 - **Hearing**: **The TV's voice search** uses the remote's microphone. **Home Assistant** records the sound itself, which needs a microphone plugged into the TV box: Android doesn't give apps the remote's.
 - **Wake word**: needs a microphone plugged into the TV box (USB), as the remote's microphone is only on while you hold its button.
 - **Calls between rooms** ([how they work](How-It-Works.md#calls-between-rooms)) need a microphone plugged into the TV box, for the same reason. Without one, the TV can't be called and can't call. A webcam plugged into it can be your camera, if Android on the box supports it.
-- **Her volume**: the TV box's volume is the volume of everything on the TV, so Lena keeps her own changes to it (quieter in the morning and at night, "speak more quietly") at 40% or more of it. Settings → Talking to Lena → **Her quietest** and **Her loudest** change that.
+- **Her volume**: the TV box's volume is the volume of everything on the TV, so Lena keeps her own changes to it (quieter in the morning and at night, "speak more quietly") at 40% or more of it.
 - Settings that only make sense on a phone (the assistant gesture, widgets) aren't shown.
 - **Android 11 and 12** (the Shield is on 11): after her name the microphone briefly changes hands before she listens, since only Android 13 and later let the TV's voice search take Lena's microphone; with **Home Assistant** hearing it doesn't. Her words may not appear as you speak, depending on the TV's voice search. Lena's screens use Material's own colours, as there are no system colours to take before Android 12.
 

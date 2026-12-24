@@ -131,6 +131,25 @@ def lena_agent(hass: HomeAssistant) -> str | None:
     return None
 
 
+def pipeline(hass: HomeAssistant) -> assist_pipeline.Pipeline | None:
+    """Lena's voice assistant (Settings > Voice assistants): the one her setup made, by its name, or one that talks to
+    her agent or to Lena Talking; else the preferred one. Its speech-to-text and text-to-speech are her displays' too.
+    """
+    registry, agent = er.async_get(hass), lena_agent(hass)
+
+    def hers(engine: str) -> bool:
+        entry = registry.async_get(engine)
+        return engine == agent or (entry is not None and entry.platform == DOMAIN)
+
+    pipelines = assist_pipeline.async_get_pipelines(hass)
+    if found := next((p for p in pipelines if p.name == NAME or hers(p.conversation_engine)), None):
+        return found
+    try:
+        return assist_pipeline.async_get_pipeline(hass)
+    except assist_pipeline.PipelineNotFound:
+        return None
+
+
 def vision_server(hass: HomeAssistant) -> tuple[ConfigEntry, str] | None:
     """The llama.cpp server and model to look at a camera with (seeing.py), as (server entry, model): her
     writing agent's, else the agent that ticks Lena (her own, or one you made yourself, like an agent named

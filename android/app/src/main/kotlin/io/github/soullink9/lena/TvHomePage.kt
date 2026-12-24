@@ -338,6 +338,11 @@ private object HomeConnection {
         val devices = async { sock.list("config/device_registry/list") }
         val registry = async { sock.call(JSONObject().put("type", "config/entity_registry/list_for_display")).optJSONObject("result") }
         val settings = async { sock.call(JSONObject().put("type", "frontend/get_system_data").put("key", "home")).optJSONObject("result")?.optJSONObject("value") }
+        // Which dashboard is the default: the one this user chose, or the one set for everyone.
+        suspend fun chosen(type: String) = sock.call(JSONObject().put("type", type).put("key", "core"))
+            .optJSONObject("result")?.optJSONObject("value")?.let { text(it, "default_panel") }
+        val own = async { chosen("frontend/get_user_data") }
+        val everyone = async { chosen("frontend/get_system_data") }
         // Not every Home Assistant has the suggestions (usage_prediction comes with default_config).
         val suggested = async {
             try {
@@ -349,7 +354,7 @@ private object HomeConnection {
         }
 
         val oldOverview = panels.await()?.optJSONObject("lovelace")?.optJSONObject("config") != null
-        if (!HomePages.isHome(path, oldOverview)) throw OwnDashboard()
+        if (!HomePages.isHome(HomePages.opens(path, own.await(), everyone.await()), oldOverview)) throw OwnDashboard()
 
         val deviceAreas = objects(devices.await()).associate { it.optString("id") to text(it, "area_id") }
         val entries = objects(registry.await()?.optJSONArray("entities")).map { e ->

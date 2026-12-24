@@ -39,7 +39,7 @@ Away from home, the phone needs a route to Home Assistant (VPN or Tailscale). Le
 
 ## The wall display shows Home Assistant's login page
 
-The page didn't get Lena's token. Check **Settings → Home Assistant → Test connection**, and that the dashboard path is right (open `https://<your Home Assistant>/<path>` in a browser). Updating **Android System WebView** helps if it's very old; the sign-in needs its newer features.
+The page didn't get Lena's token. Check **Settings → Home Assistant → Test connection**. Updating **Android System WebView** helps if it's very old; the sign-in needs its newer features.
 
 ## The wall display says "Can't reach Home Assistant"
 
@@ -49,35 +49,31 @@ A cloud mark with a line through it in the wall display's bar means Home Assista
 
 ## The wall display isn't full screen, or the screen saver never comes on
 
-Both happen only in dashboard mode: when Lena's wall display is the device's **home screen** (Settings → **Make it this device's home screen**, then pick Lena). The category's summary says whether it is. Anywhere else the dashboards are a normal screen that sleeps as usual, on purpose, so a phone doesn't stay lit.
+Both happen only in dashboard mode: when Lena's wall display is the device's **home screen** (Settings → **Make it this device's home screen**, then pick Lena). The row's summary says whether it is. Anywhere else the dashboards are a normal screen that sleeps as usual, on purpose, so a phone doesn't stay lit.
 
 ## The wake word starts by mistake
 
 Connect the device with `adb` and run `adb logcat -s "Lena/Wake word"`, then look for "Heard …": each says how sure she was and what she needed. (The app's own Logs screen keeps problems only.)
 
-- Switch to **Hey Lena** (Settings → Wake word). One word on its own, "Lena", is far easier to hear in ordinary talk and on TV.
+- Switch to **Hey Lena** (in Home Assistant, [Configure → Displays](../home-assistant/Integration.md#the-same-on-every-display) → **Wake word**). One word on its own, "Lena", is far easier to hear in ordinary talk and on TV.
 - Choose **Fewer false starts** under **How sure she must be**.
 - Keep the tablet away from a TV or speaker if you can. Music and jingles are turned away by the voice check ("wasn't a voice; ignored" in the logs), but a voice on TV is still a voice.
 
-## Portrait photos lose their heads in the photo frame
-
-Choose **Fit → Smart** (Settings → Screensaver). Portrait and panorama photos then show whole on a blurred copy of themselves, and cropped photos are centred on the faces in them. **Fill the screen** crops every photo, around its faces.
-
 ## The wake word never hears me
 
-Use **Settings → Wake word → Try it** from where you'll stand and watch the bar. Speak at a normal volume, try **Easier to wake** under **How sure she must be**, and try another name to compare. Note she ignores her name for the first second after she starts listening. In the screen saver some phones block the microphone; it says so on screen, and the wall display itself will hear you.
+Check that **Settings → Listen for her name** is on, then do **Settings → Tune her to this room** from where you'll stand: it says how well she hears her name. If it's seldom, choose **Easier to wake** under **How sure she must be**, or another name, in Home Assistant ([Configure → Displays](../home-assistant/Integration.md#the-same-on-every-display)). Note she ignores her name for the first second after she starts listening. In the screen saver some phones block the microphone; it says so on screen, and the wall display itself will hear you.
 
 ## "Stop" doesn't stop a ringing timer or alarm
 
 - The ringing screen says **Or say "stop"** only while she's listening. If it isn't there, allow the microphone in Android's **Settings → Apps → Lena → Permissions**.
-- If it's there and she still doesn't hear you, the ringing is drowning you out. Lower **Settings → Alarms and timers → Alarm volume**, or say "make the alarms quieter". A continuous tune is harder to hear you over than beeps with pauses; Android's own sound settings choose the alarm sound.
+- If it's there and she still doesn't hear you, the ringing is drowning you out. Lower **Settings → Alarm volume**, or say "make the alarms quieter". A continuous tune is harder to hear you over than beeps with pauses; Android's own sound settings choose the alarm sound.
 
 ## Talking to Lena doesn't hear me
 
 - Allow the microphone when asked, or in **Settings → Apps → Lena → Permissions**.
-- **Hearing you: Home Assistant** (the default) needs a speech-to-text engine in Home Assistant (Whisper, Speech-to-Phrase or Cloud, under Settings → Voice assistants there). Check it works in Home Assistant's own Assist first.
+- **Hearing you: Home Assistant** (the default) needs a speech-to-text engine in Home Assistant (Whisper, Speech-to-Phrase or Cloud), chosen in your **Lena** assistant under Settings → Voice assistants there. Check it works in Home Assistant's own Assist first.
 - With **Hearing you: On this phone**, Android may need to download its speech model first; Lena uses Home Assistant meanwhile.
-- **"Couldn't hear you (error 11)"**, after a few seconds with the microphone off: the phone's recognizer never got ready (some tablets', like the Galaxy Tab A9+, never answer). Lena then hears you through Home Assistant's speech-to-text straight away and keeps doing so for a day. For a wall display, keep **Hearing you** on **Home Assistant**, the way a Home Assistant Voice satellite hears.
+- **"Couldn't hear you (error 11)"**, after a few seconds with the microphone off: the phone's recognizer never got ready (some tablets', like the Galaxy Tab A9+, never answer). Lena then hears you through Home Assistant's speech-to-text straight away and keeps doing so for a day. A wall display always hears through Home Assistant, unless it was set to its own recognizer before; then **Hearing you** still shows in its Settings, to put it on **Home Assistant**.
 - The warning says what went wrong, for example that the microphone is in use by another app.
 - **"Couldn't hear you (error 10)"** (or "still busy with the last time") means Android's speech service hadn't finished with the previous turn. Lena now waits for the service and tries again by herself, so this should be rare; if it still shows, check that no other app is listening (a voice assistant's wake word, for example).
 - If the mic doesn't open again after Lena replies, check **Keep listening** in Lena's settings.
@@ -86,14 +82,14 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 ## She stops in the middle of an answer, or won't be interrupted
 
 - **She stops by herself:** with **Cutting in** on **By just talking**, she may be hearing the TV or someone else in the room, or on a very loud display herself. Choose **By saying her name**, or turn her volume down.
-- **She doesn't hear you over her own voice:** say it once more. If it happens often, do **Settings → How she looks and sounds → Tune her to this room** on that display: it shows from which volume on she stops hearing you. A small speaker turned up high distorts, and that part of her voice can't be taken out of the microphone, so a little quieter can help a lot.
+- **She doesn't hear you over her own voice:** say it once more. If it happens often, do **Settings → Tune her to this room** on that display: it shows from which volume on she stops hearing you. A small speaker turned up high distorts, and that part of her voice can't be taken out of the microphone, so a little quieter can help a lot.
 - **She gets quieter for a moment** in the middle of an answer: with **Cutting in** on **By just talking**, she thought someone was talking to her. With **By saying her name** her volume stays the same.
-- **Saying her name does nothing:** the wake word has to be on (Settings → Wake word), also if you started with a tap. While she's saying that word herself it doesn't count. She hears it best with **Lena's voice** on **Home Assistant**, on the display's own speaker.
+- **Saying her name does nothing:** **Settings → Listen for her name** has to be on, also if you started with a tap. While she's saying that word herself it doesn't count. She hears it best when she speaks on the display itself (**Where she speaks**).
 - **She answers before you've finished:** go straight on; saying her name while she's thinking stops her, and the rest of your sentence becomes a new question.
 
 ## A call between rooms doesn't work
 
-- **A room isn't in the list:** its display must be a wall display (Lena is the tablet's home app) or a TV, have a microphone, be in another room than this one (its **Area** in Home Assistant), and have **Settings → Interacting with Lena → Calls between rooms** on. A tablet or TV that has just been updated is there once it has shown Lena for a moment.
+- **A room isn't in the list:** its display must be a wall display (Lena is the tablet's home app) or a TV, have a microphone, be in another room than this one (its **Area** in Home Assistant), and have **Settings → Calls between rooms** on. A tablet or TV that has just been updated is there once it has shown Lena for a moment.
 - **It says "off":** that display isn't showing Lena now. Wake it, or open Lena on the TV.
 - **It rings, but nobody can answer by voice:** that needs the wake word on that display. The ringing screen shows what to say only while she's listening for it.
 - **You hear yourself:** the other display is too loud for its own microphone. Turn that one down a little. On a slow tablet, Lena leaves the echo to Android during the call, and her log says so.
@@ -105,8 +101,8 @@ Use **Settings → Wake word → Try it** from where you'll stand and watch the 
 - Check **Lena's voice** in Lena's settings isn't **Off**.
 - She only reads replies aloud when you spoke. Typed questions get text replies.
 - With **Home Assistant's voice** (the default), Home Assistant needs a text-to-speech engine (Piper, say); if it fails, Lena uses the phone's voice.
-- Replies play at media volume. With **Adjust her volume** on, she's quieter before 8 AM and after 10 PM, but never below **Her quietest** (just under it); raise that if it's too quiet, or turn Adjust her volume off.
-- With **Speak through** set to a Home Assistant speaker, she speaks there instead of on the tablet. Check the speaker is on and the chosen voice works in Home Assistant (Developer tools → Actions → `tts.speak`).
+- Replies play at media volume. She's quieter before 8 AM and after 10 PM, but never below 20% of the volume (40% on a TV). Turn the device up with its own buttons, or ask her to speak louder.
+- With **Settings → Where she speaks** on a speaker, she speaks there instead of on the tablet; on **Nowhere**, she only shows it. Check the speaker is on and your Lena assistant's voice works in Home Assistant (Developer tools → Actions → `tts.speak`).
 
 ## She waits for her whole reply before speaking
 
@@ -118,7 +114,7 @@ She should start speaking once her first sentence is written. If she still speak
 
 ## Speaking first doesn't say anything
 
-- It needs the Lena integration, the display put in a room, and a sensor under Settings → Wall display → Screensaver → **Speaking first**. It only works while Lena is on screen as the home screen.
+- It needs **She may speak first when someone walks in** on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in), the display put in a room, and a motion, occupancy or presence sensor in that room (or a camera there that tells people apart). It only works while Lena is on screen as the home screen.
 - The morning briefing comes once a day, from her morning time (the integration's Configure) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
 
 ## Speaking first comes late

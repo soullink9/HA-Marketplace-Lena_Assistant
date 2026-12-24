@@ -3,16 +3,17 @@
 
 The file has one block per setting: a few comment lines, then the setting's line.
 
-    # Talking to Lena › Wake word › Her name
+    # Displays › Wake word
     # Possible values: Hey Lena | Lena | Hey Jarvis
     # Current default: Hey Lena
     WAKE_PHRASE=
 
-The first comment is where the setting is in Lena's Settings. To ask for a new default, type one of the
+The first comment is where the setting is: "Settings" is the app's, on each device; "Displays" is Lena's
+Displays page in Home Assistant, for the whole home; "Fixed" has no setting anywhere. To ask for a new default, type one of the
 possible values after the = sign (no quotes needed) and commit. An empty value means "no change".
 
-The app reads its defaults from android/.../Defaults.kt, which this script writes from the file, so the
-two never disagree. Before every build:
+The app reads its defaults from android/.../Defaults.kt, and the integration those of the Displays page from
+custom_components/lena/display_defaults.py. This script writes both from the file, so they never disagree. Before every build:
 
     python3 tools/defaults.py waiting   lists the changes asked for (exit 1 if there are any)
     python3 tools/defaults.py apply     applies them
@@ -39,6 +40,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 ENV_PATH = ROOT / "adjustments/defaults.env"
 KOTLIN_PATH = ROOT / "android/app/src/main/kotlin/io/github/soullink9/lena/Defaults.kt"
+PYTHON_PATH = ROOT / "custom_components/lena/display_defaults.py"
 
 ON_OFF = {"On": "true", "Off": "false"}
 
@@ -49,7 +51,10 @@ SETTING_LINE = re.compile(r"^([A-Z][A-Z0-9_]*)\s*=(.*)$")
 HEADER = """\
 # Lena's default settings
 #
-# Where each setting starts on a new install, and what Settings → Software version → Return to defaults goes back to.
+# Where each setting starts on a new install. The first line of each says where it is:
+#   Settings: the app's Settings, on each device. Settings → Development → Return to defaults goes back to these.
+#   Displays: Lena's Displays page in Home Assistant (Configure → Displays), for every display in the home.
+#   Fixed: there's no setting for it; every display does this.
 #
 # To change one: type one of its possible values after its = sign, exactly as listed (no quotes needed),
 # and commit. Leave every other setting empty. Before the next build the change is applied: it becomes
@@ -62,7 +67,8 @@ class Setting:
     """One default: its name in Settings, its name in Defaults.kt (also its name in defaults.env), its
     Kotlin type, and its possible values (as shown in the app) with the Kotlin each one becomes. A number
     setting has no list, only a range. reset=False marks one that Return to defaults leaves as it is (see
-    Prefs.defaultsKeeping): its default is only where a new install starts."""
+    Prefs.defaultsKeeping): its default is only where a new install starts. shared= is its option in the
+    integration, for one that's set once for the whole home there."""
 
     name: str
     const: str
@@ -70,6 +76,7 @@ class Setting:
     values: dict[str, str] | None = None
     number_range: tuple[int, int] | None = None
     reset: bool = True
+    shared: str | None = None
 
     def possible(self) -> str:
         """The Possible values comment."""
@@ -83,6 +90,11 @@ class Setting:
         if self.number_range:
             return f"{int(label):_}"
         return self.values[label]
+
+    def python(self, label: str) -> str | int:
+        """One of its values as the integration keeps it: a number, or the app's name for it in small letters."""
+        value = self.kotlin(label)
+        return int(value) if self.kotlin_type == "Int" else value.split(".")[-1].lower()
 
     def canonical(self, label: str) -> str | None:
         """The value as the app spells it, ignoring capitals, spaces and a stray plural s, or None if this
@@ -119,11 +131,78 @@ def seconds(*options: tuple[str, int]) -> dict[str, str]:
     return {label: str(value) for label, value in options}
 
 
-# Every setting with a default, in the order Settings shows them. The labels are the app's own, so the
-# file reads like the screen. Keep in step with Prefs.kt (which uses Defaults.*) and the Settings pages.
+# Every default, in the order the app and Home Assistant show them. The labels are the app's own, so the file reads
+# like the screen. Three kinds:
+#
+# - A setting of one device ("Settings › ..."), in the app. Keep in step with Prefs.kt and the Settings pages.
+# - A setting of the whole home ("Displays › ..."), on Lena's Displays page in Home Assistant. Its default goes into the
+#   integration too (shared= is its option there), and the app keeps the last ones it got.
+# - No setting at all ("Fixed › ..."): the same on every display, and only changed here.
 SETTINGS = [
     Setting(
-        "Wall display › Screensaver › Screensaver after",
+        "Displays › Wake word",
+        "WAKE_PHRASE",
+        "WakePhrase",
+        {
+            "Hey Lena": "WakePhrase.HEY_LENA",
+            "Lena": "WakePhrase.LENA",
+            "Hey Jarvis": "WakePhrase.JARVIS",
+            "Okay Nabu": "WakePhrase.OKAY_NABU",
+            "Hey Mycroft": "WakePhrase.HEY_MYCROFT",
+            "Alexa": "WakePhrase.ALEXA",
+            "Hey Home Assistant": "WakePhrase.HEY_HOME_ASSISTANT",
+        },
+        shared="display_wake_word",
+    ),
+    Setting(
+        "Displays › How sure she must be",
+        "WAKE_SENSITIVITY",
+        "WakeSensitivity",
+        {
+            "Fewer false starts": "WakeSensitivity.STRICT",
+            "Balanced": "WakeSensitivity.BALANCED",
+            "Easier to wake": "WakeSensitivity.RELAXED",
+        },
+        shared="display_wake_sensitivity",
+    ),
+    Setting(
+        "Displays › Keep listening",
+        "FOLLOW_UP",
+        "FollowUp",
+        {
+            "After every reply": "FollowUp.ALWAYS",
+            "When she asks a question": "FollowUp.QUESTIONS",
+            "Off": "FollowUp.OFF",
+        },
+        shared="display_keep_listening",
+    ),
+    Setting(
+        "Displays › Cutting in",
+        "CUTTING_IN",
+        "CuttingIn",
+        {
+            "By saying her name": "CuttingIn.NAME",
+            "By just talking": "CuttingIn.TALKING",
+            "Off": "CuttingIn.OFF",
+        },
+        shared="display_cutting_in",
+    ),
+    Setting(
+        "Displays › Her look",
+        "ASK_STYLE",
+        "AskStyle",
+        {
+            "Orb": "AskStyle.ORB",
+            "Sheet": "AskStyle.SHEET",
+            "Glow": "AskStyle.GLOW",
+            "Bar": "AskStyle.BAR",
+            "Island": "AskStyle.ISLAND",
+            "Subtitles": "AskStyle.SUBTITLES",
+        },
+        shared="display_look",
+    ),
+    Setting(
+        "Displays › Screensaver after",
         "DIM_SECONDS",
         "Int",
         seconds(
@@ -137,9 +216,29 @@ SETTINGS = [
             ("1 hour", 3600),
             ("Never", 0),
         ),
+        shared="display_screensaver_after",
+    ),
+    Setting("Settings › Listen for her name", "WAKE_WORD", "Boolean", ON_OFF, reset=False),
+    Setting("Settings › Show her things", "SHOW_THINGS", "Boolean", ON_OFF),
+    Setting("Settings › Calls between rooms", "ROOM_CALLS", "Boolean", ON_OFF),
+    Setting("Settings › Show the house's cameras", "CAMERA_MODE", "Boolean", ON_OFF, reset=False),
+    Setting(
+        "Settings › Where she speaks",
+        "SPEAKING",
+        "Speaking",
+        {"This device": "Speaking.HOME_ASSISTANT", "Silent": "Speaking.OFF"},
     ),
     Setting(
-        "Wall display › Screensaver › Each photo for",
+        "Settings › Hearing you (phones and TVs)",
+        "HEARING",
+        "Hearing",
+        {"Home Assistant": "Hearing.HOME_ASSISTANT", "On this phone": "Hearing.PHONE"},
+    ),
+    Setting("Settings › On the lock screen (phones)", "LOCK_SCREEN", "Boolean", ON_OFF),
+    Setting("Settings › Alerts on this phone", "ALERTS", "Boolean", ON_OFF),
+    Setting("Settings › Her mood on the widget (phones)", "WIDGET_MOOD", "Boolean", ON_OFF),
+    Setting(
+        "Fixed › Photo album › Each photo for",
         "SLIDE_SECONDS",
         "Int",
         seconds(
@@ -152,7 +251,7 @@ SETTINGS = [
         ),
     ),
     Setting(
-        "Wall display › Screensaver › Transition",
+        "Fixed › Photo album › Transition",
         "SLIDE_TRANSITION",
         "SlideTransition",
         {
@@ -162,19 +261,17 @@ SETTINGS = [
             "None": "SlideTransition.NONE",
         },
     ),
-    Setting("Wall display › Screensaver › Shuffle", "SLIDE_SHUFFLE", "Boolean", ON_OFF),
+    Setting("Fixed › Photo album › Shuffle", "SLIDE_SHUFFLE", "Boolean", ON_OFF),
     Setting(
-        "Wall display › Screensaver › Fit",
+        "Fixed › Photo album › Fit",
         "SLIDE_FRAMING",
         "Framing",
         {"Smart": "Framing.SMART", "Fill the screen": "Framing.FILL", "Whole photo": "Framing.WHOLE"},
     ),
-    Setting("Wall display › Screensaver › Time and her mood on top", "SLIDE_OVERLAY", "Boolean", ON_OFF),
-    Setting("Wall display › Screensaver › Her dim clock at night", "SLIDE_CLOCK_AT_NIGHT", "Boolean", ON_OFF),
-    # Camera mode (CameraActivity): off unless switched on, per device.
-    Setting("Wall display › Cameras › Camera mode", "CAMERA_MODE", "Boolean", ON_OFF),
+    Setting("Fixed › Photo album › Time and her mood on top", "SLIDE_OVERLAY", "Boolean", ON_OFF),
+    Setting("Fixed › Photo album › Her dim clock at night", "SLIDE_CLOCK_AT_NIGHT", "Boolean", ON_OFF),
     Setting(
-        "Wall display › Cameras › Show at first",
+        "Fixed › Cameras › Show at first (afterwards, the view used last)",
         "CAMERA_VIEW",
         "CameraView",
         {
@@ -186,7 +283,7 @@ SETTINGS = [
         },
     ),
     Setting(
-        "Wall display › Cameras › What counts as motion",
+        "Fixed › Cameras › What counts as motion",
         "CAMERA_MOTION",
         "MotionKind",
         {
@@ -196,137 +293,35 @@ SETTINGS = [
         },
     ),
     Setting(
-        "Wall display › Cameras › Take turns every",
+        "Fixed › Cameras › Take turns every",
         "CAMERA_ROTATE_SECONDS",
         "Int",
         seconds(("5 seconds", 5), ("10 seconds", 10), ("20 seconds", 20), ("30 seconds", 30)),
     ),
     Setting(
-        "Wall display › Cameras › Stay on motion for",
+        "Fixed › Cameras › Stay on motion for",
         "CAMERA_HOLD_SECONDS",
         "Int",
         seconds(("15 seconds", 15), ("30 seconds", 30), ("1 minute", 60)),
     ),
-    Setting("Wall display › Cameras › Sound", "CAMERA_SOUND", "Boolean", ON_OFF),
-    Setting("Talking to Lena › Wake word › Listen for her name", "WAKE_WORD", "Boolean", ON_OFF, reset=False),
-    Setting(
-        "Talking to Lena › Wake word › Listens",
-        "WAKE_EVERYWHERE",
-        "Boolean",
-        {"Only on the wall display": "false", "Whenever Lena is open": "true"},
-    ),
-    Setting(
-        "Talking to Lena › Wake word › Her name",
-        "WAKE_PHRASE",
-        "WakePhrase",
-        {
-            "Hey Lena": "WakePhrase.HEY_LENA",
-            "Lena": "WakePhrase.LENA",
-            "Hey Jarvis": "WakePhrase.JARVIS",
-            "Okay Nabu": "WakePhrase.OKAY_NABU",
-            "Hey Mycroft": "WakePhrase.HEY_MYCROFT",
-            "Alexa": "WakePhrase.ALEXA",
-            "Hey Home Assistant": "WakePhrase.HEY_HOME_ASSISTANT",
-        },
-    ),
-    Setting(
-        "Talking to Lena › Wake word › How sure she must be",
-        "WAKE_SENSITIVITY",
-        "WakeSensitivity",
-        {
-            "Fewer false starts": "WakeSensitivity.STRICT",
-            "Balanced": "WakeSensitivity.BALANCED",
-            "Easier to wake": "WakeSensitivity.RELAXED",
-        },
-    ),
-    Setting(
-        "Talking to Lena › How she looks and sounds › Her look",
-        "ASK_STYLE",
-        "AskStyle",
-        {
-            "Orb": "AskStyle.ORB",
-            "Sheet": "AskStyle.SHEET",
-            "Glow": "AskStyle.GLOW",
-            "Bar": "AskStyle.BAR",
-            "Island": "AskStyle.ISLAND",
-            "Subtitles": "AskStyle.SUBTITLES",
-        },
-    ),
-    Setting(
-        "Talking to Lena › How she looks and sounds › Hearing you",
-        "HEARING",
-        "Hearing",
-        {"Home Assistant": "Hearing.HOME_ASSISTANT", "On this phone": "Hearing.PHONE"},
-    ),
-    Setting(
-        "Talking to Lena › How she looks and sounds › Her voice",
-        "SPEAKING",
-        "Speaking",
-        {
-            "Home Assistant's voice": "Speaking.HOME_ASSISTANT",
-            "The phone's voice": "Speaking.PHONE",
-            "Don't read replies aloud": "Speaking.OFF",
-        },
-    ),
-    Setting("Talking to Lena › How she looks and sounds › Her voice follows her mood", "MOOD_VOICE", "Boolean", ON_OFF),
-    Setting("Talking to Lena › How she looks and sounds › Adjust her volume", "AUTO_VOLUME", "Boolean", ON_OFF),
     # Her volume's limits ([Loudness]): what she keeps her own volume changes within. Each kind of device
     # has its own, since a TV box's volume is the volume of everything on the TV (Prefs.quietestVolume).
     Setting(
-        "Talking to Lena › How she looks and sounds › Her quietest (phones and tablets)",
+        "Fixed › Her volume › Her quietest (phones and tablets)",
         "QUIETEST_VOLUME",
         "Int",
         percents(0, 10, 20, 30, 40, 50, 60),
     ),
     Setting(
-        "Talking to Lena › How she looks and sounds › Her loudest (phones and tablets)",
+        "Fixed › Her volume › Her loudest (phones and tablets)",
         "LOUDEST_VOLUME",
         "Int",
         percents(50, 60, 70, 80, 90, 100),
     ),
     Setting(
-        "Talking to Lena › How she looks and sounds › Her quietest (TVs)",
-        "TV_QUIETEST_VOLUME",
-        "Int",
-        percents(0, 10, 20, 30, 40, 50, 60),
+        "Fixed › Her volume › Her quietest (TVs)", "TV_QUIETEST_VOLUME", "Int", percents(0, 10, 20, 30, 40, 50, 60)
     ),
-    Setting(
-        "Talking to Lena › How she looks and sounds › Her loudest (TVs)",
-        "TV_LOUDEST_VOLUME",
-        "Int",
-        percents(50, 60, 70, 80, 90, 100),
-    ),
-    Setting(
-        "Talking to Lena › How she looks and sounds › Keep listening",
-        "FOLLOW_UP",
-        "FollowUp",
-        {
-            "After every reply": "FollowUp.ALWAYS",
-            "When she asks a question": "FollowUp.QUESTIONS",
-            "Off": "FollowUp.OFF",
-        },
-    ),
-    Setting(
-        "Talking to Lena › How she looks and sounds › Cutting in",
-        "CUTTING_IN",
-        "CuttingIn",
-        {
-            "By saying her name": "CuttingIn.NAME",
-            "By just talking": "CuttingIn.TALKING",
-            "Off": "CuttingIn.OFF",
-        },
-    ),
-    Setting(
-        "Talking to Lena › Interacting with Lena › The assistant gesture opens",
-        "ASSIST",
-        "AssistAction",
-        {"Talk to Lena": "AssistAction.ASK", "Type to Lena": "AssistAction.TYPE"},
-    ),
-    Setting("Talking to Lena › Interacting with Lena › On the lock screen", "LOCK_SCREEN", "Boolean", ON_OFF),
-    Setting("Talking to Lena › Interacting with Lena › Show her things", "SHOW_THINGS", "Boolean", ON_OFF),
-    Setting("Talking to Lena › Interacting with Lena › Calls between rooms", "ROOM_CALLS", "Boolean", ON_OFF),
-    Setting("Device customization › Notifications › Alerts on this device", "ALERTS", "Boolean", ON_OFF),
-    Setting("Device customization › Widgets and tile › Her mood on the widget", "WIDGET_MOOD", "Boolean", ON_OFF),
+    Setting("Fixed › Her volume › Her loudest (TVs)", "TV_LOUDEST_VOLUME", "Int", percents(50, 60, 70, 80, 90, 100)),
 ]
 
 BY_CONST = {s.const: s for s in SETTINGS}
@@ -417,6 +412,35 @@ def kotlin(current: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def python(current: dict[str, str]) -> str:
+    """The integration's display_defaults.py for these current defaults."""
+    shared = [s for s in SETTINGS if s.shared]
+    lines = [
+        '"""Where the settings on the Displays page start, and what each can be.',
+        "",
+        "Written by tools/defaults.py from adjustments/defaults.env, like the app's Defaults.kt. Don't edit it by hand: type",
+        "the new value after the setting's = sign there and run `python3 tools/defaults.py apply`.",
+        '"""',
+        "",
+        "DEFAULTS: dict[str, str | int] = {",
+        *(f"    {literal(s.shared)}: {literal(s.python(current[s.const]))}," for s in shared),
+        "}",
+        "",
+        "CHOICES: dict[str, tuple[str | int, ...]] = {",
+    ]
+    for setting in shared:
+        lines.append(f"    {literal(setting.shared)}: (")
+        lines.extend(f"        {literal(setting.python(label))}," for label in setting.values)
+        lines.append("    ),")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def literal(value: str | int) -> str:
+    """A name or a number as Python writes it, in the double quotes the formatter wants."""
+    return str(value) if isinstance(value, int) else f'"{value}"'
+
+
 def problems(entries: dict[str, Entry], odd: list[str]) -> list[str]:
     """What's wrong with the file: lines it can't read, unknown or missing settings, and values a setting
     can't have."""
@@ -475,12 +499,13 @@ def apply() -> int:
         current[setting.const] = new
     write_env(current)
     KOTLIN_PATH.write_text(kotlin(current), encoding="utf-8")
+    PYTHON_PATH.write_text(python(current), encoding="utf-8")
     if changes:
         print("New defaults:")
         for setting, old, new in changes:
             print(f"  - {setting.name}: {old} → {new}")
     else:
-        print("No changes asked for. Defaults.kt matches defaults.env.")
+        print("No changes asked for. Defaults.kt and display_defaults.py match defaults.env.")
     return 0
 
 
@@ -498,6 +523,8 @@ def check() -> list[str]:
             )
     if KOTLIN_PATH.read_text(encoding="utf-8") != kotlin(current_defaults(entries)):
         found.append("Defaults.kt doesn't match adjustments/defaults.env: run python3 tools/defaults.py apply")
+    if PYTHON_PATH.read_text(encoding="utf-8") != python(current_defaults(entries)):
+        found.append("display_defaults.py doesn't match adjustments/defaults.env: run python3 tools/defaults.py apply")
     return found
 
 

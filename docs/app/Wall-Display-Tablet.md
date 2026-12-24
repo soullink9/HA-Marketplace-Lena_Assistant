@@ -12,7 +12,7 @@ The apps listed at the top of the script, in `PROTECT`. As shipped, that's Lena,
 |---|---|
 | Google Play services and sign-in, Android Setup, Play system updates | The Play Store, and Google account sync. |
 | Android System WebView | Lena's dashboards are web pages inside the app. |
-| Google's speech engine (Speech Recognition and Synthesis), Android System Intelligence and Private Compute Services (on a Galaxy Tab A9+, without the last two the recognizer never gets ready: "Couldn't hear you, error 11") | Lena hearing you on the tablet (**Hearing you: On this phone**). Without one she sends your voice to Home Assistant instead; on a wall display, **Hearing you: Home Assistant** (its own speech-to-text, like a Voice satellite) is often the more reliable choice. |
+| Google's speech engine (Speech Recognition and Synthesis), Android System Intelligence and Private Compute Services (on a Galaxy Tab A9+, without the last two the recognizer never gets ready: "Couldn't hear you, error 11") | Lena hearing you with the tablet's own recognizer, where that was chosen or Home Assistant can't. A wall display normally uses Home Assistant's speech-to-text, like a Voice satellite. |
 | Samsung Keyboard (or whichever keyboard you use) | Signing in. Samsung's works before the tablet is unlocked, unlike most. |
 | Your text-to-speech engine | Lena's voice when it's set to **The phone's voice**. |
 | Alarm sounds, the lock screen clock, time zone data | Clock. |
@@ -38,7 +38,7 @@ Things you'll notice afterwards:
 
 You need a computer with [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (adb), and USB debugging on the tablet: **Settings → About tablet → Software information**, tap **Build number** seven times, then **Settings → Developer options → USB debugging**. Connect the tablet, and accept the "Allow USB debugging?" prompt on its screen.
 
-Make Lena the home screen first (**Settings → Wall display → Make it this device's home screen** in Lena). The script warns you if she isn't.
+Make Lena the home screen first (**Settings → Make it this device's home screen** in Lena). The script warns you if she isn't.
 
 1. **Preview** (changes nothing):
 

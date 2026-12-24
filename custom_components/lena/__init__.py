@@ -20,6 +20,7 @@ celebrations, the seasons, the shopping list, upkeep, the photo on the wall, nic
 
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
@@ -27,7 +28,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 import probatio
 
-from . import access, actions, events, tidy
+from . import access, actions, display_settings, events, tidy
 from .briefing import LenaBriefingView
 from .calls import LenaCallSoundView, LenaCallView
 from .const import CONF_DUTIES, DOMAIN
@@ -329,7 +330,11 @@ async def async_remove_config_entry_device(
     """A display can be deleted in Home Assistant (a tablet you no longer use); it registers again if
     its app is still set up. Lena herself can't be.
     """
-    return display_id_of(device) is not None
+    if (display_id := display_id_of(device)) is None:
+        return False
+    if entry.state is ConfigEntryState.LOADED:
+        display_settings.forget(entry.runtime_data, display_id)
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None:

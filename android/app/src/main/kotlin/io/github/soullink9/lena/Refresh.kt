@@ -1,7 +1,7 @@
 package io.github.soullink9.lena
 
 /**
- * Settings → Connections → Refresh all connections, in place of separate reload buttons: it checks Home
+ * Settings → Refresh all connections, in place of separate reload buttons: it checks Home
  * Assistant again, and the dashboards reload their page the next time they're shown.
  */
 object Refresh {

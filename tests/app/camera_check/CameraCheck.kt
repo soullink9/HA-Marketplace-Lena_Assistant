@@ -44,13 +44,11 @@ fun main() {
     check(door.motion == listOf("binary_sensor.front_door_motion") && door.detected == listOf("binary_sensor.front_door_person_detected") &&
         door.doorbell == listOf("event.front_door_doorbell"), "a camera's motion, person and doorbell come from its own device")
     check(found.first { it.id == "camera.garage" }.sensors.isEmpty(), "a camera without a device has no sensors, not someone else's")
-    check(CameraFinder.triggers(door, MotionKind.PEOPLE_VEHICLES_DOORBELL, null) == listOf("binary_sensor.front_door_person_detected", "event.front_door_doorbell"),
+    check(CameraFinder.triggers(door, MotionKind.PEOPLE_VEHICLES_DOORBELL) == listOf("binary_sensor.front_door_person_detected", "event.front_door_doorbell"),
         "people, vehicles and the doorbell: the detections and the ring, not plain motion")
-    check(CameraFinder.triggers(shed, MotionKind.PEOPLE_VEHICLES_DOORBELL, null) == listOf("binary_sensor.yellow_shed_motion"),
+    check(CameraFinder.triggers(shed, MotionKind.PEOPLE_VEHICLES_DOORBELL) == listOf("binary_sensor.yellow_shed_motion"),
         "a camera that can't tell people apart falls back to its motion sensor")
-    check(CameraFinder.triggers(door, MotionKind.DOORBELL, null) == listOf("event.front_door_doorbell") &&
-        CameraFinder.triggers(door, MotionKind.ANY, "binary_sensor.hallway_motion") == listOf("binary_sensor.hallway_motion") &&
-        CameraFinder.triggers(door, MotionKind.ANY, "").isEmpty(), "the doorbell only; a sensor chosen by hand; none")
+    check(CameraFinder.triggers(door, MotionKind.DOORBELL) == listOf("event.front_door_doorbell"), "the doorbell only")
     check(CameraFinder.isMotion("binary_sensor.x", "on") && !CameraFinder.isMotion("binary_sensor.x", "off") &&
         CameraFinder.isMotion("event.x", "2026-11-12T20:00:00+00:00") && !CameraFinder.isMotion("event.x", "unavailable"),
         "a sensor turning on is motion; any new state of an event entity is a moment of it")

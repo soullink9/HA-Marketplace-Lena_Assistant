@@ -75,7 +75,7 @@ import java.util.Date
  * feels at the top, inside the TV's safe area (TVs crop the picture's edges):
  *
  * - **Lena**: Talk to Lena (chosen when the screen opens, so OK talks straight away), every timer, alarm
- *   and reminder that's running, your Home Assistant dashboards (one opens full screen, Back returns
+ *   and reminder that's running, Home Assistant's dashboard (it opens full screen, Back returns
  *   here; Home Assistant's Home page opens as Lena's own, [TvHomePage]), and Lena's and the TV's settings.
  * - **Apps**: your TV apps, the ones you open most first (Lena is the TV's home screen, so this is where
  *   Netflix and the rest are), Choose apps (which ones show here) and All apps.
@@ -84,14 +84,14 @@ import java.util.Date
 fun TvHome(
     now: HouseNow,
     clock: Date,
-    dashboards: List<Dashboard>,
     onTalk: () -> Unit,
     onDashboard: (Dashboard) -> Unit,
     onAllApps: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val context = LocalContext.current
-    val slides = remember { Prefs.slides(context) }
+    val shared = SharedSettings.changes.collectAsState().value
+    val slides = remember(shared) { Prefs.slides(context) }
     val countdowns by Timers.items(context).collectAsState()
     var apps by remember { mutableStateOf<List<TvApp>>(emptyList()) }
     var choosing by remember { mutableStateOf(false) }
@@ -112,9 +112,9 @@ fun TvHome(
     LaunchedEffect(choosing) { if (!choosing) talkFocus.focusWhenShown() }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        // Your photos behind, when an album is chosen (Settings → Wall display → Photo slideshow); not
+        // Your photos behind, when an album is chosen (in Home Assistant, [SharedSettings]); not
         // something the remote can land on.
-        if (slides.album.isNotBlank()) PhotoFrame(slides.copy(overlay = false), clock, null, locked = false, listening = Listening.OFF, onTalk = null)
+        if (slides.album.isNotBlank()) PhotoFrame(slides, clock, null, locked = false, listening = Listening.OFF, onTalk = null, overlay = false)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x99000000), Color(0xE6000000)))
@@ -134,19 +134,21 @@ fun TvHome(
                         CardLabel(Icons.Outlined.Mic, "Talk to Lena", "Or hold OK anywhere")
                     }
                 }
-                // Camera mode, when it's on here (Settings → Cameras): its own card, next to talking to her, that
+                // Camera mode, when it's on here (Show the house's cameras, in Settings): its own card, next to talking to her, that
                 // opens it straight away. Opened only from here (or by asking), never by itself, and it shows no
                 // pictures here: the cameras run only while camera mode is open.
                 if (Cameras.available(context)) item {
-                    TvCard(TALK_WIDTH, onClick = { Cameras.open(context) }) { CamerasCard(Cameras.included(context).size) }
+                    TvCard(TALK_WIDTH, onClick = { Cameras.open(context) }) { remember(shared) { Cameras.included(context).size }.let { CamerasCard(it) } }
                 }
                 items(countdowns.orEmpty(), key = { it.id }) { c ->
                     TvCard(CARD_WIDTH, onClick = onTalk) {
                         CardLabel(countdownIcon(c.kind), c.name(context), left(context, c, tick))
                     }
                 }
-                items(dashboards, key = { "dashboard:" + it.path }) { d ->
-                    TvCard(CARD_WIDTH, onClick = { onDashboard(d) }) { CardLabel(Icons.Outlined.Dashboard, d.name, "Home Assistant") }
+                item {
+                    TvCard(CARD_WIDTH, onClick = { onDashboard(Dashboard.DEFAULT) }) {
+                        CardLabel(Icons.Outlined.Dashboard, Dashboard.DEFAULT.name, "Home Assistant")
+                    }
                 }
                 item { TvCard(CARD_WIDTH, onClick = onSettings) { CardLabel(Icons.Outlined.Settings, "Lena's settings", null) } }
                 item {
@@ -308,7 +310,7 @@ private fun CamerasCard(count: Int) {
             Text("Cameras", style = MaterialTheme.typography.titleSmall, color = Color.White)
             Text(
                 when (count) {
-                    0 -> "None included yet"
+                    0 -> "None chosen yet"
                     1 -> "1 camera"
                     else -> "$count cameras"
                 },

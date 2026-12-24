@@ -6,7 +6,7 @@ import java.net.URI
  * Where Lena looks for her updates: her public releases on GitHub (the default), or the same releases on
  * your own Gitea, for when the project lives there first and GitHub is a mirror, or can't be reached.
  *
- * The Gitea address is typed in Settings → Software version → Updates, as your Gitea and account
+ * The Gitea address is typed in Home Assistant (Configure → Displays), as your Gitea and account
  * ("https://gitea.example.com/Soullink"), or the repository itself
  * ("https://gitea.example.com/Soullink/HA-Marketplace-Lena_Assistant"). Gitea may sit under a path of its
  * own ("https://example.com/gitea/Soullink"). The repository has to be readable without signing in, as

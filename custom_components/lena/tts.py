@@ -25,7 +25,7 @@ from homeassistant.helpers import entity_registry as er, llm
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import feeling as feelings
+from . import assistant, feeling as feelings
 from .const import CONF_EVERYDAY_VOICE, CONF_FEELING_VOICE, DOMAIN
 from .conversation import UNIQUE_ID as TALKING_ID
 from .core import LenaCore
@@ -77,12 +77,15 @@ def _engine(hass: HomeAssistant, entity_id: str | None) -> TextToSpeechEntity | 
 
 @callback
 def everyday_voice(hass: HomeAssistant, core: LenaCore) -> str | None:
-    """The ordinary engine: the one chosen, else the first by name that isn't one of hers, which is also the one the
-    Lena app uses when none is chosen there.
+    """The ordinary engine: the one chosen, else the one of Lena's voice assistant, which her displays speak with, else
+    the first by name. Never one of hers.
     """
     if chosen := core.opt(CONF_EVERYDAY_VOICE):
         return str(chosen)
     not_it = {her_voice(hass), core.opt(CONF_FEELING_VOICE)}
+    pipeline = assistant.pipeline(hass)
+    if pipeline and pipeline.tts_engine not in not_it and hass.states.get(pipeline.tts_engine or "") is not None:
+        return pipeline.tts_engine
     others = [state for state in hass.states.async_all("tts") if state.entity_id not in not_it]
     return min(others, key=lambda state: state.name.lower()).entity_id if others else None
 

@@ -7,7 +7,7 @@ Lena has one memory, shared by every display and phone she talks through: the **
 | Where | How she reads it | How she saves and forgets |
 |---|---|---|
 | Her | Always in her context, through the Lena API on her agent | Her `remember_fact`, `update_fact` and `forget_fact` tools |
-| You | The To-do lists panel in Home Assistant, or **What she remembers** in the app (Settings → Talking to Lena) | Edit the list directly |
+| You | The To-do lists panel in Home Assistant, or **What she remembers** in the app (Settings) | Edit the list directly |
 
 ## How she saves
 

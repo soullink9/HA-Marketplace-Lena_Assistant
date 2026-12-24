@@ -63,7 +63,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +70,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -200,7 +198,6 @@ class DashboardActivity : ComponentActivity() {
     /** Whether the page loading now has failed: its own error, or an error page from a proxy in front. */
     private var loadFailed = false
 
-    private val tab = mutableIntStateOf(0)
     private val dimmed = mutableStateOf(false)
 
     /**
@@ -286,7 +283,7 @@ class DashboardActivity : ComponentActivity() {
         attachClients(web)
         if (fresh) {
             bridge(web)
-            open(Prefs.dashboards(this).first(), reload = true)
+            open(Dashboard.DEFAULT, reload = true)
         } else {
             loaded = true
             canGoBack.value = web.canGoBack()
@@ -297,7 +294,7 @@ class DashboardActivity : ComponentActivity() {
         if (dashboardMode && intent?.getBooleanExtra(EXTRA_IDLE, false) == true) dim()
         // On the wall all day: keep Home Assistant ready for whenever someone talks to her.
         Connections.keepAlive(this)
-        DisplaySync.watch(this, AskActivity.From.DASHBOARD)
+        DisplaySync.watch(this, AskActivity.From.DASHBOARD) { if (dimmed.value) wakeUp() }
     }
 
     /**
@@ -591,7 +588,7 @@ class DashboardActivity : ComponentActivity() {
     /** Loads the page that failed again (or the first dashboard); Lena's screen stays until it loads. */
     private fun loadAgain() {
         val url = failedUrl
-        if (url != null) web.loadUrl(url) else open(Prefs.dashboards(this).first(), reload = true)
+        if (url != null) web.loadUrl(url) else open(Dashboard.DEFAULT, reload = true)
     }
 
     /**
@@ -673,7 +670,7 @@ class DashboardActivity : ComponentActivity() {
         // Photos need some light; the night clock (and the slideshow's night) as little as possible.
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val slides = Prefs.slides(this)
-        val photos = slides.on && slides.album.isNotBlank() && !(slides.clockAtNight && (hour >= 22 || hour < 6))
+        val photos = slides.on && slides.album.isNotBlank() && !(Defaults.SLIDE_CLOCK_AT_NIGHT && (hour >= 22 || hour < 6))
         brightness(if (photos) 0.4f else 0.02f)
     }
 
@@ -746,8 +743,7 @@ class DashboardActivity : ComponentActivity() {
             wakeUp()
             tvDashboard.value = null
             tvHomePage.value = null
-            tab.intValue = 0
-            open(Prefs.dashboards(this).first())
+            open(Dashboard.DEFAULT)
         }
     }
 
@@ -796,7 +792,6 @@ class DashboardActivity : ComponentActivity() {
      */
     @Composable
     private fun Screen() {
-        val dashboards = remember { Prefs.dashboards(this) }
         var now by remember { mutableStateOf(HouseNow(null, null)) }
         var clock by remember { mutableStateOf(Date()) }
         var apps by showApps
@@ -822,23 +817,17 @@ class DashboardActivity : ComponentActivity() {
         }
         WaitForHomeAssistant()
         SideEffect { FigureShow.scene(this, hidden = dimmed.value || apps || pageProblem.value != null) }
-        // The screen saver after a while without a touch on any Lena screen (in dashboard mode only); while
-        // it shows, watch the motion sensor.
+        // The screen saver after a while without a touch on any Lena screen (in dashboard mode only).
         LaunchedEffect(Unit) {
-            val motion = Prefs.motionEntity(this@DashboardActivity).trim()
             while (true) {
                 delay(3_000)
-                // Read each time, so a change in Settings counts without restarting the wall display.
+                // Read each time, so a change in Home Assistant counts without restarting the wall display.
                 val seconds = Prefs.dimSeconds(this@DashboardActivity)
                 // Talking to her (listening, thinking, speaking) and typing count as someone being there,
                 // so the wait starts again once they're done rather than ending mid-answer.
                 if (Busy.talking || WallDisplay.typing(this@DashboardActivity)) WallDisplay.touched()
                 if (dashboardMode && !dimmed.value && seconds > 0 && WallDisplay.idleMillis() > seconds * 1000L &&
                     now.feelings?.moment != "Worried") dim()
-                if (dimmed.value && motion.isNotEmpty()) {
-                    val state = runCatching { house.state(motion) }.getOrNull()
-                    if (state == "on" || state == "home" || state == "detected") wakeUp()
-                }
             }
         }
         BackHandler(enabled = true) {
@@ -869,7 +858,7 @@ class DashboardActivity : ComponentActivity() {
             } else if (tv && tvDashboard.value == null) {
                 // A TV's home: rows for the remote, rather than the tablet's bar over a dashboard.
                 TvHome(
-                    now = now, clock = clock, dashboards = dashboards,
+                    now = now, clock = clock,
                     onTalk = ::talk,
                     onDashboard = { d -> if (HomePages.mayBeHome(d.path)) tvHomePage.value = d else openOnTv(d) },
                     onAllApps = { apps = true },
@@ -895,7 +884,7 @@ class DashboardActivity : ComponentActivity() {
                     Unit
                 }
                 if (worried) WorriedBar(f!!.momentWhy, onSnooze = { minutes -> snooze(minutes, null) })
-                else Strip(now, clock, dashboards, onTalk = ::talk, onApps = { apps = true },
+                else Strip(now, clock, onTalk = ::talk, onApps = { apps = true },
                     onWorryAgain = { entityId -> snooze(0, entityId) })
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
@@ -971,15 +960,14 @@ class DashboardActivity : ComponentActivity() {
      * The one bar across the top: Home Assistant's menu (back is the back gesture),
      * the time and weather, the next timer or alarm, a snoozed worry counting down, the dashboard's views, how she feels
      * (tap to talk), and apps and settings.
-     * (Reloading is Settings → Connections → Refresh all connections.)
+     * (Reloading is Settings → Refresh all connections.)
      */
     @Composable
     private fun Strip(
-        now: HouseNow, clock: Date, dashboards: List<Dashboard>, onTalk: () -> Unit, onApps: () -> Unit,
+        now: HouseNow, clock: Date, onTalk: () -> Unit, onApps: () -> Unit,
         onWorryAgain: (entityId: String) -> Unit,
     ) {
         val h = header.value
-        var pickDashboard by remember { mutableStateOf(false) }
         var more by remember { mutableStateOf(false) }
         // On a narrow screen (a foldable's outer screen, a phone upright) the time and her mood's words step
         // aside and Apps and Settings go into a ⋮ menu, so the views keep room.
@@ -1034,22 +1022,10 @@ class DashboardActivity : ComponentActivity() {
                         Icon(Icons.Outlined.CloudOff, "Can't reach " + down.joinToString(" or ") { it.label }, tint = MaterialTheme.colorScheme.error)
                     }
                 }
-                // Camera mode, when it's on here (Settings → Cameras). Not on a TV: there it has its own card
+                // Camera mode, when it's on here (Settings → Show the house's cameras). Not on a TV: there it has its own card
                 // on the TV home, and a dashboard is only Home Assistant's.
                 if (!tv && Cameras.available(this@DashboardActivity)) {
                     IconButton(onClick = { Cameras.open(this@DashboardActivity) }) { Icon(Icons.Outlined.Videocam, "Cameras") }
-                }
-                if (dashboards.size > 1) Box {
-                    IconButton(onClick = { pickDashboard = true }) { Icon(Icons.Outlined.Dashboard, "Dashboards") }
-                    DropdownMenu(expanded = pickDashboard, onDismissRequest = { pickDashboard = false }) {
-                        dashboards.forEachIndexed { i, d ->
-                            DropdownMenuItem(
-                                text = { Text(d.name.ifBlank { d.path }) },
-                                leadingIcon = { RadioButton(selected = tab.intValue == i, onClick = null) },
-                                onClick = { pickDashboard = false; tab.intValue = i; open(d) },
-                            )
-                        }
-                    }
                 }
                 // How she feels, and a tap to talk to her.
                 Row(

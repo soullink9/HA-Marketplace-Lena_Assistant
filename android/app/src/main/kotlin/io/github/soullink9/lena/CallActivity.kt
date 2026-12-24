@@ -524,8 +524,7 @@ class CallActivity : ComponentActivity() {
     /** "The Kitchen is calling", in her voice, unless she doesn't speak on this device. */
     private suspend fun sayWho() {
         val voice = when (Prefs.speaking(this)) {
-            Speaking.HOME_ASSISTANT -> HomeAssistant.from(this)?.let { HaMouth(it, Room.voiceEngine(this)) }
-            Speaking.PHONE -> PhoneMouth(this)
+            Speaking.HOME_ASSISTANT -> HomeAssistant.from(this)?.let { HaMouth(it, Room.voice(this)) }
             Speaking.OFF -> null
         } ?: return
         try {
@@ -575,7 +574,7 @@ class CallActivity : ComponentActivity() {
 
     private suspend fun hear(): String? {
         val ear = if (Prefs.hearing(this) == Hearing.PHONE && PhoneEar.available(this)) PhoneEar(this)
-            else HomeAssistant.from(this)?.let { HaEar(this, it, Room.sttEngine(this)) } ?: return null
+            else HomeAssistant.from(this)?.let { HaEar(this, it, Room.hearing(this)) } ?: return null
         listening.value = true
         try {
             return ear.listen({}, {})

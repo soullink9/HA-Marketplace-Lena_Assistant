@@ -37,6 +37,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from . import display_settings
 from .const import DOMAIN, SIGNAL_AVAILABLE, SIGNAL_PHASE
 from .core import LenaCore
 from .displays import SIGNAL_NEW_DISPLAY, display_id_of, display_info, displays
@@ -213,6 +214,10 @@ class LenaSatellite(AssistSatelliteEntity):
         )
 
     async def async_set_configuration(self, config: AssistSatelliteConfiguration) -> None:
-        """A wake word chosen on the satellite's page: the display listens for it (or for none)."""
+        """A wake word chosen on the satellite's page: the display listens for it (or for none). Which word it is
+        is the whole home's (Configure > Displays), so the others that listen change with it.
+        """
         chosen = next((w for w in config.active_wake_words if w in WAKE_WORDS), None)
+        if chosen:
+            display_settings.choose_wake_word(self._core, chosen.lower())
         self._core.hub.send([self._device()], "wake_word", {"phrase": chosen or ""})

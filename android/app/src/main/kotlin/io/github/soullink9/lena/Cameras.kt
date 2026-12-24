@@ -7,10 +7,9 @@ import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 
 /**
- * Camera mode's choices that Return to defaults leaves alone: which cameras this device may show
- * (**included**, in Settings → Cameras), which of those are **selected** (in camera mode, for Selected only
- * and Rotate), a motion sensor picked by hand for a camera, and the way each camera's live picture last worked
- * ([liveWay]). Kept on this device only.
+ * Camera mode's choices: which cameras this device may show (**included**, set in Home Assistant for every display, or
+ * for this one alone, [SharedSettings]), which of those are **selected** (in camera mode, for Selected only
+ * and Rotate), and the way each camera's live picture last worked ([liveWay]).
  *
  * A camera is known by its Home Assistant device ([FoundCamera.id]), so a stream entity being renamed or a
  * new stream quality turned on doesn't lose it.
@@ -18,7 +17,7 @@ import org.json.JSONObject
 object Cameras {
     private fun p(c: Context) = c.getSharedPreferences("lena_cameras", Context.MODE_PRIVATE)
 
-    /** The included cameras, in the order they were switched on. */
+    /** The included cameras, in their order in Home Assistant. */
     fun included(c: Context): List<String> = p(c).getString("included", "").orEmpty().split('\n').filter { it.isNotBlank() }
 
     fun setIncluded(c: Context, cameras: List<String>) = p(c).edit().putString("included", cameras.distinct().joinToString("\n")).apply()
@@ -26,16 +25,6 @@ object Cameras {
     fun selected(c: Context): Set<String> = p(c).getString("selected", "").orEmpty().split('\n').filter { it.isNotBlank() }.toSet()
 
     fun setSelected(c: Context, cameras: Set<String>) = p(c).edit().putString("selected", cameras.joinToString("\n")).apply()
-
-    /** The motion sensor picked for [camera] in Settings: null to use the ones found on its device, "" for none. */
-    fun chosenSensor(c: Context, camera: String): String? =
-        if (p(c).contains("sensor:$camera")) p(c).getString("sensor:$camera", "") else null
-
-    fun chooseSensor(c: Context, camera: String, entity: String?) {
-        val edit = p(c).edit()
-        if (entity == null) edit.remove("sensor:$camera") else edit.putString("sensor:$camera", entity)
-        edit.apply()
-    }
 
     /** How long a camera's live picture starts at the way that last drew it, before starting from the top again. */
     private const val LIVE_WAY_MS = 24 * 60 * 60 * 1000L
@@ -60,8 +49,8 @@ object Cameras {
     /** No way gave [camera] a picture: it starts from WebRTC again next time. */
     fun forgetLiveWay(c: Context, camera: String) = p(c).edit().remove("way:$camera").apply()
 
-    /** Whether camera mode is on here (Settings → Cameras → Camera mode), with Home Assistant connected. */
-    fun available(c: Context): Boolean = Prefs.cameras(c).on && Prefs.haServer(c) != null && Secrets.has(c, Secrets.HA_TOKEN)
+    /** Whether camera mode is on here (Settings → Show the house's cameras), with Home Assistant connected. */
+    fun available(c: Context): Boolean = Prefs.cameraMode(c) && Prefs.haServer(c) != null && Secrets.has(c, Secrets.HA_TOKEN)
 
     /**
      * Opens camera mode, on someone's say (a card, a button, or asking her); never on its own. [asked]: what

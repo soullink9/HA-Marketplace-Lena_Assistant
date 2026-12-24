@@ -25,12 +25,12 @@ import javax.net.ssl.SSLSocketFactory
 
 /**
  * "Set up from your phone": a small web page this device serves on your home network for a few minutes,
- * where your phone fills in every address and sign-in Lena uses, instead of typing them with a TV remote or
+ * where your phone fills in Home Assistant's address and signs in, instead of typing them with a TV remote or
  * a wall tablet's keyboard ([PhoneSetupActivity] shows its address and a QR code).
  *
  * What the page covers ([PhoneFields]): Home Assistant's address and token (or **Sign in with Home Assistant**: your phone goes to your Home
  * Assistant's own sign-in page, which sends it back here with a one-time code, and this device makes its own
- * long-lived token, [HaSignIn]); your Gitea for updates; and the two motion sensors.
+ * long-lived token, [HaSignIn]).
  *
  * How it stays safe:
  * - **Write-only.** The page is never sent a saved token, only whether it is set.
@@ -59,7 +59,7 @@ class PairingServer(private val handler: Handler) : Closeable {
 
     /** What the page does; [PhoneSetupActivity] answers, off the main thread. */
     interface Handler {
-        /** What the page shows: addresses filled in, which secrets are saved (never their values), sensors. */
+        /** What the page shows: addresses filled in, which secrets are saved (never their values). */
         fun known(): Known
 
         /**
@@ -84,10 +84,10 @@ class PairingServer(private val handler: Handler) : Closeable {
 
     /**
      * What the page is filled in with. [addresses]: every field that isn't secret, as set now. [saved]: which
-     * of [PhoneFields.SECRETS] are set. [sensors]: motion sensors Home Assistant has, to pick from.
+     * of [PhoneFields.SECRETS] are set.
      * [device]: "this TV", "this tablet" or "this phone".
      */
-    data class Known(val addresses: Map<String, String>, val saved: Set<String>, val sensors: List<String>, val device: String)
+    data class Known(val addresses: Map<String, String>, val saved: Set<String>, val device: String)
 
     /** How a save went: [state] is saved, refused or failed; [message] is shown on the phone. */
     data class Outcome(val state: String, val message: String)
@@ -330,7 +330,6 @@ class PairingServer(private val handler: Handler) : Closeable {
         val known = handler.known()
         fun value(name: String) = htmlEscape(known.addresses[name].orEmpty())
         fun secret(name: String) = if (name in known.saved) "Saved: leave empty to keep it" else "Not set"
-        val sensors = known.sensors.joinToString("") { "<option value=\"${htmlEscape(it)}\">" }
         val device = htmlEscape(known.device)
         return page("Set up Lena", """
             <p>Fill in what Lena on $device needs. Nothing is saved until you press OK on $device.</p>
@@ -341,12 +340,6 @@ class PairingServer(private val handler: Handler) : Closeable {
             <p class="note">You sign in on your Home Assistant's own page, and Lena makes her own token.</p>
             <form id="setup">
               <label>Or a long-lived token (your profile → Security)<input name="ha_token" type="password" placeholder="${secret(PhoneFields.HA_TOKEN)}" autocomplete="off"></label>
-              <h2>Updates</h2>
-              <label>Your Gitea (optional)<input name="gitea" type="url" value="${value(PhoneFields.GITEA)}" placeholder="https://gitea.example.com/you"></label>
-              <h2>Motion sensors</h2>
-              <label>Wakes the screensaver (optional)<input name="wake_sensor" list="sensors" value="${value(PhoneFields.WAKE_SENSOR)}" placeholder="binary_sensor.hallway_motion"></label>
-              <label>Her briefing when someone comes in (optional)<input name="briefing_sensor" list="sensors" value="${value(PhoneFields.BRIEFING_SENSOR)}" placeholder="binary_sensor.kitchen_motion"></label>
-              <datalist id="sensors">$sensors</datalist>
               <button type="submit">Send to $device</button>
             </form>
             <p id="status" role="status"></p>
@@ -419,11 +412,8 @@ internal fun securityHeaders(html: String): String {
 object PhoneFields {
     const val HA = "ha"
     const val HA_TOKEN = "ha_token"
-    const val GITEA = "gitea"
-    const val WAKE_SENSOR = "wake_sensor"
-    const val BRIEFING_SENSOR = "briefing_sensor"
 
-    val ALL = listOf(HA, HA_TOKEN, GITEA, WAKE_SENSOR, BRIEFING_SENSOR)
+    val ALL = listOf(HA, HA_TOKEN)
 
     /** Never sent to the page, only whether they're set; left empty on the page, they stay as they are. */
     val SECRETS = setOf(HA_TOKEN)

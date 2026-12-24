@@ -6,9 +6,9 @@ It uses the cameras Home Assistant already has, so it works with any camera inte
 
 ## Turn it on
 
-1. **Settings → Cameras → Camera mode** on the device (needs Home Assistant connected).
-2. Under **Cameras on this TV** (or tablet, or phone), switch on the cameras it may show. A camera that isn't switched on here never appears on this device.
-3. Open it: on a TV, the **Cameras** card in the TV home's Lena row, right after **Talk to Lena**; on a tablet or phone, the camera button on the wall display's bar. Or **Open camera mode** in Settings, or ask Lena to "show the cameras" (or "show me the front door camera", which opens that one live). On a TV, camera mode isn't on the dashboards' bar: a dashboard there is only Home Assistant's.
+1. Choose the cameras once, in Home Assistant: **Settings → Devices & services → Lena → Configure → Displays → Cameras displays may show**. A room can have its own list there (**One display's photos and cameras**). A camera that isn't chosen never appears.
+2. On each device that may show them: **Settings → Show the house's cameras** (needs Home Assistant connected).
+3. Open it: on a TV, the **Cameras** card in the TV home's Lena row, right after **Talk to Lena**; on a tablet or phone, the camera button on the wall display's bar. Or **Open the cameras** in Settings, or ask Lena to "show the cameras" (or "show me the front door camera", which opens that one live). On a TV, camera mode isn't on the dashboards' bar: a dashboard there is only Home Assistant's.
 
 **UniFi Protect:** Home Assistant turns on only each camera's high resolution stream. Turn on the **low resolution** one too (the camera's device page in Home Assistant, its camera entities), so the grid's pictures come from it and your console isn't asked for full-size snapshots.
 
@@ -22,13 +22,13 @@ The bar (**Cameras**, the view and how many, the date and time) floats over the 
 
 | View | What it shows |
 |---|---|
-| **Show all** | Every included camera, in a grid of still pictures, refreshed every 2 seconds. A camera that sees motion gets an amber edge. |
+| **Show all** | Every camera chosen for this display, in a grid of still pictures, refreshed every 2 seconds. A camera that sees motion gets an amber edge. |
 | **Selected only** | The same grid with only the cameras you selected (all of them while none are). |
 | **Spotlight select** | One camera live, full screen. Left and right go to the camera before or after. |
 | **Spotlight on motion** | The grid until a camera sees motion, then that camera live until 30 seconds after its motion stops, then the grid again. If two cameras see motion, the newest wins. |
 | **Rotate** | Each selected camera (or each included one, when none are selected) live in turn, 10 seconds each. Motion interrupts it the same way, then it carries on. |
 
-From any grid, choosing a camera puts it live in the spotlight; Back returns to the grid. Settings → Cameras → **Show at first** is the view it opens on.
+From any grid, choosing a camera puts it live in the spotlight; Back returns to the grid. It opens on the view you used last, **Show all** the first time.
 
 ## The remote and touch
 
@@ -38,23 +38,17 @@ From any grid, choosing a camera puts it live in the spotlight; Back returns to 
 | Spotlight a camera | OK | Tap |
 | Select or unselect a camera | Hold OK | Long press |
 | Next or previous camera in the spotlight | Right, left | The arrows on the picture |
+| Turn the spotlight's sound on or off | OK | The speaker button on the picture |
 | Choose the view | Menu (☰) | Touch the screen, then the views along the top |
 | Back to the grid, then out | Back | Back |
 
 In camera mode, holding OK selects a camera instead of talking to Lena.
 
-## Settings → Cameras
+## Motion and sound
 
-| Setting | Default | |
-|---|---|---|
-| Camera mode | Off | On each device |
-| Each camera | Off | Whether this device may show it |
-| Its motion sensor | Found on its device | Or one you pick, or none |
-| Show at first | Show all | |
-| What counts as motion | People, vehicles and the doorbell | Or any motion, or the doorbell only. A camera that can't tell people apart uses its motion sensor. |
-| Take turns every | 10 seconds | 5, 10, 20 or 30 |
-| Stay on motion for | 30 seconds | 15, 30 or 60 |
-| Sound | Off | The camera in the spotlight |
+**Motion** is people, vehicles and the doorbell, from the sensors on the camera's own device. A camera that can't tell people apart uses its motion sensor.
+
+**Sound** is off every time camera mode opens. In the spotlight, the speaker button (OK on a remote) turns it on, for a camera that has sound.
 
 The doorbell's ring comes from UniFi Protect's doorbell event, which needs the integration set up with a local Protect user (not "API key only").
 

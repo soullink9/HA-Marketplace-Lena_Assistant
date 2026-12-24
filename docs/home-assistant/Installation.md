@@ -74,6 +74,7 @@ Settings → Devices & services → Lena → **Configure**:
 - **Alerts:** the phones she tells when something worries her (they need the Home Assistant companion app), and your Lena agent, so she writes each alert herself. Tapping an alert opens the Lena app, listening. See [House alerts](../app/How-It-Works.md#house-alerts).
 - **Emergencies:** what she does with smoke, gas, carbon monoxide, a water leak or someone calling for help, on from the start as an extra beside your real alarms. Rehearse it once: [Emergencies](Integration.md#emergencies).
 - **How quickly her feelings move:** the defaults are a good start. See [Her feelings](../personality/Moods.md).
+- **Displays** (a page of its own there): what's the same on every wall display, tablet, phone and TV with the Lena app, such as her wake word, her look, the screensaver and the cameras. See [The same on every display](Integration.md#the-same-on-every-display).
 - **Her memory:** how often she tidies it (every 7 days by default; 0 never) and with which AI Task. See [Memory](Memory.md).
 
 All optional; she still has a day of her own without them.

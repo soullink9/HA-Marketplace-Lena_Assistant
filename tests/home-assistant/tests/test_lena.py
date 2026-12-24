@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
@@ -411,11 +412,19 @@ async def test_special_days_are_today_only(hass: HomeAssistant, freezer) -> None
     assert "Thanksgiving" in await loaded_core(hass).around.async_refresh_special()
 
 
+async def open_page(hass: HomeAssistant, entry: MockConfigEntry, page: str) -> ConfigFlowResult:
+    """Opens Configure and picks a page from its menu."""
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert menu["type"] == "menu"
+    form = await hass.config_entries.options.async_configure(menu["flow_id"], {"next_step_id": page})
+    assert form["type"] == "form" and form["step_id"] == page
+    return form
+
+
 async def test_options_flow(hass: HomeAssistant) -> None:
     """Configure saves the options it's given."""
     entry = await setup(hass, options={})
-    result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] == "form"
+    result = await open_page(hass, entry, "lena")
     # The frontend sends every section, even closed ones; their settings are saved flat beside the rest.
     from custom_components.lena.brain import DEFAULTS
 

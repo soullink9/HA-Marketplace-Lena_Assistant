@@ -41,8 +41,8 @@ object AssistChat {
      */
     suspend fun ask(c: Context, question: String, conversation: Boolean = true, spoken: Boolean = false): String {
         val ha = HomeAssistant.from(c)
-            ?: throw IllegalStateException("Set up Home Assistant in Settings → Connections to talk to Lena.")
-        val agent = agent(c, ha, spoken)
+            ?: throw IllegalStateException("Set up Home Assistant in Settings to talk to Lena.")
+        val agent = agent(ha, spoken)
         val reply = ha.converse(question, agent, if (conversation) Prefs.assistConversation(c) else null,
             deviceId = Room.info(c).value?.deviceId)
         if (conversation) {
@@ -74,8 +74,8 @@ object AssistChat {
         onText: (String) -> Unit,
     ): String {
         val ha = HomeAssistant.from(c)
-            ?: throw IllegalStateException("Set up Home Assistant in Settings → Connections to talk to Lena.")
-        val agent = agent(c, ha, spoken = true)
+            ?: throw IllegalStateException("Set up Home Assistant in Settings to talk to Lena.")
+        val agent = agent(ha, spoken = true)
         val socket = try {
             withContext(Dispatchers.IO) { HaSocket.open(c) }
         } catch (e: HaAuthException) {
@@ -151,10 +151,8 @@ object AssistChat {
     }
 
     /** Whom to ask ([LenaAgents.pick]). */
-    private suspend fun agent(c: Context, ha: HomeAssistant, spoken: Boolean): String? {
-        val chosen = Prefs.assistAgent(c)
-        val hers = runCatching { ha.lenaAgents() }.getOrNull() ?: return chosen
-        return hers.pick(chosen, spoken)
+    private suspend fun agent(ha: HomeAssistant, spoken: Boolean): String? {
+        return runCatching { ha.lenaAgents() }.getOrNull()?.pick(spoken)
     }
 
     /** Looks up whom to ask while you're still talking, so your question doesn't wait for it. */
@@ -181,7 +179,7 @@ object AssistChat {
      */
     suspend fun someoneElse(c: Context) {
         val hers = HomeAssistant.from(c)?.let { ha -> runCatching { ha.lenaAgents() }.getOrNull() }
-        if (hers?.talking == null || hers.pick(Prefs.assistAgent(c), spoken = true) != hers.talking) newConversation(c)
+        if (hers?.talking == null) newConversation(c)
     }
 
     /** Starts a new Assist conversation: the next question doesn't carry the earlier ones. */

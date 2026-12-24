@@ -85,6 +85,24 @@ CONF_STORY_MINUTES = "story_minutes"
 CONF_SEEING = "seeing"
 CONF_LOOK_CAMERAS = "look_cameras"
 
+# The displays (Configure > Displays; display_settings.py): set once for the whole home and sent to every display. A key
+# that's missing was never chosen, and stands for its default (display_defaults.py). All of them start with "display_",
+# which is how each page of Configure tells its own settings from the others'.
+DISPLAY_PREFIX = "display_"
+CONF_DISPLAY_WAKE_WORD = "display_wake_word"
+CONF_DISPLAY_SENSITIVITY = "display_wake_sensitivity"
+CONF_DISPLAY_KEEP_LISTENING = "display_keep_listening"
+CONF_DISPLAY_CUTTING_IN = "display_cutting_in"
+CONF_DISPLAY_LOOK = "display_look"
+CONF_DISPLAY_SCREENSAVER = "display_screensaver"  # clock or photos
+CONF_DISPLAY_SCREENSAVER_AFTER = "display_screensaver_after"  # seconds without a touch, 0 never
+CONF_DISPLAY_ALBUM = "display_album"  # {"id": media source id, "name": its title}
+CONF_DISPLAY_CAMERAS = "display_cameras"  # device ids of the cameras displays may show (an entity id without one)
+CONF_DISPLAY_WAKE_SCREEN = "display_wake_screen"  # off, some or every (display_settings.WALKING_IN)
+CONF_DISPLAY_SPEAK_FIRST = "display_speak_first"  # the same
+CONF_DISPLAY_UPDATES = "display_updates"  # a Gitea address, or blank for GitHub
+CONF_DISPLAY_OWN = "display_own"  # what single displays have of their own, by their app's id
+
 # The sections of Configure that group the newer settings. Each section's values are saved flat with
 # the rest (config_flow.py), so every setting is read the same way (LenaCore.opt).
 SECTIONS = {

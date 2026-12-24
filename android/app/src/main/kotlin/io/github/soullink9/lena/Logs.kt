@@ -310,6 +310,7 @@ class LenaApp : Application() {
             Logs.crash(thread.name, error)
             previous?.uncaughtException(thread, error)
         }
+        SharedSettings.start(this)
         Updates.cleanUp(this)
         Watch.settle(this)
         AppVisible.track(this)

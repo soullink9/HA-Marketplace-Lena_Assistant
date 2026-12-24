@@ -55,8 +55,14 @@ object HomePages {
         else -> false
     }
 
-    /** Whether [path] may be the Home page, so it's worth asking Home Assistant about the old Overview. */
-    fun mayBeHome(path: String): Boolean = isHome(path, oldOverview = false)
+    /** Whether [path] may be the Home page, so it's worth asking Home Assistant: the default dashboard may be any. */
+    fun mayBeHome(path: String): Boolean = isHome(opens(path, null, null), oldOverview = false)
+
+    /**
+     * Where [path] leads: Home Assistant's bare address opens the default dashboard, the one its user chose ([own]), else
+     * the one set for everyone ([everyone]), else the Home page.
+     */
+    fun opens(path: String, own: String?, everyone: String?): String = path.trim().trim('/').ifEmpty { own ?: everyone ?: "home" }
 
     /** The favorites pinned in Home Assistant, then its suggestions while there's room for them. */
     fun favorites(pinned: List<String>, suggested: List<String>, entries: List<HomeEntry>): List<String> {

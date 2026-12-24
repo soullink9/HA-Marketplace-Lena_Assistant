@@ -64,10 +64,10 @@ Lena needs **Android 11** or newer, on a phone, a tablet or Android TV (the Nvid
 Lena opens on its settings screen. She needs the [Lena integration](../home-assistant/Installation.md) set up in Home Assistant first, with **Set up Lena's voice assistant** ticked.
 
 1. Tap **Set up from your phone** and scan the code with another phone, then **Sign in with Home Assistant** on the page that opens (Lena makes herself a long-lived token). Or open **Home Assistant** here and enter its address, starting with `https://`, and a token you made (your Home Assistant profile → Security → Long-lived access tokens).
-2. **Test connection**, then go back. She finds her agent in Home Assistant by herself; Settings → Connections → **Her agent** says "The one the Lena integration set up".
+2. **Test connection**, then go back. She finds her agent in Home Assistant by herself.
 3. Allow notifications when asked, if you want scheduled prompt, timer and house alert notifications.
 
-Then pick what the assistant gesture opens, quick prompts and scheduled prompts in Settings. The app icon now opens your Home Assistant dashboards.
+What's the same on every display (her wake word, her look, the screensaver) is set once in Home Assistant, on the [Displays page](../home-assistant/Integration.md#the-same-on-every-display); the first wall display to connect brings what it had. On a phone, add quick prompts and scheduled prompts in Settings. The app icon now opens your Home Assistant dashboards.
 
 ## 6. Make Lena your assistant
 
@@ -83,7 +83,7 @@ How you trigger the assistant depends on your phone and navigation style: usuall
 2. **Let Lena install apps** (Android's "Install unknown apps" for Lena) and, if **Auto Blocker** stops the install (Samsung: Settings → Security and privacy → Auto Blocker), turn it off; the button opens Security and privacy, where it's listed. You can leave for those settings and come back: the download waits.
 3. **Install**. Android asks you to confirm. Once the update is in, the downloaded APK is deleted, and if you turned Auto Blocker off, Lena reminds you to turn it back on.
 
-**From your own Gitea instead:** if Lena's repository lives on your Gitea (pushed or mirrored there, with its release workflow), type its address under **Where updates come from**: your Gitea and account, like `https://gitea.example.com/you`, or the repository's own address. Lena then checks and downloads the latest release there, the same way and with the same checks, so it still only installs a build signed with your key. The repository must be visible without signing in, and the address must be https. Empty the box to go back to GitHub.
+**From your own Gitea instead:** if Lena's repository lives on your Gitea (pushed or mirrored there, with its release workflow), type its address once in Home Assistant, on the [Displays page](../home-assistant/Integration.md#the-same-on-every-display) under **Your Gitea address, for the app's updates**: your Gitea and account, like `https://gitea.example.com/you`, or the repository's own address. Lena then checks and downloads the latest release there, the same way and with the same checks, so it still only installs a build signed with your key. The repository must be visible without signing in, and the address must be https. Empty the box to go back to GitHub.
 
 **Re-download and install** gets the latest release again even when it's the version you have, checked the same way: to repair an install, or after a version number was reset. Android compares the **build number** (`versionCode` in `android/app/build.gradle.kts`), not the version name, so if the version name starts again, `versionCode` must keep going up; Android refuses to install a lower build number over a higher one, and Lena says so instead of downloading for nothing.
 

@@ -19,7 +19,7 @@ Lena uses a long-lived access token you create in Home Assistant (or that **Sign
 - A token can do anything its Home Assistant user can, so consider a dedicated non-admin user for Lena. Talking to her doesn't need admin rights; reading her context and memory over the app's own calls does by default, which the Lena integration's **Who may use Lena** option can open to other users.
 - Revoke it any time in Home Assistant (your profile → Security), and Lena simply stops working until you give her a new one.
 
-**Set up from your phone** (the top of Settings, and the wall display before it's connected) serves a small page on your home network, over plain http, only while that screen is open (15 minutes at most, and until something is saved). There your phone fills in Home Assistant's address and token, your Gitea and the motion sensors.
+**Set up from your phone** (the top of Settings, and the wall display before it's connected) serves a small page on your home network, over plain http, only while that screen is open (15 minutes at most, and until something is saved). There your phone fills in Home Assistant's address and token.
 
 - **The page never gets what's saved.** Tokens are never sent to the phone, only whether each is set; leave a field empty to keep it. Addresses are filled in so you can correct them.
 - **Encrypted on the phone.** The QR code carries a one-time key after a `#`, which browsers never send over the network. The page encrypts what you type with it (ChaCha20-Poly1305) before sending, so someone listening on your Wi-Fi sees only ciphertext. The short address typed into a browser has no key, so then the page only offers Home Assistant's own sign-in.
@@ -41,7 +41,7 @@ Asked about something you're holding, Lena can look through the camera of the de
 - **You see it.** The camera fills the screen with **Camera on**, beside Android's own camera sign (Android 12 and later), and counts down. The close button or Back closes it without a picture.
 - **One picture, not a video, and not kept.** It's a JPEG in the app's memory, made anew so it carries no place, time or device, sent to your Home Assistant with your token. Home Assistant passes it to your llama-server and drops it, without saving it or logging it. llama-server keeps its latest requests in memory for a while, and on disk only if you've turned on its disk cache.
 - **What's on a paper is only added after you've answered.** She reads out the dates and things she found and asks. Lena refuses to put them on a calendar before someone has said something after that, whatever her model or the paper says ([Papers](../home-assistant/Integration.md#papers) has the details for the list). Until then they're in Home Assistant's memory, for 15 minutes at most. What you say yes to goes on the calendar and the list you use, wherever those are kept (a Google calendar is at Google).
-- **Android asks first,** the first time. **Settings → Interacting with Lena → Show her things** switches it off for good on that device; she then says she can't look there. The camera isn't used to see who's there, and never to recognize a face. The only other thing it's for is your own side of a [call between rooms](#calls-between-rooms), when you turn it on there.
+- **Android asks first,** the first time. **Settings → Show her things** switches it off for good on that device; she then says she can't look there. The camera isn't used to see who's there, and never to recognize a face. The only other thing it's for is your own side of a [call between rooms](#calls-between-rooms), when you turn it on there.
 
 ## Calls between rooms
 
@@ -55,7 +55,7 @@ One display can call another ([how it works](How-It-Works.md#calls-between-rooms
 - **Through your Home Assistant only.** Sound and pictures go to your Home Assistant's address, encrypted like everything else, and from there to the other device. They're never saved or logged and never reach her model or her memory. Home Assistant itself could hear a call, as it hears what you ask her: it isn't encrypted from one display to the other.
 - **While it rings,** a wall display with the wake word on listens for her name, on the device, as it does on its other screens. What's said right after her name goes to your speech recognition, to hear "answer" or "not now". Whoever is calling hears none of it.
 
-Anyone at a wall display can call the others, as with everything else on a shared display. On a display that should have no calls at all, turn off **Settings → Interacting with Lena → Calls between rooms**.
+Anyone at a wall display can call the others, as with everything else on a shared display. On a display that should have no calls at all, turn off **Settings → Calls between rooms**.
 
 ## The wall display
 
@@ -81,7 +81,7 @@ Checking happens when you open the Updates page or tap **Check for updates**, an
 
 | What | Where |
 |---|---|
-| Your addresses, her agent, gesture choice, quick prompts and scheduled prompts | Lena's private app settings |
+| Your Home Assistant's address, what's set on the device, a copy of what's [the same on every display](../home-assistant/Integration.md#the-same-on-every-display), quick prompts and scheduled prompts | Lena's private app settings |
 | What Home Assistant's pages keep in the browser | Lena's private web view storage |
 | Your Home Assistant token | Lena's private storage, encrypted with a keystore key |
 | Pending background checks | Lena's private WorkManager database |

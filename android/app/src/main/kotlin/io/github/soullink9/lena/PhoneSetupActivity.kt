@@ -46,7 +46,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
@@ -150,21 +149,13 @@ class PhoneSetupActivity : ComponentActivity() {
     private inner class Handler : PairingServer.Handler {
         private val c get() = this@PhoneSetupActivity
 
-        /** Home Assistant's motion sensors, read once (only when it's connected). */
-        private val sensors: List<String> by lazy { motionSensors() }
-
         override fun known(): PairingServer.Known {
             val s = Prefs.load(c)
-            val addresses = mapOf(
-                PhoneFields.HA to s.haServer,
-                PhoneFields.GITEA to Updates.giteaAddress(c),
-                PhoneFields.WAKE_SENSOR to s.motionEntity,
-                PhoneFields.BRIEFING_SENSOR to Room.briefingSensor(c),
-            )
+            val addresses = mapOf(PhoneFields.HA to s.haServer)
             val saved = buildSet {
                 if (Secrets.has(c, Secrets.HA_TOKEN)) add(PhoneFields.HA_TOKEN)
             }
-            return PairingServer.Known(addresses, saved, sensors, Tv.thisDevice(c))
+            return PairingServer.Known(addresses, saved, Tv.thisDevice(c))
         }
 
         override fun signInPage(address: String, clientId: String, redirectUri: String, state: String): String {
@@ -204,16 +195,8 @@ class PhoneSetupActivity : ComponentActivity() {
      */
     private fun describe(changes: Map<String, String>): List<String> {
         val s = Prefs.load(this)
-        val now = mapOf(
-            PhoneFields.HA to s.haServer,
-            PhoneFields.GITEA to Updates.giteaAddress(this), PhoneFields.WAKE_SENSOR to s.motionEntity,
-            PhoneFields.BRIEFING_SENSOR to Room.briefingSensor(this),
-        )
-        val names = mapOf(
-            PhoneFields.HA to "Home Assistant's address", PhoneFields.HA_TOKEN to "Home Assistant token",
-            PhoneFields.GITEA to "Your Gitea", PhoneFields.WAKE_SENSOR to "Sensor that wakes the screensaver",
-            PhoneFields.BRIEFING_SENSOR to "Sensor for her briefing",
-        )
+        val now = mapOf(PhoneFields.HA to s.haServer)
+        val names = mapOf(PhoneFields.HA to "Home Assistant's address", PhoneFields.HA_TOKEN to "Home Assistant token")
         return PhoneFields.ALL.mapNotNull { field ->
             val value = changes[field] ?: return@mapNotNull null
             when {
@@ -241,22 +224,8 @@ class PhoneSetupActivity : ComponentActivity() {
                 val base = s.haServer.ifBlank { throw IOException("Fill in Home Assistant's address with its token.") }
                 HaSignIn.verify(base, haToken)
             }
-            val gitea = changes[PhoneFields.GITEA]
-            if (!gitea.isNullOrBlank() && UpdateSource.from(gitea) == null) {
-                throw IOException("Your Gitea has to be an https:// address, like https://gitea.example.com/you.")
-            }
-            val entity = Regex("[a-z_]+\\.[a-z0-9_]+")
-            changes[PhoneFields.WAKE_SENSOR]?.let {
-                if (it.isNotBlank() && !entity.matches(it)) throw IOException("$it isn't a sensor's entity ID, like binary_sensor.hallway_motion.")
-                s = s.copy(motionEntity = it)
-            }
-            changes[PhoneFields.BRIEFING_SENSOR]?.let {
-                if (it.isNotBlank() && !entity.matches(it)) throw IOException("$it isn't a sensor's entity ID, like binary_sensor.kitchen_motion.")
-            }
             Prefs.save(c, s)
             if (haToken != null) Secrets.put(c, Secrets.HA_TOKEN, haToken)
-            if (gitea != null) Updates.setGiteaAddress(c, gitea)
-            changes[PhoneFields.BRIEFING_SENSOR]?.let { Room.chooseBriefingSensor(c, it) }
             Refresh.request() // the dashboards pick up new addresses when they're next shown
             Logs.i(TAG, "Saved from a phone: ${changes.keys.filter { it !in PhoneFields.SECRETS || changes[it]!!.isNotBlank() }.joinToString()}")
             return PairingServer.Outcome("saved", "Saved on ${Tv.thisDevice(c)}.")
@@ -265,18 +234,6 @@ class PhoneSetupActivity : ComponentActivity() {
             return PairingServer.Outcome("failed", "Nothing was saved: ${e.message}")
         }
     }
-
-    /** Home Assistant's motion and presence sensors, for the phone page to pick from; empty without it. */
-    private fun motionSensors(): List<String> = runCatching {
-        val ha = HomeAssistant.from(this) ?: return emptyList()
-        val states = org.json.JSONArray(String(runBlocking { ha.bytes("/api/states") }))
-        (0 until states.length()).mapNotNull { i ->
-            val item = states.getJSONObject(i)
-            val id = item.optString("entity_id")
-            val kind = item.optJSONObject("attributes")?.optString("device_class").orEmpty()
-            id.takeIf { it.startsWith("binary_sensor.") && kind in setOf("motion", "occupancy", "presence") }
-        }.sorted()
-    }.getOrDefault(emptyList())
 
     /** The token's name in your Home Assistant profile: this device and when, so it's easy to find (and unique). */
     private fun tokenName(): String =

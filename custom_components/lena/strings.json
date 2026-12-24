@@ -29,6 +29,19 @@
     "step": {
       "init": {
         "title": "Lena",
+        "menu_options": {
+          "lena": "Lena herself",
+          "displays": "Displays",
+          "display": "One display's photos and cameras"
+        },
+        "menu_option_descriptions": {
+          "lena": "Who she misses, what she notices, her day and what she does by herself",
+          "displays": "What's the same on every display in the home",
+          "display": "When one room should show something else"
+        }
+      },
+      "lena": {
+        "title": "Lena herself",
         "description": "Who she misses, what she notices, her day, and who she tells when something's wrong. Her feelings' descriptions are in feelings.yaml in the integration's folder.",
         "data": {
           "people": "People she misses",
@@ -97,7 +110,7 @@
           },
           "speaking_first": {
             "name": "Speaking first",
-            "description": "What she may say without being asked when a display's Speaking first sensor sees someone come in. Worries and the morning briefing are always on.",
+            "description": "What she may say without being asked when someone comes into a display's room, where the Displays page lets her speak first. Worries and the morning briefing are always among it.",
             "data": {
               "speak_first": "Also speak first for",
               "speak_daily": "At most this many times a day",
@@ -268,12 +281,86 @@
             }
           }
         }
+      },
+      "displays": {
+        "title": "Displays",
+        "description": "Set once here, for every display in the home. Wall displays have a change within seconds; a phone has it after the next answer. If Home Assistant can't be reached, displays keep what they had.\n\nWhether a display listens for her name, uses its camera, takes calls or shows the house's cameras is set on the display itself.",
+        "data": {
+          "display_wake_word": "Wake word",
+          "display_wake_sensitivity": "How sure she must be",
+          "display_keep_listening": "Keep listening",
+          "display_cutting_in": "Cutting in",
+          "display_look": "Her look",
+          "display_screensaver": "Screensaver",
+          "change_album": "Choose another photo album",
+          "display_screensaver_after": "Screensaver after",
+          "display_cameras": "Cameras displays may show",
+          "display_wake_screen": "Wake the screen when someone walks in",
+          "display_speak_first": "She may speak first when someone walks in",
+          "display_updates": "Your Gitea address, for the app's updates"
+        },
+        "data_description": {
+          "display_wake_word": "The name she answers to, on every display that listens. Jarvis is free for personal, non-commercial use, and Alexa wakes nearby Echo speakers too.",
+          "display_wake_sensitivity": "Stricter means fewer false starts from the TV; easier hears you from farther away.",
+          "display_keep_listening": "When she listens again after she has answered you.",
+          "display_cutting_in": "How you stop her while she's talking. Saying her name needs Listen for her name on that display.",
+          "display_look": "What talking to her looks like.",
+          "display_screensaver": "What a wall display shows when nobody's using it.",
+          "change_album": "The album now: {album}. Tick this to choose another on the next page.",
+          "display_screensaver_after": "How long a wall display waits without a touch.",
+          "display_cameras": "Only on displays where Show the house's cameras is on.",
+          "display_wake_screen": "With the motion, occupancy and presence sensors in the display's room, and the cameras' person detection. Not in a bedroom at night.",
+          "display_speak_first": "What she brings up is under Lena herself, in Speaking first. She stays quiet in a bedroom at night, and in a room without a sensor.",
+          "display_updates": "Its https address, ending in your account there. Leave it empty for GitHub."
+        }
+      },
+      "display": {
+        "title": "One display",
+        "description": "A display uses what's set for the whole home unless you give it something of its own here.",
+        "data": {
+          "display": "Display"
+        },
+        "data_description": {
+          "display": "Which display should have its own photos or cameras."
+        }
+      },
+      "own": {
+        "title": "{display}",
+        "description": "What this display shows instead of what's set for the whole home.",
+        "data": {
+          "own_screensaver": "Screensaver",
+          "change_album": "Choose another photo album",
+          "own_cameras": "Its own cameras",
+          "display_cameras": "Cameras it may show"
+        },
+        "data_description": {
+          "own_screensaver": "Its own photo album or her clock, or the same as the rest of the home.",
+          "change_album": "The album now: {album}. Tick this to choose another on the next page.",
+          "own_cameras": "Off: the cameras chosen for the whole home.",
+          "display_cameras": "Only counts with Its own cameras on, and with Show the house's cameras on at the display itself."
+        }
+      },
+      "album": {
+        "title": "Photo album",
+        "description": "{folder}\n\nPhotos in it: {photos}. Open folders until you're in the album you want.",
+        "data": {
+          "folder": "Open"
+        },
+        "data_description": {
+          "folder": "Immich's albums, people and tags, and the folders in My media."
+        }
       }
     },
     "error": {
       "no_llama_cpp": "That llama.cpp server isn't set up in Home Assistant any more.",
       "no_agent": "The Lena agent didn't appear on the llama.cpp server. Check that the llama.cpp integration is loaded, then try again.",
-      "small_context": "llama-server gives this model less than 32768 tokens of context, so her prompt would be cut without any error. Set LLAMA_ARG_CTX_SIZE (or --ctx-size) to at least 32768, restart llama-server, then try again. If your GPU can't fit that, it shrinks the size on its own: check with its /props page (n_ctx)."
+      "small_context": "llama-server gives this model less than 32768 tokens of context, so her prompt would be cut without any error. Set LLAMA_ARG_CTX_SIZE (or --ctx-size) to at least 32768, restart llama-server, then try again. If your GPU can't fit that, it shrinks the size on its own: check with its /props page (n_ctx).",
+      "bad_update_address": "Lena can't use that address. It has to start with https and end in your account there.",
+      "no_media": "Home Assistant's media browser isn't set up, so there are no photo albums to choose from.",
+      "cannot_open_folder": "That folder couldn't be opened. Start again, or check the integration it comes from."
+    },
+    "abort": {
+      "no_folders": "Home Assistant has no media to choose photos from. Add the Immich integration, or put photos in its media folder."
     }
   },
   "entity": {
@@ -745,6 +832,94 @@
         "dim": "Dim them to a glow as it winds down",
         "off": "Dim them, and turn them off at the end",
         "leave": "Leave them as they are"
+      }
+    },
+    "display_wake_word": {
+      "options": {
+        "hey_lena": "Hey Lena",
+        "lena": "Lena",
+        "jarvis": "Hey Jarvis",
+        "okay_nabu": "Okay Nabu",
+        "hey_mycroft": "Hey Mycroft",
+        "alexa": "Alexa",
+        "hey_home_assistant": "Hey Home Assistant"
+      }
+    },
+    "display_wake_sensitivity": {
+      "options": {
+        "strict": "Fewer false starts",
+        "balanced": "Balanced",
+        "relaxed": "Easier to wake"
+      }
+    },
+    "display_keep_listening": {
+      "options": {
+        "always": "After every reply",
+        "questions": "When she asks a question",
+        "off": "Off"
+      }
+    },
+    "display_cutting_in": {
+      "options": {
+        "name": "By saying her name",
+        "talking": "By just talking",
+        "off": "Off"
+      }
+    },
+    "display_look": {
+      "options": {
+        "orb": "Orb: her logo in the middle of a darkened screen, her words underneath",
+        "sheet": "Sheet: a panel from the bottom with your conversation",
+        "glow": "Glow: light around the edges that follows your voice, with a small caption",
+        "bar": "Bar: a small bar at the bottom, her answer in a card above it",
+        "island": "Island: a small pill at the top, her answer drops down under it",
+        "subtitles": "Subtitles: no panel, her words at the bottom like film subtitles"
+      }
+    },
+    "display_screensaver": {
+      "options": {
+        "clock": "Her clock",
+        "photos": "A photo album"
+      }
+    },
+    "display_screensaver_after": {
+      "options": {
+        "30": "30 seconds",
+        "60": "1 minute",
+        "120": "2 minutes",
+        "300": "5 minutes",
+        "600": "10 minutes",
+        "900": "15 minutes",
+        "1800": "30 minutes",
+        "3600": "1 hour",
+        "0": "Never"
+      }
+    },
+    "display_wake_screen": {
+      "options": {
+        "off": "Off",
+        "some": "Only on displays that did before",
+        "every": "On every display whose room has a sensor"
+      }
+    },
+    "display_speak_first": {
+      "options": {
+        "off": "Off",
+        "some": "Only on displays that did before",
+        "every": "On every display whose room has a sensor"
+      }
+    },
+    "own_screensaver": {
+      "options": {
+        "same": "The same as the rest of the home",
+        "clock": "Her clock",
+        "photos": "A photo album"
+      }
+    },
+    "album_folder": {
+      "options": {
+        "use_this": "Use this one",
+        "start_over": "Back to the start"
       }
     }
   },

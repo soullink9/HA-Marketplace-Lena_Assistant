@@ -30,27 +30,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,8 +61,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -112,10 +99,14 @@ private class FocusAlignment(private val fx: Float, private val fy: Float) : Ali
 /**
  * The photo slideshow: an album from Home Assistant's media (Immich, a local folder...) through
  * the Lena integration, one photo at a time with the time and how she feels in a corner. Used
- * by [LenaDisplay] instead of the clock when the slideshow is on. Tap to talk.
+ * by [LenaDisplay] instead of the clock when the slideshow is on. Tap to talk. The time and how she feels are left out
+ * without [overlay].
  */
 @Composable
-fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, listening: Listening, onTalk: (() -> Unit)?) {
+fun PhotoFrame(
+    slides: Slides, now: Date, house: HouseNow?, locked: Boolean, listening: Listening, onTalk: (() -> Unit)?,
+    overlay: Boolean = Defaults.SLIDE_OVERLAY,
+) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf<Shown?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -138,7 +129,7 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
                     Logs.w("Slideshow", "Couldn't list ${slides.albumName}", e)
                     emptyList()
                 }
-                list = if (slides.shuffle) photos.shuffled() else photos
+                list = if (Defaults.SLIDE_SHUFFLE) photos.shuffled() else photos
                 listedAt = System.currentTimeMillis()
                 at = 0
                 if (list.isEmpty()) {
@@ -168,9 +159,9 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
                 problem = null
                 shown = Shown(photo.bitmap, n++, photo.fx, photo.fy)
                 OnScreen.photo = address
-                delay((slides.seconds * 1000L - (System.currentTimeMillis() - started)).coerceAtLeast(1_000))
+                delay((Defaults.SLIDE_SECONDS * 1000L - (System.currentTimeMillis() - started)).coerceAtLeast(1_000))
             } else {
-                delay(problems.pauseMs(slides.seconds * 1000L)) // skip a photo that won't load
+                delay(problems.pauseMs(Defaults.SLIDE_SECONDS * 1000L)) // skip a photo that won't load
             }
         }
     }
@@ -184,7 +175,7 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
         Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Talk to Lena", onClick = onTalk)
     Box(Modifier.fillMaxSize().background(Color.Black).then(tap)) {
         val current = shown
-        when (slides.transition) {
+        when (Defaults.SLIDE_TRANSITION) {
             SlideTransition.SLIDE -> AnimatedContent(
                 targetState = current,
                 transitionSpec = {
@@ -192,12 +183,12 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
                         (slideOutHorizontally(tween(900)) { -it } + fadeOut(tween(900)))
                 },
                 label = "slide",
-            ) { s -> Photo(s, slides) }
-            SlideTransition.NONE -> Photo(current, slides)
-            else -> Crossfade(current, animationSpec = tween(1500), label = "fade") { s -> Photo(s, slides) }
+            ) { s -> Photo(s) }
+            SlideTransition.NONE -> Photo(current)
+            else -> Crossfade(current, animationSpec = tween(1500), label = "fade") { s -> Photo(s) }
         }
 
-        if (slides.overlay) Overlay(now, house, locked, listening)
+        if (overlay) Overlay(now, house, locked, listening)
         problem?.let {
             Text(it, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp))
@@ -206,11 +197,10 @@ fun PhotoFrame(slides: Slides, now: Date, house: HouseNow?, locked: Boolean, lis
 }
 
 /**
- * One photo, fitted the way the setting says, slowly zooming towards its faces if that transition is
- * chosen.
+ * One photo, fitted the way Defaults.SLIDE_FRAMING says, slowly zooming towards its faces if that's the transition.
  */
 @Composable
-private fun Photo(s: Shown?, slides: Slides) {
+private fun Photo(s: Shown?) {
     if (s == null) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val room = constraints
@@ -221,7 +211,7 @@ private fun Photo(s: Shown?, slides: Slides) {
         val photoShape = bw / bh
         val screenShape = room.maxWidth.toFloat() / room.maxHeight.coerceAtLeast(1)
         val lost = 1f - minOf(photoShape, screenShape) / maxOf(photoShape, screenShape)
-        val crop = when (slides.framing) {
+        val crop = when (Defaults.SLIDE_FRAMING) {
             Framing.FILL -> true
             Framing.WHOLE -> false
             Framing.SMART -> lost <= 0.3f
@@ -241,8 +231,8 @@ private fun Photo(s: Shown?, slides: Slides) {
 
         // Slow zoom: each photo drifts in a little over the time it's shown (Ken Burns), towards its faces.
         val zoom = remember(s.n) { Animatable(1f) }
-        if (slides.transition == SlideTransition.ZOOM) {
-            LaunchedEffect(s.n) { zoom.animateTo(1.12f, tween(slides.seconds * 1000 + 1500, easing = LinearEasing)) }
+        if (Defaults.SLIDE_TRANSITION == SlideTransition.ZOOM) {
+            LaunchedEffect(s.n) { zoom.animateTo(1.12f, tween(Defaults.SLIDE_SECONDS * 1000 + 1500, easing = LinearEasing)) }
         }
         val moving = Modifier.fillMaxSize().graphicsLayer {
             scaleX = zoom.value
@@ -378,71 +368,4 @@ private fun focusOf(b: Bitmap): Pair<Float, Float> {
         }
         if (total == 0f) fallback else (x / total / w).coerceIn(0f, 1f) to (y / total / h).coerceIn(0f, 1f)
     }.getOrDefault(fallback)
-}
-
-/**
- * Picks the slideshow's album from Home Assistant's media: Immich's albums, people and
- * favorites, My media's folders, and so on. Opens on the top level; tap a folder to go in.
- */
-@Composable
-fun AlbumPicker(onPick: (id: String, name: String) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val trail = remember { mutableStateListOf<Pair<String?, String>>(null to "Media") }
-    var items by remember { mutableStateOf<List<MediaItem>?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    val here = trail.last()
-
-    LaunchedEffect(here) {
-        items = null
-        problem = null
-        val ha = HomeAssistant.from(context) ?: run { problem = "Connect Home Assistant first."; return@LaunchedEffect }
-        try {
-            items = ha.browse(here.first).second
-        } catch (e: Exception) {
-            problem = if (e.message == "HTTP 404") "Update the Lena integration in Home Assistant to pick an album."
-            else "Couldn't open that folder."
-        }
-    }
-
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
-                    IconButton(onClick = { if (trail.size > 1) trail.removeAt(trail.size - 1) else onDismiss() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")
-                    }
-                    Text(here.second, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                }
-                val list = items
-                val photos = list?.count { it.photo } ?: 0
-                if (here.first != null && photos > 0) {
-                    Button(onClick = { onPick(here.first!!, here.second) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth()) {
-                        Text("Use this album ($photos photo${if (photos == 1) "" else "s"})")
-                    }
-                }
-                when {
-                    problem != null -> Text(problem!!, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
-                    list == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    list.none { it.folder } && photos == 0 -> Text("Nothing here.", Modifier.padding(24.dp))
-                    else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                        items(list.filter { it.folder }, key = { it.id }) { f ->
-                            Box(Modifier.padding(vertical = 1.dp)) {
-                                Item(Icons.Outlined.Folder, f.title, null, container = MaterialTheme.colorScheme.surfaceContainer) {
-                                    trail.add(f.id to f.title)
-                                }
-                            }
-                        }
-                        if (photos > 0 && list.any { it.folder }) item {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
-                                Icon(Icons.Outlined.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("  and $photos photo${if (photos == 1) "" else "s"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

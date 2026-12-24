@@ -1,6 +1,12 @@
-"""Adding Lena (one step: whether to set up her voice assistant) and her settings (Configure): who she
-misses, what she notices, her day, and, in sections, her rooms and household, speaking first, the wake word,
-routines, her own opinions and her voice assistant."""
+"""Adding Lena (one step: whether to set up her voice assistant) and her settings (Configure), which opens as a menu:
+
+- **Lena**: who she misses, what she notices, her day, and, in sections, her rooms and household, speaking first, the
+  wake word, routines, her own opinions and her voice assistant.
+- **Displays**: what's the same on every display (display_settings.py).
+- **One display**: photos and cameras of its own.
+
+Every page saves beside the others' settings, in the entry's options.
+"""
 
 from typing import Any
 
@@ -23,11 +29,12 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
     TimeSelector,
 )
 import probatio
 
-from . import assistant, brain, duties, stories, takeover, thinking
+from . import albums, assistant, brain, display_settings, duties, stories, takeover, thinking
 from .const import (
     CONF_ACCESS_USERS,
     CONF_ALERT_AGENT,
@@ -43,6 +50,19 @@ from .const import (
     CONF_CELEBRATE,
     CONF_COMFORT_COVERS,
     CONF_CURIOUS,
+    CONF_DISPLAY_ALBUM,
+    CONF_DISPLAY_CAMERAS,
+    CONF_DISPLAY_CUTTING_IN,
+    CONF_DISPLAY_KEEP_LISTENING,
+    CONF_DISPLAY_LOOK,
+    CONF_DISPLAY_OWN,
+    CONF_DISPLAY_SCREENSAVER,
+    CONF_DISPLAY_SCREENSAVER_AFTER,
+    CONF_DISPLAY_SENSITIVITY,
+    CONF_DISPLAY_SPEAK_FIRST,
+    CONF_DISPLAY_UPDATES,
+    CONF_DISPLAY_WAKE_SCREEN,
+    CONF_DISPLAY_WAKE_WORD,
     CONF_DUTIES,
     CONF_EMERGENCIES,
     CONF_EMERGENCY_LIGHTS,
@@ -89,10 +109,15 @@ from .const import (
     CONF_WEATHER,
     CONF_WEATHER_CHANCE,
     CONF_WORRIES,
+    DISPLAY_PREFIX,
     DOMAIN,
     NAME,
     SECTIONS,
 )
+from .display_defaults import CHOICES, DEFAULTS
+from .display_settings import CLOCK, OFF, OWN_CAMERAS, OWN_PHOTOS, PHOTOS, SCREENSAVERS, SOME, WALKING_IN
+from .displays import display_id_of, displays
+from .replies import as_dict
 from .tts import her_voice
 
 
@@ -190,11 +215,275 @@ def _number(low: float, high: float, unit: str, step: float = 1) -> NumberSelect
     )
 
 
+def _choice(key: str, options: tuple[str, ...] | list[str]) -> SelectSelector:
+    """One of a few, listed under the field, in the words strings.json has for [key]."""
+    return SelectSelector(
+        SelectSelectorConfig(options=list(options), mode=SelectSelectorMode.LIST, translation_key=key)
+    )
+
+
+def _cameras(cameras: dict[str, str]) -> SelectSelector:
+    """Any of the house's cameras, by name."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[SelectOptionDict(value=k, label=v) for k, v in cameras.items()],
+            multiple=True,
+            mode=SelectSelectorMode.LIST,
+        )
+    )
+
+
+# The tick to choose another album (never saved).
+CHANGE_ALBUM = "change_album"
+# In One display: keep to what the home has.
+SAME = "same"
+# Choosing an album: this folder is the one, or start again from the top (the other choices are folders' ids).
+USE_THIS = "use_this"
+START_OVER = "start_over"
+
+
 class LenaOptionsFlow(OptionsFlowWithReload):
-    """Configure: her house, her day, how quickly her feelings move, alerts, and tidying her memory."""
+    """Configure: a menu of pages, one for herself and two for the displays."""
+
+    def __init__(self) -> None:
+        """Nothing chosen yet."""
+        self._display: str | None = None  # the display whose own settings these are, None for the home's
+        self._changes: dict[str, Any] = {}  # what's saved once the album is chosen too
+        self._folder: str | None = None  # the folder of photos that's open, None at the top
+        self._title = ""  # and its name
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Configure: the people, sensors and calendars she watches, her day, how moody she is, alerts
+        """The menu. One display is in it once there's a display."""
+        pages = ["lena", "displays"]
+        if displays(self.hass, self.config_entry.entry_id):
+            pages.append("display")
+        return self.async_show_menu(step_id="init", menu_options=pages)
+
+    # ---- The displays ------------------------------------------------------------------------
+
+    async def async_step_displays(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """What's the same on every display in the home (display_settings.py)."""
+        options = self.config_entry.options
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            typed = str(user_input.get(CONF_DISPLAY_UPDATES) or "").strip()
+            address = display_settings.update_address(typed) if typed else ""
+            if address is None:
+                errors[CONF_DISPLAY_UPDATES] = "bad_update_address"
+            errors |= self._no_media(user_input[CONF_DISPLAY_SCREENSAVER], CONF_DISPLAY_SCREENSAVER)
+            if not errors:
+                changes = {key: value for key, value in user_input.items() if key != CHANGE_ALBUM}
+                changes[CONF_DISPLAY_SCREENSAVER_AFTER] = int(changes[CONF_DISPLAY_SCREENSAVER_AFTER])
+                changes[CONF_DISPLAY_CAMERAS] = changes.get(CONF_DISPLAY_CAMERAS, [])
+                changes[CONF_DISPLAY_UPDATES] = address
+                self._changes, self._display = changes, None
+                if changes[CONF_DISPLAY_SCREENSAVER] == PHOTOS and (
+                    user_input.get(CHANGE_ALBUM) or not options.get(CONF_DISPLAY_ALBUM)
+                ):
+                    return await self.async_step_album()
+                return self._save(changes)
+
+        shown = user_input or options
+
+        def saved(key: str, default: Any = None) -> Any:
+            return shown.get(key, DEFAULTS.get(key, default))
+
+        def one_of(key: str) -> tuple[probatio.Required, SelectSelector]:
+            """One of a few settled choices, showing the one there is now."""
+            return probatio.Required(key, default=str(saved(key))), _choice(key, [str(c) for c in CHOICES[key]])
+
+        def walking_in(key: str) -> tuple[probatio.Required, SelectSelector]:
+            """Which displays do something when someone walks in: "only where they did" is there while any did."""
+            some = display_settings.had_sensor(options, key)
+            modes = [mode for mode in WALKING_IN if mode != SOME or some]
+            now = saved(key, SOME)
+            return probatio.Required(key, default=now if now in modes else OFF), _choice(key, modes)
+
+        cameras = display_settings.cameras(self.hass)
+        schema = probatio.Schema(
+            dict(
+                [
+                    one_of(CONF_DISPLAY_WAKE_WORD),
+                    one_of(CONF_DISPLAY_SENSITIVITY),
+                    one_of(CONF_DISPLAY_KEEP_LISTENING),
+                    one_of(CONF_DISPLAY_CUTTING_IN),
+                    one_of(CONF_DISPLAY_LOOK),
+                    (
+                        probatio.Required(CONF_DISPLAY_SCREENSAVER, default=saved(CONF_DISPLAY_SCREENSAVER, CLOCK)),
+                        _choice(CONF_DISPLAY_SCREENSAVER, SCREENSAVERS),
+                    ),
+                    *self._change_album(as_dict(options.get(CONF_DISPLAY_ALBUM))),
+                    one_of(CONF_DISPLAY_SCREENSAVER_AFTER),
+                    (
+                        probatio.Optional(
+                            CONF_DISPLAY_CAMERAS,
+                            default=[c for c in saved(CONF_DISPLAY_CAMERAS, []) if c in cameras],
+                        ),
+                        _cameras(cameras),
+                    ),
+                    walking_in(CONF_DISPLAY_WAKE_SCREEN),
+                    walking_in(CONF_DISPLAY_SPEAK_FIRST),
+                    (
+                        probatio.Optional(
+                            CONF_DISPLAY_UPDATES, description={"suggested_value": saved(CONF_DISPLAY_UPDATES, "")}
+                        ),
+                        TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                    ),
+                ]
+            )
+        )
+        return self.async_show_form(
+            step_id="displays",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"album": self._album_name(as_dict(options.get(CONF_DISPLAY_ALBUM)))},
+        )
+
+    async def async_step_display(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Which display gets photos or cameras of its own."""
+        there = {
+            display_id: device.name_by_user or device.name or display_id
+            for device in displays(self.hass, self.config_entry.entry_id)
+            if (display_id := display_id_of(device))
+        }
+        if user_input is not None:
+            self._display = user_input["display"]
+            return await self.async_step_own()
+        options = [SelectOptionDict(value=k, label=v) for k, v in sorted(there.items(), key=lambda d: d[1].lower())]
+        return self.async_show_form(
+            step_id="display",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required("display"): SelectSelector(
+                        SelectSelectorConfig(options=options, mode=SelectSelectorMode.LIST)
+                    )
+                }
+            ),
+        )
+
+    async def async_step_own(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """One display's own photos and cameras, or the home's."""
+        everyone = as_dict(self.config_entry.options.get(CONF_DISPLAY_OWN))
+        own = as_dict(everyone.get(self._display or ""))
+        photos = as_dict(own.get(OWN_PHOTOS))
+        album = as_dict(photos.get("album"))
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            screensaver = user_input["own_screensaver"]
+            errors = self._no_media(screensaver, "own_screensaver")
+            if not errors:
+                # What isn't on this page (a motion sensor it had) stays.
+                changed = {k: v for k, v in own.items() if k not in (OWN_PHOTOS, OWN_CAMERAS)}
+                if screensaver != SAME:
+                    changed[OWN_PHOTOS] = {"on": screensaver == PHOTOS, "album": album}
+                if user_input["own_cameras"]:
+                    changed[OWN_CAMERAS] = user_input.get(CONF_DISPLAY_CAMERAS, [])
+                self._changes = {CONF_DISPLAY_OWN: {**everyone, str(self._display): changed}}
+                if screensaver == PHOTOS and (user_input.get(CHANGE_ALBUM) or not album):
+                    return await self.async_step_album()
+                return self._save(self._changes)
+
+        now = SAME if not photos else PHOTOS if photos.get("on") else CLOCK
+        cameras = display_settings.cameras(self.hass)
+        chosen = own.get(OWN_CAMERAS, self.config_entry.options.get(CONF_DISPLAY_CAMERAS, []))
+        schema = probatio.Schema(
+            dict(
+                [
+                    (
+                        probatio.Required("own_screensaver", default=now),
+                        _choice("own_screensaver", [SAME, *SCREENSAVERS]),
+                    ),
+                    *self._change_album(album),
+                    (probatio.Required("own_cameras", default=OWN_CAMERAS in own), BooleanSelector()),
+                    (
+                        probatio.Optional(CONF_DISPLAY_CAMERAS, default=[c for c in chosen if c in cameras]),
+                        _cameras(cameras),
+                    ),
+                ]
+            )
+        )
+        name = next(
+            (
+                device.name_by_user or device.name
+                for device in displays(self.hass, self.config_entry.entry_id)
+                if display_id_of(device) == self._display
+            ),
+            None,
+        )
+        return self.async_show_form(
+            step_id="own",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"display": name or "", "album": self._album_name(album)},
+        )
+
+    async def async_step_album(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The photo album: a folder of Home Assistant's media at a time (Immich, My media), until one is chosen."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            chosen = user_input["folder"]
+            if chosen == USE_THIS:
+                return self._save(self._with_album({"id": self._folder, "name": self._title}))
+            self._folder = None if chosen == START_OVER else chosen
+        try:
+            folder = await albums.browse(self.hass, self._folder)
+        except albums.AlbumError:
+            errors["base"] = "cannot_open_folder"
+            self._folder = None
+            folder = albums.Folder("", {}, 0)
+        self._title = folder.title
+        choices = [SelectOptionDict(value=k, label=v) for k, v in folder.folders.items()]
+        if folder.photos:
+            choices.insert(0, SelectOptionDict(value=USE_THIS, label="Use this one"))
+        if self._folder is not None or errors:
+            choices.append(SelectOptionDict(value=START_OVER, label="Back to the start"))
+        if not choices:
+            return self.async_abort(reason="no_folders")
+        return self.async_show_form(
+            step_id="album",
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required("folder", default=choices[0]["value"]): SelectSelector(
+                        SelectSelectorConfig(
+                            options=choices, mode=SelectSelectorMode.DROPDOWN, translation_key="album_folder"
+                        )
+                    )
+                }
+            ),
+            errors=errors,
+            description_placeholders={"folder": folder.title, "photos": str(folder.photos)},
+        )
+
+    def _with_album(self, album: dict[str, Any]) -> dict[str, Any]:
+        """What's being saved, with the album that was chosen: the home's, or one display's own."""
+        if self._display is None:
+            return {**self._changes, CONF_DISPLAY_ALBUM: album}
+        everyone = self._changes[CONF_DISPLAY_OWN]
+        own = {**everyone[self._display], OWN_PHOTOS: {"on": True, "album": album}}
+        return {CONF_DISPLAY_OWN: {**everyone, self._display: own}}
+
+    def _change_album(self, album: dict[str, Any]) -> list[tuple[probatio.Optional, BooleanSelector]]:
+        """The tick to choose another album, once there is one."""
+        return [(probatio.Optional(CHANGE_ALBUM, default=False), BooleanSelector())] if album else []
+
+    def _album_name(self, album: dict[str, Any]) -> str:
+        """The album's name for the page's text."""
+        return str(album.get("name") or "-")
+
+    def _no_media(self, screensaver: str, field: str) -> dict[str, str]:
+        """The error for photos in a Home Assistant without its media browser."""
+        if screensaver == PHOTOS and "media_source" not in self.hass.config.components:
+            return {field: "no_media"}
+        return {}
+
+    def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
+        """Saves a displays page beside everything else, as that is by now (a display may have reported meanwhile)."""
+        return self.async_create_entry(data={**self.config_entry.options, **changes})
+
+    # ---- Lena herself ------------------------------------------------------------------------
+
+    async def async_step_lena(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Lena: the people, sensors and calendars she watches, her day, how moody she is, alerts
         and her voice assistant. Saving sets up the voice assistant when it's ticked (and shows why when it
         can't), then reloads her with the new settings.
         """
@@ -208,7 +497,10 @@ class LenaOptionsFlow(OptionsFlowWithReload):
                     flat[key] = value
             errors = await _async_assistant(self.hass, flat)
             if not errors:
-                return self.async_create_entry(data=flat)
+                # A field that was cleared isn't in what's sent, so this page replaces its own settings and keeps the
+                # displays' pages'.
+                kept = {k: v for k, v in self.config_entry.options.items() if k.startswith(DISPLAY_PREFIX)}
+                return self.async_create_entry(data=kept | flat)
         else:
             errors = {}
         o = self.config_entry.options
@@ -506,4 +798,4 @@ class LenaOptionsFlow(OptionsFlowWithReload):
         if fields := _assistant_fields(self.hass, o.get(CONF_ASSISTANT_SERVER), o.get(CONF_ASSISTANT_MODEL), False):
             fields[switch(CONF_QUICK_ANSWERS)] = BooleanSelector()  # not asked when adding her: on to start with
             fields_schema["voice_assistant"] = section(probatio.Schema(fields), {"collapsed": not errors})
-        return self.async_show_form(step_id="init", data_schema=probatio.Schema(fields_schema), errors=errors)
+        return self.async_show_form(step_id="lena", data_schema=probatio.Schema(fields_schema), errors=errors)

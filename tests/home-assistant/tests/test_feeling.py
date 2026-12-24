@@ -17,7 +17,7 @@ from custom_components.lena import brain, feeling, llm_api, tts as her_tts
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
-from .test_lena import OPTIONS, _display, _sync, setup_with_assist
+from .test_lena import OPTIONS, _display, _sync, open_page, setup_with_assist
 
 VOICE = "tts.lena_voice"
 WAV = b"RIFF" + bytes(her_tts.HEADER - 4)
@@ -368,7 +368,7 @@ async def test_when_she_may_laugh(hass: HomeAssistant, hass_client, freezer) -> 
 async def test_configure(hass: HomeAssistant) -> None:
     """Her own voice can't be chosen as one of the two behind it."""
     _, entry = await lena(hass, Engine("Chatterbox", HERS), Engine("Piper"))
-    form = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await open_page(hass, entry, "lena")
     fields = form["data_schema"].schema["her_voice"].schema.schema
     assert [str(key) for key in fields] == ["feeling_voice", "everyday_voice"]
     assert all(field.config["exclude_entities"] == [VOICE] for field in fields.values())

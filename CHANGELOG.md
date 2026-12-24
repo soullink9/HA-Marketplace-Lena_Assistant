@@ -2,8 +2,24 @@
 
 ## Unreleased
 
-The voice server's packages have their security fixes. **Update the voice server, if you use it.**
+Setting up the displays takes one page in Home Assistant instead of a walk around the house. The voice server's packages have their security fixes. **Update the integration and the app, and the voice server if you use it.**
 
+- **Set once, for every display.** **Configure → Displays** in Home Assistant now has her wake word and how sure she must be, keep listening, cutting in, her look, the screensaver and its photo album, which cameras may be shown, what happens when someone walks in, and where updates come from. Every display has a change within seconds ([The same on every display](docs/home-assistant/Integration.md#the-same-on-every-display)).
+- **A room can still differ.** Give one display its own photos or its own cameras there.
+- **Short Settings on each display.** What's left is what belongs to that one device: listening for her name, where she speaks, showing her things, calls between rooms, showing the house's cameras, the alarm volume, and tuning her to the room. Phones also keep the lock screen, your car, alerts, the widget, and quick and scheduled prompts. Wall displays and TVs no longer show those, except what's still in use there.
+- **No more typing sensors.** A display uses the motion, occupancy and presence sensors in its own room by itself, and the person detection of cameras there. They can wake the screen, and let her speak first, in every room at once if you like. The screen now wakes when someone walks in, not again and again while they're there, and not in a bedroom at night.
+- **Shorter lists.** The photo album list leaves out what can't hold photos. **Where she speaks** offers the speakers in the display's room, without TVs and without speakers that are off.
+- **Your choices come along.** The first wall display to connect after the update sets what's the same for the home, and one with other photos or cameras keeps its own. Look at the Displays page once to see if it's what you want. No microphone, camera or call is switched on by the update, and no display starts showing a camera it didn't show before.
+- **What has no setting any more,** and what happens instead:
+  - **Her agent:** always the one the Lena integration made.
+  - **Speech-to-text, text-to-speech and the phone's voice:** those of your **Lena** assistant in Home Assistant (Settings → Voice assistants). If a display had another one chosen, she may sound different there. A wall display that used its own speech recognition keeps it.
+  - **Her voice follows her mood:** gone. [Her voice with feeling](docs/voice/Chatterbox.md) does this properly.
+  - **Adjust her volume, her quietest and her loudest:** always on, between 20% and 100% (from 40% on a TV).
+  - **Where she listens for her name:** whenever Lena is open.
+  - **Dashboards:** every display opens Home Assistant's default dashboard. The others are in its menu.
+  - **Photos:** a minute each, shuffled, fading, fitted to the screen, with the time on top and the dim clock at night.
+  - **Cameras:** people, vehicles and the doorbell count as motion, from each camera's own sensors. They take turns every 10 seconds and stay on motion for 30. Camera mode opens on the view you used last. Sound is off when it opens, and a button on the picture (OK on a remote) turns it on.
+  - **The assistant gesture:** always talks. The keyboard is one tap away.
 - **Newer packages in the voice server.** PyTorch, Transformers, Diffusers, safetensors and setuptools move to versions without the problems GitHub's Dependabot reported. Nothing in the voice server let anyone outside use those: it's given only text, and loads only Resemble AI's own model at one exact version. How she sounds doesn't change.
 - **Two reports stay open for now.** Pillow has no fixed version yet, and PyTorch's last one (low, in a part she doesn't use) needs a newer NVIDIA driver than the voice server asks for today. This version needs no newer one.
 - The image is a bigger download, about 4.5 GB instead of 3.4, because PyTorch brings more of NVIDIA's libraries.
@@ -11,8 +27,8 @@ The voice server's packages have their security fixes. **Update the voice server
 
 ### What to update
 
-- Lena HA Integration: No update needed (oldest working v2026.12.23.4)
-- Lena Android App: No update needed (oldest working v2026.12.23.5)
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
 - Lena Voice Server: Need to update
 
 ## 2026.12.23.5

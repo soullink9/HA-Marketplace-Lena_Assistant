@@ -82,7 +82,7 @@ object Commands {
         }
 
         // "Show the cameras", "show me the front door camera": camera mode, when it's on here (Settings →
-        // Cameras), with the camera named in the spotlight.
+        // Show the house's cameras), with the camera named in the spotlight.
         if (words.any { it == "camera" || it == "cameras" } && words.any { it in setOf("show", "open", "see", "view") }) {
             if (!screens || !Cameras.available(c)) return null // Home Assistant or her may have something to say about cameras
             Cameras.open(c, asked = text)

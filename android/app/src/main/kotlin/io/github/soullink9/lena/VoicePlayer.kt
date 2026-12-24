@@ -22,13 +22,12 @@ import java.nio.ByteOrder
 /** One piece of what she says as plain sound: one channel, on the 16-bit scale. */
 class VoiceSound(val rate: Int, val samples: ShortArray) {
 
-    /** The same words faster or slower and higher or lower, the way Android's own player does it (Sonic). */
+    /** The same words at another [speed], as high or low as they were, the way Android's own player does it (Sonic). */
     @OptIn(UnstableApi::class)
-    fun with(tone: VoiceTone): VoiceSound {
-        if (tone.neutral) return this
+    fun at(speed: Float): VoiceSound {
+        if (speed == 1f) return this
         val sonic = SonicAudioProcessor()
-        sonic.setSpeed(tone.speed)
-        sonic.setPitch(tone.pitch)
+        sonic.setSpeed(speed)
         sonic.configure(AudioProcessor.AudioFormat(rate, 1, C.ENCODING_PCM_16BIT))
         sonic.flush(AudioProcessor.StreamMetadata.DEFAULT)
         val input = ByteBuffer.allocateDirect(samples.size * 2).order(ByteOrder.nativeOrder())

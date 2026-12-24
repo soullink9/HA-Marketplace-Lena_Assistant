@@ -18,7 +18,7 @@ import java.nio.ByteOrder
 
 /** What one 80 ms piece of audio told the wake word. */
 data class WakeResult(
-    /** How sure it is, 0 to 1 (the meter in Settings → Wall display → Wake word → Try it). */
+    /** How sure it is, 0 to 1 (for a meter). */
     val score: Float,
     /** It's her name and every check passed: wake up. */
     val heard: Boolean = false,
@@ -442,8 +442,10 @@ class WakeListener(
     private fun loop(mine: Int) {
         /** Still this listener's current run, and not stopped. */
         fun listening() = running && generation == mine
-        val phrase = label ?: Prefs.wakePhrase(context).label
-        val model = runCatching {
+        var settings = SharedSettings.changes.value
+        var listensFor = Prefs.wakePhrase(context) to Prefs.wakeSensitivity(context)
+        var phrase = label ?: listensFor.first.label
+        var model = runCatching {
             if (this.model != null) MicroWakeWord(context, this.model, WakeSensitivity.BALANCED) else WakeWord.open(context)
         }.getOrElse {
             Logs.e("Wake word", "Couldn't load the $phrase model", it)
@@ -525,6 +527,21 @@ class WakeListener(
                     latest.addLast(chunk.copyOf())
                     if (latest.size > NAME_CHUNKS) latest.removeFirst()
                 } else latest.clear()
+                // Another wake word chosen in Home Assistant while this display listens, maybe all day.
+                if (this.model == null && settings != SharedSettings.changes.value) {
+                    settings = SharedSettings.changes.value
+                    val wanted = Prefs.wakePhrase(context) to Prefs.wakeSensitivity(context)
+                    if (wanted != listensFor) {
+                        runCatching { WakeWord.open(context) }
+                            .onSuccess {
+                                model.close()
+                                model = it
+                                phrase = wanted.first.label
+                            }
+                            .onFailure { Logs.w("Wake word", "Couldn't load the ${wanted.first.label} model; still listening for \u201C$phrase\u201D", it) }
+                        listensFor = wanted
+                    }
+                }
                 val r = model.listen(chunk)
                 main.post { onScore(r.score) }
                 if (r.notSpeech && System.currentTimeMillis() - lastIgnored > 60_000) {

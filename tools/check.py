@@ -1065,7 +1065,7 @@ NOT_WRITTEN = [
     (r"customis", "customiz"),
     (r"optimis", "optimiz"),
     (r"\blog ?in\b", "sign in"),
-    (r"\w & \w", "and"),
+    (r"\w(?<!Devices) & \w", "and"),  # but Home Assistant's own menu, quoted: "Devices & services"
     (r"[Ss]creen saver(?! →)", "screensaver"),
 ]
 for kt in sorted((ROOT / "android/app/src/main/kotlin").rglob("*.kt")):

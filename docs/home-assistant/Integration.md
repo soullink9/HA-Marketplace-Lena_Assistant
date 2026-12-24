@@ -206,7 +206,7 @@ Her dropdowns are ordinary entities. Some ideas:
 
 Like a Home Assistant Voice satellite, each Lena app knows where it is once you put it in a room:
 
-1. Open the Lena app with Home Assistant set up (Settings → Connections → Home Assistant). It registers itself; it shows under **Settings → Devices & services → Lena** as a device named after the tablet.
+1. Open the Lena app with Home Assistant set up (Settings → Home Assistant). It registers itself; it shows under **Settings → Devices & services → Lena** as a device named after the tablet.
 2. Open that device and set its **Area**, the same as any device.
 
 Then:
@@ -215,7 +215,42 @@ Then:
 - **Music:** the app learns the room's media players (Music Assistant's first). Music, radio or podcasts asked for without naming a room play there. Name another room, or the whole home, and she finds the speakers there: Assist's own Music Assistant commands do this by area.
 - **Announcements:** each display is an Assist satellite, so Home Assistant's own `assist_satellite.announce` and `assist_satellite.start_conversation` (and its "broadcast" in Assist) work on it: the chime, then Lena says the message in her own voice, or plays the sound you sent; starting a conversation then listens, and the answer carries on that conversation. `lena.announce` does the same by room name (**room**), and needs no text-to-speech engine in Home Assistant. A wall display says it within a few seconds while Lena is on screen; during a conversation, once the conversation ends.
 - **Timers:** Home Assistant's own. Each display is a satellite with timers, so "set a 10 minute timer" in Assist uses Home Assistant's timer for that display, and "how long is left?" and "cancel the timer" are Home Assistant's too. The display keeps a copy that rings on time even if it loses its connection, shows the countdown, and cancelling it there cancels it in Home Assistant.
-- **Wake word:** the satellite's page in Home Assistant lists the app's wake words; choosing one there sets it on the display.
+- **Wake word:** the satellite's page in Home Assistant says whether the display listens, and for what. Choosing none there stops it listening. Which word it is comes from the Displays page below, for all of them at once.
+
+### The same on every display
+
+**Settings → Devices & services → Lena → Configure → Displays** is for everything that needn't differ from one display to the next. Wall displays have a change within seconds, a phone after its next answer. While Home Assistant can't be reached, they keep what they had.
+
+| Setting | Default | |
+|---|---|---|
+| **Wake word** | Lena | Which name every display listens for ([the names](../app/How-It-Works.md#wake-word)). |
+| **How sure she must be** | Fewer false starts | |
+| **Keep listening** | After every reply | Whether she listens again without her name. |
+| **Cutting in** | By saying her name | How you stop her while she talks ([Going back and forth](../app/How-It-Works.md#going-back-and-forth)). |
+| **Her look** | Orb | What talking to her looks like: six looks. |
+| **Screensaver** | Her clock | Or a photo album. Only sources and folders that can hold photos are listed. |
+| **Screensaver after** | 2 minutes | Without a touch, on a wall display. |
+| **Cameras displays may show** | None | On displays with **Show the house's cameras** on ([Camera mode](../app/Cameras.md)). |
+| **Wake the screen when someone walks in** | Only on displays that did before | [Below](#when-someone-walks-in). |
+| **She may speak first when someone walks in** | Only on displays that did before | [Below](#when-someone-walks-in). |
+| **Your Gitea address** | GitHub | Where the app looks for updates. |
+
+**One display's photos and cameras,** in the same menu, gives a room its own album or its own cameras. It uses the home's for everything else.
+
+**What a display hears and speaks with** is what your **Lena** assistant uses (Settings → Voice assistants): its speech-to-text, its voice and their languages.
+
+**Set at the display itself,** and never from here: whether it listens for her name, may use its camera, takes calls and shows the house's cameras, where she speaks, and how loud alarms ring.
+
+**Coming from v2026.12.23.5 or earlier,** each display tells Home Assistant once what was set on it. The first wall display to connect sets what's the same for the home, and one whose photos or cameras were different keeps its own. What you've already chosen on this page always counts.
+
+### When someone walks in
+
+A display uses the motion, occupancy and presence sensors in its own room, and the person detection of cameras there (**Configure → Cameras**). There's nothing to type. Someone walks in when one of them sees someone and none did before.
+
+- **Wake the screen** brings the dashboards back from the screensaver. Not in a bedroom at night.
+- **She may speak first** lets her say what's worth saying ([Speaking first](#speaking-first)), in every room with a sensor.
+
+Both start at **Only on displays that did before**: a display that had a sensor typed in keeps doing it, now with every sensor in its room, and no other starts. In a new home that means none. The other choices are every display whose room has a sensor, or none.
 
 ## Her tools on the displays
 
@@ -262,7 +297,7 @@ Put each display in its room (its **Area**): that's the name to call, and two di
 
 If your Home Assistant is behind a proxy, WebSockets have to get through it. They already do if Home Assistant's own pages work.
 
-**To leave a display out,** turn off **Settings → Interacting with Lena → Calls between rooms** on it. It can't be called then, and can't call.
+**To leave a display out,** turn off **Settings → Calls between rooms** on it. It can't be called then, and can't call.
 
 ## Rooms and household
 
@@ -346,7 +381,7 @@ Hold up a school flyer, an invitation or an appointment card and say "can you ta
 
 ## Speaking first
 
-A display with a **Speaking first** sensor (chosen in the app) asks `POST /api/lena/display/briefing` when someone comes in. The answer is usually nothing. In order, it may be:
+A wall display asks `POST /api/lena/display/briefing` when someone comes in, where [she may speak first](#when-someone-walks-in). The answer is usually nothing. In order, it may be:
 
 1. a worry she hasn't mentioned there yet (always on);
 2. **Welcome home**, for whoever arrived in the last half hour;
@@ -364,9 +399,9 @@ Items 2 and 4 to 9 are off until ticked under **Configure → Speaking first**. 
 
 The briefing is written in her words by the conversation agent chosen for alerts (Configure), or Home Assistant's AI Task, from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
-**Written ahead, said at once.** A model can take most of a minute to write a line (longer when it thinks first), so she writes what she'd say first on each display in the background, before anyone comes in: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When someone comes in she says it at once. A line is said only while it's still about the same thing; the morning briefing and a late routine are written again after half an hour, the heads-up by the door after an hour, so the weather and the time in them stay right. Only displays that asked in the last week get lines written ahead (one with a Speaking first sensor asks the first time someone comes in), and nothing is written ahead when nothing writes in her words. Displays that would say the same thing share one line: a welcome home, the morning briefing and a birthday or holiday greeting name the room, so they're written once per room; anything else is written once for every display. And when someone starts talking to her (a display starts listening, or her agent gets a turn from anywhere), a line still being written is stopped and nothing new is written for half a minute after the last turn, so her model answers them first; what was stopped is written again after that.
+**Written ahead, said at once.** A model can take most of a minute to write a line (longer when it thinks first), so she writes what she'd say first on each display in the background, before anyone comes in: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When someone comes in she says it at once. A line is said only while it's still about the same thing; the morning briefing and a late routine are written again after half an hour, the heads-up by the door after an hour, so the weather and the time in them stay right. Only displays that asked in the last week get lines written ahead (each asks the first time someone comes in), and nothing is written ahead when nothing writes in her words. Displays that would say the same thing share one line: a welcome home, the morning briefing and a birthday or holiday greeting name the room, so they're written once per room; anything else is written once for every display. And when someone starts talking to her (a display starts listening, or her agent gets a turn from anywhere), a line still being written is stopped and nothing new is written for half a minute after the last turn, so her model answers them first; what was stopped is written again after that.
 
-**In time, or not at all.** Home Assistant tells the display the moment its sensor turns on, and right before a line is said she looks again whether someone's still there: the room's camera person detection when it has one, else its presence (occupancy) sensors, else motion, which counts only for the first 15 seconds because those sensors stay on after someone has walked on. If they've gone, or someone started talking to her meanwhile, she says nothing and keeps the line for the next time someone comes in. So a line that takes a while to write reaches you only if you're still in the room; a presence sensor or a camera sensor makes that surer than motion alone.
+**In time, or not at all.** Home Assistant tells the display the moment a sensor in its room turns on, and right before a line is said she looks again whether someone's still there: the room's camera person detection when it has one, else its presence (occupancy) sensors, else motion, which counts only for the first 15 seconds because those sensors stay on after someone has walked on. If they've gone, or someone started talking to her meanwhile, she says nothing and keeps the line for the next time someone comes in. So a line that takes a while to write reaches you only if you're still in the room; a presence sensor or a camera sensor makes that surer than motion alone.
 
 **"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
 
@@ -511,7 +546,7 @@ When several displays hear "Hey Lena" at once, each keeps recording and asks `PO
 
 A model that thinks before it answers makes you wait before every reply. **Lena Talking** (`conversation.lena_talking`) skips that for what's said out loud. It's her own agent's stand-in: it sends the same Instructions, character, tools, model and settings to the same llama.cpp server, through Home Assistant's own llama.cpp code, and adds `reasoning_effort: none` to those requests. Your server's own setting isn't changed, and nothing else that uses the server notices. What you type to her, scheduled prompts, her alerts and her memory still get the thinking.
 
-- **The Lena app uses it by itself** for spoken questions, unless you chose another agent in its settings.
+- **The Lena app uses it by itself** for spoken questions.
 - **A Home Assistant Voice device** uses it once you choose it: Settings → Voice assistants → **Lena** → **Conversation agent** → **Lena Talking**. Everything asked through that assistant is then answered without thinking, typed questions in Home Assistant's own Assist window included.
 - **Turn it off** under **Configure → Her voice assistant → Answer quickly when spoken to** if her spoken answers get worse with your model. How to compare the two: [Performance tuning](Performance-Tuning.md#3-thinking-before-answering).
 
@@ -527,7 +562,7 @@ Her character, her answers and most of her tools need llama-server. The simple t
 - **The words are Home Assistant's** ("Turned off the lights"), not hers. She knows afterwards what was done, as long as the conversation lasts.
 - **"The shopping list"** is the list chosen under **Configure → Around the house**, whatever it's called. It has to be exposed to Assist, like the devices.
 
-It doesn't cover what you type to her, or voice assistants whose conversation agent is her llama.cpp agent itself (Home Assistant's own agent has no such thing). She also has to hear you: if your speech-to-text runs on the same machine as llama-server and that machine is off, choose **Hearing you: On this phone** in the app, where the device can.
+It doesn't cover what you type to her, or voice assistants whose conversation agent is her llama.cpp agent itself (Home Assistant's own agent has no such thing). She also has to hear you: if your speech-to-text runs on the same machine as llama-server and that machine is off, choose **Hearing you: On this phone** in the app on a phone or a TV that can.
 
 ## Her voice with feeling
 
@@ -663,6 +698,8 @@ POST /api/lena/display   {"id": "<the app's own id>", "name": "Kitchen tablet"}
 ```
 
 Registers the app as a display the first time (and adds its Assist satellite), then just reads it. Returns its `device_id`, `name`, `area` (`{"id", "name"}`, or null), the room's `speakers` (`entity_id`, `name`, `music_assistant`; Music Assistant's first) and its `satellite`. An admin's token works, or one of a user chosen under **Who may use Lena**.
+
+While Lena is on screen, `POST /api/lena/display/sync` follows every few seconds. Its answer has `settings`: what's [the same on every display](#the-same-on-every-display) as it applies to this one, with the sensors in its room and the voice of the Lena assistant. An app updated from v2026.12.23.5 or earlier sends `had`, what was set on it, until it has been answered.
 
 ## /api/lena/story
 

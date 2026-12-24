@@ -46,6 +46,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
@@ -100,14 +102,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Camera mode: the Home Assistant cameras included on this device (Settings → Cameras), as a grid of still
+ * Camera mode: the Home Assistant cameras this device may show ([Cameras]), as a grid of still
  * pictures or one live in the spotlight, in the five views of [CameraDirector]. Opened only by someone (the
  * Cameras card on the TV home, the bar's camera button, Settings, or asking her to show the cameras), and
  * everything stops when it closes: the connection to Home Assistant, the pictures, the motion it watches.
  *
  * The remote: arrows move between pictures, OK puts one in the spotlight, OK held selects it, left and right
- * change camera in the spotlight, Menu chooses the view, Back goes to the grid and then out. On a touch
- * screen: tap, long press, the arrows on the spotlight, and the views along the top.
+ * change camera in the spotlight and OK turns its sound on or off (muted at first), Menu chooses the view, Back
+ * goes to the grid and then out. On a touch screen: tap, long press, the arrows and the sound button on the
+ * spotlight, and the views along the top.
  */
 class CameraActivity : ComponentActivity() {
 
@@ -161,6 +164,9 @@ class CameraActivity : ComponentActivity() {
     private var choosingView by mutableStateOf(false)
     private var selected by mutableStateOf<Set<String>>(emptySet())
     private var view by mutableStateOf(CameraView.SHOW_ALL)
+
+    /** Whether the camera in the spotlight is heard: always off when camera mode opens. */
+    private var sound by mutableStateOf(false)
 
     /** The latest still picture of each camera (by camera ID), in memory only. */
     private val stills = mutableStateMapOf<String, ImageBitmap>()
@@ -220,8 +226,8 @@ class CameraActivity : ComponentActivity() {
      * cameras included stop it: those need Settings, not another try.
      */
     private suspend fun runCameras() {
-        if (!Prefs.cameras(this).on) {
-            problem = "Camera mode is off on ${Tv.thisDevice(this)}. Turn it on in Settings → Cameras."
+        if (!Prefs.cameraMode(this)) {
+            problem = "Cameras are off on ${Tv.thisDevice(this)}. Turn on Show the house's cameras in Settings."
             return
         }
         if (!Cameras.available(this)) {
@@ -268,7 +274,6 @@ class CameraActivity : ComponentActivity() {
      * across connections while the same cameras are included.
      */
     private suspend fun connectAndRun(onConnected: () -> Unit): String {
-        val settings = Prefs.cameras(this)
         // If camera mode closes while it connects, the connection made meanwhile is closed, not left open.
         var opened: HaSocket? = null
         val sock = try {
@@ -283,10 +288,10 @@ class CameraActivity : ComponentActivity() {
         if (sock.closed) ended.complete(Unit)
         val found = Cameras.find(sock)
         val list = Cameras.included(this).mapNotNull { id -> found.firstOrNull { it.id == id } }
-        if (list.isEmpty()) throw NoCameras("No cameras are included on ${Tv.thisDevice(this)} yet. Choose them in Settings → Cameras.")
+        if (list.isEmpty()) throw NoCameras("No cameras are chosen yet. Choose them in Home Assistant: Settings → Devices & services → Lena → Configure → Displays.")
         val kept = director?.takeIf { it.included == list.map { camera -> camera.id } }
-        val d = kept ?: CameraDirector(list.map { it.id }, Cameras.selected(this), settings.view,
-            settings.rotateSeconds * 1000L, settings.holdSeconds * 1000L)
+        val d = kept ?: CameraDirector(list.map { it.id }, Cameras.selected(this), Prefs.cameraView(this),
+            Defaults.CAMERA_ROTATE_SECONDS * 1000L, Defaults.CAMERA_HOLD_SECONDS * 1000L)
         cameras = list
         director = d
         selected = d.selected
@@ -300,10 +305,10 @@ class CameraActivity : ComponentActivity() {
 
         // Motion starts again from Home Assistant's first report on the new connection.
         activeSensors.clear()
-        watchMotion(sock, list, settings.motion)
+        watchMotion(sock, list)
         val base = Prefs.haServer(this) ?: throw NoCameras("Camera mode needs Home Assistant. Connect it in Settings → Home Assistant.")
         val ha = HomeAssistant.from(this) ?: throw NoCameras("Camera mode needs Home Assistant. Connect it in Settings → Home Assistant.")
-        live = newPlayer(sock, ha, base, settings.sound)
+        live = newPlayer(sock, ha, base)
         coroutineScope {
             val loops = launch {
                 launch {
@@ -326,17 +331,17 @@ class CameraActivity : ComponentActivity() {
      * Assistant's picture stream ([CameraLive.State.PICTURES]) take the place of the spotlight camera's still
      * picture, as each arrives.
      */
-    private fun newPlayer(sock: HaSocket, ha: HomeAssistant, base: String, sound: Boolean): CameraLive =
-        CameraLive(this, sock, ha, base, sound, lifecycleScope, onState = { liveState = it },
+    private fun newPlayer(sock: HaSocket, ha: HomeAssistant, base: String): CameraLive =
+        CameraLive(this, sock, ha, base, lifecycleScope, onState = { liveState = it },
             onPicture = { entity, picture ->
                 cameras.firstOrNull { it.live == entity }?.let { stills[it.id] = picture.asImageBitmap() }
             },
             onGone = {
                 live?.destroy()
-                live = if (sock.closed) null else newPlayer(sock, ha, base, sound)
+                live = if (sock.closed) null else newPlayer(sock, ha, base)
                 liveState = CameraLive.State.CONNECTING
                 tick()
-            })
+            }).also { it.sound = sound }
 
     /** Closes the player and the connection, keeping what's on screen for when it's back. */
     private fun closeConnection() {
@@ -352,10 +357,10 @@ class CameraActivity : ComponentActivity() {
      * director when each camera starts and stops moving. Home Assistant sends their states first (a sensor
      * already on counts as moving), then each change.
      */
-    private suspend fun watchMotion(sock: HaSocket, list: List<FoundCamera>, kind: MotionKind) {
+    private suspend fun watchMotion(sock: HaSocket, list: List<FoundCamera>) {
         val cameraOf = HashMap<String, String>()
         list.forEach { camera ->
-            CameraFinder.triggers(camera, kind, Cameras.chosenSensor(this, camera.id)).forEach { cameraOf[it] = camera.id }
+            CameraFinder.triggers(camera, Defaults.CAMERA_MOTION).forEach { cameraOf[it] = camera.id }
         }
         if (cameraOf.isEmpty()) return
         sock.subscribe(JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray(cameraOf.keys.toList()))) { event ->
@@ -474,6 +479,9 @@ class CameraActivity : ComponentActivity() {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_MENU -> { choosingView = true; return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> if (spotlight) { d.next(System.currentTimeMillis()); tick(); return true }
+                // Nothing on the spotlight to press OK on, so it's the sound.
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                    if (tv && spotlight && event.repeatCount == 0) { switchSound(); return true }
                 KeyEvent.KEYCODE_DPAD_LEFT -> if (spotlight) { d.previous(System.currentTimeMillis()); tick(); return true }
             }
         }
@@ -484,7 +492,15 @@ class CameraActivity : ComponentActivity() {
         val d = director ?: return
         d.switchTo(to, System.currentTimeMillis())
         view = to
+        Prefs.setCameraView(this, to)
         tick()
+    }
+
+    /** Turns the sound of the camera in the spotlight on or off, until camera mode closes. */
+    private fun switchSound() {
+        sound = !sound
+        live?.sound = sound
+        showChrome()
     }
 
     /**
@@ -577,7 +593,7 @@ class CameraActivity : ComponentActivity() {
                     modifier = Modifier.weight(1f),
                 )
                 if (tv) {
-                    Text("Menu: views · OK: full screen · Hold OK: select", style = CameraLook.labelStyle(13.sp, CameraLook.textDim))
+                    Text(if (now.spotlight != null) "Menu: views · OK: sound · Left, right: next camera" else "Menu: views · OK: full screen · Hold OK: select", style = CameraLook.labelStyle(13.sp, CameraLook.textDim))
                     Spacer(Modifier.width(24.dp))
                 }
                 Text(CameraLook.date(clock) + "  " + CameraLook.time(this@CameraActivity, clock),
@@ -759,6 +775,14 @@ class CameraActivity : ComponentActivity() {
                     CameraLive.State.STILL -> CameraLook.Pill("Still pictures: no live picture from Home Assistant", size = 15.sp)
                 }
                 if (id in moving) CameraLook.Pill("Motion", dot = CameraLook.motion, size = 15.sp)
+                if (tv && sound) CameraLook.Pill("Sound on", size = 15.sp)
+            }
+            if (!tv && chrome) IconButton(
+                onClick = ::switchSound,
+                modifier = Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(edge()).background(CameraLook.plate, CircleShape),
+            ) {
+                if (sound) Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Mute", tint = CameraLook.text)
+                else Icon(Icons.AutoMirrored.Rounded.VolumeOff, "Turn the sound on", tint = CameraLook.text)
             }
             if (!tv && chrome && cameras.size > 1) {
                 IconButton(onClick = { director?.previous(System.currentTimeMillis()); tick() }, modifier = Modifier.align(Alignment.CenterStart)) {

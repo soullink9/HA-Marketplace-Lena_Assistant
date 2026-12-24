@@ -43,13 +43,12 @@ object RoomNoise {
 }
 
 /**
- * Her speaking volume on this device: set by her set_volume tool ("speak more quietly"), and, with
- * Settings → Talking to Lena → Adjust her volume, changed while she speaks: quieter early in the morning
+ * Her speaking volume on this device: set by her set_volume tool ("speak more quietly"), and
+ * changed by itself while she speaks: quieter early in the morning
  * and late at night, louder when the room is noisy. It goes back to where it was once she's done.
  *
- * Every change she makes stays between her quietest and loudest (Settings, under Adjust her volume; each
- * kind of device has its own unless you choose, see [Prefs.quietestVolume]), so she's never silent. On a TV
- * box that matters most: its volume is the volume of everything on the TV.
+ * Every change she makes stays between her quietest and loudest ([limits]), so she's never silent. On a TV
+ * box that matters most: its volume is the volume of everything on the TV, so she keeps it higher there.
  *
  * Her voice plays as the assistant (USAGE_ASSISTANT), which Android puts on the media volume.
  */
@@ -80,11 +79,9 @@ object Loudness {
         return (a.getStreamVolume(STREAM) * 100.0 / max).roundToInt()
     }
 
-    /** Her quietest to her loudest on this device; a quietest above the loudest counts as the loudest. */
-    fun limits(c: Context): IntRange {
-        val loudest = Prefs.loudestVolume(c).coerceIn(0, 100)
-        return Prefs.quietestVolume(c).coerceIn(0, loudest)..loudest
-    }
+    /** Her quietest to her loudest on this kind of device (adjustments/defaults.env). */
+    fun limits(c: Context): IntRange =
+        if (Tv.isTv(c)) Defaults.TV_QUIETEST_VOLUME..Defaults.TV_LOUDEST_VOLUME else Defaults.QUIETEST_VOLUME..Defaults.LOUDEST_VOLUME
 
     /**
      * Sets the volume (0 to 100), within her quietest and loudest; [log] for a change someone asked for.
@@ -93,7 +90,7 @@ object Loudness {
      */
     fun set(c: Context, percent: Int, log: Boolean = true): Int? {
         val wanted = percent.coerceIn(limits(c))
-        if (log && wanted != percent.coerceIn(0, 100)) Logs.i("Volume", "Asked for ${percent.coerceIn(0, 100)}%; kept within her limits (Settings → Talking to Lena)")
+        if (log && wanted != percent.coerceIn(0, 100)) Logs.i("Volume", "Asked for ${percent.coerceIn(0, 100)}%; kept within her limits (${limits(c).first} to ${limits(c).last}%)")
         return setExactly(c, wanted, log)
     }
 
@@ -130,11 +127,9 @@ object Loudness {
     }
 
     /**
-     * Runs [block] (her speaking) at the volume that suits the moment, then puts the volume back. Does
-     * nothing with Adjust her volume off.
+     * Runs [block] (her speaking) at the volume that suits the moment, then puts the volume back.
      */
     suspend fun <T> whileSpeaking(c: Context, block: suspend () -> T): T {
-        if (!Prefs.autoVolume(c)) return block()
         runCatching { start(c) }.onFailure { Logs.w("Volume", "Couldn't set her speaking volume", it) }
         try {
             return block()
@@ -179,7 +174,7 @@ object Loudness {
 
     /**
      * Runs [block] at the loudest this device can be, then puts the volume back: only for an emergency
-     * ([EmergencyActivity]). Her limits, quiet hours and Adjust her volume don't count then.
+     * ([EmergencyActivity]). Her limits and quiet hours don't count then.
      */
     suspend fun <T> atFullVolume(c: Context, block: suspend () -> T): T {
         runCatching { exactly(c, 100) }.onFailure { Logs.w("Volume", "Couldn't turn the volume up for an emergency", it) }

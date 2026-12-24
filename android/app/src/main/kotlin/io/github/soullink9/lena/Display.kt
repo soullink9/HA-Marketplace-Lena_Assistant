@@ -122,8 +122,9 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
     val ink = if (night) Color(0xFF9E5A4A) else Color.White
     val soft = ink.copy(alpha = if (night) 0.6f else 0.65f)
     // The photo slideshow instead of the clock, when it's on (by default, not at night).
-    val slides = remember { Prefs.slides(context) }
-    if (slides.on && slides.album.isNotBlank() && !(night && slides.clockAtNight)) {
+    val shared = SharedSettings.changes.collectAsState().value
+    val slides = remember(shared) { Prefs.slides(context) }
+    if (slides.on && slides.album.isNotBlank() && !(night && Defaults.SLIDE_CLOCK_AT_NIGHT)) {
         PhotoFrame(slides, now, house, locked, listening, onTalk)
         return
     }

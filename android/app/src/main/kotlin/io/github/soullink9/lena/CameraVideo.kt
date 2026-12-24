@@ -56,6 +56,12 @@ class CameraVideo(private val context: Context, private val scope: CoroutineScop
     private var player: ExoPlayer? = null
     private var looking: Job? = null
 
+    /** Turns the camera's sound on or off, also while it plays. */
+    fun sound(on: Boolean) {
+        val exo = player ?: return
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !on).build()
+    }
+
     /**
      * Plays the stream at [address] (on Home Assistant itself; it carries its own short-lived token, so Lena's
      * isn't sent), with [sound] or without. [onDrawn] once a picture is on the surface; [onBlack] when the video
@@ -68,7 +74,7 @@ class CameraVideo(private val context: Context, private val scope: CoroutineScop
         // No telemetry: without this, the player reports each playback to Android's media metrics.
         val exo = ExoPlayer.Builder(context).setUsePlatformDiagnostics(false).build()
         player = exo
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !sound).build()
+        sound(sound)
         exo.addListener(object : Player.Listener {
             override fun onVideoSizeChanged(size: VideoSize) = view.fit(size.width * size.pixelWidthHeightRatio, size.height.toFloat())
 

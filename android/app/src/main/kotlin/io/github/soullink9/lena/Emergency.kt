@@ -275,14 +275,13 @@ class EmergencyActivity : ComponentActivity() {
     }
 
     /**
-     * Says it on this device, also when her replies aren't read aloud or go to a speaker: with the voice chosen in
-     * Settings, plainly (no mood), or with the other one when that doesn't start in time.
+     * Says it on this device, also when her replies aren't read aloud or go to a speaker: with Home Assistant's voice,
+     * plainly, or with this device's own when that doesn't start in time.
      */
     private suspend fun speak(text: String) {
-        val house: () -> Mouth? = { HomeAssistant.from(this)?.let { HaMouth(it, Room.voiceEngine(this)) } }
+        val house: () -> Mouth? = { HomeAssistant.from(this)?.let { HaMouth(it, Room.voice(this)) } }
         val device: () -> Mouth? = { PhoneMouth(this) }
-        val hers = Prefs.speaking(this) == Speaking.HOME_ASSISTANT || Room.speaksThroughSpeaker(this)
-        for (voice in if (hers) listOf(house, device) else listOf(device, house)) if (says(voice() ?: continue, text)) return
+        for (voice in listOf(house, device)) if (says(voice() ?: continue, text)) return
         Logs.e("Emergency", "Neither Home Assistant's voice nor this device's could say it")
     }
 
@@ -315,7 +314,7 @@ class EmergencyActivity : ComponentActivity() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         withTimeoutOrNull(1_000) { while (WakeListener.micsOpen > 0) delay(50) }
         val device: () -> Ear? = { PhoneEar(this).takeIf { Prefs.hearing(this) == Hearing.PHONE && PhoneEar.available(this) } }
-        val house: () -> Ear? = { HomeAssistant.from(this)?.let { HaEar(this, it, Room.sttEngine(this)) } }
+        val house: () -> Ear? = { HomeAssistant.from(this)?.let { HaEar(this, it, Room.hearing(this)) } }
         for (choose in listOf(device, house)) {
             val ear = choose() ?: continue
             try {

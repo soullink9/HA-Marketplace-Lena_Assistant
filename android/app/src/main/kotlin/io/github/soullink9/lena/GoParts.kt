@@ -18,10 +18,9 @@ import kotlinx.coroutines.channels.ReceiveChannel
 class GoParts(private val c: Context, private val ha: HomeAssistant, private val car: Boolean, microphone: AudioDeviceInfo? = null) : OnTheGo.Parts {
 
     private val tag = if (car) "Car" else "Watch"
-    private val ear = HaEar(c, ha, Room.sttEngine(c), microphone)
+    private val ear = HaEar(c, ha, Room.hearing(c), microphone)
     private var own: PhoneMouth? = null // this device's voice, made only when it's needed
     private val mouth: Mouth? = when (Prefs.speaking(c)) {
-        Speaking.PHONE -> ownVoice()
         Speaking.HOME_ASSISTANT -> fromHome()
         Speaking.OFF -> if (car) fromHome() else null
     }
@@ -29,7 +28,7 @@ class GoParts(private val c: Context, private val ha: HomeAssistant, private val
     override val speaks = mouth != null
     override val tellsTrouble = car
 
-    private fun fromHome() = if (car) HaMouth(ha, Room.voiceEngine(c), callAttributes) else HaMouth(ha, Room.voiceEngine(c))
+    private fun fromHome() = if (car) HaMouth(ha, Room.voice(c), callAttributes) else HaMouth(ha, Room.voice(c))
 
     private fun ownVoice() = own ?: (if (car) PhoneMouth(c, callAttributes) else PhoneMouth(c)).also { own = it }
 

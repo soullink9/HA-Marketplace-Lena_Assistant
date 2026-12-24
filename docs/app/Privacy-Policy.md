@@ -41,7 +41,7 @@ Your Home Assistant is a server you, or someone you know, run. What it keeps, an
 ## Permissions
 
 - **Microphone:** talking to Lena, the wake word, and calls between rooms once someone has answered. Android shows its indicator whenever it's in use, and the app doesn't listen in the background.
-- **Camera:** showing Lena something when you ask about it. Android asks you the first time. While the camera is on, it fills the screen and says **Camera on**; it closes after one picture. Switch it off under **Settings → Interacting with Lena → Show her things**. In a call between rooms it's on only while you've turned it on, and the screen says so.
+- **Camera:** showing Lena something when you ask about it. Android asks you the first time. While the camera is on, it fills the screen and says **Camera on**; it closes after one picture. Switch it off under **Settings → Show her things**. In a call between rooms it's on only while you've turned it on, and the screen says so.
 - **Notifications:** scheduled prompts, timers and alarms, and house alerts.
 - **Alarms, and showing over the lock screen:** so a timer or alarm rings on time and you can stop it.
 - **Nearby devices** (Bluetooth): only if you choose your car in Settings, to find it among your paired devices. The app doesn't look for other devices around you.
