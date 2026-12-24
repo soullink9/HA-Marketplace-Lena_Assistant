@@ -84,7 +84,7 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 - **She stops by herself:** with **Cutting in** on **By just talking**, she may be hearing the TV or someone else in the room, or on a very loud display herself. Choose **By saying her name**, or turn her volume down.
 - **She doesn't hear you over her own voice:** say it once more. If it happens often, do **Settings → Tune her to this room** on that display: it shows from which volume on she stops hearing you. A small speaker turned up high distorts, and that part of her voice can't be taken out of the microphone, so a little quieter can help a lot.
 - **She gets quieter for a moment** in the middle of an answer: with **Cutting in** on **By just talking**, she thought someone was talking to her. With **By saying her name** her volume stays the same.
-- **Saying her name does nothing:** **Settings → Listen for her name** has to be on, also if you started with a tap. While she's saying that word herself it doesn't count. She hears it best when she speaks on the display itself (**Where she speaks**).
+- **Saying her name does nothing:** **Settings → Listen for her name** has to be on, also if you started with a tap. While she's saying that word herself it doesn't count. She hears it best with Home Assistant's voice, on the display itself or on a speaker (**Where she speaks**).
 - **She answers before you've finished:** go straight on; saying her name while she's thinking stops her, and the rest of your sentence becomes a new question.
 
 ## A call between rooms doesn't work
@@ -103,6 +103,7 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 - With **Home Assistant's voice** (the default), Home Assistant needs a text-to-speech engine (Piper, say); if it fails, Lena uses the phone's voice.
 - Replies play at media volume. She's quieter before 8 AM and after 10 PM, but never below 20% of the volume (40% on a TV). Turn the device up with its own buttons, or ask her to speak louder.
 - With **Settings → Where she speaks** on a speaker, she speaks there instead of on the tablet; on **Nowhere**, she only shows it. Check the speaker is on and your Lena assistant's voice works in Home Assistant (Developer tools → Actions → `tts.speak`).
+- **She doesn't stop at once on a speaker:** Home Assistant has to pass it on, and some speakers finish what they already have. If there was music playing on a speaker from Music Assistant, her next answer waits until the one you cut off would have ended.
 
 ## She waits for her whole reply before speaking
 

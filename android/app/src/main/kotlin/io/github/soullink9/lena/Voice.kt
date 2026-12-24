@@ -12,14 +12,19 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
@@ -32,11 +37,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.pow
@@ -554,6 +561,8 @@ interface Mouth {
     fun hush(on: Boolean) {}
     /** What plays her voice here, when it can tell what comes out of the speaker ([OwnVoice]); null when it can't. */
     val player: VoicePlayer? get() = null
+    /** The speaker elsewhere in the room that says it instead; null when it's this device. */
+    val elsewhere: SpeakerElsewhere? get() = null
     /** Stops speaking now. */
     fun stop()
     /** Frees the player or speech engine. */
@@ -810,35 +819,145 @@ suspend fun <T> withEmergencyFocus(context: Context, block: suspend () -> T): T 
 }
 
 /**
- * Lena's voice on a speaker in Home Assistant (Settings → Where she speaks):
- * everything she says is sent to Home Assistant's text-to-speech (tts.speak)
- * on that media player. It returns once the speaker has finished, so listening afterwards still works.
+ * Lena's voice on a speaker in Home Assistant (Settings → Where she speaks): everything she says is made by Home
+ * Assistant's text-to-speech and played on that media player. This display gets the same sound, so she can be taken out
+ * of its microphone ([SpeakerElsewhere]) and it knows when she's done. It returns once the speaker has finished, so
+ * listening afterwards still works.
  */
 class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String, private val chosen: HaVoice) : Mouth {
+    private companion object {
+        /** A speaker that doesn't say it's playing has started by then, and is done this long after the sound's length. */
+        const val START_MS = 12_000L
+        const val LATE_MS = 3_000L
+        const val LONGEST_MS = 10 * 60_000L
+        const val LOOK_MS = 500L
+
+        /** What's asked of a speaker is seen through, also when the sheet has closed: a muted one has to be heard again. */
+        val calls = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** Speakers muted until the announcement she was stopped in is over; the next one there waits for that. */
+        val muted = ConcurrentHashMap<String, Job>()
+    }
+
+    /** What the speaker was asked to say: how it was doing then ([SpeakerNow]), and the request, which may last as long as she speaks. */
+    private class Asked(val now: SpeakerNow, val request: Deferred<Unit>)
+
     override var withFeeling = false
     override var manner: Manner? = null
     override var onPiece: ((String) -> Unit)? = null
+    override val elsewhere = SpeakerElsewhere.of(speaker)
 
-    override suspend fun say(text: String) {
+    @Volatile
+    private var asked: Asked? = null
+
+    override suspend fun say(text: String) = coroutineScope {
         val plain = VoiceSounds.without(text)
-        if (plain.isBlank()) return
+        if (plain.isBlank()) return@coroutineScope
         val feeling = if (withFeeling) ha.feelingVoice(chosen.engine) else null
-        if (feeling != null) ha.speak(HaVoice(feeling), speaker, text, manner?.feeling ?: NightVoice.now)
-        else ha.speak(ha.voice(chosen, onSpeaker = true), speaker, plain)
-        onPiece?.invoke(plain)
-        // Wait for it to start (the voice is made first), then to finish.
+        val voice = feeling?.let { HaVoice(it) } ?: ha.voice(chosen, onSpeaker = true)
+        muted[speaker]?.join()
+        val path = if (feeling != null) ha.speechPath(voice, text, manner?.feeling ?: NightVoice.now) else ha.speechPath(voice, plain)
+        val now = ha.speakerNow(speaker)
+        val begin = SystemClock.elapsedRealtime()
+        val request = calls.async { ha.play(speaker, path, now.announce) }
+        asked = Asked(now, request)
+        elsewhere.playing = null
+        val sound = async { clip(path, begin) }
+        val parts = pieces(plain)
+        // Where in the sound each piece starts, by its share of the letters.
+        val starts = parts.runningFold(0) { sum, part -> sum + part.length }.map { it.toFloat() / parts.sumOf(String::length) }
+        var told = 0
+        fun tell(until: Int) {
+            for (i in told until minOf(until, parts.size)) onPiece?.invoke(parts[i])
+            told = maxOf(told, minOf(until, parts.size))
+        }
         var started = false
-        val begin = System.currentTimeMillis()
-        while (System.currentTimeMillis() - begin < 10 * 60_000L) {
-            delay(500)
-            val state = runCatching { ha.state(speaker) }.getOrNull() ?: break
-            if (state == "playing" || state == "buffering") started = true
-            else if (started || System.currentTimeMillis() - begin > 12_000) break
+        var looked = 0L
+        while (true) {
+            val gone = SystemClock.elapsedRealtime() - begin
+            val clip = if (sound.isCompleted) sound.await() else null
+            // The speaker couldn't, and why. Once she's speaking there, a request that breaks off doesn't matter.
+            if (request.isCompleted && !started && clip?.reached() == null) request.await()
+            if (sound.isCompleted && clip == null && told == 0) {
+                onPiece?.invoke(plain)
+                told = parts.size
+            }
+            if (clip != null && now.busy && gone > LATE_MS) clip.started()
+            clip?.reached()?.let { at -> tell(starts.count { it <= at }) }
+            if (clip?.over() == true) break
+            val length = clip?.lengthMs ?: 0
+            if (!now.stops && request.isCompleted) break // it lasts as long as she speaks
+            if (now.busy && (clip != null || !now.stops)) {
+                // It was playing already, so what Home Assistant says about it doesn't tell.
+                if (now.stops && gone > length + LATE_MS) break
+            } else if ((now.announce || request.isCompleted) && gone - looked >= LOOK_MS) {
+                looked = gone
+                val state = runCatching { ha.state(speaker) }.getOrNull() ?: break
+                if (state == "playing" || state == "buffering") {
+                    started = true
+                    clip?.started()
+                } else if (started || gone > maxOf(START_MS, length + LATE_MS)) break
+            }
+            if (gone > LONGEST_MS) break
+            delay(100)
+        }
+        tell(parts.size)
+        asked = null
+        elsewhere.playing = null
+        sound.cancel()
+    }
+
+    /** The sound at [path], which the speaker was asked to play at [begin]; null when this display can't have it. */
+    private suspend fun clip(path: String, begin: Long): SpeakerElsewhere.Clip? = try {
+        val sound = ha.bytes(path)
+        withContext(Dispatchers.Default) {
+            val voice = VoiceSound.of(sound)
+            val heard = To16k(voice.rate).next(FloatArray(voice.samples.size) { voice.samples[it].toFloat() })
+            SpeakerElsewhere.Clip(heard, SystemClock::elapsedRealtime, begin).also { elsewhere.playing = it }
+        }
+    } catch (c: CancellationException) {
+        throw c
+    } catch (e: Exception) { // no answer, or a sound Android can't read
+        Logs.w("Voice", "Couldn't get what the speaker plays, so it's harder to hear you over her", e)
+        null
+    }
+
+    /**
+     * Stops the speaker. One that can't be stopped partway ([SpeakerNow.stops]) is muted until it's done; Music
+     * Assistant turns the sound on again as an announcement starts, so that's looked after until then.
+     */
+    override fun stop() {
+        val (now, request) = asked?.let { it.now to it.request } ?: return
+        asked = null
+        val clip = elsewhere.playing
+        val silencing = calls.launch {
+            if (now.stops) {
+                val early = request.isActive
+                attempt("stop") { ha.stopPlaying(speaker) }
+                // It may not have begun yet, and would now.
+                if (early && withTimeoutOrNull(LATE_MS) { request.join() } != null && asked == null) attempt("stop") { ha.stopPlaying(speaker) }
+            } else {
+                var silent = now.muted
+                while (request.isActive && attempt("mute") { if (!ha.speakerNow(speaker).muted) ha.muteSpeaker(speaker, true).also { silent = true } }) delay(LOOK_MS)
+                request.join()
+                if (silent && !now.muted) attempt("unmute") { ha.muteSpeaker(speaker, false) }
+            }
+        }
+        if (!now.stops) muted[speaker] = silencing
+        calls.launch {
+            // The last of it may still be in the room.
+            delay(LATE_MS)
+            if (elsewhere.playing === clip) elsewhere.playing = null
         }
     }
 
-    override fun stop() {
-        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { ha.stopPlaying(speaker) } }
+    /** Asks the speaker to [what]; false when it can't. */
+    private suspend fun attempt(what: String, block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: IOException) {
+        Logs.w("Voice", "Couldn't $what the speaker she speaks on", e)
+        false
     }
 
     override fun release() {}

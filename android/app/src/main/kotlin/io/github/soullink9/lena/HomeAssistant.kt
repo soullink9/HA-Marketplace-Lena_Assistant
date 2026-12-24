@@ -430,14 +430,23 @@ class HomeAssistant(
     }
 
     /**
-     * Says [text] on a media player with Home Assistant's text-to-speech (tts.speak with the [voice], whose engine has
-     * to be a tts entity). Returns once Home Assistant has started it; the speaker plays it from there. [feeling]: as in [speech].
+     * Has a media player play what Home Assistant's text-to-speech made at [path] ([speechPath]): as an announcement
+     * ([announce]), or like any other sound. Returns once Home Assistant is done with it, which for some speakers is
+     * when it has started and for others when it's over.
      */
-    suspend fun speak(voice: HaVoice, speaker: String, text: String, feeling: String? = null) {
-        call("POST", "/api/services/tts/speak", JSONObject()
-            .put("entity_id", voice.engine).put("media_player_entity_id", speaker).put("message", text).put("cache", true)
-            .manner(voice, feeling),
-            readTimeoutMs = 60_000)
+    suspend fun play(speaker: String, path: String, announce: Boolean) {
+        val body = JSONObject().put("entity_id", speaker).put("media_content_type", "music")
+            .put("media_content_id", "media-source://tts/-stream-/" + path.substringAfterLast('/'))
+        if (announce) body.put("announce", true) else body.put("enqueue", "replace")
+        call("POST", "/api/services/media_player/play_media", body, readTimeoutMs = 10 * 60_000)
+    }
+
+    /** How a media player is doing right now, for speaking on it. */
+    suspend fun speakerNow(speaker: String): SpeakerNow {
+        val now = stateWithAttributes(speaker) ?: throw IOException("Home Assistant doesn't have $speaker any more")
+        val about = now.optJSONObject("attributes") ?: JSONObject()
+        return SpeakerNow(now.optString("state"), about.optString("media_content_id"), music = about.has("mass_player_type"),
+            together = about.optJSONArray("group_members")?.length() ?: 0, muted = about.optBoolean("is_volume_muted"))
     }
 
     /**
@@ -446,13 +455,15 @@ class HomeAssistant(
      * address ([bytes]). [feeling] is only for her voice with feeling ([FeelingVoice]): how to say it, where this
      * device knows better than Home Assistant (hushed in a bedroom at night); null leaves it to how she feels.
      */
-    suspend fun speech(voice: HaVoice, text: String, feeling: String? = null): ByteArray {
+    suspend fun speech(voice: HaVoice, text: String, feeling: String? = null): ByteArray = bytes(speechPath(voice, text, feeling))
+
+    /** The same, only where it is: Home Assistant makes it once, for whoever asks for it there. */
+    suspend fun speechPath(voice: HaVoice, text: String, feeling: String? = null): String {
         val r = JSONObject(call("POST", "/api/tts_get_url", JSONObject()
             .put("engine_id", voice.engine).put("message", text).put("cache", true)
             .manner(voice, feeling), readTimeoutMs = 60_000))
-        val path = r.optString("path").takeIf { it.startsWith("/") }
+        return r.optString("path").takeIf { it.startsWith("/") }
             ?: throw IOException("Home Assistant's text-to-speech didn't give an address")
-        return bytes(path)
     }
 
     /** Adds the language and options of a [voice], and how to say it. */
@@ -477,6 +488,11 @@ class HomeAssistant(
     /** Stops a media player (her voice on a speaker, when you stop her). */
     suspend fun stopPlaying(speaker: String) {
         call("POST", "/api/services/media_player/media_stop", JSONObject().put("entity_id", speaker))
+    }
+
+    /** Mutes a media player, or not any more. */
+    suspend fun muteSpeaker(speaker: String, on: Boolean) {
+        call("POST", "/api/services/media_player/volume_mute", JSONObject().put("entity_id", speaker).put("is_volume_muted", on))
     }
 
     /** Sets a media player's volume (0 to 100). */

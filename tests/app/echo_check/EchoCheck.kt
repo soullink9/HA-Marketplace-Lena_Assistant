@@ -5,6 +5,8 @@ import io.github.soullink9.lena.Fft
 import io.github.soullink9.lena.Interrupted
 import io.github.soullink9.lena.OwnVoice
 import io.github.soullink9.lena.Played
+import io.github.soullink9.lena.SpeakerElsewhere
+import io.github.soullink9.lena.SpeakerNow
 import io.github.soullink9.lena.To16k
 import java.util.Random
 import kotlin.math.PI
@@ -164,6 +166,49 @@ fun main() {
     }
     val same = (1_000 until before.size - EchoFilter.BLOCK).all { abs(passed[it + EchoFilter.BLOCK] - before[it]) <= 2 }
     check(same, "while she's silent, the microphone is left as it is")
+
+    // On a speaker elsewhere: she starts when it gets round to it, and stops the same way.
+    val across = SpeakerElsewhere.of("media_player.kitchen")
+    check(across === SpeakerElsewhere.of("media_player.kitchen") && across !== SpeakerElsewhere.of("media_player.den"), "each speaker is known by its own way to the microphone")
+    var clock = 0L
+    val clip = SpeakerElsewhere.Clip(her, { clock })
+    val starts = 2 * RATE + 700 // after being asked
+    val until = 12 * RATE // it's told to stop, and does
+    val there = FloatArray(starts + echo.size) { at -> (if (at in starts until until) echo[at - starts] else 0f) + noise[at % noise.size] }
+    val speaking = FloatArray(there.size) { at -> if (at >= until + RATE / 2) other[at - until + 7 * RATE] * 0.3f else 0f }
+    val away = OwnVoice(across.filter)
+    val without = FloatArray(there.size)
+    var place = -1L
+    for (c in 0 until there.size / OwnVoice.CHUNK) {
+        val start = c * OwnVoice.CHUNK
+        clock = (start + OwnVoice.CHUNK) / 16L
+        val chunk = ShortArray(OwnVoice.CHUNK) { (there[start + it] + speaking[start + it]).toInt().coerceIn(-32_768, 32_767).toShort() }
+        away.remove(chunk, clip.played, clip.sounding(), SpeakerElsewhere.BEHIND)
+        away.hearing?.let { clip.heard(it); if (place < 0) place = start + OwnVoice.CHUNK - it }
+        for (i in chunk.indices) without[start + i] = chunk[i].toFloat()
+        if (start < 11 * RATE && clip.over()) check(false, "and isn't taken for done while she's speaking")
+    }
+    check(abs(place - starts) < 160, "she's found on a speaker elsewhere, wherever in the sound it is (off by ${place - starts} samples)")
+    val gone = loud(there, 9 * RATE, until) - loud(without, 9 * RATE, until)
+    check(gone > 20, "and taken out of the microphone from there (%.0f dB)".format(gone))
+    val yours = (until + RATE until without.size - 2 * OwnVoice.CHUNK).map { without[it + EchoFilter.BLOCK] - speaking[it] - noise[it % noise.size] }.toFloatArray()
+    val spoiled = loud(speaking, until + RATE, without.size - 2 * OwnVoice.CHUNK) - loud(yours, 0, yours.size)
+    check(spoiled > 20, "once it has stopped, what you say is left as it is (changed %.0f dB below it)".format(spoiled))
+    clock = (starts + her.size) / 16L + 400
+    check(clip.over(), "and it's known when she would have been done")
+
+    val timed = SpeakerElsewhere.Clip(FloatArray(10 * RATE), { clock })
+    check(timed.reached() == null, "a speaker that hasn't started hasn't said anything")
+    timed.started()
+    clock += 5_000
+    check(timed.reached() == 0.5f && !timed.over(), "without a microphone, Home Assistant's word says how far she is")
+
+    check(SpeakerNow("idle", "", music = false, together = 0, muted = false).let { it.announce && it.stops }, "a speaker gets an announcement, and is told to stop")
+    check(SpeakerNow("idle", "", music = true, together = 1, muted = false).let { !it.announce && it.stops }, "a silent one from Music Assistant plays her like any sound, so it can be stopped")
+    check(listOf("playing", "paused", "buffering").all { SpeakerNow(it, "library://track/7", music = true, together = 0, muted = false).run { announce && !stops } }, "music there comes back after an announcement, which can only be muted")
+    val said = "builtin://sound_effect/http://homeassistant.local:8123/api/tts_proxy/abc.mp3"
+    check(SpeakerNow("playing", said, music = true, together = 0, muted = false).stops, "but not what she said there a moment ago")
+    check(SpeakerNow("idle", "", music = true, together = 3, muted = false).let { it.announce && !it.stops }, "and she doesn't speak in every room it's joined to")
 
     val nothing = Interrupted()
     repeat(3) { nothing.hear(true) }

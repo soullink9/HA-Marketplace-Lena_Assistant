@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks how her own voice is taken out of the microphone while she speaks, and how someone talking over her is
-# noticed (OwnVoice.kt, CutIn.kt), away from Android, on a made-up voice in a made-up room. Plain Kotlin, so it runs
-# on any computer with kotlinc or Gradle (Gradle's own Kotlin compiler, as commands_check does).
+# Checks how her own voice is taken out of the microphone while she speaks, here or on a speaker elsewhere, and how
+# someone talking over her is noticed (OwnVoice.kt, SpeakerElsewhere.kt, CutIn.kt), away from Android, on a made-up
+# voice in a made-up room. Plain Kotlin, so it runs on any computer with kotlinc or Gradle (Gradle's own Kotlin
+# compiler, as commands_check does).
 #
 #   tests/app/echo_check/run.sh        (nothing is downloaded)
 set -euo pipefail
@@ -10,7 +11,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/OwnVoice.kt" "$src/CutIn.kt" "$here/EchoCheck.kt")
+sources=("$src/OwnVoice.kt" "$src/CutIn.kt" "$src/SpeakerElsewhere.kt" "$here/EchoCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true

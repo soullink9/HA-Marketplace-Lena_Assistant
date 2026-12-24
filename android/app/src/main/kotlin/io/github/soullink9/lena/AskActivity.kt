@@ -1241,11 +1241,11 @@ class AskActivity : ComponentActivity() {
         // Not while the camera's open: what you say to someone beside you as you hold something up isn't for her.
         val hers = showing == null && (phase == Phase.SPEAKING || (phase == Phase.THINKING && !typing))
         val speaker = remember(hers, answering, mouth) {
-            if (hers) (answering?.voice ?: mouth ?: newMouth().also { mouth = it })?.player else null
+            if (hers) answering?.voice ?: mouth ?: newMouth().also { mouth = it } else null
         }
         DisposableEffect(hers, speaker) {
             val listener = if (hers && CutInListener.wanted(this@AskActivity)) CutInListener(
-                this@AskActivity, Prefs.cuttingIn(this@AskActivity), handheld = !wall, player = speaker,
+                this@AskActivity, Prefs.cuttingIn(this@AskActivity), handheld = !wall, player = speaker?.player, elsewhere = speaker?.elsewhere,
                 saying = speech::saying,
                 onSomeone = { on -> mouth?.hush(on) },
                 onCutIn = { byTalking -> cutIn(byTalking) },

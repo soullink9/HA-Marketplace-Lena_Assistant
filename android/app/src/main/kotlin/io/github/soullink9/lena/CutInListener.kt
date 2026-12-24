@@ -19,9 +19,10 @@ import android.os.Looper
  *
  * She's talking meanwhile, right beside the microphone, so her own voice is taken out of what it hears ([OwnVoice]),
  * and when talking over her is enough, she lowers it for someone who does ([Interrupted]). Taking it out needs to know
- * exactly what comes out of the speaker, which only Lena's own player can say ([VoicePlayer]). With the phone's voice,
- * or a speaker elsewhere, it records the way a phone call does instead, with Android's echo cancelling where the device
- * has it, and [TalkedOver] notices you. Either way her name or "stop" doesn't count while she's saying that word herself.
+ * exactly what comes out of the speaker, which Lena's own player can say ([VoicePlayer]). A speaker elsewhere plays a
+ * sound this display has too, only not when ([SpeakerElsewhere]), so she's looked for in the microphone. With the
+ * phone's voice, it records the way a phone call does instead, with Android's echo cancelling where the device has it,
+ * and [TalkedOver] notices you. Either way her name or "stop" doesn't count while she's saying that word herself.
  *
  * Her name goes through [WakeClaim] like any wake word, so someone calling her in another room doesn't stop her
  * here. How loud the room was is taken from before she spoke, so her own voice doesn't count as this room's noise.
@@ -34,6 +35,8 @@ class CutInListener(
     private val handheld: Boolean,
     /** What plays her voice, when it can tell what comes out of the speaker ([Mouth.player]). */
     private val player: VoicePlayer?,
+    /** The speaker elsewhere that says it instead ([Mouth.elsewhere]). */
+    private val elsewhere: SpeakerElsewhere?,
     /** What she's saying right now, "" while she isn't ([Speech.saying]). */
     private val saying: () -> String,
     /** Someone's talking over her, or it's being decided whether her name was meant for this display: she lowers her voice. */
@@ -58,6 +61,9 @@ class CutInListener(
         fun wanted(c: Context): Boolean = Prefs.wakeWord(c) || Prefs.cuttingIn(c) == CuttingIn.TALKING
     }
 
+    /** Whether she can be taken out of the plain microphone here; if not, Android's echo cancelling is the next best. */
+    private val takenOut = player != null || elsewhere != null
+
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var running = false
 
@@ -77,7 +83,7 @@ class CutInListener(
     @SuppressLint("MissingPermission") // checked in start()
     private fun microphone(): AudioRecord? {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val source = if (player == null && AcousticEchoCanceler.isAvailable()) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        val source = if (!takenOut && AcousticEchoCanceler.isAvailable()) MediaRecorder.AudioSource.VOICE_COMMUNICATION
         else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val mic = runCatching {
             AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, WakeWord.CHUNK * 2 * 4))
@@ -107,7 +113,7 @@ class CutInListener(
             running = false
             return
         }
-        val echo = if (player == null && AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+        val echo = if (!takenOut && AcousticEchoCanceler.isAvailable()) runCatching { AcousticEchoCanceler.create(mic.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
         WakeListener.opened()
         try {
             mic.startRecording()
@@ -139,7 +145,7 @@ class CutInListener(
         val chunk = ShortArray(WakeWord.CHUNK)
         val lead = ArrayDeque<ShortArray>()
         val talked = TalkedOver()
-        val own = player?.let { OwnVoice(KnownRoom.filter(context)) }
+        val own = if (takenOut) OwnVoice(elsewhere?.filter ?: KnownRoom.filter(context)) else null
         val interrupted = Interrupted()
         var lowered = false
         val loudness = WakeLevel()
@@ -183,7 +189,11 @@ class CutInListener(
             }
             if (read < chunk.size) break
             val playing = player?.playing
-            own?.remove(chunk, playing?.played, playing?.sounding())
+            val clip = elsewhere?.playing
+            if (clip != null) {
+                own?.remove(chunk, clip.played, clip.sounding(), SpeakerElsewhere.BEHIND)
+                own?.hearing?.let(clip::heard)
+            } else own?.remove(chunk, playing?.played, playing?.sounding())
             if (handOff != null) {
                 handOff.send(chunk)
                 continue
@@ -214,7 +224,7 @@ class CutInListener(
             lead.addLast(chunk.copyOf())
             while (lead.size > LEAD_CHUNKS) lead.removeFirst()
             if (now.isEmpty()) talked.reset()
-            if (over || (own == null && now.isNotEmpty() && talked.hear(db, speech))) {
+            if (over || ((own == null || (elsewhere != null && clip == null)) && now.isNotEmpty() && talked.hear(db, speech))) {
                 Logs.i("Ask", "Someone's talking over her; she stops to listen")
                 handOff = handOff(lead)
                 cutIn(byTalking = true)

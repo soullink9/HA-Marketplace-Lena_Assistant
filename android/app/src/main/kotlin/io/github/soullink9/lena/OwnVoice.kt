@@ -34,6 +34,13 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
         private const val LOOK_FIRST = 3
         private const val LOOK_AGAIN = 25
 
+        /** The same while it could be anywhere within a few seconds, a speaker elsewhere: each look sees only one of them. */
+        private const val LOOK_WIDE = 1
+
+        /** Less of what she should sound like than this in the microphone, for so many pieces, and that speaker is silent. */
+        private const val THERE = 0.3f
+        private const val GONE = 3
+
         /** Pieces of her speaking, once that's known, before what's left says anything about someone else. */
         private const val SETTLE = 6
     }
@@ -46,30 +53,44 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
     private var apart: Long? = null
     private var moved: Long? = null // another distance, seen once
     private var sinceLook = 0
+    private var tried = 0 // seconds looked in, one after the other, for a speaker elsewhere
+    private var missing = 0 // pieces in a row she wasn't in, though she should be
     private var settled = 0
     private val block = FloatArray(EchoFilter.BLOCK)
     private val reference = FloatArray(EchoFilter.BLOCK)
+    private val plain = ShortArray(CHUNK + EchoFilter.BLOCK)
 
     /** Whether a voice that isn't hers was in the last piece, as far as the sound alone tells. */
     val someoneElse: Boolean get() = settled >= SETTLE && filter.someoneElse
 
+    /** Which sample of what she's playing is in the microphone now; null while that isn't known. */
+    val hearing: Long? get() = apart?.plus(heard)
+
     /**
      * One [chunk] of the microphone without her voice, in place. [now] is what's playing, and [sounding] which of its
-     * samples comes out of the speaker as the chunk ends, as well as Android can say; null while she's silent.
+     * samples comes out of the speaker as the chunk ends, as well as Android can say; null while she's silent. On a
+     * speaker elsewhere it's the most that can have been played by now, and it may be up to [behind] samples less.
      */
-    fun remove(chunk: ShortArray, now: Played?, sounding: Long?) {
+    fun remove(chunk: ShortArray, now: Played?, sounding: Long?, behind: Int = 0) {
         if (now !== played) {
             played = now
             apart = null
             moved = null
             delay.clear()
             sinceLook = 0
+            tried = 0
+            missing = 0
             settled = 0
         }
         delay.hear(chunk, heard)
         heard += chunk.size
-        if (now != null && sounding != null) look(now, sounding)
+        if (now != null && sounding != null) look(now, sounding, behind)
         val from = apart
+        if (behind > 0) {
+            // What the microphone heard, as late as the filter gives it back.
+            plain.copyInto(plain, 0, CHUNK, CHUNK + EchoFilter.BLOCK)
+            chunk.copyInto(plain, EchoFilter.BLOCK)
+        }
         for (at in chunk.indices step EchoFilter.BLOCK) {
             for (i in block.indices) block[i] = chunk[at + i].toFloat()
             if (now == null || from == null) reference.fill(0f)
@@ -78,13 +99,28 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
             for (i in block.indices) chunk[at + i] = block[i].toInt().coerceIn(-32768, 32767).toShort()
         }
         if (reference.any { it != 0f }) settled++
+        // A speaker elsewhere stops when it gets round to it, and doesn't tell. Taking her out of a room she isn't in
+        // would put her in there instead.
+        if (behind > 0 && from != null && settled >= SETTLE) {
+            missing = if (filter.there < THERE) missing + 1 else 0
+            if (missing > 0) plain.copyInto(chunk, 0, 0, CHUNK)
+            if (missing >= GONE) {
+                apart = null
+                moved = null
+                missing = 0
+                settled = 0
+            }
+        }
     }
 
     /** Finds how far apart the two are, and notices when that changes (Android ran out of sound for a moment). */
-    private fun look(now: Played, sounding: Long) {
-        if (++sinceLook < if (apart == null) LOOK_FIRST else LOOK_AGAIN) return
+    private fun look(now: Played, sounding: Long, behind: Int) {
+        if (++sinceLook < if (apart != null) LOOK_AGAIN else if (behind > 0) LOOK_WIDE else LOOK_FIRST) return
         sinceLook = 0
-        val found = delay.find(now, sounding - heard) ?: return
+        val about = if (behind == 0) sounding - heard else apart ?: (sounding - heard - tried * Delay.STEP).also {
+            tried = (tried + 1) % (behind / Delay.STEP + 1)
+        }
+        val found = delay.find(now, about, sure = behind > 0 && apart == null) ?: return
         val before = apart
         when {
             before == null -> apart = found
@@ -104,12 +140,19 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
 }
 
 /** What she's playing, as 16 kHz sound, from its first sample on; the last few seconds are kept. */
-class Played {
+class Played private constructor(private val kept: Int) {
     private companion object {
         const val KEPT = 1 shl 17 // 8 seconds
     }
 
-    private val ring = FloatArray(KEPT)
+    constructor() : this(KEPT)
+
+    /** All of a [sound] at once, for a speaker elsewhere: what it plays is known, only not when. */
+    constructor(sound: FloatArray) : this(maxOf(KEPT, Integer.highestOneBit(maxOf(sound.size, 1)) * 2)) {
+        add(sound)
+    }
+
+    private val ring = FloatArray(kept)
 
     /** How many samples she's played (or handed to Android to play) so far. */
     @Volatile
@@ -119,7 +162,7 @@ class Played {
     /** The next [count] samples of [sound], on the 16-bit scale. */
     @Synchronized
     fun add(sound: FloatArray, count: Int = sound.size) {
-        for (i in 0 until count) ring[((total + i) and (KEPT - 1L)).toInt()] = sound[i]
+        for (i in 0 until count) ring[((total + i) and (kept - 1L)).toInt()] = sound[i]
         total += count
     }
 
@@ -128,19 +171,23 @@ class Played {
     fun copy(from: Long, into: FloatArray) {
         for (i in into.indices) {
             val n = from + i
-            into[i] = if (n < 0 || n >= total || n < total - KEPT) 0f else ring[(n and (KEPT - 1L)).toInt()]
+            into[i] = if (n < 0 || n >= total || n < total - kept) 0f else ring[(n and (kept - 1L)).toInt()]
         }
     }
 }
 
 /** How far what she plays and what the microphone hears are apart, found by laying one over the other. */
 internal class Delay {
-    private companion object {
-        const val SIZE = 1 shl 15
-        const val HEARD = 1 shl 14 // about a second of the microphone
-        const val EITHER_WAY = 8_000 // half a second around where Android says it is
-        const val LOUD = 100.0 // she has to be playing something, on the 16-bit scale
-        const val CLEAR = 9.0 // how far the best match has to stand out from the rest
+    companion object {
+        private const val SIZE = 1 shl 15
+        private const val HEARD = 1 shl 14 // about a second of the microphone
+        private const val EITHER_WAY = 8_000 // half a second around where Android says it is
+        private const val LOUD = 100.0 // she has to be playing something, on the 16-bit scale
+        private const val CLEAR = 9.0 // how far the best match has to stand out from the rest
+        private const val PARTS = 32 // of what she's playing there, about 60 ms each
+
+        /** From one place to look in to the next, when it could be anywhere: they overlap a little. */
+        const val STEP = 14_000
     }
 
     private val fft = Fft(SIZE)
@@ -158,14 +205,21 @@ internal class Delay {
         end = at + chunk.size
     }
 
-    /** The distance, close to [about]; null while it can't be told for sure. */
-    fun find(played: Played, about: Long): Long? {
+    /**
+     * The distance, close to [about]; null while it can't be told for sure. To be [sure] while [about] is only one guess
+     * of many, she has to be speaking most of the time there: a few words at the edge match any noise a little.
+     */
+    fun find(played: Played, about: Long, sure: Boolean = false): Long? {
         val start = end - HEARD
         for (i in 0 until HEARD) mic[i] = ring[Math.floorMod(start + i, HEARD.toLong()).toInt()]
         played.copy(start + about - EITHER_WAY, her)
         var power = 0.0
         for (v in her) power += v * v
         if (sqrt(power / her.size) < LOUD) return null
+        if (sure && (0 until PARTS).count { part ->
+                val size = her.size / PARTS
+                sqrt((part * size until (part + 1) * size).sumOf { her[it].toDouble() * her[it] } / size) >= LOUD
+            } < PARTS / 2) return null
         // Both at once: the microphone as the real part and she as the imaginary one.
         for (i in 0 until SIZE) {
             aRe[i] = if (i < HEARD) mic[i] else 0f
@@ -277,6 +331,12 @@ class EchoFilter(val way: Way = Way()) {
     // Someone else
     private val smooth = FloatArray(BINS)
     private val room = FloatArray(BINS) { 1e12f }
+    private var alike = 0f
+    private var expected = 1f
+
+    /** How much of what it expects of her is really in the microphone, lately: about 1 while she's heard, 0 once she isn't. */
+    val there: Float get() = alike / expected
+
     /** Blocks of her speaking it has learned from; 0 while it knows nothing about this device and room. */
     @Volatile
     var heardHer = 0
@@ -371,10 +431,16 @@ class EchoFilter(val way: Way = Way()) {
         }
         mirror()
         fft.back(re, im)
+        var both = 0f
+        var hers = 0f
         for (i in 0 until BLOCK) {
             echo[i] = re[BLOCK + i]
             left[i] = mic[i] - echo[i]
+            both += mic[i] * echo[i]
+            hers += echo[i] * echo[i]
         }
+        alike = 0.9f * alike + 0.1f * both
+        expected = 0.9f * expected + 0.1f * hers + 1f
         re.fill(0f, 0, BLOCK)
         left.copyInto(re, BLOCK)
         im.fill(0f)

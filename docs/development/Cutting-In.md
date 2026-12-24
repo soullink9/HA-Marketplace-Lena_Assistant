@@ -18,7 +18,28 @@ Android can take a device's own sound out of its microphone, but on many tablets
 4. **You cut in** (`CutInListener.kt`). Her name and "stop" are listened for all along, in what's left without her. Until she has heard her name, her volume stays as it is.
 5. **You just talk** (`Interrupted` in `CutIn.kt`), with **By just talking** only. When there's clearly a voice in the microphone that isn't hers, she lowers hers to a quarter. Someone who goes on for about half a second after that has cut in. If nobody does, she's back at her usual volume after two seconds and leaves it there for at least five, longer each time.
 
-With the phone's own voice, or a speaker elsewhere in the room, Lena doesn't know what's being played. Then Android's echo cancelling is used where the device has it, and `TalkedOver` decides.
+With the phone's own voice, Lena doesn't know what's being played. Then Android's echo cancelling is used where the device has it, and `TalkedOver` decides.
+
+## On a speaker elsewhere
+
+When a Home Assistant speaker says it (`HaSpeakerMouth` in `Voice.kt`), the display knows what is played but not when.
+
+1. **The same sound.** Home Assistant makes her answer once (`/api/tts_get_url`). The speaker plays that, and the display fetches it too.
+2. **Where it is.** The speaker may start up to ten seconds after it's asked: it fetches the sound, and may chime first. So she's looked for all through that time, a second of it with every piece of microphone sound, and only believed where she speaks for at least half of that second (`OwnVoice.remove` with `behind`). From then on it works as above, with a filter for each speaker, kept as long as the app runs.
+3. **When she's done.** Once she's been found, the display knows to the moment when the last of it has sounded, so it listens for your answer right after. Before that, and without a microphone, what Home Assistant says about the speaker has to do.
+4. **Stopping her.** The speaker is told to stop, which takes as long as it takes. When what she should sound like is no longer in the microphone (`EchoFilter.there`), the microphone is left as it is, so your question isn't spoiled by taking out a voice that isn't there.
+
+**Music Assistant** holds a speaker for as long as an announcement lasts. A stop waits its turn, and would then stop the music that has just come back. What it plays the ordinary way stops at once. So she's ordinary sound there while the speaker is silent, and an announcement only while music is playing or paused, or when other speakers play together with it. Such an announcement can't be stopped, so the speaker is muted until it's over (`SpeakerNow`). This was read in the source of its stable version in December 2026, not tried on a speaker.
+
+Simulated with 24 people, her voice from across the room at the display's microphone, first try / by the second, four seconds later:
+
+| How much louder she is there | As the microphone hears it | With her taken out |
+|---|---|---|
+| 3 dB | 0 / 0 | 20 / 24 |
+| 8 dB | 0 / 0 | 10 / 24 |
+| 12 dB | 0 / 0 | 5 / 24 |
+
+The first try came when she'd been speaking for two and a half seconds, on a speaker the display hardly knew yet. She was found about a second after she started, a second and a half at most. Distance alone isn't enough, then, but it does make her quieter than the display's own speaker would. A speaker whose clock runs a little differently (60 millionths) costs some of it: 7 / 19 at 8 dB.
 
 ## How well it works
 
@@ -77,4 +98,4 @@ What this leaves out: someone talking over her speaks up a little, which helps, 
 
 ## Checking a change
 
-`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, and when she lowers her voice. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, and that what she learned can be kept. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.
+`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, when she lowers her voice, and that she's found and taken out when a speaker elsewhere starts late and stops early. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, and that what she learned can be kept. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.
