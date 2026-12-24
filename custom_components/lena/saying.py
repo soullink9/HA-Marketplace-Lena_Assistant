@@ -56,7 +56,7 @@ class Saying:
         """Says the first [piece], and offers the sound once there is some; raises when the engine can't."""
         self._starts.append(self._hass.loop.create_future())
         sound = self._spoken(piece)
-        first = await anext(sound)  # which also tells the rate
+        first = await anext(sound, b"")  # which also tells the rate
         self._stream.async_set_audio_stream(tts.PcmFormat(self._rate, WIDTH, 1), self._sound(first, sound))
 
     async def add(self, piece: str) -> int | None:
@@ -92,7 +92,7 @@ class Saying:
                 if self._coming.empty() or (piece := self._coming.get_nowait()) is None:
                     return
                 spoken = self._spoken(piece)
-                samples = await anext(spoken)
+                samples = await anext(spoken, b"")  # an engine may make nothing of a piece like "…"
                 yield self._silence(BREATH)
                 self._starts[start].set_result(self._made * 1000 // self._rate)
                 yield self._count(samples)

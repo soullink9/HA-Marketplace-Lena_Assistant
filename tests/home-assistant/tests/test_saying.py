@@ -48,7 +48,8 @@ class Engine(tts.TextToSpeechEntity):
         self.asked.append((text, dict(request.options)))
         if text == "Broken.":
             raise HomeAssistantError("out of memory")
-        whole = self.gives or wav(struct.pack("<h", LOUD) * (len(text) * RATE // 10), b"LIST\x03\x00\x00\x00abc\x00")
+        spoken = "" if text == "…" else text  # nothing to say in that one
+        whole = self.gives or wav(struct.pack("<h", LOUD) * (len(spoken) * RATE // 10), b"LIST\x03\x00\x00\x00abc\x00")
 
         async def sound() -> AsyncGenerator[bytes]:
             for at in range(0, len(whole), 33):  # never where a sample or the header ends
@@ -121,6 +122,20 @@ async def test_waiting_for_the_next_sentence(hass: HomeAssistant, engine: Engine
     assert (spoken, silent) == (300, True)
     assert waited >= 1000
     assert await say.add("Too late.") is None
+
+
+async def test_a_piece_without_a_sound(hass: HomeAssistant, engine: Engine) -> None:
+    """An engine that makes nothing of a piece ("…") doesn't cut off what comes after it."""
+    for first, second in (("Hm.", "…"), ("…", "Hm.")):
+        say = saying.Saying(hass, "tts.piper", None, {})
+        await say.begin(first)
+        stream = tts.async_get_stream(hass, say.token)
+        assert stream is not None
+        assert await say.add(second) is not None
+        assert await say.add("And yes.") is not None
+        say.end()
+        sound = b"".join([chunk async for chunk in stream.async_stream_result()])
+        assert [length for silent, length in silent_parts(sound[44:]) if not silent] == [300, 800]
 
 
 async def test_an_engine_that_fails(hass: HomeAssistant, engine: Engine, hass_client: Any) -> None:
