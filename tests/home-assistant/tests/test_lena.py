@@ -267,8 +267,10 @@ async def test_hourly_drift(hass: HomeAssistant) -> None:
     assert hass.states.get("select.lena_mood").state != before
 
 
-async def test_no_sunshine_after_dark(hass: HomeAssistant) -> None:
+async def test_no_sunshine_after_dark(hass: HomeAssistant, freezer) -> None:
     """A weather service that still says "sunny" at night gets a clear night, not "the sun came out"."""
+    # From just after her hourly look (at :07), which may change her mood for reasons of its own, a holiday say.
+    freezer.move_to(ordinary_day(hass).replace(hour=21, minute=10))
     await setup(hass)
     hass.states.async_set("sun.sun", "below_horizon")
     hass.states.async_set("weather.home", "sunny", {"temperature": 50, "temperature_unit": "°F"})
