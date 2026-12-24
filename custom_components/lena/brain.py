@@ -48,6 +48,10 @@ ENERGY_WHY = {
     "Wired": "You've got energy to burn.",
     "Drained": "It's late and you're worn out.",
 }
+# The only hours she can be Groggy, whatever her wake-up time: from late evening until the morning is well under
+# way. In the middle of the day it sounds like something's wrong with her.
+GROGGY_FROM = time(22)
+GROGGY_UNTIL = time(9)
 
 # Home Assistant weather conditions, grouped.
 WEATHER_GROUPS = {
@@ -307,21 +311,27 @@ def awake_hours(now: datetime, wake: time, bed: time) -> bool:
     return (w <= now < b) if b > w else (now >= w or now < b)
 
 
+def groggy_hours(now: datetime) -> bool:
+    """Whether she can be Groggy at this time of day."""
+    return now.time() >= GROGGY_FROM or now.time() < GROGGY_UNTIL
+
+
 def energy_pool(now: datetime, wake: time, bed: time) -> list[str]:
-    """What her energy can be at this time of her day."""
+    """What her energy can be at this time of her day, the likelier ones more than once."""
     w, b = _clock(now, wake), _clock(now, bed)
     awake = awake_hours(now, wake, bed)
     since_wake = (now - (w if now >= w else w - timedelta(days=1))).total_seconds() / 3600
     to_bed = ((b if b > now else b + timedelta(days=1)) - now).total_seconds() / 3600
+    groggy = ["Groggy"] if groggy_hours(now) else []
     if not awake:
-        return ["Drained"]
+        return ["Drained", "Drained", *groggy]
     if since_wake < 1.5:
-        return ["Groggy", "Groggy", "Steady"]
+        return ["Steady", *groggy, *groggy]
     if to_bed < 2:
-        return ["Steady", "Drained", "Drained"]
+        return ["Steady", "Drained", "Drained", *groggy]
     if 13 <= now.hour < 16:
-        return ["Steady", "Steady", "Groggy", "Wired"]
-    return ["Steady", "Steady", "Steady", "Wired", "Wired", "Groggy"]
+        return ["Steady", "Steady", "Steady", "Wired"]
+    return ["Steady", "Steady", "Wired", *groggy]
 
 
 # ---- Events -----------------------------------------------------------------------------------
@@ -330,13 +340,17 @@ def energy_pool(now: datetime, wake: time, bed: time) -> list[str]:
 def morning(
     f: Feelings,
     cat: Catalog,
+    now: datetime,
     special_days: list[str],
     weather: str | None,
     rng: random.Random,
     daylight: bool = True,
 ) -> Change:
-    """She wakes up Groggy, in a mood of her own; a special day cheers her up and she knows why."""
-    change = Change(energy="Groggy" if "Groggy" in cat.energies else None)
+    """She wakes up Groggy (Steady when she sleeps in past her groggy hours), in a mood of her own; a special
+    day cheers her up and she knows why.
+    """
+    energy = "Groggy" if groggy_hours(now) else "Steady"
+    change = Change(energy=energy if energy in cat.energies else None)
     if special_days and "Cheerful" in cat.moods:
         change.mood = "Cheerful"
         change.mood_reason = f"It's {' and '.join(special_days)} today."
@@ -347,6 +361,13 @@ def morning(
     if change.mood in pull and group:
         change.mood_reason = WEATHER_WHY[group]
     return change
+
+
+def properly_awake(f: Feelings, cat: Catalog, now: datetime) -> Change:
+    """Outside her groggy hours she isn't Groggy any more, and it's no reason for her mood either."""
+    if f.energy != "Groggy" or groggy_hours(now) or "Steady" not in cat.energies:
+        return Change()
+    return Change(energy="Steady", reason="" if f.mood_reason == ENERGY_WHY["Groggy"] else None)
 
 
 def bedtime(cat: Catalog) -> Change:
@@ -375,9 +396,12 @@ def hourly(
     """
     change = Change()
     pool = [e for e in energy_pool(now, wake, bed) if e in cat.energies]
-    choices = [e for e in pool if e != f.energy]
-    if choices and (f.energy not in pool or rng.randrange(100) < 40):
-        change.energy = rng.choice(choices)
+    # Drawn from the whole pool, what she has now included, so she's mostly what the pool has most of.
+    # Leaving that out would have her switch back and forth between two energies, each half of the time.
+    if pool and (f.energy not in pool or rng.randrange(100) < 40):
+        energy = rng.choice(pool)
+        if energy != f.energy:
+            change.energy = energy
     if f.mood_reason:
         fresh = still_true(f, now, weather, daylight, people_home, people_total, change.energy or f.energy)
         if fresh != f.mood_reason:

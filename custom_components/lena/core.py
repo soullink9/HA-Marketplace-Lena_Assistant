@@ -311,6 +311,9 @@ class LenaCore:
             async_track_time_change(hass, self._on_morning, hour=wake.hour, minute=wake.minute, second=wake.second),
             async_track_time_change(hass, self._on_bedtime, hour=bed.hour, minute=bed.minute, second=bed.second),
             async_track_time_change(hass, self._on_hour, minute=7, second=0),
+            async_track_time_change(
+                hass, self._on_properly_awake, hour=brain.GROGGY_UNTIL.hour, minute=brain.GROGGY_UNTIL.minute, second=0
+            ),
             async_track_time_interval(hass, self._write_ahead, timedelta(minutes=PREPARE_MINUTES)),
             async_dispatcher_connect(hass, SIGNAL_PHASE, self._on_phase),
         ]
@@ -324,6 +327,7 @@ class LenaCore:
             self._schedule_snooze_end(entity_id)
         self._schedule_fade()
         self._check_empty_house()
+        self._on_properly_awake(dt_util.now())  # Home Assistant may have been off since she was groggy
 
     @callback
     def async_stop(self) -> None:
@@ -1006,9 +1010,23 @@ class LenaCore:
         """
         special = await self.around.async_refresh_special()
         self.apply(
-            brain.morning(self.feelings, self.catalog, special, self._weather(), self._rng, self._daylight()), "morning"
+            brain.morning(
+                self.feelings,
+                self.catalog,
+                dt_util.now(),
+                special,
+                self._weather(),
+                self._rng,
+                self._daylight(),
+            ),
+            "morning",
         )
         self._write_ahead()  # the morning briefing
+
+    @callback
+    def _on_properly_awake(self, now: datetime) -> None:
+        """Her groggy hours are over: on the dot, not at the hourly check after it."""
+        self.apply(brain.properly_awake(self.feelings, self.catalog, dt_util.now()), "properly awake")
 
     @callback
     def _on_bedtime(self, now: datetime) -> None:

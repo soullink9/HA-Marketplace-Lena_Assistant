@@ -167,8 +167,8 @@ for mood in catalog.moods:
         ok(brain.house_empty(f, catalog, rng), "house_empty")
         ok(brain.weather_turned(f, catalog, "cloudy", "pouring", 100, rng), "weather_turned")
 f = brain.Feelings()
-ok(brain.morning(f, catalog, [], "pouring", rng), "morning")
-special = brain.morning(f, catalog, ["Sam's Birthday"], None, rng)
+ok(brain.morning(f, catalog, now, [], "pouring", rng), "morning")
+special = brain.morning(f, catalog, now, ["Sam's Birthday"], None, rng)
 ok(special, "morning (special day)")
 ok(brain.bedtime(catalog), "bedtime")
 arrival = brain.arrived(catalog, "Alex", 30, 4)
@@ -205,7 +205,10 @@ check(
     all(d in brain.WORRY_DOMAINS for d in ("binary_sensor", "lock", "cover")),
     "locks and covers can be chosen as worries",
 )
-check(brain.energy_pool(now.replace(hour=2), time(6, 30), time(22, 30)) == ["Drained"], "she's drained in the night")
+check(
+    set(brain.energy_pool(now.replace(hour=2), time(6, 30), time(22, 30))) == {"Drained", "Groggy"},
+    "she's drained or groggy in the night",
+)
 
 text = brain.describe(brain.Feelings(mood="Grumpy", mood_reason="It's raining.", moment="Pleased"), catalog)
 others = [m for m in catalog.moods if m != "Grumpy" and f"Mood: {m}." in text]

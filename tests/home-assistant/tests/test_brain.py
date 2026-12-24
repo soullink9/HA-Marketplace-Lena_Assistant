@@ -68,11 +68,48 @@ def test_awake_hours_across_midnight() -> None:
 
 def test_energy_pool() -> None:
     """Her energy follows her day: groggy after waking, drained near bedtime and at night."""
-    assert brain.energy_pool(NOW.replace(hour=3), WAKE, BED) == ["Drained"]
-    assert "Groggy" in brain.energy_pool(NOW.replace(hour=7), WAKE, BED)
-    assert brain.energy_pool(NOW.replace(hour=21), WAKE, BED).count("Drained") == 2
-    assert brain.energy_pool(NOW.replace(hour=14), WAKE, BED) == ["Steady", "Steady", "Groggy", "Wired"]
-    assert brain.energy_pool(NOW.replace(hour=10), WAKE, BED).count("Wired") == 2
+    assert brain.energy_pool(NOW.replace(hour=3), WAKE, BED) == ["Drained", "Drained", "Groggy"]
+    assert brain.energy_pool(NOW.replace(hour=7), WAKE, BED) == ["Steady", "Groggy", "Groggy"]
+    assert brain.energy_pool(NOW.replace(hour=21), WAKE, BED) == ["Steady", "Drained", "Drained"]
+    assert brain.energy_pool(NOW.replace(hour=14), WAKE, BED) == ["Steady", "Steady", "Steady", "Wired"]
+    assert brain.energy_pool(NOW.replace(hour=10), WAKE, BED) == ["Steady", "Steady", "Wired"]
+
+
+def test_groggy_only_from_10_pm_to_9_am() -> None:
+    """No hour in between can make her groggy, whatever her wake-up time and bedtime."""
+    midnight = NOW.replace(hour=0)
+    for wake, bed in ((WAKE, BED), (time(11), time(2)), (time(5), time(20))):
+        for minute in range(24 * 60):
+            at = midnight + timedelta(minutes=minute)
+            assert ("Groggy" in brain.energy_pool(at, wake, bed)) == (at.hour >= 22 or at.hour < 9), (at, wake)
+    # Sleeping in past nine, she wakes up steady.
+    catalog = load_catalog()
+    rng = random.Random(1)
+    assert brain.morning(Feelings(), catalog, NOW.replace(hour=8, minute=59), [], None, rng).energy == "Groggy"
+    assert brain.morning(Feelings(), catalog, NOW.replace(hour=9), [], None, rng).energy == "Steady"
+    # At nine it's over, also as the reason for her mood; another reason and another energy stay.
+    f = Feelings(energy="Groggy", mood_reason=brain.ENERGY_WHY["Groggy"])
+    assert brain.properly_awake(f, catalog, NOW.replace(hour=8, minute=59)) == brain.Change()
+    assert brain.properly_awake(f, catalog, NOW.replace(hour=9)) == brain.Change(energy="Steady", reason="")
+    f.mood_reason = "It's raining."
+    assert brain.properly_awake(f, catalog, NOW.replace(hour=9)) == brain.Change(energy="Steady")
+    f.energy = "Wired"
+    assert brain.properly_awake(f, catalog, NOW.replace(hour=9)) == brain.Change()
+
+
+def test_energy_through_the_day() -> None:
+    """By day she's mostly steady and sometimes wired."""
+    catalog = load_catalog()
+    rng = random.Random(1)
+    seen: list[str] = []
+    for _ in range(300):
+        f = Feelings(energy="Steady", mood_since=NOW)
+        for hour in range(9, 20):
+            at = NOW.replace(hour=hour, minute=7)
+            f.energy = brain.hourly(f, catalog, at, WAKE, BED, None, 1, 2, 3, 0, rng).energy or f.energy
+            seen.append(f.energy)
+    assert set(seen) == {"Steady", "Wired"}
+    assert seen.count("Steady") > 1.5 * seen.count("Wired")
 
 
 def test_wake_winner() -> None:

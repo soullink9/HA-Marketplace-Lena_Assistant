@@ -83,6 +83,30 @@ async def test_feelings_by_hand_and_feel(hass: HomeAssistant) -> None:
     assert core.feel("Bewildered beyond words", "no such moment") is False
 
 
+async def test_not_groggy_after_nine(hass: HomeAssistant, freezer) -> None:
+    """Groggy ends at 9 AM on the dot, and also when Home Assistant was off at nine."""
+    day = ordinary_day(hass)
+    freezer.move_to(day + timedelta(hours=8, minutes=58))
+    entry, core = await _core(hass)
+    core.feelings.energy = "Groggy"
+    freezer.move_to(day + timedelta(hours=8, minutes=59, seconds=30))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert core.feelings.energy == "Groggy"
+    freezer.move_to(day + timedelta(hours=9, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.lena_energy").state == "Steady"
+
+    # Saved as groggy, and started again at one.
+    core.feelings.energy = "Groggy"
+    core._changed()
+    freezer.move_to(day + timedelta(hours=13))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.lena_energy").state == "Steady"
+
+
 async def test_memory_details(hass: HomeAssistant, freezer) -> None:
     """About and by whom only when they're people she knows, a kind she has, a follow-up on a real day within
     a year (which makes it a plan).

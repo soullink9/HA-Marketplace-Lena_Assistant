@@ -7,7 +7,7 @@ Lena's feelings change for real reasons: the time of day, the weather, people co
 | Layer | Lasts | Moved by |
 |---|---|---|
 | **Mood** | Hours | Her own drift through the day, the weather, an empty or full house, special days |
-| **Energy** | Follows her day | Waking up, the afternoon, bedtime |
+| **Energy** | Follows her day | Waking up, the day, bedtime |
 | **Moment** | A few minutes | Something that just happened: someone came home, a leak, a thank-you, an insult |
 
 Mood and Moment come with a **reason**, so she knows *why* she feels that way and can mention it naturally ("this rain has me in a mood"). A mood's reason is checked every hour: "It just started raining" becomes "It's raining." after an hour, and a reason that's stopped being true is dropped, while the mood itself lingers.
@@ -42,14 +42,14 @@ How she acts on it is part of her character (`character.md`): show it, don't ann
 
 | When | What happens |
 |---|---|
-| **Morning** | She wakes Groggy. If your special-days calendar has something today, she's Cheerful and knows why ("It's Sam's birthday today"). Otherwise she wakes in a mood of her own, sometimes colored by the weather. |
-| **Every hour** | Energy follows her day: groggy just after waking, steady or wired through the day, a dip after lunch, drained near bedtime. Once her mood has lasted a few hours, it may drift, but only to a **neighbouring** mood, so she changes gradually the way a person does. Her energy, the weather and the house pull her toward some moods: rain toward Wistful or cozy-Content, everyone home toward Fond, an empty house toward Restless. |
+| **Morning** | She wakes Groggy (Steady if she wakes up at 9 AM or later). If your special-days calendar has something today, she's Cheerful and knows why ("It's Sam's birthday today"). Otherwise she wakes in a mood of her own, sometimes colored by the weather. |
+| **Every hour** | Energy follows her day: groggy just after waking, steady and sometimes wired through the day (less often after lunch), drained near bedtime. She can only be Groggy between 10 PM and 9 AM. Once her mood has lasted a few hours, it may drift, but only to a **neighbouring** mood, so she changes gradually the way a person does. Her energy, the weather and the house pull her toward some moods: rain toward Wistful or cozy-Content, everyone home toward Fond, an empty house toward Restless. |
 | **Someone comes home** after hours away | Moment: Delighted, with who and how long. After a day or more, her mood turns Fond. |
 | **The house is empty** for hours | Mood: Restless or Wistful. |
 | **The weather turns** (rain, storm, snow, sun, a clear night, fog, wind) and stays that way for a quarter of an hour | She may react: a storm can make her Uneasy, snow Cheerful. After dark, "sunny" counts as a clear night (she checks Home Assistant's sun), and sunset itself isn't news. |
 | **A worry sensor turns on** (leak, smoke, a door left open), or a worry lock is unlocked or jammed, or a worry cover is open, for two minutes (smoke, gas, carbon monoxide and water at once: they're [emergencies](../home-assistant/Integration.md#emergencies)) | Moment: Worried, naming what. It stays until it clears (off, locked, closed), then she's Relieved. |
 | **Someone treats her a certain way** | She records her own moment with her `record_feeling` tool (Pleased, Amused, Proud, Touched, Delighted, Exasperated, Offended). |
-| **Bedtime** | She's Drained. |
+| **Bedtime** | She's Drained, and through the night Drained or Groggy. |
 | **A few minutes pass** | A moment fades back to Nothing, unless she's still worried about something. |
 
 You can set any of her dropdowns by hand at any time. Setting her mood by hand clears its old reason.
@@ -73,6 +73,7 @@ Her day is yours to set (Configure → Your home → **She wakes up at**, **She 
 | Someone was away | After 4 hours she's delighted when they're back. |
 | The house is empty | After 3 hours it makes her restless. |
 | The weather turns | She reacts 60% of the time. |
+| Groggy | Only from 10 PM to 9 AM. |
 | A mood | Holds at least 3 hours, then moves on with a 40% chance every hour. Moods with a reason stick. |
 | A moment | Fades after 20 minutes. |
 

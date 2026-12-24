@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **No more yawning at 1 PM.** Lena could be Groggy at any hour of the day, and more often after lunch. Now she can only be Groggy between 10 PM and 9 AM. The rest of the day she's mostly Steady and sometimes Wired, until she winds down near bedtime ([Her feelings](docs/personality/Moods.md#what-moves-her)).
+
 ## 2026.12.24.2
 
 The morning message comes once, not in every room, and her memory is managed in Home Assistant only. When she speaks on another speaker, she hears you better, starts sooner, and can have a volume of her own by the time of day. **Update the integration and the app.**
