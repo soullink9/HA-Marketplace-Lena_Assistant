@@ -14,12 +14,19 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=igno
     NUMBA_CACHE_DIR=/tmp/numba TRANSFORMERS_VERBOSITY=error PYTHONWARNINGS=ignore
 
 # The packages, all from requirements.txt. The biggest go in first, in steps of their own: a download or an upload of
-# the image that breaks off then only has to do the piece it was at again, not all 3.4 GB.
+# the image that breaks off then only has to do the piece it was at again, not all 4.5 GB.
 COPY requirements.txt install.sh /app/
 RUN sh /app/install.sh nvidia-cudnn
 RUN sh /app/install.sh nvidia-
 RUN sh /app/install.sh torch==
 RUN sh /app/install.sh
+
+# Perth, which marks the sound as made by a computer, looks up its own folder with pkg_resources. Newer setuptools don't
+# have that any more, so it asks Python itself, as Perth's own newer code does. Without this, Chatterbox can't start.
+RUN cd "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/perth/perth_net" && \
+    sed -i -e 's/^from pkg_resources import resource_filename$/from importlib.resources import files/' \
+      -e 's/resource_filename(__name__, "pretrained")/str(files(__name__) \/ "pretrained")/' __init__.py && \
+    python -c 'import perth; perth.PerthImplicitWatermarker()'
 
 # Chatterbox itself. Without its own list of packages, which adds a demo page and other languages.
 ARG CHATTERBOX=ab55923c27757c90cfcc407baa57dc25a7d25217

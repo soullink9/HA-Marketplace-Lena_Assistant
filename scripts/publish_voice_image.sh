@@ -15,7 +15,7 @@
 #            Docker may know that already (insecure-registries), but what builds the image here has to be told.
 # SOURCE_URL the public repository, written into the image's labels (ghcr.io links the package to it)
 #
-# It's a big image (3.4 GB to download) that most releases don't change, so it's built only when voice/chatterbox/ did:
+# It's a big image (4.5 GB to download) that most releases don't change, so it's built only when voice/chatterbox/ did:
 # each build is also tagged build-<git's hash of that folder>, and a release that finds its folder's build there only
 # gives it the new version's name. Nobody downloads it again for a release that changed nothing in it. When something
 # did change, the steps that didn't are taken from the latest image, so only the changed pieces are new.
@@ -43,7 +43,7 @@ if ! docker info > /dev/null 2>&1; then
 fi
 
 # A login only for this run, in its own folder, removed afterwards: nothing is left in the runner's Docker setup. The
-# builder goes too, and with it the 10 GB it worked in. (buildx keeps its builders in that folder, so it's made first.)
+# builder goes too, and with it the 12 GB it worked in. (buildx keeps its builders in that folder, so it's made first.)
 DOCKER_CONFIG="$(mktemp -d)"
 export DOCKER_CONFIG
 trap 'docker buildx rm lena-voice > /dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT

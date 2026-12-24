@@ -9,7 +9,7 @@ It's optional and off until you set it up. Without it, her voice is exactly what
 ## What you need
 
 - **An NVIDIA graphics card with about 3 GB free while her model is loaded**, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html), so Docker can use the card. The voice takes about 2 GB of it.
-- **About 13 GB of disk.** The image is a 3.4 GB download, and the voice model another 3 GB at the first start.
+- **About 16 GB of disk.** The image is a 4.5 GB download, and the voice model another 3 GB at the first start.
 - **Your ordinary voice too**, such as [Piper](Piper.md). It takes over whenever this one can't speak.
 
 It speaks English only.

@@ -333,7 +333,7 @@ jobs:
           persist-credentials: false
           path: .release-tools
 
-      # The image is 10 GB while it's built. The runner's Android SDK and .NET aren't used in this job.
+      # The image is 12 GB while it's built. The runner's Android SDK and .NET aren't used in this job.
       - name: Make room
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
 
