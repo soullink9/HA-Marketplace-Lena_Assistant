@@ -4,9 +4,9 @@
 
 Everything she can do, with something to say for each. The words are only examples: talk to her the way you talk to anyone.
 
-**Someone staying who hasn't met her?** Print the [one-page guide](One-Page-Guide.pdf) and leave it on the counter.
+**For the family and anyone staying over:** print [her guide](One-Page-Guide.pdf) (one sheet, both sides) and leave it on the counter.
 
-<a href="One-Page-Guide.pdf"><img src="images/one-page-guide.png" alt="The one-page guide: Hi, I'm Lena. Say my name, then what you need: Hey Lena, turn on the lights." width="340"></a>
+<a href="One-Page-Guide.pdf"><img src="images/one-page-guide.png" alt="Both sides of her guide: how to talk to her, and what to ask." width="700"></a>
 
 **⚙** means it has to be set up first. The link under each part says how.
 
