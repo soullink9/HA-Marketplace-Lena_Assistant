@@ -24,22 +24,25 @@ With the phone's own voice, Lena doesn't know what's being played. Then Android'
 
 When a Home Assistant speaker says it (`HaSpeakerMouth` in `Voice.kt`), the display knows what is played but not when.
 
-1. **The same sound.** Home Assistant makes her answer once (`/api/tts_get_url`). The speaker plays that, and the display fetches it too.
-2. **Where it is.** The speaker may start up to ten seconds after it's asked: it fetches the sound, and may chime first. So she's looked for all through that time, a second of it with every piece of microphone sound, and only believed where she speaks for at least half of that second (`OwnVoice.remove` with `behind`). From then on it works as above, with a filter for each speaker, kept as long as the app runs.
+1. **The same sound.** Home Assistant makes her answer once, at one address. The speaker plays that, and the display fetches it too. Where the speaker can play her like ordinary sound, that address already exists after her first sentence, and the rest is added to it while she writes on (`POST /api/lena/say`, `saying.py` in the integration): one WAV that's still growing, with silence where the next sentence isn't ready. An announcement is only made from a whole answer (`/api/tts_get_url`), so there it waits for that. Asking for the clips one after the other instead left gaps of 1.2 to 2.3 seconds in Music Assistant.
+2. **Where it is.** The speaker may start up to ten seconds after it's asked: it fetches the sound, and may chime first. So she's looked for all through that time, a second of it with every piece of microphone sound, and only believed where she speaks for at least half of that second (`OwnVoice.remove` with `behind`). From then on it works as above, with a filter for each speaker, kept like the display's own.
 3. **When she's done.** Once she's been found, the display knows to the moment when the last of it has sounded, so it listens for your answer right after. Before that, and without a microphone, what Home Assistant says about the speaker has to do.
 4. **Stopping her.** The speaker is told to stop, which takes as long as it takes. When what she should sound like is no longer in the microphone (`EchoFilter.there`), the microphone is left as it is, so your question isn't spoiled by taking out a voice that isn't there.
 
-**Music Assistant** holds a speaker for as long as an announcement lasts. A stop waits its turn, and would then stop the music that has just come back. What it plays the ordinary way stops at once. So she's ordinary sound there while the speaker is silent, and an announcement only while music is playing or paused, or when other speakers play together with it. Such an announcement can't be stopped, so the speaker is muted until it's over (`SpeakerNow`). This was read in the source of its stable version in December 2026, not tried on a speaker.
+**Music Assistant** holds a speaker for as long as an announcement lasts. A stop waits its turn, and would then stop the music that has just come back. What it plays the ordinary way stops at once. So she's ordinary sound there while the speaker is silent, and an announcement only while music is playing or paused, or when other speakers play together with it. Such an announcement can't be stopped, so the speaker is muted until it's over (`SpeakerNow`). Its stable version of December 2026 was run against a made-up Denon speaker: it passed her voice on unchanged apart from being 3 dB louder, asked for it 0.2 seconds after being told (0.5 for one that's still growing), and stopped at once. How long a real speaker takes on top of that isn't known; tuning her to the room shows it.
 
 Simulated with 24 people, her voice from across the room at the display's microphone, first try / by the second, four seconds later:
 
 | How much louder she is there | As the microphone hears it | With her taken out |
 |---|---|---|
-| 3 dB | 0 / 0 | 20 / 24 |
-| 8 dB | 0 / 0 | 10 / 24 |
-| 12 dB | 0 / 0 | 5 / 24 |
+| 3 dB | 0 / 0 | 23 / 24 |
+| 8 dB | 0 / 0 | 22 / 24 |
+| 12 dB | 0 / 0 | 21 / 24 |
+| 16 dB | 0 / 0 | 16 / 22 |
 
-The first try came when she'd been speaking for two and a half seconds, on a speaker the display hardly knew yet. She was found about a second after she started, a second and a half at most. Distance alone isn't enough, then, but it does make her quieter than the display's own speaker would. A speaker whose clock runs a little differently (60 millionths) costs some of it: 7 / 19 at 8 dB.
+The first try came when she'd been speaking for two and a half seconds, on a speaker the display hardly knew yet. She was found about a second after she started, a second and a half at most.
+
+**Going back.** In v2026.12.24 the first try was 20, 10 and 5 in the first three rows. By then she was already taken out well. What was missing is that until she's found, the wake word hears all of her, and that loud a voice leaves it deaf to a name said in the next second or two. So once she's found, the last four seconds of the microphone are gone over again without her (`OwnVoice.again`), and the wake word starts afresh with those. It didn't set off by itself in any of the scenes.
 
 ## How well it works
 
@@ -67,10 +70,12 @@ Lowering it only for something a little like her name was tried too. It gained a
 
 ## Tuning her to a room
 
+This is for the speaker she speaks on: the display's own, or the one chosen under **Where she speaks**. What's found is kept for each.
+
 How loud she is in her own microphone, what a frame or a wall sends back and how much the speaker distorts can't be looked up, so **Tune her to this room** (`RoomActivity.kt`) tries it out:
 
 1. Someone says her name three times while it's quiet, and the app keeps that sound.
-2. She says two sentences at each of up to four volumes: the one she has, one step louder and two quieter. The app keeps what the microphone hears and what was playing when. There's no test sound, because her own voice is what has to be taken out.
+2. She says two sentences at each of up to four volumes: the one she has, one step louder and two quieter. On a speaker elsewhere she says them just as she says an answer there, and when it's turned down (30% or less) it's one quieter and two louder. The app keeps what the microphone hears and what was playing when. There's no test sound, because her own voice is what has to be taken out.
 3. A microphone simply adds sounds together. So the names are laid over her sentences afterwards, at different places, which gives what it would have heard if they had been said at once (`RoomTuning.kt`). Every way of listening then looks for them, with the same code and the same wake word model that listen for real: two settings of the filter (`RoomTuning.WAYS`), each with the wake word as it's set and a step easier.
 
 What comes of it (`KnownRoom.kt`):
@@ -78,6 +83,7 @@ What comes of it (`KnownRoom.kt`):
 - **What the filter learned** is what she goes on with.
 - **Another setting or an easier wake word** is used only where it finds the name clearly more often (8 more in 100), or where she would set off her own name the usual way. The easier wake word also needs her own voice to stay below half of its limit, so she can't stop herself. It counts only while she's speaking, and only as long as the wake word and **How sure she must be** stay the same.
 - **Her volume** changes only when someone taps **Use 40%**. The screen says how often she'd catch her name at each volume, and offers the loudest one at which it's 8 times in 10.
+- **A volume of her own on a speaker elsewhere,** when someone taps **Use 30% and 18%**: the loudest that works by day, and 60% of that before 8 AM, after 10 PM and in a bedroom at night, as on the display itself. The speaker is set to it as she begins and set back when she's done, unless someone changed it meanwhile (`HaSpeakerMouth`); a Music Assistant announcement is given it instead. "Speak louder" changes this one from then on, not the speaker's. If the app is closed in the middle of an answer, the speaker stays at her volume.
 
 In 11 of 14 simulated rooms the usual way of listening was as good as any; in the other three another one found about 10 more names in 100. What differed a lot from room to room was the volume from which she no longer hears her name. So that's mainly what the screen is for.
 
@@ -91,11 +97,12 @@ In 11 of 14 simulated rooms the usual way of listening was as good as any; in th
 | ms lost | Microphone sound that never arrived, from when each piece came in |
 | place found, moved | How often it could tell how far apart the speaker and the microphone are. That distance never moves unless sound gets lost |
 | off | How wrong Android was about it |
+| began after | On a speaker elsewhere: how long it took to start, from being asked |
 
-She also says two sentences with the device's own echo removal, once as usual and once the way a call does, and the report says how loud she still is with each. Nothing is chosen by that: it only shows whether it would be better on this device.
+On the display's own speaker she also says two sentences with the device's own echo removal, once as usual and once the way a call does, and the report says how loud she still is with each. Nothing is chosen by that: it only shows whether it would be better on this device.
 
 What this leaves out: someone talking over her speaks up a little, which helps, and stands somewhere else tomorrow. About ten names for each volume are also few, so the times in 10 are a rough figure.
 
 ## Checking a change
 
-`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, when she lowers her voice, and that she's found and taken out when a speaker elsewhere starts late and stops early. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, and that what she learned can be kept. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.
+`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, when she lowers her voice, and that she's found and taken out when a speaker elsewhere starts late, stops early, or is asked while she's still writing. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, that what she learned can be kept, and that it works for a speaker elsewhere, where a name said just as she begins is caught by going back. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.

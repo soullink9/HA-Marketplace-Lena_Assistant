@@ -39,6 +39,7 @@ from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .migration import async_migrate
 from .runtime import LenaConfigEntry, require_core
+from .saying import LenaSayView
 from .showing import LenaShownView, LenaShowView
 from .speaker import LenaHeardView, LenaVoicesView, async_forget_all
 from .stories import LenaStoryView
@@ -75,6 +76,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaBriefingView(),
         LenaWakeView(),
         LenaCutInView(),
+        LenaSayView(),
         LenaVoicesView(),
         LenaHeardView(),
         LenaShowView(),

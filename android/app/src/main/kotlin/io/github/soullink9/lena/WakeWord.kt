@@ -32,6 +32,8 @@ interface WakeEngine : Closeable {
     val threshold: Float
     /** Feeds 80 ms of 16 kHz audio and says how sure it is, and whether that was her name. */
     fun listen(chunk: ShortArray): WakeResult
+    /** What comes next was heard earlier than what came last ([OwnVoice.again]), so it settles anew. */
+    fun again()
 }
 
 /** How sure she must be before she wakes: fewer false starts, or easier to wake from across the room. */
@@ -241,6 +243,11 @@ class MicroWakeWord(c: Context, file: String, sensitivity: WakeSensitivity) : Wa
         return WakeResult(best, heard, notSpeech && !heard)
     }
 
+    override fun again() {
+        recent.clear()
+        settle = -SETTLE
+    }
+
     /** Frees both models. */
     override fun close() {
         model.close()
@@ -340,6 +347,10 @@ class OpenWakeWord(c: Context, file: String, sensitivity: WakeSensitivity) : Wak
         if (voice != null && !voice.speaking) return WakeResult(score, notSpeech = true)
         settle = SETTLE
         return WakeResult(score, heard = true)
+    }
+
+    override fun again() {
+        settle = SETTLE
     }
 
     /** Frees all four models. */

@@ -2,10 +2,13 @@
 
 ## Unreleased
 
-The morning message comes once, not in every room, and her memory is managed in Home Assistant only
+The morning message comes once, not in every room, and her memory is managed in Home Assistant only. When she speaks on another speaker, she hears you better, starts sooner, and can have a volume of her own by the time of day
 
 - **Once, not in every room.** The morning briefing was counted for each room, so with v2026.12.24, where every room with a sensor can have her speak first, you heard the same one again wherever you went. Now she says it in the first room you walk into and that's it for the day. The same goes for a worry and for the umbrella reminder by the door. Someone who was out when she said it still hears it when they're home alone, which is when she can tell it's them ([Speaking first](docs/home-assistant/Integration.md#speaking-first)).
 - **Her memory is in Home Assistant.** **What she remembers** and **Optimize memory** are gone from the app. The **Lena Memory** list under **To-do lists** does the same and more: add, change, delete, reorder, tick off, and set the day she comes back to something. **Lena: Tidy memory** and **Lena: Undo memory tidy** are under **Developer tools → Actions**. Telling her to remember or forget something works as before ([Memory](docs/home-assistant/Memory.md)).
+- **She hears her name sooner when you talk over her.** Until she has found her own voice in what the display hears, that voice is all it hears, and it missed a name said in the first seconds of an answer. Now it goes over those seconds again once she's found. In simulation, with her clearly louder than you and speaking on another speaker, a first "Lena" is heard 22 times in 24 instead of 10. It hasn't been tried on a real display yet ([how it works](docs/development/Cutting-In.md#on-a-speaker-elsewhere)).
+- **She starts sooner on another speaker.** On a speaker from Music Assistant with nothing playing or paused, she begins after her first sentence instead of when her whole answer is written. It needs both the integration and the app from this release.
+- **Tune her to another speaker.** **Settings → Tune her to this room** works with **Where she speaks** on another speaker too. It finds the loudest volume there at which she still hears you, and she uses that by day and a quieter one before 8 AM, after 10 PM and in a bedroom at night. It's only for her voice: the speaker goes back to its own volume after each answer. When something is missing for the tuning, it says what, with a button to Settings ([Going back and forth](docs/app/How-It-Works.md#going-back-and-forth)).
 
 ### What to update
 

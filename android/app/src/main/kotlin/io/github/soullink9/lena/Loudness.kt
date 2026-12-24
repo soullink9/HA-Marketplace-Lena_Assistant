@@ -49,6 +49,7 @@ object RoomNoise {
  *
  * Every change she makes stays between her quietest and loudest ([limits]), so she's never silent. On a TV
  * box that matters most: its volume is the volume of everything on the TV, so she keeps it higher there.
+ * On a speaker of Home Assistant she speaks at the volume it has, or at her own once she's tuned to it ([KnownRoom.volumeNow]).
  *
  * Her voice plays as the assistant (USAGE_ASSISTANT), which Android puts on the media volume.
  */
@@ -121,7 +122,7 @@ object Loudness {
      * Whether it's early morning or late night, when she speaks more quietly (before 8 AM, from 10 PM), or
      * the display is in a bedroom at night.
      */
-    private fun quietHours(): Boolean {
+    fun quietHours(): Boolean {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return hour < 8 || hour >= 22 || roomWantsQuiet
     }
@@ -154,7 +155,7 @@ object Loudness {
             val noise = RoomNoise.now()
             val wanted = when {
                 noise != null && noise > NOISY_DB -> before + 25
-                quietHours() -> (before * 0.6).roundToInt()
+                quietHours() -> RoomTuning.quiet(before)
                 else -> before
             }
             // Within her limits even when the moment asks for no change: at 0 she couldn't be heard at all.

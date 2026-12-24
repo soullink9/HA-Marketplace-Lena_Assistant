@@ -112,6 +112,16 @@ private class ARoom(private val close: Float, private val bend: Float, seed: Lon
             handed = LongArray(chunks) { ((it + 3L) * CHUNK - LEAD).coerceIn(0, her.size.toLong()) },
             sounding = LongArray(chunks) { val at = (it + 1L) * CHUNK - LEAD; if (at <= 0) -1 else at + wrong })
     }
+
+    /** The same on a speaker elsewhere: it was asked as the microphone began, and starts [late] samples after that. */
+    fun away(her: FloatArray, volume: Int, late: Int): RoomTuning.Take {
+        val here = take(her, volume)
+        val before = (late - LEAD) / CHUNK * CHUNK
+        val mic = ShortArray(before + here.mic.size) { if (it < before) (random.nextGaussian() * 4).toInt().toShort() else here.mic[it - before] }
+        val chunks = mic.size / CHUNK
+        return RoomTuning.Take(volume, mic, her, handed = LongArray(chunks) { her.size.toLong() }, sounding = LongArray(chunks) { (it + 1L) * CHUNK + random.nextInt(300) },
+            behind = 160_000, begins = before + LEAD)
+    }
 }
 
 private val sentences = List(4) { voice(6, 20L + it) }
@@ -198,6 +208,32 @@ fun main() {
     check(holes.lost > 200 && holes.moves > 2 && RoomReport.reason(holes) == RoomReport.Reason.LOSES_SOUND, "a tablet that loses sound ($holes)")
     val other = report(ARoom(1f, 0f, 5)) { take -> RoomTuning.Take(take.volume, room.take(voice(6, 99), 60).mic, take.her, take.handed, take.sounding) }
     check(RoomReport.reason(other) == RoomReport.Reason.NOT_FOUND, "a microphone she isn't in ($other)")
+
+    // On a speaker elsewhere, which starts when it gets round to it.
+    val late = 30_000
+    val across = ARoom(1f, 0f, 6)
+    val takes = listOf(20, 60).flatMap { volume -> List(2) { across.away(sentences[it], volume, late) } }
+    val there = RoomTuning.work(takes, listOf(NAME), ear = { if (it) null else PretendEar(0.6f) }, voice = { { true } })
+    check(there.heard.values.all { it >= RoomTuning.GOOD } && there.best == 60, "she can be tuned to a speaker elsewhere (${there.heard})")
+    val far = RoomReport.of(takes, listOf(NAME)).last()
+    check(far.out >= 15 && far.moves == 0 && far.found > far.looks / 2 && abs(far.off - late / 16) < 120, "and it's known how long that took to begin ($far)")
+    // Said while she isn't found yet: it's in what's gone over once she is.
+    val soon = FloatArray(takes[2].mic.size).also { all -> NAME.forEachIndexed { i, s -> all[takes[2].begins + RATE / 4 + i] = s.toFloat() } }
+    fun caught(back: Boolean): Boolean {
+        val ear = PretendEar(0.6f)
+        var heard = false
+        RoomTuning.replay(takes[2], EchoFilter().also { it.goOnFrom(there.learned) }, soon) { piece, own ->
+            if (back) own.again.forEach { if (ear.hear(it).second) heard = true }
+            if (ear.hear(piece).second) heard = true
+        }
+        return heard
+    }
+    check(caught(back = true) && !caught(back = false), "a name said just as she begins is caught by going back over it")
+
+    check(RoomTuning.volumes(50, 20..100, elsewhere = false) == listOf(30, 40, 50, 60), "the volumes to try are around the one she has")
+    check(RoomTuning.volumes(95, 20..100, elsewhere = false) == listOf(80, 90, 100), "and within her limits")
+    check(RoomTuning.volumes(8, 5..100, elsewhere = true) == listOf(10, 20, 30), "a speaker that's been turned down is tried louder")
+    check(RoomTuning.quiet(30) == 18, "early and late she's quieter")
 
     check(RoomTuning.inTen(1f) == "every time" && RoomTuning.inTen(0.72f) == "7 times in 10" && RoomTuning.inTen(0.02f) == "hardly ever", "how often, in words")
 

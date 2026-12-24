@@ -54,6 +54,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
 │   ├── immich.py                  asking Immich what a photo shows, and why one can't be shown
+│   ├── saying.py                  POST /api/lena/say: her answer on a speaker while she's still writing it
 │   ├── view.py                    GET /api/lena/context and /api/lena/media, for the app
 │   ├── access.py                  who may use /api/lena/...: admins and the users chosen under Who may use Lena
 │   ├── select.py, todo.py         her dropdowns and her memory list

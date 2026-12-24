@@ -54,6 +54,9 @@ class CutInListener(
         /** How long to wait for whatever used the microphone last (your question's recording) to let go of it. */
         private const val MIC_WAIT_MS = 1_000L
 
+        /** Seconds of microphone kept while this is busy with something else: going over what it heard, once she's found. */
+        private const val KEPT_S = 2
+
         /** After another display took her name, it's ignored for a moment. */
         private const val DEAF_MS = 2_000L
 
@@ -63,6 +66,9 @@ class CutInListener(
 
     /** Whether she can be taken out of the plain microphone here; if not, Android's echo cancelling is the next best. */
     private val takenOut = player != null || elsewhere != null
+
+    /** Where she speaks, as [KnownRoom] has it. */
+    private val speaker = elsewhere?.id.orEmpty()
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var running = false
@@ -86,7 +92,7 @@ class CutInListener(
         val source = if (!takenOut && AcousticEchoCanceler.isAvailable()) MediaRecorder.AudioSource.VOICE_COMMUNICATION
         else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val mic = runCatching {
-            AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, WakeWord.CHUNK * 2 * 4))
+            AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, RATE * 2 * KEPT_S))
         }.getOrNull()
         if (mic?.state == AudioRecord.STATE_INITIALIZED) return mic
         mic?.release()
@@ -100,7 +106,7 @@ class CutInListener(
         val phrase = Prefs.wakePhrase(context)
         val wake = Prefs.wakeWord(context)
         // Tuned to the room, it may be a step easier; that was tried with her voice taken out, so only then.
-        val sure = if (player == null) Prefs.wakeSensitivity(context) else KnownRoom.sensitivity(context)
+        val sure = if (!takenOut) Prefs.wakeSensitivity(context) else KnownRoom.sensitivity(context, speaker)
         val name = if (wake && by != CuttingIn.OFF && WakeWord.available(context, phrase)) opened("her name") { WakeWord.open(context, phrase, sure) } else null
         val stop = if (wake && StopWord.available(context)) opened("“stop”") { StopWord.engine(context) } else null
         val voice = if (by == CuttingIn.TALKING) opened("a voice") { SpeechCheck(context) } else null
@@ -126,7 +132,7 @@ class CutInListener(
             echo?.release()
             mic.release()
             WakeListener.closed()
-            if (player != null) KnownRoom.keep(context)
+            if (takenOut) KnownRoom.keep(context, speaker)
             name?.close()
             stop?.close()
             voice?.close()
@@ -145,7 +151,7 @@ class CutInListener(
         val chunk = ShortArray(WakeWord.CHUNK)
         val lead = ArrayDeque<ShortArray>()
         val talked = TalkedOver()
-        val own = if (takenOut) OwnVoice(elsewhere?.filter ?: KnownRoom.filter(context)) else null
+        val own = if (takenOut) OwnVoice(KnownRoom.filter(context, speaker)) else null
         val interrupted = Interrupted()
         var lowered = false
         val loudness = WakeLevel()
@@ -202,13 +208,25 @@ class CutInListener(
             val db = RoomNoise.level(chunk)
             loudness.hear(db, room)
             val now = saying()
-            if (stop?.listen(chunk)?.heard == true && !Words.says(now, "stop")) {
+            // She's just been found in what the microphone heard: her name may have been said before that.
+            val before = own?.again.orEmpty()
+            if (before.isNotEmpty()) {
+                name?.again()
+                stop?.again()
+            }
+            var since: List<ShortArray>? = null // from right after her name, when that was in there
+            var stopped = false
+            for (i in before.indices) {
+                if (name?.listen(before[i])?.heard == true) since = before.drop(i + 1)
+                if (stop?.listen(before[i])?.heard == true) stopped = true
+            }
+            if ((stop?.listen(chunk)?.heard == true || stopped) && !Words.says(now, "stop")) {
                 running = false
                 main.post(onStop)
                 break
             }
-            if (name?.listen(chunk)?.heard == true && System.currentTimeMillis() > deafUntil && !Words.says(now, phrase.label)) {
-                handOff = handOff()
+            if ((name?.listen(chunk)?.heard == true || since != null) && System.currentTimeMillis() > deafUntil && !Words.says(now, phrase.label)) {
+                handOff = handOff(since.orEmpty().let { if (it.isEmpty()) it else it + chunk.copyOf() })
                 claim = WakeClaim.start(context, loudness.aboveNoise(), 1f, handheld)
                 main.post { onSomeone(true) }
                 continue

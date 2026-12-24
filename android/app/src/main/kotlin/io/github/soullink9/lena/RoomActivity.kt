@@ -71,6 +71,10 @@ import kotlin.math.roundToInt
  * Tune her to this room: she finds out how to hear someone best over her own voice, where this device hangs or stands
  * ([RoomTuning]). Someone says her name a few times, she says a few sentences at a few volumes, and the device works
  * out the rest. The sound stays in memory and is dropped at the end; what's kept is [KnownRoom].
+ *
+ * It's for the speaker she speaks on here ([Room.voiceSpeaker]). On one of Home Assistant's, she says her sentences just
+ * as she says any answer there ([HaSpeakerMouth]), and it also gives her a volume of her own there, quieter early and
+ * late, so the music on it can be as loud as it likes.
  */
 class RoomActivity : ComponentActivity() {
     companion object {
@@ -113,22 +117,33 @@ class RoomActivity : ComponentActivity() {
 
         fun open(c: Context) = c.startActivity(Intent(c, RoomActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-        /** Why she can't be tuned here, or null when she can. Only her own player knows exactly what she plays. */
+        /** Why she can't be tuned here, or null when she can. */
         fun missing(c: Context): String? = when {
             !Prefs.wakeWord(c) -> "Needs her to listen for her name, which is off"
             Prefs.cuttingIn(c) == CuttingIn.OFF -> "Needs Cutting in, which is off in Home Assistant"
             HomeAssistant.from(c) == null -> "Needs Home Assistant"
-            Prefs.speaking(c) == Speaking.OFF || Room.voiceSpeaker(c).isNotEmpty() ->
-                "Needs her to speak on ${Tv.thisDevice(c)}"
+            Prefs.speaking(c) == Speaking.OFF -> "Needs her to speak: Where she speaks is set to Nowhere"
             !c.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) -> "Needs a microphone"
             else -> null
         }
 
         /** For Settings: whether she's tuned, and how well she hears. */
-        fun summary(c: Context): String = missing(c) ?: KnownRoom.tuning(c)?.let { t ->
-            val volume = t.heard.keys.minByOrNull { kotlin.math.abs(it - Loudness.level(c)) }
-            volume?.let { "Tuned. At $it% she hears her name ${RoomTuning.inTen(t.heard.getValue(it))} while she speaks" }
-        } ?: "So she hears you while she speaks, where ${Tv.thisDevice(c)} is. Takes a few minutes."
+        fun summary(c: Context): String {
+            missing(c)?.let { return it }
+            val speaker = Room.voiceSpeaker(c)
+            val tuning = KnownRoom.tuning(c, speaker)
+            return when {
+                tuning == null -> "So she hears you while she speaks, where ${Tv.thisDevice(c)} is. Takes a few minutes."
+                tuning.volume != null -> "Tuned. She speaks at ${tuning.volume}%, and at ${RoomTuning.quiet(tuning.volume)}% early and late"
+                speaker.isNotEmpty() -> "Tuned, but she speaks at the volume ${nameOf(c, speaker)} has"
+                else -> tuning.heard.keys.minBy { kotlin.math.abs(it - Loudness.level(c)) }.let {
+                    "Tuned. At $it% she hears her name ${RoomTuning.inTen(tuning.heard.getValue(it))} while she speaks"
+                }
+            }
+        }
+
+        private fun nameOf(c: Context, speaker: String): String =
+            Room.info(c).value?.speakers?.firstOrNull { it.entityId == speaker }?.name ?: "the speaker"
     }
 
     /** What the screen shows. */
@@ -137,7 +152,7 @@ class RoomActivity : ComponentActivity() {
         data class Names(val heard: Int, val note: String) : Step
         data class Speaking(val sentence: Int, val of: Int) : Step
         data class Working(val done: Float) : Step
-        data class Done(val found: RoomTuning.Tuned, val now: Int, val measured: List<RoomReport.Measured>, val others: String) : Step
+        data class Done(val found: RoomTuning.Tuned, val now: Int, val measured: List<RoomReport.Measured>, val others: String?) : Step
         data class Failed(val why: String) : Step
     }
 
@@ -211,11 +226,12 @@ class RoomActivity : ComponentActivity() {
     private suspend fun tune() = coroutineScope {
         val c = this@RoomActivity
         val ha = HomeAssistant.from(c) ?: throw Problem("Needs Home Assistant.")
+        val speaker = Room.voiceSpeaker(c)
+        val now = if (speaker.isEmpty()) Loudness.level(c) else volumeOf(ha, speaker)
+        val volumes = if (speaker.isEmpty()) volumes(now) else RoomTuning.volumes(now, RoomTuning.QUIETEST..100, elsewhere = true)
         step = Step.Names(0, "")
-        val now = Loudness.level(c)
-        val volumes = volumes(now)
         // Her sentences are made while the names are said.
-        val voice = async {
+        val voice = if (speaker.isNotEmpty()) null else async {
             val hers = runCatching { ha.voice(Room.voice(c)) }.getOrElse { throw Problem(it.message ?: "Home Assistant's voice didn't answer.") }
             (SENTENCES.take(2 * volumes.size) + OTHER_EARS).map { withContext(Dispatchers.Default) { VoiceSound.of(ha.speech(hers, it)) } }
         }
@@ -223,11 +239,14 @@ class RoomActivity : ComponentActivity() {
             ?: throw Problem("Couldn't open the microphone. Something else may be using it.")
         val takes = mutableListOf<RoomTuning.Take>()
         val names: List<ShortArray>
-        val sentences: List<VoiceSound>
+        var sentences = emptyList<VoiceSound>()
         try {
             names = names(mic)
-            sentences = voice.await()
-            for ((i, sound) in sentences.dropLast(OTHER_EARS.size).withIndex()) {
+            sentences = voice?.await().orEmpty()
+            if (voice == null) for (i in 0 until 2 * volumes.size) {
+                step = Step.Speaking(i + 1, 2 * volumes.size)
+                takes += takeElsewhere(mic, volumes[i / 2], SENTENCES[i], HaSpeakerMouth(ha, speaker, Room.voice(c)) { volumes[i / 2] })
+            } else for ((i, sound) in sentences.dropLast(OTHER_EARS.size).withIndex()) {
                 step = Step.Speaking(i + 1, sentences.size)
                 takes += Loudness.atVolume(c, volumes[i / 2]) {
                     delay(150) // Android turns the volume over a moment
@@ -237,7 +256,7 @@ class RoomActivity : ComponentActivity() {
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { mic.close() }
         }
-        val others = ownEchoRemoval(sentences, now, names)
+        val others = if (voice == null) null else ownEchoRemoval(sentences, now, names)
         step = Step.Working(0f)
         val measured = withContext(Dispatchers.Default) { RoomReport.of(takes, names) }
         val found = withContext(Dispatchers.Default) {
@@ -254,10 +273,10 @@ class RoomActivity : ComponentActivity() {
                 progress = { runOnUiThread { if (step is Step.Working) step = Step.Working(it) } },
             )
         }
-        withContext(Dispatchers.IO) { KnownRoom.tuned(c, found) }
+        withContext(Dispatchers.IO) { KnownRoom.tuned(c, speaker, found) }
         val here = volumes.minBy { kotlin.math.abs(it - now) }
         if (found.heard.getValue(here) < RoomTuning.GOOD) Logs.w("Room", "At $here% she hears her name ${RoomTuning.inTen(found.heard.getValue(here))} " +
-            "while she speaks. " + measured.joinToString("; ") + ". " + others)
+            "while she speaks. " + (measured.map { it.toString() } + listOfNotNull(others)).joinToString("; "))
         step = Step.Done(found, here, measured, others)
     }
 
@@ -293,18 +312,23 @@ class RoomActivity : ComponentActivity() {
         return "With the device's own echo removal: $plain; as in a call: $call"
     }
 
-    /** The volumes to try: the one she has, one step louder and two quieter, within her limits. */
-    private fun volumes(now: Int): List<Int> {
-        if (getSystemService(AudioManager::class.java).isVolumeFixed) return listOf(now)
-        val here = (now + 5) / 10 * 10
-        val limits = Loudness.limits(this)
-        return listOf(here - 20, here - 10, here, here + 10).filter { it in maxOf(10, limits.first)..limits.last }
-            .ifEmpty { listOf(now.coerceIn(limits)) }
+    /** The volumes of this device to try, within her limits. */
+    private fun volumes(now: Int): List<Int> =
+        if (getSystemService(AudioManager::class.java).isVolumeFixed) listOf(now) else RoomTuning.volumes(now, Loudness.limits(this), elsewhere = false)
+
+    /** How loud she speaks on that [speaker] by day, when she can be tuned to it right now. */
+    private suspend fun volumeOf(ha: HomeAssistant, speaker: String): Int {
+        val name = nameOf(this, speaker)
+        val now = ha.speakerNow(speaker)
+        if (now.busy || !now.stops) throw Problem("${name.replaceFirstChar { it.uppercase() }} is playing or paused, or joined to other speakers. Stop that first, then try again.")
+        return KnownRoom.tuning(this, speaker)?.volume ?: now.volume
+            ?: throw Problem("Home Assistant doesn't know how loud $name is, so she can't try it at a few volumes.")
     }
 
     /** The wake word, as [RoomTuning] needs it. */
     private class WakeEar(private val engine: WakeEngine) : RoomTuning.NameEar {
         override fun hear(chunk: ShortArray) = engine.listen(chunk).let { it.score / engine.threshold to it.heard }
+        override fun again() = engine.again()
         override fun close() = engine.close()
     }
 
@@ -437,9 +461,49 @@ class RoomActivity : ComponentActivity() {
         } finally {
             player.stop()
         }
-        val all = ShortArray(heard.size * OwnVoice.CHUNK)
-        heard.forEachIndexed { i, chunk -> chunk.copyInto(all, i * OwnVoice.CHUNK) }
-        RoomTuning.Take(volume, all, her, handed.toLongArray(), sounding.toLongArray(), came.toLongArray())
+        RoomTuning.Take(volume, joined(heard), her, handed.toLongArray(), sounding.toLongArray(), came.toLongArray())
+    }
+
+    /** The same on a speaker of Home Assistant: she says [words] through [mouth], as she'd say them any other time. */
+    private suspend fun takeElsewhere(mic: Mic, volume: Int, words: String, mouth: HaSpeakerMouth): RoomTuning.Take = coroutineScope {
+        val own = OwnVoice() // finds her in the microphone, which is how the speaker is known to be done
+        val heard = mutableListOf<ShortArray>()
+        val handed = mutableListOf<Long>()
+        val sounding = mutableListOf<Long>()
+        val came = mutableListOf<Long>()
+        var clip: SpeakerElsewhere.Clip? = null
+        var begins = 0L
+        var speaking: Job? = null
+        var left = AFTER
+        try {
+            withContext(Dispatchers.IO) {
+                while (left > 0) {
+                    ensureActive()
+                    if (heard.size == BEFORE) speaking = this@coroutineScope.launch { mouth.say(words) }
+                    val chunk = mic.next()
+                    came += System.nanoTime()
+                    heard += chunk
+                    val now = clip ?: mouth.elsewhere.playing.also { clip = it }
+                    handed += now?.played?.total ?: 0L
+                    sounding += now?.sounding() ?: -1L
+                    if (now != null) own.remove(chunk.copyOf(), now.played, now.sounding(), SpeakerElsewhere.BEHIND)
+                    own.hearing?.let {
+                        now?.heard(it)
+                        begins = (heard.size.toLong() * OwnVoice.CHUNK - it).coerceAtLeast(0)
+                    }
+                    if (speaking?.isActive == false) left--
+                }
+            }
+        } finally {
+            mouth.stop() // does nothing once she's done
+        }
+        val said = clip?.takeIf { it.whole } ?: throw Problem("Couldn't get what the speaker plays from Home Assistant. Try again in a moment.")
+        val her = FloatArray(said.played.total.toInt()).also { said.played.copy(0, it) }
+        RoomTuning.Take(volume, joined(heard), her, handed.toLongArray(), sounding.toLongArray(), came.toLongArray(), SpeakerElsewhere.BEHIND, begins.toInt())
+    }
+
+    private fun joined(pieces: List<ShortArray>) = ShortArray(pieces.size * OwnVoice.CHUNK).also { all ->
+        pieces.forEachIndexed { i, piece -> piece.copyInto(all, i * OwnVoice.CHUNK) }
     }
 
     @Composable
@@ -493,15 +557,21 @@ class RoomActivity : ComponentActivity() {
             "Here she finds out how to hear you best while she speaks, right where $device is.", style = MaterialTheme.typography.bodyLarge)
         if (missing != null) {
             Text("$missing.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
+            Button(onClick = {
+                startActivity(Intent(this, SettingsActivity::class.java))
+                finish()
+            }) { Text("Settings") }
             return
         }
-        Text("1. You say her name three times.\n2. She talks for about a minute, a little quieter and louder than usual.\n" +
-            "3. She works out what suits this room.", style = MaterialTheme.typography.bodyLarge)
+        val speaker = Room.voiceSpeaker(this)
+        Text("1. You say her name three times.\n2. She talks for about a minute" + (if (speaker.isEmpty()) "" else " on ${nameOf(this, speaker)}") +
+            ", a little quieter and louder than usual.\n3. She works out what suits this room" +
+            (if (speaker.isEmpty()) "." else ", and how loud to speak at which time of day."), style = MaterialTheme.typography.bodyLarge)
         Text("Best while it's quiet. The sound stays on $device and is dropped at the end.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = ::begin) { Text("Start") }
-        if (KnownRoom.tuning(this) != null) TextButton(onClick = {
-            KnownRoom.forget(this)
+        if (KnownRoom.tuning(this, speaker) != null) TextButton(onClick = {
+            KnownRoom.forget(this, speaker)
             finish()
         }) { Text("Forget this room") }
     }
@@ -522,6 +592,7 @@ class RoomActivity : ComponentActivity() {
     @Composable
     private fun Result(done: Step.Done) {
         val (found, now) = done
+        val speaker = Room.voiceSpeaker(this)
         val here = found.heard.getValue(now)
         val best = found.best
         val better = best != now && (best < now || here >= RoomTuning.GOOD) && found.heard.getValue(best) > here + 0.1f
@@ -540,8 +611,18 @@ class RoomActivity : ComponentActivity() {
                     RoomTuning.inTen(share).replaceFirstChar { it.uppercase() }) {}
             }
         }
-        if (better) {
-            Text("Set the volume to $best%? It's the volume of everything on ${Tv.thisDevice(this)}, and you can change it any time.",
+        if (speaker.isNotEmpty()) {
+            Text("Let her speak at $best% there by day, and at ${RoomTuning.quiet(best)}% before 8 AM, after 10 PM and in a bedroom at night? That's only for " +
+                "her voice: afterwards ${nameOf(this, speaker)} goes back to its own volume. \u201CSpeak louder\u201D changes it any time.",
+                style = MaterialTheme.typography.bodyLarge)
+            Button(onClick = {
+                KnownRoom.speakAt(this, speaker, best)
+                finish()
+            }) { Text("Use $best% and ${RoomTuning.quiet(best)}%") }
+            OutlinedButton(onClick = { finish() }) { Text("Leave it as it is") }
+        } else if (better) {
+            Text("Set the volume to $best%? It's the volume of everything on ${Tv.thisDevice(this)}, and you can change it any time. " +
+                "Early in the morning and late at night she speaks at ${RoomTuning.quiet(best).coerceIn(Loudness.limits(this))}% by herself.",
                 style = MaterialTheme.typography.bodyLarge)
             Button(onClick = {
                 Loudness.set(this, best)
@@ -549,9 +630,11 @@ class RoomActivity : ComponentActivity() {
             }) { Text("Use $best%") }
             OutlinedButton(onClick = { finish() }) { Text("Keep $now%") }
         } else Button(onClick = { finish() }) { Text("Done") }
-        if (here < RoomTuning.GOOD && !better) Text("Moving ${Tv.thisDevice(this)} away from a corner, or taking it out of a frame that covers its " +
+        if (here < RoomTuning.GOOD && !better && speaker.isEmpty()) Text("Moving ${Tv.thisDevice(this)} away from a corner, or taking it out of a frame that covers its " +
             "speaker or microphone, can help more than any setting. Then tune her again.", style = MaterialTheme.typography.bodyMedium)
         if (here < RoomTuning.GOOD) Why(done)
+        else if (speaker.isNotEmpty()) Text("The speaker began ${"%.1f".format(done.measured.first { it.volume == now }.off / 1_000f)} seconds after it was asked.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (found.hearsHerself && Prefs.cuttingIn(this) == CuttingIn.TALKING) Text("Cutting in by just talking doesn't work well in here: " +
             "she'd take her own voice for yours. By saying her name works better.", style = MaterialTheme.typography.bodyMedium)
     }
@@ -568,11 +651,12 @@ class RoomActivity : ComponentActivity() {
                 RoomReport.Reason.OVERLOADED -> "She's so loud here that she overloads the microphone. Turning the volume down should help."
                 RoomReport.Reason.NOT_FOUND -> "She can't find her own voice in what the microphone hears, so she can't take it out."
                 RoomReport.Reason.DISTORTED -> "The speaker changes her voice too much at this volume to take it out of what the microphone hears."
-                RoomReport.Reason.JUST_LOUD -> "Her voice is taken out, but she's ${at.louder} dB louder than you here, and what's left still covers you."
+                RoomReport.Reason.JUST_LOUD -> if (at.louder <= 5) "Her voice is taken out, and she isn't much louder than you here. The numbers below help to find what it is."
+                    else "Her voice is taken out, but she's ${at.louder} dB louder than you here, and what's left still covers you."
             },
             style = MaterialTheme.typography.bodyLarge,
         )
-        Text((done.measured.map { it.toString() } + done.others).joinToString("\n"),
+        Text((done.measured.map { it.toString() } + listOfNotNull(done.others)).joinToString("\n"),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

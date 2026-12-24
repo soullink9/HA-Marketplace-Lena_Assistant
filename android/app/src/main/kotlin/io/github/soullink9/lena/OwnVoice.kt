@@ -43,6 +43,12 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
 
         /** Pieces of her speaking, once that's known, before what's left says anything about someone else. */
         private const val SETTLE = 6
+
+        /** How far back it goes over what the microphone heard, once she's found in it: 4 seconds, in pieces. */
+        private const val BACK = 50
+
+        /** And how much of that from before she began. */
+        private const val ROOM = 12
     }
 
     private val delay = Delay()
@@ -59,12 +65,21 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
     private val block = FloatArray(EchoFilter.BLOCK)
     private val reference = FloatArray(EchoFilter.BLOCK)
     private val plain = ShortArray(CHUNK + EchoFilter.BLOCK)
+    private val raw = ArrayDeque<ShortArray>() // the last pieces of the microphone, as it heard them
 
     /** Whether a voice that isn't hers was in the last piece, as far as the sound alone tells. */
     val someoneElse: Boolean get() = settled >= SETTLE && filter.someoneElse
 
     /** Which sample of what she's playing is in the microphone now; null while that isn't known. */
     val hearing: Long? get() = apart?.plus(heard)
+
+    /**
+     * The pieces before the last one once more, this time without her: it takes her a second or so to be found when she
+     * begins, and a wake word that has just heard her that loud is deaf to a name said soon after. Empty but for the
+     * moment she's found; whoever listens for a name listens to these first.
+     */
+    var again: List<ShortArray> = emptyList()
+        private set
 
     /**
      * One [chunk] of the microphone without her voice, in place. [now] is what's playing, and [sounding] which of its
@@ -84,21 +99,18 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
         }
         delay.hear(chunk, heard)
         heard += chunk.size
+        val lost = apart == null
         if (now != null && sounding != null) look(now, sounding, behind)
         val from = apart
+        again = if (now != null && from != null && lost) goBack(now, from) else emptyList()
+        raw.addLast(chunk.copyOf())
+        if (raw.size > BACK) raw.removeFirst()
         if (behind > 0) {
             // What the microphone heard, as late as the filter gives it back.
             plain.copyInto(plain, 0, CHUNK, CHUNK + EchoFilter.BLOCK)
             chunk.copyInto(plain, EchoFilter.BLOCK)
         }
-        for (at in chunk.indices step EchoFilter.BLOCK) {
-            for (i in block.indices) block[i] = chunk[at + i].toFloat()
-            if (now == null || from == null) reference.fill(0f)
-            else now.copy(heard - chunk.size + at + from + EARLY, reference)
-            filter.next(block, reference)
-            for (i in block.indices) chunk[at + i] = block[i].toInt().coerceIn(-32768, 32767).toShort()
-        }
-        if (reference.any { it != 0f }) settled++
+        takeOut(chunk, if (from == null) null else now, heard - chunk.size + (from ?: 0))
         // A speaker elsewhere stops when it gets round to it, and doesn't tell. Taking her out of a room she isn't in
         // would put her in there instead.
         if (behind > 0 && from != null && settled >= SETTLE) {
@@ -110,6 +122,28 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
                 missing = 0
                 settled = 0
             }
+        }
+    }
+
+    /** [chunk] without what she was [playing] from sample [at] on, in place. */
+    private fun takeOut(chunk: ShortArray, playing: Played?, at: Long) {
+        for (b in chunk.indices step EchoFilter.BLOCK) {
+            for (i in block.indices) block[i] = chunk[b + i].toFloat()
+            if (playing == null) reference.fill(0f) else playing.copy(at + b + EARLY, reference)
+            filter.next(block, reference)
+            for (i in block.indices) chunk[b + i] = block[i].toInt().coerceIn(-32768, 32767).toShort()
+        }
+        if (reference.any { it != 0f }) settled++
+    }
+
+    /** What the microphone heard since just before she began, now that it's known where she is in it ([again]). */
+    private fun goBack(playing: Played, from: Long): List<ShortArray> {
+        val first = heard - CHUNK * (raw.size + 1) + from // the sample of hers the oldest piece begins with
+        val before = (-first / CHUNK - ROOM).coerceIn(0, raw.size.toLong()).toInt()
+        if (before == raw.size) return emptyList()
+        takeOut(raw[before].copyOf(), null, 0) // what the filter still holds of the piece just now goes with this one
+        return raw.drop(before).mapIndexed { i, piece ->
+            piece.copyOf().also { takeOut(it, playing, first + (before + i).toLong() * CHUNK) }
         }
     }
 
@@ -139,20 +173,13 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
     }
 }
 
-/** What she's playing, as 16 kHz sound, from its first sample on; the last few seconds are kept. */
-class Played private constructor(private val kept: Int) {
+/** What she's playing, as 16 kHz sound, from its first sample on; the last few seconds are kept, or [all] of it. */
+class Played(private val all: Boolean = false) {
     private companion object {
         const val KEPT = 1 shl 17 // 8 seconds
     }
 
-    constructor() : this(KEPT)
-
-    /** All of a [sound] at once, for a speaker elsewhere: what it plays is known, only not when. */
-    constructor(sound: FloatArray) : this(maxOf(KEPT, Integer.highestOneBit(maxOf(sound.size, 1)) * 2)) {
-        add(sound)
-    }
-
-    private val ring = FloatArray(kept)
+    private var ring = FloatArray(KEPT)
 
     /** How many samples she's played (or handed to Android to play) so far. */
     @Volatile
@@ -162,7 +189,8 @@ class Played private constructor(private val kept: Int) {
     /** The next [count] samples of [sound], on the 16-bit scale. */
     @Synchronized
     fun add(sound: FloatArray, count: Int = sound.size) {
-        for (i in 0 until count) ring[((total + i) and (kept - 1L)).toInt()] = sound[i]
+        while (all && total + count > ring.size) ring = ring.copyOf(ring.size * 2)
+        for (i in 0 until count) ring[((total + i) and (ring.size - 1L)).toInt()] = sound[i]
         total += count
     }
 
@@ -171,7 +199,7 @@ class Played private constructor(private val kept: Int) {
     fun copy(from: Long, into: FloatArray) {
         for (i in into.indices) {
             val n = from + i
-            into[i] = if (n < 0 || n >= total || n < total - kept) 0f else ring[(n and (kept - 1L)).toInt()]
+            into[i] = if (n < 0 || n >= total || n < total - ring.size) 0f else ring[(n and (ring.size - 1L)).toInt()]
         }
     }
 }

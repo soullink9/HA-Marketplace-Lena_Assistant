@@ -39,6 +39,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Address | `GET /api/lena/media` | Home Assistant's media folders and photos, for the app's slideshow. |
 | Address | `POST /api/lena/display` | Where each Lena app registers as a display and learns its room, the room's speakers and its Assist satellite. |
 | Address | `POST /api/lena/display/wake` | Where a display that heard her name asks whether it should answer (One display answers). |
+| Address | `POST /api/lena/say` | Where a display that speaks through one of your speakers gives her answer sentence by sentence, so she starts speaking there before she has written all of it. |
 | Address | `POST /api/lena/cut_in` | Where the Lena app says that someone cut in on her answer, and how much of it they'd heard. |
 | Blueprint | `blueprints/automation/lena/thinking_light.yaml` | A light that pulses while a display is thinking, then goes back as it was. Import it from the repository's blueprints folder. |
 
@@ -282,7 +283,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `set_reminder` | `lena.set_reminder` | She says the message at a time (`19:00`, or a date and time up to a week away) or after `in_seconds`. |
 | `cancel_alarm_or_reminder`, `list_alarms_and_reminders` | `lena.cancel_timer`, `lena.list_timers` | Alarms and reminders from what each display reports it has (the one named, all of a kind, or everywhere). The actions also cover Home Assistant's timers on the display, through its timer intents. |
 | (Assist's own timer tools) | `lena.pause_timer`, `lena.resume_timer` | Pause one of Home Assistant's timers by its id, and let it run again. The app's pause button uses them. |
-| `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume. With `of: alarms`, how loud that display's alarms and timers ring instead (the device's alarm volume). |
+| `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume, or only her own there once she's [tuned to the room](../app/How-It-Works.md#going-back-and-forth). With `of: alarms`, how loud that display's alarms and timers ring instead (the device's alarm volume). |
 | `announce` | `lena.announce` | The intercom: says something in another room, optionally listening for an answer there. |
 | `call_room` | | A two-way call to the display in another room ([Calls between rooms](#calls-between-rooms)). Only there when the device they're talking to her on can have calls and there's a room to call. |
 | `make_promise` | | Tells them, or does something, once, when something happens ([Promises](#promises)). |

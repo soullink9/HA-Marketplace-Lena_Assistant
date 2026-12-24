@@ -39,6 +39,28 @@ object RoomTuning {
     /** Hearing the name this often is good; louder than that, she'd better not speak. */
     const val GOOD = 0.8f
 
+    /** The quietest she speaks on a speaker elsewhere, in percent. */
+    const val QUIETEST = 5
+
+    /** Early in the morning and late at night she speaks at this much of her volume ([Loudness]). */
+    private const val QUIET = 0.6
+
+    /** What her [volume] by day becomes then. */
+    fun quiet(volume: Int): Int = (volume * QUIET).roundToInt()
+
+    /**
+     * The volumes to try, around the one she speaks at [now], within [limits]. Someone may have turned a speaker
+     * [elsewhere] down so she'd hear them, so from a low volume it looks further up.
+     */
+    fun volumes(now: Int, limits: IntRange, elsewhere: Boolean): List<Int> {
+        val steps = if (elsewhere && now <= LOW) -1..2 else -2..1
+        val here = if (elsewhere) (now + 2) / 5 * 5 else (now + 5) / 10 * 10
+        return steps.map { here + 10 * it }.filter { it in limits }.ifEmpty { listOf(now.coerceIn(limits)) }
+    }
+
+    /** A speaker at this volume has been turned down. */
+    private const val LOW = 30
+
     /** One of her sentences as the microphone heard it, with what was playing. */
     class Take(
         /** The device's volume, 0 to 100. */
@@ -53,12 +75,22 @@ object RoomTuning {
         val sounding: LongArray,
         /** When each piece of the microphone had come in, on a clock in nanoseconds. */
         val came: LongArray = LongArray(0),
+        /**
+         * On a speaker elsewhere, which starts when it gets round to it: how many samples less than [sounding] it may be
+         * at ([OwnVoice.remove]); 0 for this device's own.
+         */
+        val behind: Int = 0,
+        /** The first sample of the microphone she's in there; what came before doesn't tell anything about hearing over her. */
+        val begins: Int = 0,
     )
 
     /** Something that listens for her name, as [WakeEngine] does; a new one for every try. */
     interface NameEar : AutoCloseable {
         /** One piece of sound: how close it came to her name (1 is the limit), and whether it was. */
         fun hear(chunk: ShortArray): Pair<Float, Boolean>
+
+        /** What comes next was heard before ([OwnVoice.again]). */
+        fun again() = Unit
     }
 
     /** What she'll go by from now on here. */
@@ -140,7 +172,7 @@ object RoomTuning {
             for (other in takes) if (other !== take && other.volume == take.volume) repeat(2) { replay(other, filter, null) { _, _ -> } }
             val known = filter.learned()
             for (turn in 0..TURNS) { // the last one is without a name: she mustn't set it off herself
-                val start = generateSequence(FIRST + LATER * turn) { it + APART }.map { (it * RATE).toInt() }
+                val start = generateSequence(FIRST + LATER * turn) { it + APART }.map { take.begins + (it * RATE).toInt() }
                 val placed = if (turn == TURNS) emptyList() else start.withIndex().map { (i, at) -> at to names[(i + turn + n) % names.size] }
                     .takeWhile { (at, name) -> at + name.size + GRACE * RATE <= take.mic.size }.toList()
                 val ears = listOf(false, true).map { if (it && !easierThereIs) null else ear(it) }
@@ -148,12 +180,18 @@ object RoomTuning {
                 val fired = Array(2) { mutableListOf<Int>() }
                 val nearest = FloatArray(2)
                 var at = 0
-                replay(take, EchoFilter(WAYS[way]).also { it.goOnFrom(known) }, over(placed, take.mic.size)) { chunk, _ ->
+                replay(take, EchoFilter(WAYS[way]).also { it.goOnFrom(known) }, over(placed, take.mic.size)) { chunk, own ->
                     at += CHUNK
                     ears.forEachIndexed { i, e ->
-                        val (score, heard) = e?.hear(chunk) ?: return@forEachIndexed
-                        nearest[i] = maxOf(nearest[i], score)
-                        if (heard) fired[i] += at
+                        if (e == null) return@forEachIndexed
+                        fun hear(piece: ShortArray, until: Int) {
+                            val (score, heard) = e.hear(piece)
+                            nearest[i] = maxOf(nearest[i], score)
+                            if (heard) fired[i] += until
+                        }
+                        if (own.again.isNotEmpty()) e.again()
+                        own.again.forEachIndexed { n, piece -> hear(piece, at - (own.again.size - n) * CHUNK) }
+                        hear(chunk, at)
                     }
                 }
                 ears.forEach { it?.close() }
@@ -185,7 +223,7 @@ object RoomTuning {
     /** Runs a [take], with [over] on top, through [filter] as if it were happening now; [out] gets each piece without her. */
     internal fun replay(take: Take, filter: EchoFilter, over: FloatArray?, out: (ShortArray, OwnVoice) -> Unit) {
         val own = OwnVoice(filter)
-        val played = Played()
+        val played = Played(all = take.behind > 0)
         val chunk = ShortArray(CHUNK)
         var handed = 0
         for (c in take.handed.indices) {
@@ -196,7 +234,7 @@ object RoomTuning {
             val upTo = minOf(take.handed[c], take.her.size.toLong()).toInt()
             if (upTo > handed) played.add(take.her.copyOfRange(handed, upTo))
             handed = maxOf(handed, upTo)
-            own.remove(chunk, if (handed > 0) played else null, take.sounding[c].takeIf { it >= 0 })
+            own.remove(chunk, if (handed > 0) played else null, take.sounding[c].takeIf { it >= 0 }, take.behind)
             out(chunk, own)
         }
     }

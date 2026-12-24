@@ -445,7 +445,7 @@ class AskActivity : ComponentActivity() {
         return when {
             Prefs.speaking(this) == Speaking.OFF -> null
             ha == null -> PhoneMouth(this)
-            Room.speaksThroughSpeaker(this) -> HaSpeakerMouth(ha, Room.voiceSpeaker(this), Room.voice(this))
+            Room.speaksThroughSpeaker(this) -> Room.voiceSpeaker(this).let { HaSpeakerMouth(ha, it, Room.voice(this)) { KnownRoom.volumeNow(this, it) } }
             else -> HaMouth(ha, Room.voice(this))
         }
     }

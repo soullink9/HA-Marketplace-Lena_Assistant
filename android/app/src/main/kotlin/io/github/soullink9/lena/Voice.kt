@@ -38,7 +38,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -824,7 +826,9 @@ suspend fun <T> withEmergencyFocus(context: Context, block: suspend () -> T): T 
  * of its microphone ([SpeakerElsewhere]) and it knows when she's done. It returns once the speaker has finished, so
  * listening afterwards still works.
  */
-class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String, private val chosen: HaVoice) : Mouth {
+class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String, private val chosen: HaVoice,
+    /** How loud she speaks there right now, 0 to 100; null leaves the speaker as it is ([KnownRoom.volumeNow]). */
+    private val volume: () -> Int? = { null }) : Mouth {
     private companion object {
         /** A speaker that doesn't say it's playing has started by then, and is done this long after the sound's length. */
         const val START_MS = 12_000L
@@ -832,15 +836,24 @@ class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String,
         const val LONGEST_MS = 10 * 60_000L
         const val LOOK_MS = 500L
 
+        const val WAV_HEADER = 44
+        const val WAV_RATE = 24 // where in it the rate is
+
         /** What's asked of a speaker is seen through, also when the sheet has closed: a muted one has to be heard again. */
         val calls = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /** Speakers muted until the announcement she was stopped in is over; the next one there waits for that. */
         val muted = ConcurrentHashMap<String, Job>()
+
+        /** Speakers getting their own volume back; the next one there waits for that too. */
+        val goingBack = ConcurrentHashMap<String, Job>()
     }
 
     /** What the speaker was asked to say: how it was doing then ([SpeakerNow]), and the request, which may last as long as she speaks. */
     private class Asked(val now: SpeakerNow, val request: Deferred<Unit>)
+
+    /** The volume the speaker had [before], and the one she speaks at. */
+    private class Lent(val before: Int, val hers: Int)
 
     override var withFeeling = false
     override var manner: Manner? = null
@@ -850,76 +863,221 @@ class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String,
     @Volatile
     private var asked: Asked? = null
 
-    override suspend fun say(text: String) = coroutineScope {
-        val plain = VoiceSounds.without(text)
-        if (plain.isBlank()) return@coroutineScope
+    @Volatile
+    private var lent: Lent? = null
+
+    /** A piece of what she says: its words, and where in the sound it starts, in milliseconds. */
+    private class Part(val words: String, val at: Long)
+
+    override suspend fun say(text: String) {
+        val all = Channel<String>(Channel.UNLIMITED)
+        pieces(text).forEach { all.trySend(it) }
+        all.close()
+        sayAsWritten(all)
+    }
+
+    /**
+     * Says a reply that's still being written: from its first sentence on where the speaker can ([SpeakerNow.early]),
+     * else all of it at once.
+     */
+    override suspend fun sayAsWritten(pieces: ReceiveChannel<String>) {
+        var done = false
+        try {
+            sayAt(pieces)
+            done = true
+        } finally {
+            giveBack(cutOff = !done)
+        }
+    }
+
+    /** Sets the speaker to the volume she speaks at, unless it can announce her at that by itself. */
+    private suspend fun borrow(now: SpeakerNow) {
+        val hers = volume() ?: return
+        val before = now.volume ?: return
+        if (!now.stops || hers == before) return
+        lent = Lent(before, hers)
+        attempt("set the volume of") { ha.setSpeakerVolume(speaker, hers) }
+    }
+
+    /** Puts the speaker's own volume back, once it's silent when she was [cutOff]; if someone changed it meanwhile, theirs stays. */
+    private fun giveBack(cutOff: Boolean = false) {
+        val (before, hers) = lent?.let { it.before to it.hers } ?: return
+        lent = null
+        goingBack[speaker] = calls.launch {
+            if (cutOff) delay(LOOK_MS)
+            attempt("put back the volume of") {
+                if (ha.speakerVolume(speaker).let { it == null || it == hers || it == before }) ha.setSpeakerVolume(speaker, before)
+            }
+        }
+    }
+
+    private suspend fun sayAt(pieces: ReceiveChannel<String>) = coroutineScope {
+        // Everything that doesn't need her words is asked while she's still writing the first.
+        val ready = async {
+            muted[speaker]?.join()
+            goingBack[speaker]?.join()
+            ha.speakerNow(speaker).also { borrow(it) }
+        }
         val feeling = if (withFeeling) ha.feelingVoice(chosen.engine) else null
         val voice = feeling?.let { HaVoice(it) } ?: ha.voice(chosen, onSpeaker = true)
-        muted[speaker]?.join()
-        val path = if (feeling != null) ha.speechPath(voice, text, manner?.feeling ?: NightVoice.now) else ha.speechPath(voice, plain)
-        val now = ha.speakerNow(speaker)
+        val how = if (feeling != null) manner?.feeling ?: NightVoice.now else null
+        fun spoken(piece: String) = if (feeling != null) piece else VoiceSounds.without(piece)
+        var first = ""
+        for (piece in pieces) {
+            first = piece
+            if (VoiceSounds.without(piece).isNotBlank()) break
+        }
+        if (VoiceSounds.without(first).isBlank()) {
+            ready.cancel()
+            return@coroutineScope
+        }
+        val now = ready.await()
+        val growing = if (now.early) ha.startSaying(voice, spoken(first), how) else null
+        if (growing != null) sayGrowing(growing, now, first, pieces, ::spoken) else {
+            val all = StringBuilder(first)
+            for (piece in pieces) all.append(' ').append(piece)
+            sayWhole(ha.speechPath(voice, spoken(all.toString()), how), now, VoiceSounds.without(all.toString()))
+        }
+    }
+
+    /** Has the speaker play what's [growing], which began with [first], and adds the [rest] to it as it's written. */
+    private suspend fun sayGrowing(growing: HomeAssistant.Growing, now: SpeakerNow, first: String, rest: ReceiveChannel<String>,
+        spoken: (String) -> String) = coroutineScope {
+        val parts = mutableListOf(Part(VoiceSounds.without(first), 0))
+        var broke: Exception? = null
+        try {
+            val clip = ask(growing.path, now)
+            calls.launch { hear(growing.path, clip) }
+            val adding = launch {
+                try {
+                    for (piece in rest) {
+                        val words = VoiceSounds.without(piece)
+                        if (words.isNotBlank()) parts += Part(words, ha.sayAlso(growing, spoken(piece)))
+                    }
+                } catch (e: IOException) {
+                    broke = e
+                }
+                calls.launch { attempt("finish what she says on") { ha.saidAll(growing) } }
+            }
+            follow(clip, now) { parts }
+            adding.cancel()
+        } catch (c: CancellationException) {
+            calls.launch { attempt("finish what she says on") { ha.saidAll(growing) } }
+            throw c
+        }
+        broke?.let { throw it } // what's left is said another way
+    }
+
+    /** Has the speaker say what's at [path], all of it ([plain], without her sounds). */
+    private suspend fun sayWhole(path: String, now: SpeakerNow, plain: String) = coroutineScope {
+        val clip = ask(path, now)
+        val sound = launch { fetch(path, clip) }
+        val words = pieces(plain)
+        val letters = words.sumOf(String::length)
+        follow(clip, now) {
+            // Where each piece starts is told by its share of the letters.
+            var before = 0
+            if (clip.whole) words.map { piece -> Part(piece, clip.lengthMs * before / letters).also { before += piece.length } }
+            else if (clip.missing) listOf(Part(plain, 0)) else emptyList()
+        }
+        sound.cancel()
+    }
+
+    /** Asks the speaker to play what's at [path]. What this display knows of that sound goes into the clip. */
+    private fun ask(path: String, now: SpeakerNow): SpeakerElsewhere.Clip {
+        val clip = SpeakerElsewhere.Clip(SystemClock::elapsedRealtime)
+        asked = Asked(now, calls.async { ha.play(speaker, path, now.announce, if (now.stops) null else volume()) })
+        elsewhere.playing = clip
+        return clip
+    }
+
+    /** Waits until the speaker has said the [clip], and tells each of its [parts] as it gets there ([onPiece]). */
+    private suspend fun follow(clip: SpeakerElsewhere.Clip, now: SpeakerNow, parts: () -> List<Part>) {
         val begin = SystemClock.elapsedRealtime()
-        val request = calls.async { ha.play(speaker, path, now.announce) }
-        asked = Asked(now, request)
-        elsewhere.playing = null
-        val sound = async { clip(path, begin) }
-        val parts = pieces(plain)
-        // Where in the sound each piece starts, by its share of the letters.
-        val starts = parts.runningFold(0) { sum, part -> sum + part.length }.map { it.toFloat() / parts.sumOf(String::length) }
+        val request = asked?.request ?: return
         var told = 0
-        fun tell(until: Int) {
-            for (i in told until minOf(until, parts.size)) onPiece?.invoke(parts[i])
-            told = maxOf(told, minOf(until, parts.size))
+        fun tell(until: Long) = parts().let { all ->
+            while (told < all.size && all[told].at <= until) {
+                onPiece?.invoke(all[told].words)
+                told++
+            }
         }
         var started = false
         var looked = 0L
         while (true) {
             val gone = SystemClock.elapsedRealtime() - begin
-            val clip = if (sound.isCompleted) sound.await() else null
             // The speaker couldn't, and why. Once she's speaking there, a request that breaks off doesn't matter.
-            if (request.isCompleted && !started && clip?.reached() == null) request.await()
-            if (sound.isCompleted && clip == null && told == 0) {
-                onPiece?.invoke(plain)
-                told = parts.size
-            }
-            if (clip != null && now.busy && gone > LATE_MS) clip.started()
-            clip?.reached()?.let { at -> tell(starts.count { it <= at }) }
-            if (clip?.over() == true) break
-            val length = clip?.lengthMs ?: 0
+            if (request.isCompleted && !started && clip.reached() == null) request.await()
+            if (clip.missing) tell(Long.MAX_VALUE)
+            if (clip.whole && now.busy && gone > LATE_MS) clip.started()
+            clip.reached()?.let { tell(it) }
+            if (clip.over()) break
             if (!now.stops && request.isCompleted) break // it lasts as long as she speaks
-            if (now.busy && (clip != null || !now.stops)) {
+            if (now.busy && (clip.whole || !now.stops)) {
                 // It was playing already, so what Home Assistant says about it doesn't tell.
-                if (now.stops && gone > length + LATE_MS) break
+                if (now.stops && gone > clip.lengthMs + LATE_MS) break
             } else if ((now.announce || request.isCompleted) && gone - looked >= LOOK_MS) {
                 looked = gone
                 val state = runCatching { ha.state(speaker) }.getOrNull() ?: break
                 if (state == "playing" || state == "buffering") {
                     started = true
-                    clip?.started()
-                } else if (started || gone > maxOf(START_MS, length + LATE_MS)) break
+                    clip.started()
+                } else if (started || gone > maxOf(START_MS, clip.lengthMs + LATE_MS)) break
             }
             if (gone > LONGEST_MS) break
             delay(100)
         }
-        tell(parts.size)
+        tell(Long.MAX_VALUE)
+        clip.tookMs()?.let { Logs.i("Voice", "The speaker began $it ms after it was asked") }
         asked = null
         elsewhere.playing = null
-        sound.cancel()
     }
 
-    /** The sound at [path], which the speaker was asked to play at [begin]; null when this display can't have it. */
-    private suspend fun clip(path: String, begin: Long): SpeakerElsewhere.Clip? = try {
+    /** Gets the sound at [path] for the [clip], all at once. */
+    private suspend fun fetch(path: String, clip: SpeakerElsewhere.Clip) = known(clip) {
         val sound = ha.bytes(path)
         withContext(Dispatchers.Default) {
             val voice = VoiceSound.of(sound)
-            val heard = To16k(voice.rate).next(FloatArray(voice.samples.size) { voice.samples[it].toFloat() })
-            SpeakerElsewhere.Clip(heard, SystemClock::elapsedRealtime, begin).also { elsewhere.playing = it }
+            clip.add(To16k(voice.rate).next(FloatArray(voice.samples.size) { voice.samples[it].toFloat() }))
         }
+    }
+
+    /** The same while it's still growing: plain samples after a WAV's header, the way the integration makes it. */
+    private suspend fun hear(path: String, clip: SpeakerElsewhere.Clip) = known(clip) {
+        withContext(Dispatchers.IO) {
+            val stream = ha.openStream(path)
+            try {
+                DataInputStream(BufferedInputStream(stream.inputStream)).use { sound ->
+                    val header = ByteArray(WAV_HEADER).also(sound::readFully)
+                    val at16k = To16k(ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).getInt(WAV_RATE))
+                    val bytes = ByteArray(1 shl 12)
+                    var kept = 0 // half a sample from the time before
+                    while (true) {
+                        val n = sound.read(bytes, kept, bytes.size - kept)
+                        if (n < 0) break
+                        val samples = ByteBuffer.wrap(bytes, 0, kept + n).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                        val count = samples.remaining()
+                        clip.add(at16k.next(FloatArray(count) { samples.get(it).toFloat() }))
+                        kept = (kept + n) % 2
+                        if (kept == 1) bytes[0] = bytes[2 * count]
+                    }
+                }
+            } finally {
+                stream.disconnect()
+            }
+        }
+    }
+
+    /** Has [get] fill the [clip]; without it she's still heard, only not taken out of the microphone here. */
+    private suspend fun known(clip: SpeakerElsewhere.Clip, get: suspend () -> Unit) = try {
+        get()
+        clip.ends()
     } catch (c: CancellationException) {
         throw c
     } catch (e: Exception) { // no answer, or a sound Android can't read
         Logs.w("Voice", "Couldn't get what the speaker plays, so it's harder to hear you over her", e)
-        null
+        clip.ends(failed = true)
+        elsewhere.playing = null
     }
 
     /**

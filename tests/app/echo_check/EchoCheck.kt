@@ -171,17 +171,23 @@ fun main() {
     val across = SpeakerElsewhere.of("media_player.kitchen")
     check(across === SpeakerElsewhere.of("media_player.kitchen") && across !== SpeakerElsewhere.of("media_player.den"), "each speaker is known by its own way to the microphone")
     var clock = 0L
-    val clip = SpeakerElsewhere.Clip(her, { clock })
+    val clip = SpeakerElsewhere.Clip({ clock })
     val starts = 2 * RATE + 700 // after being asked
     val until = 12 * RATE // it's told to stop, and does
     val there = FloatArray(starts + echo.size) { at -> (if (at in starts until until) echo[at - starts] else 0f) + noise[at % noise.size] }
     val speaking = FloatArray(there.size) { at -> if (at >= until + RATE / 2) other[at - until + 7 * RATE] * 0.3f else 0f }
-    val away = OwnVoice(across.filter)
+    val away = OwnVoice(filter)
     val without = FloatArray(there.size)
     var place = -1L
     for (c in 0 until there.size / OwnVoice.CHUNK) {
         val start = c * OwnVoice.CHUNK
         clock = (start + OwnVoice.CHUNK) / 16L
+        // She's still writing: the sound comes a bit at a time, a second or more ahead.
+        if (!clip.whole) {
+            val from = clip.played.total.toInt()
+            clip.add(her.copyOfRange(from, minOf(from + 2 * OwnVoice.CHUNK, her.size)))
+            if (clip.played.total == her.size.toLong()) clip.ends()
+        }
         val chunk = ShortArray(OwnVoice.CHUNK) { (there[start + it] + speaking[start + it]).toInt().coerceIn(-32_768, 32_767).toShort() }
         away.remove(chunk, clip.played, clip.sounding(), SpeakerElsewhere.BEHIND)
         away.hearing?.let { clip.heard(it); if (place < 0) place = start + OwnVoice.CHUNK - it }
@@ -197,15 +203,23 @@ fun main() {
     clock = (starts + her.size) / 16L + 400
     check(clip.over(), "and it's known when she would have been done")
 
-    val timed = SpeakerElsewhere.Clip(FloatArray(10 * RATE), { clock })
+    check(abs(clip.tookMs()!! - starts / 16) < 10, "and how long the speaker took to begin")
+
+    val timed = SpeakerElsewhere.Clip({ clock })
+    timed.add(FloatArray(10 * RATE))
     check(timed.reached() == null, "a speaker that hasn't started hasn't said anything")
     timed.started()
     clock += 5_000
-    check(timed.reached() == 0.5f && !timed.over(), "without a microphone, Home Assistant's word says how far she is")
+    check(timed.reached() == 5_000L && !timed.over(), "without a microphone, Home Assistant's word says how far she is")
+    timed.heard(5_000 * 16)
+    clock += 6_000
+    check(!timed.over(), "she isn't done while there may be more to come")
+    timed.ends()
+    check(timed.over(), "but she is once that was all")
 
     check(SpeakerNow("idle", "", music = false, together = 0, muted = false).let { it.announce && it.stops }, "a speaker gets an announcement, and is told to stop")
-    check(SpeakerNow("idle", "", music = true, together = 1, muted = false).let { !it.announce && it.stops }, "a silent one from Music Assistant plays her like any sound, so it can be stopped")
-    check(listOf("playing", "paused", "buffering").all { SpeakerNow(it, "library://track/7", music = true, together = 0, muted = false).run { announce && !stops } }, "music there comes back after an announcement, which can only be muted")
+    check(SpeakerNow("idle", "", music = true, together = 1, muted = false).let { !it.announce && it.stops && it.early }, "a silent one from Music Assistant plays her like any sound, so it can be stopped")
+    check(listOf("playing", "paused", "buffering").all { SpeakerNow(it, "library://track/7", music = true, together = 0, muted = false).run { announce && !stops && !this.early } }, "music there comes back after an announcement, which can only be muted")
     val said = "builtin://sound_effect/http://homeassistant.local:8123/api/tts_proxy/abc.mp3"
     check(SpeakerNow("playing", said, music = true, together = 0, muted = false).stops, "but not what she said there a moment ago")
     check(SpeakerNow("idle", "", music = true, together = 3, muted = false).let { it.announce && !it.stops }, "and she doesn't speak in every room it's joined to")

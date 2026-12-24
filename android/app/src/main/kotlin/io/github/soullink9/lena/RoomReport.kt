@@ -28,6 +28,7 @@ object RoomReport {
     private const val MOVES = 2
     private const val FLAT = 0.005f
     private const val LITTLE_OUT = 20
+    private const val COVERED = -10
 
     /** What was measured at one volume. */
     data class Measured(
@@ -46,11 +47,12 @@ object RoomReport {
         val found: Int,
         val looks: Int,
         val moves: Int,
-        /** How far Android was off about that, in milliseconds. */
+        /** How far Android was off about that, in milliseconds; on a speaker [elsewhere], how long it took to begin. */
         val off: Int,
+        val elsewhere: Boolean = false,
     ) {
         override fun toString() = "$volume%: $louder dB louder than you, $out dB taken out, peak $peak% (${"%.2f".format(java.util.Locale.ROOT, flat * 100)}% flat), " +
-            "$lost ms lost, place found $found of $looks, moved $moves, off $off ms"
+            "$lost ms lost, place found $found of $looks, moved $moves, " + if (elsewhere) "began after $off ms" else "off $off ms"
     }
 
     /** The most likely reason she's not heard over, for [Measured] at the volume she has. */
@@ -60,7 +62,8 @@ object RoomReport {
         at.found * 2 < at.looks && at.lost < LOST_MS -> Reason.NOT_FOUND
         at.lost >= LOST_MS || at.moves >= MOVES -> Reason.LOSES_SOUND
         at.flat >= FLAT -> Reason.OVERLOADED
-        at.out < LITTLE_OUT -> Reason.DISTORTED
+        // When she's quiet there, there isn't much to take out in the first place.
+        at.out < LITTLE_OUT && at.louder - at.out > COVERED -> Reason.DISTORTED
         else -> Reason.JUST_LOUD
     }
 
@@ -71,7 +74,7 @@ object RoomReport {
             val filter = EchoFilter()
             for (take in here) RoomTuning.replay(take, filter, null) { _, _ -> }
             val out = here.map { takenOut(it, filter) }.average()
-            val places = here.map(::places)
+            val places = here.map { if (it.behind > 0) placesElsewhere(it) else places(it) }
             val loudest = here.maxOf { take -> take.mic.maxOf { abs(it.toInt()) } }.coerceAtLeast(1)
             Measured(
                 volume,
@@ -84,6 +87,7 @@ object RoomReport {
                 looks = places.sumOf { it.size },
                 moves = places.sumOf { p -> p.filterNotNull().zipWithNext().count { (a, b) -> abs(a - b) > MOVED } },
                 off = places.flatMap { it.filterNotNull() }.sorted().let { if (it.isEmpty()) 0 else (it[it.size / 2] / 16).toInt() },
+                elsewhere = here.any { it.behind > 0 },
             )
         }
     }
@@ -101,8 +105,9 @@ object RoomReport {
         var before = 1.0
         var after = 1.0
         var piece = 0
-        RoomTuning.replay(take, filter, null) { chunk, _ ->
-            if (piece >= SETTLED && take.handed[piece] > take.handed[piece - 1]) {
+        RoomTuning.replay(take, filter, null) { chunk, own ->
+            val hers = if (take.behind > 0) own.hearing?.let { it < take.her.size } == true else piece > 0 && take.handed[piece] > take.handed[piece - 1]
+            if (piece >= SETTLED + take.begins / CHUNK && hers) {
                 for (i in chunk.indices) {
                     val s = take.mic[piece * CHUNK + i].toDouble()
                     before += s * s
@@ -134,6 +139,23 @@ object RoomReport {
             if (c < SETTLED || c % LOOK != 0) continue
             val about = said ?: take.sounding[c].takeIf { it >= 0 }?.minus((c + 1L) * CHUNK)?.also { said = it } ?: continue
             all += delay.find(played, about)?.minus(about)
+        }
+        return all
+    }
+
+    /** The same for a speaker elsewhere, next to when it was asked: there she's looked for all over ([OwnVoice.hearing]). */
+    private fun placesElsewhere(take: RoomTuning.Take): List<Long?> {
+        val all = mutableListOf<Long?>()
+        var piece = 0
+        val from = SETTLED + take.begins / CHUNK
+        // Only once: the clock is read a little sooner or later with every piece, and that isn't sound that moved.
+        val first = take.sounding.indexOfFirst { it >= 0 }
+        if (first < 0) return all
+        val asked = take.sounding[first] - (first + 1L) * CHUNK
+        RoomTuning.replay(take, EchoFilter(), null) { _, own ->
+            if (piece >= from && piece % LOOK == 0 && piece * CHUNK < take.begins + take.her.size)
+                all += own.hearing?.let { asked + (piece + 1L) * CHUNK - it }
+            piece++
         }
         return all
     }

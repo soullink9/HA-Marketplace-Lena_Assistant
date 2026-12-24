@@ -267,9 +267,10 @@ object DisplaySync {
         val ha = HomeAssistant.from(c)
         if (Room.speaksThroughSpeaker(c) && ha != null) {
             val speaker = Room.voiceSpeaker(c)
-            val now = ha.speakerVolume(speaker) ?: 50
+            val hers = KnownRoom.tuning(c, speaker)?.volume // her own there, not the music's
+            val now = hers ?: ha.speakerVolume(speaker) ?: 50
             val level = if (command.has("level")) command.optInt("level") else now + if (change == "louder") 15 else -15
-            ha.setSpeakerVolume(speaker, level)
+            if (hers != null) KnownRoom.speakAt(c, speaker, level) else ha.setSpeakerVolume(speaker, level)
             return
         }
         when {

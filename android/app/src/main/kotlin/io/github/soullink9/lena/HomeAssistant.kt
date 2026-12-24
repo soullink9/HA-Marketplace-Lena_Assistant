@@ -26,6 +26,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.math.roundToInt
 
 // HaAuthException, HaForbiddenException and HaHttpException are in Retry.kt, with the rules for trying again.
 
@@ -412,13 +413,14 @@ class HomeAssistant(
 
     /**
      * Has a media player play what Home Assistant's text-to-speech made at [path] ([speechPath]): as an announcement
-     * ([announce]), or like any other sound. Returns once Home Assistant is done with it, which for some speakers is
+     * ([announce], which Music Assistant can make at a [volume] of its own), or like any other sound. Returns once Home Assistant is done with it, which for some speakers is
      * when it has started and for others when it's over.
      */
-    suspend fun play(speaker: String, path: String, announce: Boolean) {
+    suspend fun play(speaker: String, path: String, announce: Boolean, volume: Int? = null) {
         val body = JSONObject().put("entity_id", speaker).put("media_content_type", "music")
             .put("media_content_id", "media-source://tts/-stream-/" + path.substringAfterLast('/'))
         if (announce) body.put("announce", true) else body.put("enqueue", "replace")
+        if (volume != null) body.put("extra", JSONObject().put("announce_volume", volume))
         call("POST", "/api/services/media_player/play_media", body, readTimeoutMs = 10 * 60_000)
     }
 
@@ -427,7 +429,8 @@ class HomeAssistant(
         val now = stateWithAttributes(speaker) ?: throw IOException("Home Assistant doesn't have $speaker any more")
         val about = now.optJSONObject("attributes") ?: JSONObject()
         return SpeakerNow(now.optString("state"), about.optString("media_content_id"), music = about.has("mass_player_type"),
-            together = about.optJSONArray("group_members")?.length() ?: 0, muted = about.optBoolean("is_volume_muted"))
+            together = about.optJSONArray("group_members")?.length() ?: 0, muted = about.optBoolean("is_volume_muted"),
+            volume = volumeOf(about))
     }
 
     /**
@@ -445,6 +448,29 @@ class HomeAssistant(
             .manner(voice, feeling), readTimeoutMs = 60_000))
         return r.optString("path").takeIf { it.startsWith("/") }
             ?: throw IOException("Home Assistant's text-to-speech didn't give an address")
+    }
+
+    /**
+     * Her answer for a speaker, while she's still writing it (POST /api/lena/say): [piece] is its first sentence.
+     * Null when this Home Assistant's Lena integration doesn't know that yet.
+     */
+    suspend fun startSaying(voice: HaVoice, piece: String, feeling: String?): Growing? = try {
+        val r = JSONObject(call("POST", "/api/lena/say", JSONObject().put("engine", voice.engine).put("piece", piece).manner(voice, feeling), readTimeoutMs = 60_000))
+        Growing(r.getString("id"), r.getString("path"))
+    } catch (e: HaHttpException) {
+        if (e.code == 404) null else throw e
+    }
+
+    /** An answer she's saying while she writes: its [id], and where its sound is. */
+    class Growing(val id: String, val path: String)
+
+    /** Adds a sentence ([piece]) to it, and says where in the sound it starts, in milliseconds, once that's known. */
+    suspend fun sayAlso(growing: Growing, piece: String): Long =
+        JSONObject(call("POST", "/api/lena/say", JSONObject().put("id", growing.id).put("piece", piece), readTimeoutMs = 5 * 60_000)).getLong("at")
+
+    /** That was all of it. */
+    suspend fun saidAll(growing: Growing) {
+        call("POST", "/api/lena/say", JSONObject().put("id", growing.id).put("end", true))
     }
 
     /** Adds the language and options of a [voice], and how to say it. */
@@ -484,8 +510,10 @@ class HomeAssistant(
 
     /** A media player's volume (0 to 100), or null if it doesn't say. */
     suspend fun speakerVolume(speaker: String): Int? =
-        stateWithAttributes(speaker)?.optJSONObject("attributes")?.takeIf { it.has("volume_level") }
-            ?.let { (it.optDouble("volume_level") * 100).toInt() }
+        stateWithAttributes(speaker)?.optJSONObject("attributes")?.let(::volumeOf)
+
+    private fun volumeOf(attributes: JSONObject): Int? =
+        attributes.optDouble("volume_level").takeIf { it.isFinite() }?.let { (it * 100).roundToInt() }
 
     /**
      * Home Assistant's text-to-speech voices (tts entities), by name. Her voice with feeling isn't
