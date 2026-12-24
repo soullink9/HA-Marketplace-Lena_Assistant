@@ -4,7 +4,7 @@ A kitchen can have two tablets, or a tablet and a TV. What's for the room rather
 first, an announcement, an alarm or a reminder for "the kitchen") would come out of both, a few seconds apart, so one of
 them takes it: a tablet before a TV, then the one someone touched or talked to last. A display that's off, or isn't
 showing Lena, is passed over, and one that turns out not to take what it was sent within a few seconds has it passed on
-to the next. What she has said on one of them counts as said in the room (briefing.py).
+to the next. After she has spoken first on one of them, the others keep quiet for half an hour too (briefing.py).
 
 What someone asks a display itself (a timer, an alarm for no room in particular) stays on that display, and an
 emergency is said on every one of them.

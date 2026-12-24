@@ -406,9 +406,9 @@ Hold up a school flyer, an invitation or an appointment card and say "can you ta
 
 A wall display asks `POST /api/lena/display/briefing` when someone comes in, where [she may speak first](#when-someone-walks-in). The answer is usually nothing. In order, it may be:
 
-1. a worry she hasn't mentioned there yet (always on);
+1. a worry she hasn't mentioned yet (always on);
 2. **Welcome home**, for whoever arrived in the last half hour;
-3. the morning briefing, once a day per display (from her morning time until noon; always on);
+3. the morning briefing, once a day (from her morning time until noon; always on);
 4. **Before you head out**, on a display by the door (Configure → Your home → **By the door**), when rain or snow is forecast today;
 5. **Asking how something went**: a memory whose follow-up day has come ("How did the interview go?"), only when the person who told her is the only one home, once. With **Listen for the answer after she asks** the display then listens;
 6. **A routine that's late**: "The coffee machine hasn't gone on yet; it usually does around 7:05."
@@ -429,6 +429,8 @@ She also tells you: a [promise](#promises) she kept while nobody could be told, 
 Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
 
 The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
+
+**Once, not in every room.** What she has said on one display she doesn't say again on the next one you walk past. A motion sensor can't tell who came in, so when several people are home, a worry, the morning briefing and the heads-up by the door count as heard by all of them. Someone who was out when she said it hears it too, once they're home alone: that's when she can tell it's them. It takes a person in Home Assistant for each of you, with a phone that says who's home; without that, it's once for the home.
 
 **Written ahead, said at once.** A model can take most of a minute to write a line (longer when it thinks first), so she writes what she'd say first on each display in the background, before anyone comes in: every 5 minutes, and straight away when a worry starts, someone gets home or her morning begins. When someone comes in she says it at once. A line is said only while it's still about the same thing; the morning briefing and a late routine are written again after half an hour, the heads-up by the door after an hour, so the weather and the time in them stay right. Only displays that asked in the last week get lines written ahead (each asks the first time someone comes in), and nothing is written ahead when nothing writes in her words. Displays that would say the same thing share one line: a welcome home, the morning briefing and a birthday or holiday greeting name the room, so they're written once per room; anything else is written once for every display. And when someone starts talking to her (a display starts listening, or her agent gets a turn from anywhere), a line still being written is stopped and nothing new is written for half a minute after the last turn, so her model answers them first; what was stopped is written again after that.
 

@@ -80,7 +80,7 @@ async def test_heading_out(hass: HomeAssistant, hass_client, freezer) -> None:
     day = ordinary_day(hass)
     freezer.move_to(day + timedelta(hours=7))
     _written(core, None)
-    core.briefings._said[device.id] = {"morning": day.date().isoformat()}
+    core.briefings._tell("morning", day.date().isoformat())
     assert await _say(core, device) == "Take an umbrella: it's rainy today."
     freezer.move_to(day + timedelta(hours=8))
     assert await _say(core, device) == ""  # once a day

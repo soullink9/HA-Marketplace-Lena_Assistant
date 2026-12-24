@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-Her memory is managed in Home Assistant only
+The morning message comes once, not in every room, and her memory is managed in Home Assistant only
 
+- **Once, not in every room.** The morning briefing was counted for each room, so with v2026.12.24, where every room with a sensor can have her speak first, you heard the same one again wherever you went. Now she says it in the first room you walk into and that's it for the day. The same goes for a worry and for the umbrella reminder by the door. Someone who was out when she said it still hears it when they're home alone, which is when she can tell it's them ([Speaking first](docs/home-assistant/Integration.md#speaking-first)).
 - **Her memory is in Home Assistant.** **What she remembers** and **Optimize memory** are gone from the app. The **Lena Memory** list under **To-do lists** does the same and more: add, change, delete, reorder, tick off, and set the day she comes back to something. **Lena: Tidy memory** and **Lena: Undo memory tidy** are under **Developer tools → Actions**. Telling her to remember or forget something works as before ([Memory](docs/home-assistant/Memory.md)).
 
 ### What to update
 
-- Lena HA Integration: No update needed (oldest working v2026.12.24)
+- Lena HA Integration: Need to update
 - Lena Android App: Need to update
 - Lena Voice Server: No update needed (oldest working v2026.12.24)
 

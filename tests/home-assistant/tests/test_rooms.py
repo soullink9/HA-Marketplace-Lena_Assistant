@@ -209,6 +209,56 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     assert await walks_in() == {}
 
 
+async def test_once_for_the_home(hass: HomeAssistant, hass_client, freezer) -> None:
+    """The briefing and a worry are said in the first room someone walks into, and not again in the next one. Someone who
+    was out then, and is home alone now, still hears them.
+    """
+    there = await _kitchen(hass, hass_client, display_speak_first="every")
+    core = there.core
+    day = ordinary_day(hass)
+
+    async def home(**people: bool) -> None:
+        for name, is_home in people.items():
+            hass.states.async_set(f"person.{name}", "home" if is_home else "not_home", {"friendly_name": name.title()})
+        await hass.async_block_till_done()
+        core.welcomes.clear()
+
+    async def walks_into(name: str, room: str, worried: bool = True, **time: float) -> str:
+        freezer.move_to(day + timedelta(**time))
+        core.hub.reported[there.devices[name].id].seen = dt_util.utcnow().timestamp()
+        motion = sensor(hass, f"{room.lower()}_motion", room)
+        for state in ("off", "on"):
+            hass.states.async_set(motion, state, {"device_class": "motion"})
+        await hass.async_block_till_done()
+        # The same worry all along (no sensor here is behind it, so her feelings would drop it), or none.
+        core.feelings.moment, core.feelings.moment_reason = ("Worried", "the fridge is open") if worried else (None, "")
+        core.feelings.moment_since = dt_util.as_local(day + timedelta(hours=7, minutes=2)) if worried else None
+        return (await core.briefings.something_to_say(core, there.devices[name], motion, True))[0]
+
+    await home(alex=True, sam=False)
+    assert "Good morning" in await walks_into("two", "Kitchen", worried=False, hours=7)
+    assert await walks_into("hall", "Hall", worried=False, hours=7, minutes=2) == ""
+    assert "the fridge is open" in await walks_into("hall", "Hall", hours=7, minutes=3)
+    assert await walks_into("two", "Kitchen", hours=7, minutes=40) == ""
+    # Sam's home too: nobody can tell which of them walks in, so nothing is said again.
+    await home(sam=True)
+    assert await walks_into("two", "Kitchen", hours=8, minutes=20) == ""
+    # Alex has left. Sam, who was out for both, hears each once.
+    await home(alex=False)
+    assert "the fridge is open" in await walks_into("two", "Kitchen", hours=9)
+    assert "Good morning" in await walks_into("hall", "Hall", hours=9, minutes=1)
+    assert await walks_into("two", "Kitchen", hours=9, minutes=40) == ""
+    # And that doesn't start it over for Alex, also after a restart.
+    await home(alex=True, sam=False)
+    assert await walks_into("hall", "Hall", hours=10, minutes=20) == ""
+    await core.briefings._store.async_save({"displays": core.briefings._said, "home": core.briefings._told})
+    core.briefings._told = {}
+    await core.briefings.async_load()
+    assert await walks_into("hall", "Hall", hours=11) == ""
+    # The next morning is a new one.
+    assert "Good morning" in await walks_into("hall", "Hall", worried=False, days=1, hours=7)
+
+
 async def test_no_speaking_first_over_someone_talking(hass: HomeAssistant, hass_client, freezer) -> None:
     """While somebody talks to her on one display, or is in a call there, the other one stays quiet."""
     there = await _kitchen(hass, hass_client, display_speak_first="every")

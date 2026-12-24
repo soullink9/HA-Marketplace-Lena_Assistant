@@ -4,12 +4,12 @@ The display watches its room's motion and presence sensors (display_settings.py 
 /api/lena/display/briefing) whenever one says someone came in. The answer is usually nothing. It's something, in
 this order, the first that applies:
 
-- When she's worried about something at home that she hasn't mentioned on that display yet: once.
+- When she's worried about something at home that she hasn't mentioned yet: once.
 - A promise she kept while nobody could be told ("tell me when Sam gets home", promises.py): once.
 - Welcome home: someone she missed just got home; the first display that
   sees someone within half an hour says it, with a word on anything worth it that happened while they were
   out (from the house's history: someone coming or going, a door, a delivery).
-- In the morning (from her morning time in Configure until noon), once a day per display: a short
+- In the morning (from her morning time in Configure until noon), once a day: a short
   greeting and briefing (the weather, from your own weather sensors first, today's calendar, trash or
   recycling day, anything that needs attention).
 - Before you head out: in the morning, on a display by the door (Configure > Your home), when it's going
@@ -26,6 +26,10 @@ this order, the first that applies:
   already said it, and the script or scene chosen to celebrate with runs.
 - The seasons: the first frost or snow of the winter, a solstice or equinox, the clocks changing.
 - Batteries and filters running low: at most once a week, or when one is about to run out.
+
+Each of them is said once for the home, on the display that sees someone first, not again in every room they walk into.
+A motion sensor can't tell who came in, so a worry, the morning briefing and the word before heading out count as heard
+by everyone who was home. Only someone who wasn't, and is now home alone, hears it too (Briefings._heard).
 
 In time, or not at all: right before a line is said she looks again whether someone's still in the room
 (seeing.here_now). If they've gone, or it took so long to write that the motion no longer says anything, it isn't
@@ -45,7 +49,7 @@ Every one of them goes through one gate (brain.may_speak): never while someone's
 within half an hour in the same room, and, except for worries (and promises, for the day's number), not in a bedroom at
 night, not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on
 (switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. With several displays in a room, one of
-them does the talking (rooms.py), and what was said on any of them counts as said there. What's been said is kept, so a
+them does the talking (rooms.py), and the half hour counts for all of them. What's been said is kept, so a
 restart of Home Assistant doesn't bring the morning briefing back, and the last few are on the Lena Spoke first sensor
 with why.
 
@@ -64,6 +68,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
+from homeassistant.const import STATE_HOME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.event import async_call_later
@@ -148,9 +153,11 @@ class Briefings:
         """What she has said first on each display, loaded by async_load."""
         self.hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.briefings")
-        # device id -> {"morning": date, "worry": key, "heading_out": date, "last": iso, "asked": iso,
-        #               "sensor": the one it watches}
+        # device id -> {"last": iso, "asked": iso, "sensor": the one it watches}
         self._said: dict[str, dict[str, Any]] = {}
+        # What the home has heard: "morning", "worry" or "heading_out" -> {"key": the day, or which worry,
+        #                                                                 "home": who was home then}
+        self._told: dict[str, dict[str, Any]] = {}
         self._ready: dict[str, Ready] = {}  # device id -> the line written ahead for it (shared when the same)
         self._saying: set[asyncio.Task[str]] = set()  # lines a display is waiting for: never stopped
         self._preparing: asyncio.Task[None] | None = None
@@ -159,8 +166,10 @@ class Briefings:
         self._after_talk: Callable[[], None] | None = None  # looks again once they're done
 
     async def async_load(self) -> None:
-        """Reads what she has said first on each display from its store."""
-        self._said = (await self._store.async_load() or {}).get("displays", {})
+        """Reads what she has said first, and on which display, from its store."""
+        saved = await self._store.async_load() or {}
+        self._said = saved.get("displays", {})
+        self._told = saved.get("home", {})
 
     @callback
     def async_stop(self) -> None:
@@ -220,7 +229,7 @@ class Briefings:
         return any(r.phase not in (None, "idle") and r.seen >= recent for r in reported)
 
     def _save(self) -> None:
-        self._store.async_delay_save(lambda: {"displays": self._said}, 5)
+        self._store.async_delay_save(lambda: {"displays": self._said, "home": self._told}, 5)
 
     async def something_to_say(
         self, core: LenaCore, device: dr.BaseDeviceEntry, sensor: str | None = None, listens: bool = False
@@ -325,10 +334,30 @@ class Briefings:
                 return True
         return False
 
-    def _said_here(self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str) -> set[str]:
-        """What she has said first of this [kind], on any display in the room."""
-        there = (self._said.get(d.id, {}).get(kind) for d in rooms.together(core, device))
-        return {said for said in there if said}
+    def _last_here(self, core: LenaCore, device: dr.BaseDeviceEntry) -> datetime | None:
+        """When she last spoke first in this display's room, on any display there."""
+        there = (self._said.get(d.id, {}).get("last") for d in rooms.together(core, device))
+        return dt_util.parse_datetime(max((last for last in there if last), default=""))
+
+    def _heard(self, kind: str, key: str) -> bool:
+        """Whether the home has heard this one (the day's briefing, this worry). With several people home nobody can
+        tell who came in, so it counts as heard by them all; someone who's home alone now and was out then hasn't.
+        """
+        told = self._told.get(kind)
+        if told is None or told["key"] != key:
+            return False
+        home = people_home(self.hass)
+        return len(home) != 1 or not told["home"] or home[0] in told["home"]
+
+    @callback
+    def _tell(self, kind: str, key: str) -> None:
+        """Remembers that the home heard this one, along with who was home. Said again to someone who was out, it adds
+        them, so it doesn't start over for the others.
+        """
+        told = self._told.get(kind)
+        before = told["home"] if told and told["key"] == key else []
+        self._told[kind] = {"key": key, "home": sorted({*before, *people_home(self.hass)})}
+        self._save()
 
     def _write(self, plan: Plan) -> Ready:
         """Starts writing a plan's line in the background."""
@@ -342,7 +371,7 @@ class Briefings:
         file), or None. Changes nothing until the plan is marked. [ahead] when it's for writing ahead: the
         display's half hour since it last spoke may be over by the time someone comes in, so it doesn't count.
         """
-        last = max(self._said_here(core, device, "last"), default="")
+        last = self._last_here(core, device)
         spoken = spoken_today(core, now)
         around = core.around
         today = now.date()
@@ -357,19 +386,13 @@ class Briefings:
             return brain.may_speak(
                 kind,
                 now,
-                None if ahead else dt_util.parse_datetime(last),
+                None if ahead else last,
                 spoken["count"],
                 0 if core.brings_up == brain.WORRIES_ONLY else brain.SPEAK_DAILY,
                 core.quiet(device.id) or core.around.watching(device.id),
                 busy,
                 bool(core.presence.get("do_not_disturb")),
             )
-
-        def remember(kind: str, value: str) -> Callable[[], None]:
-            def mark() -> None:
-                self._said.setdefault(device.id, {})[kind] = value
-
-            return mark
 
         f = core.feelings
         worry = (
@@ -379,13 +402,13 @@ class Briefings:
         )
         morning = core._wake_bed()[0] <= now.time() < datetime.strptime("12:00", "%H:%M").time()
         welcome = [name for name, at in core.welcomes.items() if now - at < timedelta(minutes=WELCOME_MINUTES)]
-        if worry and worry not in self._said_here(core, device, "worry") and may("worry"):
+        if worry and not self._heard("worry", worry) and may("worry"):
             reason = f.moment_reason
 
             async def worried() -> str:
                 return await core._in_her_words("Worried", reason) or f"Something needs attention: {reason}"
 
-            return Plan("worry", worry, worried, remember("worry", worry))
+            return Plan("worry", worry, worried, lambda: self._tell("worry", worry))
         if (kept := core.promises.to_tell()) and may("promise"):
             promise = kept
 
@@ -407,12 +430,12 @@ class Briefings:
                 welcomed,
                 room=device.area_id,
             )
-        if morning and day not in self._said_here(core, device, "morning") and may("morning"):
+        if morning and not self._heard("morning", day) and may("morning"):
             # The briefing greets the day when it's special.
             celebrate = bool(around.special_days()) and around.said("celebration") != day
 
             def briefed() -> None:
-                self._said.setdefault(device.id, {})["morning"] = day
+                self._tell("morning", day)
                 if celebrate:
                     around.note_said("celebration", today)
 
@@ -427,12 +450,12 @@ class Briefings:
         if (
             morning
             and everything
-            and day not in self._said_here(core, device, "heading_out")
+            and not self._heard("heading_out", day)
             and device.area_id in (core.opt(CONF_ENTRANCES) or [])
             and may("heading_out")
         ):
             # Looked at once a day, said or not: on a dry day the line is "" and nothing is said.
-            return Plan("heading_out", day, lambda: heading_out(core), remember("heading_out", day))
+            return Plan("heading_out", day, lambda: heading_out(core), lambda: self._tell("heading_out", day))
         if (unwell := core.rough_days.to_ask(now)) and may("check_in"):
             who = unwell
             return Plan(
@@ -553,6 +576,11 @@ class Briefings:
                 await asyncio.wait([ready.task])
             if not self._again:
                 return
+
+
+def people_home(hass: HomeAssistant) -> list[str]:
+    """The people who are home, by their entity in Home Assistant."""
+    return [s.entity_id for s in hass.states.async_all("person") if s.state == STATE_HOME]
 
 
 def may_start(core: LenaCore) -> bool:

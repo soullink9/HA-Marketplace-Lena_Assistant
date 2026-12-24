@@ -226,8 +226,8 @@ The display works out who it is by itself while your words are being turned into
 
 Under **She may speak first when someone walks in** on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in), choose every display whose room has a sensor. The motion and presence sensors in a display's room are found by themselves. The screen can stay on its photos meanwhile: waking it is its own switch. When someone comes in:
 
-- **In the morning** (from the time **She wakes up at**, in the integration's Configure → Your home, until noon), once a day: a short greeting and briefing, the weather from your own weather station, today's calendar, trash or recycling if it's today, anything that needs attention.
-- **When something at home needs attention** that she hasn't mentioned on that display yet: once.
+- **In the morning** (from the time **She wakes up at**, in the integration's Configure → Your home, until noon), once a day, in the first room you walk into: a short greeting and briefing, the weather from your own weather station, today's calendar, trash or recycling if it's today, anything that needs attention.
+- **When something at home needs attention** that she hasn't mentioned yet: once, not in every room.
 
 Never more than once every half hour in the same room. She writes what she'd say ahead of time, so she says it as soon as you walk in, and if you ask "what did you say?" afterwards she knows. If you've already walked on by the time she has something to say, she keeps it for the next time you come in instead of talking to an empty room.
 
