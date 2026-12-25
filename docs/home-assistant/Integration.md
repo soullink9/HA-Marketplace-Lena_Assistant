@@ -359,7 +359,7 @@ Then, when you ask her something on a wall display, she knows it's you:
 
 **Ask her whether she knows your voice.** She says how it stands: that it's switched off, that nobody has taught her theirs yet, whose voices she knows, or that she didn't recognize yours this time. Until she goes by voices, she takes whoever talks to a display to be the person its app is signed in as.
 
-**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. With **Hearing you: On this phone**, it needs Android 13 or later and doesn't work on a TV, because the device's own speech recognition keeps the sound to itself there. **Settings → Who's talking** on a display says how it went the last time someone talked to her there: whose voice it was most like, how close that was, and whether it reached the microphone very quietly.
+**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. With **Hearing you: On this phone**, it needs Android 13 or later and doesn't work on a TV, because the device's own speech recognition keeps the sound to itself there. **Settings → Who's talking** on a display says how it went the last time someone talked to her there: whose voice it was most like, how close that was, and whether it reached the microphone very quietly. Some devices' own recognition won't take the sound from Lena on newer Android either. **Settings → Who's talking** there says so after you've talked to her; choose Home Assistant under **Hearing you** then.
 
 **How often she's right.** On recordings from real rooms, a four-second question was recognized 87% of the time from across a quiet room, 72% with a TV on, and 95% close by; she gets better as she hears you more. Two words are often too little ([the figures](../development/Voices.md#how-well-it-works)).
 
@@ -395,7 +395,7 @@ She stays entirely herself, does what's asked as always, and nothing in the hous
 
 While [several of you](#talking-with-the-whole-family) are talking with her, only her voice goes along with whoever spoke last (softer, or a whisper back); her words go by what's said.
 
-**She needs a few conversations first,** about six turns with each person, to learn how they usually sound. After that their usual follows them slowly.
+**She needs a few conversations first,** about six turns with each person, to learn how they usually sound. After that their usual follows them slowly. What's called out in a [game](#games) doesn't count.
 
 **It's a guess, and often a miss.** From one short question she notices about half of what an actor puts into it, less in a real room, and in about four of a hundred calm turns she hears something that isn't there ([the figures](../development/Tone.md#how-well-it-works)). Laughing and crying she doesn't notice as such.
 
@@ -470,7 +470,7 @@ She also tells you: a [promise](#promises) she kept while nobody could be told, 
 | **The essentials** (the default) | Also the morning briefing, chores, how you are on a [bad day](#a-bad-day), her own ideas and what she did in the house. |
 | **Everything** | Also 2 and 4 to 9 above, and, with **Listen for the answer after she asks**, [a conversation](#starting-a-conversation) now and then. |
 
-Except for worries, promises and what isn't like usual (which has a limit of its own), she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
+Except for worries, promises and what isn't like usual (which has a limit of its own), she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, or has a [game](#games) on, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
 
 The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
@@ -490,10 +490,10 @@ Everything above has a reason. Now and then she also starts a conversation for n
 
 - **How often:** every one to three days, at a different time each day, from two hours after she wakes up until an hour and a half before bedtime. When nobody joins in, the next one waits 3 days, then 5, then a week. "Not now" makes it a week. "Stop starting conversations" makes it a month. To have none at all, change one of the two settings, or have her remember that you don't want her to start conversations: as long as that's in her [memory](Memory.md), she doesn't.
 - **With whom:** someone who's staying. The room's sensors have to have seen somebody for at least four minutes, and see them again right before she speaks. It has to be a display that listens for her name, so never a TV or a display whose microphone is off.
-- **Not when it's a bad time:** the limits of speaking first hold here too (6 times a day, half an hour between two in a room, no film, no call, **Do not disturb**). She also leaves you alone in a bedroom at any hour, while a phone in the house is in a call, on a [bad day](#a-bad-day), when something worries her, and for half an hour after you've talked with her.
+- **Not when it's a bad time:** the limits of speaking first hold here too (6 times a day, half an hour between two in a room, no film, no call, no [game](#games), **Do not disturb**). She also leaves you alone in a bedroom at any hour, while a phone in the house is in a call, on a [bad day](#a-bad-day), when something worries her, and for half an hour after you've talked with her.
 - **What about:** the photo on the display, the weather when there's some worth talking about, a holiday in the next few days, something she remembers, someone she'd like to know better (**Getting-to-know-you questions**), an opinion of hers, or a thought of her own. Never the same kind twice in a row, and not the same thing again for a long time. Her model puts it in her words, and may decide that something is better left alone.
 - **What she keeps to herself:** she doesn't go by who she thinks is in the room. What she remembers about someone, or was told by them, only comes up while they're the only one home, which takes a person in Home Assistant for each of you.
-- **Letting you go:** when you answer in a word or two or say goodbye, she leaves it at that. After eight answers she brings it to an end herself, so a TV that keeps answering her doesn't keep her talking.
+- **Letting you go:** when you answer in a word or two or say goodbye, she leaves it at that. After eight answers she brings it to an end herself, so a TV that keeps answering her doesn't keep her talking. [Several of you](#talking-with-the-whole-family) go on for as long as you like. Ask for a [game](#games), and that's what you're doing from then on.
 
 The `lena.start_conversation` action has her start one right away, whatever the time and these settings: to hear what it's like, or from an automation that knows a good moment. `room` or `device_id` says where. It returns what she `said`.
 
@@ -539,7 +539,7 @@ A device that can't tell a story bit by bit (a voice satellite, your watch, the 
 - **Two tries at each,** with a hint after the first. "Hint", "skip", "say that again", "what's the score?" and "stop" work in every game.
 - **Say it your way.** "The one with the long neck" can be right for a giraffe, and so can a word her speech recognition got slightly wrong. The answer itself always counts; anything else her model decides.
 - **The questions are written, not made up.** A model that makes up quiz questions gets some of the answers wrong. Hers are in `games.yaml`: about 200 questions, 36 riddles and more than 100 things to guess. One doesn't come back until the others like it have been asked.
-- **Ask her something else in between,** and she does it: "turn on the kitchen light". Then the question is still there. If you're only talking among yourselves, she waits. She waits 5 minutes for the next answer; within an hour, "let's go on with the game" picks it up.
+- **Ask her something else in between,** and she does it: "turn on the kitchen light". Then the question is still there. If you're only talking among yourselves, she waits. She waits 5 minutes for the next answer; within an hour, "let's go on with the game" picks it up. While the game's on the screen she doesn't [speak first](#speaking-first) in that room.
 - **An emergency always comes first.** "Help" on its own is a call for help in a game too. Say "hint" when you're stuck.
 
 On a display the question and the score are on the screen, and she listens again after each one ([on the display](../app/How-It-Works.md#games)). A Home Assistant Voice device works too, without a screen, when its assistant uses **Lena Talking**. With another agent, each turn goes through her model and its `play_game` tool, which takes longer.

@@ -70,6 +70,9 @@ object VoiceId {
     /** A voice whose loudest is under this is a quiet one: worth saying when she couldn't tell whose it was. */
     private const val QUIET = 150
 
+    /** Why there's no sound of this turn ([notHeard]). */
+    @Volatile private var withoutSound: String? = null
+
     /** How it went with the last question here, for Settings → Who's talking; null before the first. */
     @Volatile var lastTime: String? = null
         private set
@@ -171,6 +174,7 @@ object VoiceId {
      * sound to; null while this is off. [before] is the sound just before it that's also theirs: her name.
      */
     fun begin(c: Context, before: Collection<ShortArray> = emptyList()): Turn? {
+        withoutSound = null
         if (!isWanted(c)) return null
         return Turn(c.applicationContext).also { new ->
             before.forEach { new.heard(it) }
@@ -178,6 +182,12 @@ object VoiceId {
             // Loaded while you're still talking, so the first voiceprint isn't late.
             work.launch { runCatching { SpeakerModel.ready(c.applicationContext) } } // of() says what's wrong
         }
+    }
+
+    /** This turn is heard without her microphone, and [why]: what she has of it, at most her name, says too little. */
+    fun notHeard(why: String) {
+        turn = null
+        withoutSound = why
     }
 
     /**
@@ -189,7 +199,12 @@ object VoiceId {
     suspend fun tell(c: Context, spoken: Boolean): Boolean {
         val last = turn
         turn = null
-        if (!isWanted(c)) return false
+        val why = withoutSound
+        withoutSound = null
+        if (!isWanted(c)) {
+            if (spoken) lastTime = "she wasn't listening for whose voice it was, because Home Assistant hadn't asked for it yet"
+            return false
+        }
         if (Room.info(c).value == null) {
             if (spoken) lastTime = "the display hadn't registered with Lena in Home Assistant yet"
             return false
@@ -210,7 +225,7 @@ object VoiceId {
             null
         }
         asked = who?.person
-        if (spoken) lastTime = howItWent(print, who, last?.loudness ?: 0)
+        if (spoken) lastTime = why ?: howItWent(print, who, last?.loudness ?: 0)
         return asked != before
     }
 

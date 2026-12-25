@@ -27,6 +27,8 @@ from homeassistant.components.conversation import ChatLog, UserContent
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
+from .games import LISTENING_ON
+
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module
 
@@ -219,7 +221,11 @@ class Script:
                 name = next(names, SOMEONE)
                 if isinstance(content, str):
                     message = {**message, "content": f"{name}: {content}"}
-            elif message.get("role") == "assistant" and not message.get("tool_calls") and not (content or "").strip():
+            elif (
+                message.get("role") == "assistant"
+                and not message.get("tool_calls")
+                and (content or "").strip() in ("", LISTENING_ON)
+            ):
                 message = {**message, "content": QUIET}
             out.append(message)
         if out and out[-1].get("role") == "user" and isinstance(out[-1]["content"], str):

@@ -578,14 +578,25 @@ class Chatting:
         if (chat := self.going_on(device_id)) is None:
             return False
         chat.last = dt_util.now()
-        chat.turns += 1
-        if chat.turns == 1:
+        if chat.turns == 0:
+            chat.turns = 1
             if turned_down(said):
                 self.plan_next(TURNED_DOWN_DAYS)
             else:
                 self.unanswered = 0
                 self.plan_next(self._rng.choice(DAYS_BETWEEN))
+            return False
+        # Several people she knows by their voices aren't a TV, and what they say to each other isn't said to her
+        # (together.py): among them it ends when they've had enough.
+        if self.core.together.people(device_id):
+            return False
+        chat.turns += 1
         return chat.turns == WIND_DOWN_TURNS
+
+    @callback
+    def over(self, device_id: str) -> None:
+        """The conversation she started there has turned into something else (a game, games.py)."""
+        self.started.pop(device_id, None)
 
     def context(self, device_id: str | None) -> str:
         """Her part of the prompt in a conversation she started, or right after she was told to stop starting them."""

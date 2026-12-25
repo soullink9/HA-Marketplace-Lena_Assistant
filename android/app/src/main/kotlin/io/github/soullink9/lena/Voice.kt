@@ -219,6 +219,8 @@ class PhoneEar(private val context: Context) : Ear {
                     relayFailed || !Compat.recognizerTakesAudio -> null.also { MicRelay.drop() }
                     else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(context, onLevel) else null
                 }
+                if (relay == null) VoiceId.notHeard("its own speech recognition kept the sound to itself, so she couldn't tell " +
+                    "whose voice it was. Choose Home Assistant in Settings → Hearing you")
                 return once(onPartial, onLevel, relay = relay)
             } catch (e: EarError) {
                 when {

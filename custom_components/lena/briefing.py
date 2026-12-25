@@ -48,13 +48,13 @@ Starting a conversation isn't for the door but for someone who's staying: chatti
 
 While someone's having a bad day at home, the small things wait for another day (rough_days.SMALL_THINGS).
 
-Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there, never twice
-within half an hour in the same room, and, except for worries (and promises and what's unusual, for the day's number),
-not in a bedroom at night, not over a film, a show or TV playing in that room (around.watching), not while Do not
-disturb is on (switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. With several displays in a room, one of
-them does the talking (rooms.py), and the half hour counts for all of them. What's been said is kept, so a
-restart of Home Assistant doesn't bring the morning briefing back, and the last few are on the Lena Spoke first sensor
-with why.
+Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there or playing a
+game with her (busy), never twice within half an hour in the same room, and, except for worries (and promises and
+what's unusual, for the day's number), not in a bedroom at night, not over a film, a show or TV playing in that room
+(around.watching), not while Do not disturb is on (switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY
+times a day. With several displays in a room, one of them does the talking (rooms.py), and the half hour counts for
+all of them. What's been said is kept, so a restart of Home Assistant doesn't bring the morning briefing back, and the
+last few are on the Lena Spoke first sensor with why.
 
 Her lines are written by a model, which takes a while, so they're written ahead (Briefings.prepare_soon) and
 said the moment someone comes in. Displays that would say the same thing share one line, and writing ahead
@@ -106,6 +106,7 @@ TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins"
 PREPARE_MINUTES = 5  # how often she looks again at what she'd say first
 STALE_MINUTES = {"morning": 30, "heading_out": 60, "routine": 30}  # these mention the weather or the time
 ASKED_DAYS = 7  # only displays that asked lately (where she may speak first) get lines written ahead
+GAME_MINUTES = 2  # a display goes back to its screen this long after the last word in a game (Game.WAITS_MS in the app)
 TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits this long (again with every turn)
 
 
@@ -325,10 +326,12 @@ class Briefings:
         return not others or rooms.in_turn(core, [device, *others])[0].id == device.id
 
     def busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
-        """Whether someone's talking in this display's room right now, to her or in a call, on any display there."""
+        """Whether someone's talking in this display's room right now, to her or in a call, or playing a game with her,
+        on any display there. In a game she waits quietly for whoever's thinking, which isn't a gap to speak up in.
+        """
         recent = time.time() - OFFLINE_SECONDS
         for there in rooms.together(core, device):
-            if core.calls.busy(there.id):
+            if core.calls.busy(there.id) or core.games.game_on(there.id, GAME_MINUTES):
                 return True
             reported = core.hub.reported.get(there.id)
             # One that stopped syncing (OFFLINE_SECONDS) never said that it was done.

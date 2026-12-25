@@ -271,8 +271,9 @@ class Tone:
             different = (*before, usual.different(numbers))[-TURNS:]
             together = [math.fsum(column) / len(different) for column in zip(*different, strict=True)]
             reading = self._weights.reading(together, len(different))
-        usual.add(numbers)
-        self._save()
+        if not self.core.games.game_on(device_id):  # nobody shouts "giraffe!" the way they usually talk
+            usual.add(numbers)
+            self._save()
         self._heard[device_id] = Heard(person, now, reading, learning, different)
 
     def _now(self, device_id: str | None) -> Heard | None:

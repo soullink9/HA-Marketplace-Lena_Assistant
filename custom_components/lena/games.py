@@ -1087,6 +1087,7 @@ class Games:
         else:
             game = Chain(self, device_id, them, easiest)
         self.playing[device_id] = game
+        self.core.chatting.over(device_id)
         self._store.async_delay_save(self._data, 2)
         return game.begin()
 
