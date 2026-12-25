@@ -66,6 +66,7 @@ More: [Promises](home-assistant/Integration.md#promises), [chores](home-assistan
 | **Memory** | "Remember Sam is allergic to cats" · "What do you remember about Alex?" · "Forget what I said about cats" |
 | **Nicknames** | "The big light is the kitchen ceiling light" |
 | **A bad day** | "I slept terribly." She's gentler with you until the next morning |
+| **All of you at once** ⚙ | Once she knows your voices, just join in: she follows who said what, and stays out of what isn't for her |
 | **Your voice** ⚙ | On a shared display she can tell who's talking, once you've taught her your voice |
 
 More: [Calls](home-assistant/Integration.md#calls-between-rooms), [stories](home-assistant/Integration.md#stories), [memory](home-assistant/Memory.md), [who's talking](home-assistant/Integration.md#whos-talking)

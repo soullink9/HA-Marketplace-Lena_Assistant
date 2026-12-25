@@ -49,6 +49,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
+│   ├── together.py                talking with several people at once: who's in it, who said what, and staying out of it
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
 │   ├── rooms.py                   several displays in one room: which one does the talking
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, and Do not disturb
@@ -112,7 +113,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── camera_check/          camera mode: the cameras and sensors it finds, and what it shows as motion comes and goes
 │   │   ├── call_check/            a call's connection against a pretend Home Assistant, the other side's voice on a bad network, "answer" and "not now"
 │   │   ├── home_check/            the TV's Home page: its favorites and rooms, what the cards say, and what OK does
-│   │   ├── connection_check/      which failed requests are tried again, and how an answer being written is followed
+│   │   ├── connection_check/      which failed requests are tried again, how an answer being written is followed, and listening on with several people
 │   │   ├── onthego_check/         whole conversations in the car and on a watch, with a pretend microphone and voice
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
 │   │   ├── story_check/           telling a story: stopping in the middle, going on, and what someone says in between

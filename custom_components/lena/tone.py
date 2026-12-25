@@ -296,11 +296,12 @@ class Tone:
         return self.reading(device_id) == WHISPER
 
     @callback
-    def changed(self, conversation_id: str, device_id: str | None) -> bool:
+    def changed(self, conversation_id: str, device_id: str | None, several: bool = False) -> bool:
         """Whether her prompt says something else about how they sound than is so now. Home Assistant writes her prompt
-        once per conversation, so then it has to be written again. Nothing to say is the same as nothing said.
+        once per conversation, so then it has to be written again. Nothing to say is the same as nothing said, and
+        with [several] people talking it never says anything about it (lines).
         """
-        now = self.reading(device_id) or ""
+        now = "" if several else self.reading(device_id) or ""
         if now == self._told.pop(conversation_id, ""):
             if now:
                 self._told[conversation_id] = now
@@ -312,10 +313,19 @@ class Tone:
         return True
 
     @callback
-    def lines(self, device_id: str | None) -> str:
-        """Her context lines about how whoever she's talking with sounds; "" while this is off."""
+    def lines(self, device_id: str | None, several: bool = False) -> str:
+        """Her context lines about how whoever she's talking with sounds; "" while this is off. With [several] people
+        talking (together.py) her prompt is for all of them and isn't written again for each turn, so it doesn't say
+        how one of them sounded; her voice still goes along with it.
+        """
         if not self.on or not self.core.hub.shared(device_id):
             return ""
+        if several:
+            return (
+                "You can't tell from their voices how each of them feels, so don't tell anyone that they sound tired, or "
+                "like anything else: go by the words. If one of them asks how they sound, say that with several people "
+                "talking you can't tell."
+            )
         heard = self._now(device_id)
         if heard is None or heard.reading is None:
             if heard is None or heard.person is None:

@@ -1081,12 +1081,16 @@ class LenaAPI(llm.API):
         # (a display or any voice satellite), for who and where in her context.
         person = core.asker(llm_context)
         core.talked(person, llm_context.device_id)
+        log = current_chat_log.get()
+        # With several people it's for all of them, whoever spoke last (together.py).
+        together = core.together.people(llm_context.device_id) if core.together.noted(log) else []
+        if together:
+            person = None
         # Someone's talking to her: her model answers them before writing anything ahead (briefing.py).
         core.briefings.hold(core)
-        context = core.context(person=person, device_id=llm_context.device_id, talking=True)
+        context = core.context(person=person, device_id=llm_context.device_id, talking=True, together=together)
         # What they were just talking about with her somewhere else, when they've come along with it (with_you.py).
         # Only here: her context over HTTP (view.py) never has what was said.
-        log = current_chat_log.get()
         carried = core.with_you.begins(person, llm_context.device_id, log) if log is not None else ""
         # Her character right after the line saying it's her; the reminder last: it only works there (see
         # HOUSE_REMINDER in brain.py).

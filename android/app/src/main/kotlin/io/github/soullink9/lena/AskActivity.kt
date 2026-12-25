@@ -317,6 +317,10 @@ class AskActivity : ComponentActivity() {
     private class Turn(val question: String) {
         var answer by mutableStateOf("")
         var done by mutableStateOf(false)
+        var by by mutableStateOf<String?>(null) // whose question it is, while several people are talking with her
+
+        /** The question as shown, with a name before it when that helps. */
+        val shown: String get() = by?.let { "$it: $question" } ?: question
     }
 
     private var ear: Ear? = null
@@ -642,7 +646,9 @@ class AskActivity : ComponentActivity() {
          */
         suspend fun afterAnswer(answer: String, listenAfter: Boolean?, stays: Long) {
             withTimeoutOrNull(3_000) { syncing?.join() }
-            val again = answer.isNotBlank() && (listenAfter ?: listenAgainAfter(answer))
+            // With several people it doesn't end after each answer, unless she's set to never listen again.
+            val several = if (listenAfter == null && Prefs.followUp(this@AskActivity) != FollowUp.OFF) VoiceId.together.listensOn(answer) else null
+            val again = several ?: (answer.isNotBlank() && (listenAfter ?: listenAgainAfter(answer)))
             when {
                 Storytime.waiting.value != null || Calls.waiting.value != null -> phase = Phase.IDLE
                 story != null && !paused && !(again && answer.trimEnd().endsWith("?")) -> {
@@ -736,6 +742,7 @@ class AskActivity : ComponentActivity() {
          */
         suspend fun askSpeaking(turn: Turn): Pair<String, Boolean> {
             if (VoiceId.tell(this@AskActivity, spoken = true) && ongoing) AssistChat.someoneElse(this@AskActivity)
+            if (VoiceId.together.now) turn.by = VoiceId.asked
             val voice = mouth ?: newMouth().also { mouth = it }
             if (voice == null) return askAssist(turn.question) to false
             val pieces = Channel<String>(Channel.UNLIMITED)
@@ -835,6 +842,8 @@ class AskActivity : ComponentActivity() {
                     }
                     turn.done = true
                     working = false
+                    // It wasn't for her, so it doesn't stay on the screen either.
+                    if (spoken && turn.answer.isBlank() && VoiceId.together.now) turns -= turn
                     // Her tools may have just set a timer or a reminder for this display: collect it now.
                     if (own == null) syncing = scope.launch { DisplaySync.now(this@AskActivity) }
                     // She may have reacted to what you said; show how she feels now.
@@ -1732,7 +1741,7 @@ class AskActivity : ComponentActivity() {
                         Column(Modifier.weight(1f, fill = false).verticalScroll(a.scroll).padding(end = 8.dp)) {
                             a.turns.forEachIndexed { i, t ->
                                 Spacer(Modifier.height(if (i == 0) 8.dp else 16.dp))
-                                Text(t.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(t.shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(8.dp))
                                 Answer(t, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurface, codeBg)
                             }
@@ -1881,7 +1890,7 @@ class AskActivity : ComponentActivity() {
                             a.phase == Phase.LISTENING -> Text(a.heard.ifBlank { "Listening…" }, style = MaterialTheme.typography.titleMedium,
                                 color = if (a.heard.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                             last != null -> {
-                                Text(last.question, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                Text(last.shown, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                                 FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.4f).dp)) {
                                     Answer(last, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.surfaceVariant)
                                 }
@@ -1952,7 +1961,7 @@ class AskActivity : ComponentActivity() {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 LenaAvatar(22.dp)
-                                Text(last.question, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(last.shown, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             }
                             FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)) {
@@ -2127,7 +2136,7 @@ class AskActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (last != null) FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.45f).dp)) {
-                            Text(last.question, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f), maxLines = 2)
+                            Text(last.shown, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.6f), maxLines = 2)
                             Spacer(Modifier.height(6.dp))
                             Answer(last, MaterialTheme.typography.bodyLarge, ink, Color.White.copy(alpha = 0.14f))
                         }

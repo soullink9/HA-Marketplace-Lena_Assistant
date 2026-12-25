@@ -232,7 +232,8 @@ class SimpleCommands:
         chat_log.content[asked] = question
         said = _speech(result.response)
         if result.response.error_code in NOT_UNDERSTOOD:
-            said = cannot
+            # People talking with each other don't need to hear it after everything they say (together.py).
+            said = "" if self._said_so and self.core.together.may_be_quiet(user_input.device_id) else cannot
         else:
             if result.response.error_code is intent.IntentResponseErrorCode.UNKNOWN:
                 said = WENT_WRONG

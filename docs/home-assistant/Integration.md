@@ -69,7 +69,7 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - **her character**, from `character.md` in the integration, word for word;
    - that her replies are usually spoken;
    - the date and time, said so it can't be misread (the part of the day, and whether it's light or dark out, with the next sunrise or sunset from Home Assistant's sun), who's home, and who else is in the household;
-   - who she's talking with (the Home Assistant person of the user asking, or on a shared display whoever's [voice](#whos-talking) it is) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
+   - in a [conversation with several people](#talking-with-the-whole-family), who they all are, how to tell whose words are whose, and when to say nothing; otherwise who she's talking with (the Home Assistant person of the user asking, or on a shared display whoever's [voice](#whos-talking) it is) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today ([Routines](#routines));
    - what she takes care of in the house ([Taking over](#taking-over)): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
@@ -350,7 +350,7 @@ Then, when you ask her something on a wall display, she knows it's you:
 
 **When she's nearly sure, she asks.** "I think you're Alex, am I right?" Until you say so, no reminder or memory is put in your name.
 
-**When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: she carries on the same conversation, knowing who said what's next.
+**When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: then it's [a conversation with all of you](#talking-with-the-whole-family).
 
 **Ask her whether she knows your voice.** She says how it stands: that it's switched off, that nobody has taught her theirs yet, whose voices she knows, or that she didn't recognize yours this time. Until she goes by voices, she takes whoever talks to a display to be the person its app is signed in as.
 
@@ -364,6 +364,20 @@ Then, when you ask her something on a wall display, she knows it's you:
 
 **Ask people first.** Everyone teaches her their own voice, or nobody does: a guest or a child is only recognized if they (and a parent) want to be, and everyone else is simply "not sure". In some places a voiceprint counts as biometric data with rules of its own.
 
+## Talking with the whole family
+
+Several of you can talk with her at once, at the kitchen table or on the couch. There's nothing to turn on and nothing to say first: when a second person whose voice she knows speaks up in a conversation, it's one with both of you, and with a third and a fourth as they join in. It needs [Who's talking](#whos-talking) turned on, on a display where she goes by the voice, with **everyone who joins in having taught her theirs**.
+
+- **She knows who said what.** "I hate olives" is Alex's, "remind me" is whoever just said it, and "what did Sam want?" gets the right answer. When you want different things, she says who wants what and helps you settle it, and leaves the lights or the heating alone until you have.
+- **You needn't wait for your turn.** After each answer she listens again, whoever goes next, even where **Keep listening** is set to only after a question. Set to never, she still knows who said what, but each of you says her name.
+- **She stays out of what isn't for her.** "Sam, did you lock your bike?" gets no answer. Now and then she may still chip in on something said right after her own answer, as anyone at the table would. She goes on listening, and after four such things in a row, or a few seconds of quiet, she leaves you to it. Say her name to bring her back; within five minutes she still knows what you were all talking about.
+- **Two of you at once.** "Vanilla for me!" "Chocolate!" right after each other reaches her as one sentence. Close by she can usually tell that it was two of you and in which order, from across the room less often ([how well](../development/Voices.md#several-people)), and works out from the words who said what. Really talking through each other, nobody can follow, and neither can she.
+- **When she can't tell who it was,** she doesn't guess. A single "yes" is too short to know a voice by, so she takes it as an answer to what she just asked, and asks who it was if it matters. When she's nearly sure it's one of you, she talks with you as that person, but asks before she remembers something or sets a reminder for you.
+
+She's the same Lena as with one of you. A conversation like this stays at that display: it doesn't [come along](#she-comes-with-you) to anyone's watch or car, since it wasn't only theirs.
+
+**What she hears meanwhile.** While she's listening on, what you say to each other is turned into text and read by her model at home, like any question to her. What wasn't for her disappears from the screen at once; Home Assistant keeps the conversation until five minutes after the last word.
+
 ## How someone sounds
 
 She can hear that someone sounds tired, upset or happy, and not only what they say. It's off until you turn it on: **Configure → Privacy and memory → Hear how someone sounds**. It needs [Recognize voices](#whos-talking), because she compares people with how they usually sound themselves.
@@ -373,6 +387,8 @@ She can hear that someone sounds tired, upset or happy, and not only what they s
 - **Whispering:** she answers in a few quiet words. That works for anyone, also a guest.
 
 She stays entirely herself, does what's asked as always, and nothing in the house happens because of it. She doesn't bring up how someone sounds. Ask her "how do I sound?" and she says what she hears, or why she can't tell.
+
+While [several of you](#talking-with-the-whole-family) are talking with her, only her voice goes along with whoever spoke last (softer, or a whisper back); her words go by what's said.
 
 **She needs a few conversations first,** about six turns with each person, to learn how they usually sound. After that their usual follows them slowly.
 

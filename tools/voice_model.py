@@ -33,10 +33,12 @@ SHA256 = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
 RECORDINGS = "https://lab41openaudiocorpus.s3.amazonaws.com/VOiCES_devkit.tar.gz"
 
 # speaker.py's limits, as measured here.
+STRETCH_SURE, STRETCH_MARGIN = 0.30, 0.10
 SURE, MAYBE, MARGIN = 0.42, 0.32, 0.07
 CLEARLY, CLEARLY_AHEAD, CLEARLY_SECONDS, LATEST = 0.50, 0.10, 1.5, 20
 
 RATE = 16_000
+STRETCH, STEP = RATE, RATE // 2  # SpeakerModel.stretches: each second of speech, every half second
 FRAMES, MELS = 200, 80  # what the app's copy takes: 2 seconds
 ROOMS = ("rm1", "rm2", "rm3", "rm4")
 NOISES = {"none": "quiet", "tele": "TV on", "babb": "people talking"}
@@ -189,8 +191,8 @@ def unit(v: np.ndarray) -> np.ndarray:
 _loaded = {}
 
 
-def voiceprint(sound: np.ndarray) -> tuple[np.ndarray | None, float]:
-    """The voiceprint of whoever speaks, and how many seconds of speech it's from."""
+def heard(rows: np.ndarray, start: int = 0) -> np.ndarray:
+    """What the app's copy makes of FRAMES of [rows] from [start], repeated when there are fewer."""
     if not _loaded:
         from ai_edge_litert.interpreter import Interpreter
 
@@ -199,6 +201,23 @@ def voiceprint(sound: np.ndarray) -> tuple[np.ndarray | None, float]:
         _loaded.update(
             model=model, into=model.get_input_details()[0]["index"], out=model.get_output_details()[0]["index"]
         )
+    _loaded["model"].set_tensor(_loaded["into"], rows[(start + np.arange(FRAMES)) % len(rows)][None])
+    _loaded["model"].invoke()
+    return unit(_loaded["model"].get_tensor(_loaded["out"])[0].copy())
+
+
+def stretches(sound: np.ndarray) -> list[np.ndarray]:
+    """The voiceprints of each second of speech, every half second; none when it's too short for two people."""
+    said = speech(sound)
+    if len(said) < STRETCH + STEP:
+        return []
+    steps = -((STRETCH - len(said)) // STEP)
+    starts = [i * (len(said) - STRETCH) // steps for i in range(steps + 1)]
+    return [heard(features(said[start : start + STRETCH])) for start in starts]
+
+
+def voiceprint(sound: np.ndarray) -> tuple[np.ndarray | None, float]:
+    """The voiceprint of whoever speaks, and how many seconds of speech it's from."""
     said = speech(sound)
     seconds = len(said) / RATE
     if seconds < 0.5:
@@ -206,12 +225,7 @@ def voiceprint(sound: np.ndarray) -> tuple[np.ndarray | None, float]:
     rows = features(said)
     steps = (len(rows) - 1) // FRAMES
     starts = [i * (len(rows) - FRAMES) // steps for i in range(steps + 1)] if len(rows) > FRAMES else [0]
-    prints = []
-    for start in starts:
-        _loaded["model"].set_tensor(_loaded["into"], rows[(start + np.arange(FRAMES)) % len(rows)][None])
-        _loaded["model"].invoke()
-        prints.append(unit(_loaded["model"].get_tensor(_loaded["out"])[0].copy()))
-    return unit(sum(prints)), seconds
+    return unit(sum(heard(rows, start) for start in starts)), seconds
 
 
 # ---- Measuring ----------------------------------------------------------------------------------
@@ -262,8 +276,77 @@ def answer(voice: np.ndarray, house: dict[str, np.ndarray]) -> tuple[str, float,
     return name, best, best - second
 
 
+def one_turn(job: tuple[str, tuple[str, str], list[tuple[str, Path]], int]) -> tuple:
+    """The voiceprints of a turn's stretches, and of all of it, for one person or two right after each other."""
+    import soundfile
+
+    room, where, who, seed = job
+    rng = np.random.default_rng(seed)
+    turn = []
+    for _, file in who:
+        sound, _ = soundfile.read(file, dtype="int16")
+        length = int(RATE * (rng.uniform(0.8, 3) if len(who) > 1 else rng.uniform(1.5, 6)))
+        tries = [sound[(start := rng.integers(0, len(sound) - length + 1)) : start + length] for _ in range(4)]
+        said = max(tries, key=lambda t: len(speech(t)))  # not in the middle of a pause
+        if turn:  # up to 0.4 seconds of the room between them, and one of them louder
+            pause = np.convolve(loudness(sound), np.ones(20), "valid").argmin() * 320
+            turn += [sound[pause : pause + int(RATE * rng.uniform(0, 0.4))], said * 10 ** (rng.uniform(-6, 6) / 20)]
+        else:
+            turn.append(said)
+    sound = np.clip(np.round(np.concatenate(turn)), -32768, 32767).astype(np.int16)
+    return room, where, [person for person, _ in who], stretches(sound), voiceprint(sound)[0]
+
+
+def several(prints: list[np.ndarray], house: dict[str, np.ndarray]) -> list[str]:
+    """speaker.several: the two people in a turn, in that order, or nobody."""
+    names, clearest = [], STRETCH_MARGIN
+    for cut in range(1, len(prints)):
+        sides = [answer(unit(sum(part)), house) for part in (prints[:cut], prints[cut:])]
+        ahead = min(side[2] for side in sides)
+        if sides[0][0] != sides[1][0] and min(side[1] for side in sides) >= STRETCH_SURE and ahead >= clearest:
+            names, clearest = [side[0] for side in sides], ahead
+    return names
+
+
+def measure_several(turns: list[tuple], people: list[str], known: dict, everyday: dict) -> None:
+    """Prints how often two people in one turn are both named, and one person is taken for two."""
+    rng = np.random.default_rng(0)
+    for title, better in (("As taught", False), ("Once she has heard them talk for a while", True)):
+        count = defaultdict(lambda: np.zeros(6))
+        for room, where, who, prints, whole in turns:
+            others = [p for p in people if p not in who]
+            if whole is None or not set(who) <= set(people):
+                continue
+            for guest in (False, True) if len(who) > 1 else (False,):  # the second one is somebody she doesn't know
+                live_here = who[:1] if guest else who
+                house = {
+                    p: known[room, p] for p in [*live_here, *rng.choice(others, 4 - len(live_here), replace=False)]
+                }
+                if better:
+                    house = {p: _used_to(p, house, everyday[room, p]) for p in house}
+                named = several(prints, house)
+                if len(who) == 1 or guest:
+                    count[where, "guest" if guest else "one"] += (1, bool(named), 0, 0, 0, 0)
+                    continue
+                name, alike, ahead = answer(whole, house)
+                sure = alike >= SURE and ahead >= MARGIN
+                first, second = (sure and name == p for p in who)
+                count[where] += (1, named == who, bool(named) and named != who, first, second, not sure)
+        print(
+            f"{title}, two in one turn: both named / somebody else / by the whole turn: the first, the second, nobody"
+        )
+        for noise, place in sorted({where for _, where, *_ in turns}, key=lambda where: where[::-1]):
+            n = count[noise, place]
+            where = f"{'close by' if place == 'clo' else 'across the room'}, {NOISES[noise]}"
+            print(f"  {where:24}" + "".join(f"{x / n[0]:9.1%}" for x in n[1:]), end="")
+            one, guest = (count[(noise, place), k][1] / count[(noise, place), k][0] for k in ("one", "guest"))
+            print(f"   one person taken for two {one:.2%}, one with a guest {guest:.1%}")
+
+
 def measure(folder: Path) -> None:
-    """Prints how often she'd be right, unsure and wrong in households of four who taught her in another room."""
+    """Prints how often she'd be right, unsure and wrong in households of four who taught her in another room, and how
+    well she tells two people in one turn apart.
+    """
     jobs = []
     files = defaultdict(list)
     for file in sorted(recordings(folder).rglob("*.wav")):
@@ -273,8 +356,20 @@ def measure(folder: Path) -> None:
     for (person, room, noise, place), two in files.items():
         if len(two) == 2 and place in ("clo", "far"):  # one reading teaches her, the other asks
             jobs += [(person, room, place, noise, file, i == 0) for i, file in enumerate(two)]
+    asks = {where: two[1] for where, two in files.items() if len(two) == 2 and where[3] in ("clo", "far")}
+    rng = np.random.default_rng(0)
+    pairs = []
+    for noise in ("none", "tele"):
+        for place in ("clo", "far"):
+            there = [where for where in asks if where[2:] == (noise, place)]
+            for n in range(1200):
+                one = there[rng.integers(len(there))]
+                next_to = [where for where in there if where[1] == one[1] and where[0] != one[0]]
+                who = [one, next_to[rng.integers(len(next_to))]] if n % 2 else [one]
+                pairs.append((one[1], (noise, place), [(where[0], asks[where]) for where in who], len(pairs)))
     with multiprocessing.Pool() as pool:
         found = [f for many in pool.imap_unordered(listen, jobs, 8) for f in many]
+        turns = pool.map(one_turn, pairs, 8)
 
     taught, everyday, asked = defaultdict(list), defaultdict(list), []
     for person, room, kind, voice, seconds in sorted(found, key=lambda f: (f[0], f[1], str(f[2]), f[4])):
@@ -312,6 +407,7 @@ def measure(folder: Path) -> None:
             where = f"{'close by' if place == 'clo' else 'across the room'}, {NOISES[noise]}, {length} s"
             where += f", voice at {peak}" if peak else ""
             print(f"  {where:52}" + "".join(f"{x / n[0]:9.1%}" for x in n[1:]))
+    measure_several(turns, people, known, everyday)
 
 
 def _used_to(person: str, house: dict[str, np.ndarray], turns: list[tuple[np.ndarray | None, float]]) -> np.ndarray:

@@ -57,6 +57,12 @@ STILL = 0.30  # enough to carry on with whoever was just talking, when nobody el
 SAME_TALKER = 0.45  # two turns of a conversation this alike are the same person's: together they say more
 TOO_SHORT_SECONDS = 0.6  # less than this says nothing about whose voice it is
 
+# Two people right after each other are heard as one turn. Its voiceprint is a mix of theirs, so the display also sends
+# one of each second of it. Those before some moment have to be like one person, and those after it like another.
+STRETCH_SURE = 0.30  # each side at least this like someone
+STRETCH_MARGIN = 0.10  # and this much more than like anyone else
+MAX_STRETCHES = 20
+
 # A turn this soon after the last one on the same display belongs to the same conversation.
 CONTINUES = timedelta(seconds=90)
 # How long a turn's answer is used for: her model can take a minute or more, with tools, to finish it.
@@ -118,6 +124,7 @@ class Turn:
     again: tuple[str, ...] = ()  # whose voice she can't compare it with until they teach her again (another model)
     closest: Match | None = None  # whom it was most like, however little
     voice: Print | None = None  # this conversation's voice so far: its turns added up, longer ones counting more
+    several: tuple[str, ...] = ()  # two or more people right after each other, in that order: then person is None
 
 
 def unit(numbers: object) -> Print | None:
@@ -155,6 +162,24 @@ def together(so_far: Print | None, heard: Print, seconds: float) -> Print:
     """A conversation's voice with one more turn: longer turns say more, up to a few seconds."""
     weight = min(seconds, 4.0)
     return [a + b * weight for a, b in zip(so_far or [0.0] * len(heard), heard, strict=True)]
+
+
+def several(stretches: object, known: dict[str, Print]) -> tuple[str, ...]:
+    """The two people heard right after each other in the voiceprints of a turn's [stretches], in that order, when it's
+    clear that it was two of those [known]; else nobody. The turn is cut in two wherever that tells them apart best.
+    """
+    given = [unit(p) for p in stretches[:MAX_STRETCHES]] if isinstance(stretches, list) else []
+    prints = [p for p in given if p is not None]
+    if len({len(p) for p in prints}) > 1:
+        return ()
+    names: tuple[str, ...] = ()
+    clearest = STRETCH_MARGIN
+    for cut in range(1, len(prints)):
+        parts = [closest(voice, known) for part in (prints[:cut], prints[cut:]) if (voice := middle(part))]
+        sides = [match for match in parts if match is not None and match.alike >= STRETCH_SURE]
+        if len(sides) == 2 and sides[0].name != sides[1].name and (ahead := min(m.ahead for m in sides)) >= clearest:
+            names, clearest = tuple(m.name for m in sides), ahead
+    return names
 
 
 def learned(prints: object) -> list[Print]:
@@ -284,7 +309,9 @@ class Voices:
         if self.known.pop(person, None) is None:
             return False
         self._reckon()
-        self._turns = {d: t for d, t in self._turns.items() if person not in (t.person, t.before, t.maybe)}
+        gone = {d for d, t in self._turns.items() if person in (t.person, t.before, t.maybe, *t.several)}
+        self._turns = {d: t for d, t in self._turns.items() if d not in gone}
+        self.core.together.forget(person)
         if self.known:
             await self._save()
         else:
@@ -303,10 +330,21 @@ class Voices:
     # ---- Who's talking ---------------------------------------------------------------------------
 
     @callback
-    def hear(self, device_id: str, model: str, heard: object, seconds: float, spoken: bool = False) -> str | None:
+    def hear(
+        self,
+        device_id: str,
+        model: str,
+        heard: object,
+        seconds: float,
+        spoken: bool = False,
+        stretches: object = None,
+        in_a_group: bool = False,
+    ) -> str | None:
         """A display heard someone: whose voice it was, or None when she can't tell (or nothing was heard, for a
         question that was typed). Remembered for the question that comes with it. [spoken] when it was said aloud,
-        also when no voiceprint came of it: that's a voice she couldn't tell, not a typed question.
+        also when no voiceprint came of it: that's a voice she couldn't tell, not a typed question. [stretches] are
+        the voiceprints of each part of it, for two people right after each other. While several people are talking
+        there ([in_a_group]), nothing is taken for whoever spoke last just because they did: it could be any of them.
         """
         now = dt_util.utcnow()
         last = self._turns.pop(device_id, None)
@@ -317,10 +355,14 @@ class Voices:
         known = self._those_of(model)
         if voice is None:
             turn = Turn(None, now)
+        elif both := several(stretches, known):  # nobody's to learn from, or to add up with what comes next
+            turn = Turn(None, now, several=both)
         elif seconds < TOO_SHORT_SECONDS:  # it says nothing about whose it is: still whoever was talking
-            turn = replace(going_on, at=now) if going_on else Turn(None, now)
+            turn = replace(going_on, at=now) if going_on and not in_a_group else Turn(None, now)
         else:
-            turn = self._told_apart(voice, seconds, known, now, going_on)
+            # Among several people, whoever spoke last isn't the likeliest to speak now.
+            last_time = replace(going_on, person=None) if going_on and in_a_group else going_on
+            turn = self._told_apart(voice, seconds, known, now, last_time)
             turn = replace(turn, again=tuple(name for name in self.known if name not in known))
             self._get_to_know(voice, seconds, model)
         before = None
@@ -387,7 +429,12 @@ class Voices:
         of counts as new: Lena may have started again in the middle of it, with other settings.
         """
         turn = self.turn(device_id)
-        now = (person, self._without_a_voice(device_id, person) if turn is None else f"heard {turn.maybe}")
+        if turn is None:
+            now = (person, self._without_a_voice(device_id, person))
+        elif self.core.together.people(device_id):
+            now = (person, "together")  # her prompt says nothing of whose voice the last one was
+        else:
+            now = (person, f"heard {turn.maybe}")
         new = self._asked.pop(conversation_id, None) != now
         self._asked[conversation_id] = now
         while len(self._asked) > 50:  # conversations Home Assistant has long forgotten
@@ -530,13 +577,16 @@ class LenaVoicesView(HomeAssistantView):
 
 
 class LenaHeardView(HomeAssistantView):
-    """POST /api/lena/display/voice {"id", "model", "print": [...], "seconds", "spoken", "manner": [...]}: a display
-    heard someone, and their question is on its way. "manner" is how it was said, while she listens for that (tone.py).
-    Answers {"person"}: who it was, or null when she can't tell; and for Settings → Who's
-    talking there, how close it was: {"maybe": who it probably was, "closest": whom it was most like, "alike" and
-    "needed" in percent, "again": who has to teach her their voice again before she can tell}. For a typed question the
-    display sends no print, so an earlier voice isn't taken for whoever's typing; "spoken" without a print is a
-    voice it couldn't make a voiceprint of.
+    """POST /api/lena/display/voice
+    {"id", "model", "print": [...], "seconds", "spoken", "stretches": [[...]], "manner": [...], "quiet"}:
+    a display heard someone, and their question is on its way. Answers {"person"}: who it was, or null when she can't
+    tell; {"several"}: two or more people right after each other; {"together"}: everyone in the conversation while
+    several people are (together.py); and for Settings → Who's talking there, how close it was: {"maybe": who it
+    probably was, "closest": whom it was most like, "alike" and "needed" in percent, "again": who has to teach her their
+    voice again before she can tell}. For a typed question the display sends no print, so an earlier voice isn't taken
+    for whoever's typing; "spoken" without a print is a voice it couldn't make a voiceprint of. "stretches" are
+    voiceprints of each part of it; "manner" is how it was said, while she listens for that (tone.py); "quiet" says
+    that the display listens on when she says nothing.
     """
 
     url = "/api/lena/display/voice"
@@ -564,15 +614,26 @@ class LenaHeardView(HomeAssistantView):
         given = body.get("seconds")
         seconds = float(given) if isinstance(given, (int, float)) and math.isfinite(given) else 0.0
         model, heard = str(body.get("model") or ""), body.get("print")
-        person = core.voices.hear(device.id, model, heard, seconds, spoken=body.get("spoken") is True)
+        person = core.voices.hear(
+            device.id,
+            model,
+            heard,
+            seconds,
+            spoken=body.get("spoken") is True,
+            stretches=body.get("stretches"),
+            in_a_group=bool(core.together.people(device.id)),
+        )
         core.tone.hear(device.id, person, model, heard, body.get("manner"), seconds)
+        everyone = core.together.heard(device.id, can_be_quiet=body.get("quiet") is True)
         turn = core.voices.turn(device.id)
         if turn is None:
-            return self.json({"person": person})
+            return self.json({"person": person, "together": everyone})
         match = turn.closest
         return self.json(
             {
                 "person": person,
+                "several": list(turn.several),
+                "together": everyone,
                 "maybe": turn.maybe,
                 "again": list(turn.again),
                 "closest": match.name if match else None,

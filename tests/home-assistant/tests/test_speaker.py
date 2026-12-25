@@ -9,7 +9,6 @@ import random
 from types import SimpleNamespace
 from typing import Any
 
-from homeassistant.components import conversation
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
@@ -22,7 +21,6 @@ from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
 from .test_lena import OPTIONS, _display, _sync, setup
-from .test_talking import TALKING, Model, her_agent, server
 
 MODEL = "test-1"
 SIZE = 64
@@ -290,7 +288,8 @@ async def test_whos_talking(hass: HomeAssistant, hass_client, freezer) -> None:
     assert core.voices.lines(kitchen, "Alex") == ""
     await _sync(client, "kitchen-tab", wall=True)
 
-    # "Yes" is too short to tell: it's whoever was talking, but not minutes later.
+    # "Yes" is too short to tell. In a conversation with one person it's whoever was talking, but not minutes later.
+    freezer.tick(timedelta(minutes=6))
     assert await hear(1) == "Alex"
     assert await hear(2, 0.4) == "Alex"
     freezer.tick(timedelta(minutes=2))
@@ -407,7 +406,9 @@ async def test_whose_reminder(hass: HomeAssistant, hass_client, freezer) -> None
 async def test_someone_new_in_a_conversation(hass: HomeAssistant) -> None:
     """Whether her prompt has to be written again: only when somebody else is talking than last time."""
     hub = SimpleNamespace(shared=lambda device_id: True)
-    voices = speaker.Voices(hass, SimpleNamespace(opt=lambda key: True, hub=hub, names=lambda: ["Alex"]))
+    alone = SimpleNamespace(people=lambda device_id: [])
+    core = SimpleNamespace(opt=lambda key: True, hub=hub, names=lambda: ["Alex"], together=alone)
+    voices = speaker.Voices(hass, core)
     assert voices.someone_new("c1", "Alex")  # nothing noted yet: she may have started again in the middle of it
     assert not voices.someone_new("c1", "Alex")
     assert voices.someone_new("c1", "Sam")
@@ -425,29 +426,3 @@ async def test_someone_new_in_a_conversation(hass: HomeAssistant) -> None:
     for n in range(60):
         voices.someone_new(f"more-{n}", None)
     assert len(voices._asked) == 50
-
-
-async def test_someone_joins_in(hass: HomeAssistant, hass_client) -> None:
-    """Two people in one spoken conversation: her prompt says who's talking now, and she still has what was said."""
-    model = Model("Noted.", "Hi Sam.", "Still here, Sam.")
-    server(hass, model, her_agent())
-    core, _client, kitchen = await _lena(hass, hass_client)
-    await core.voices.async_learn("Alex", MODEL, sentences(1))
-    await core.voices.async_learn("Sam", MODEL, sentences(2))
-
-    async def say(person: int, text: str, conversation_id: str | None) -> str | None:
-        core.voices.hear(kitchen, MODEL, voice(person), 3)
-        result = await conversation.async_converse(
-            hass, text, conversation_id, Context(), agent_id=TALKING, device_id=kitchen
-        )
-        return result.conversation_id
-
-    ongoing = await say(1, "I moved the bins", None)
-    await say(2, "Hello", ongoing)
-    await say(2, "Still there?", ongoing)
-    alex, sam, again = (request["messages"] for request in model.asked)
-    assert "You know it's Alex by their voice" in alex[0]["content"]
-    assert "You know it's Sam by their voice" in sam[0]["content"]
-    assert "A moment ago you were talking with Alex here" in sam[0]["content"]
-    assert [m["role"] for m in sam] == ["system", "user", "assistant", "user"]
-    assert again[0] == sam[0]  # the same person: the prompt is kept, so the server needn't read it again

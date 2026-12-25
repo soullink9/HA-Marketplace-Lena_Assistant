@@ -115,6 +115,7 @@ The app computes exactly the sound features Home Assistant's voice devices do: i
 
 You say her name once. After each answer she listens again (**Keep listening**), so you just go on talking; say nothing, or "thanks", and the conversation's over.
 
+- **Several of you can talk with her at once.** On a display that knows your voices she follows who said what, listens on for whoever's next, and stays out of what you say to each other ([Talking with the whole family](../home-assistant/Integration.md#talking-with-the-whole-family)).
 - **She answers quickly.** What you say out loud goes to **Lena Talking**, which answers without the model thinking first, and she starts speaking after her first sentence ([Quick answers](../home-assistant/Integration.md#quick-answers)). What you type still gets the thinking.
 - **She notices sooner that you've finished,** after about a second of quiet. With **Hearing you: On this phone** she also goes by your words: after "turn off the…" she waits twice as long.
 - **You can cut in** while she's thinking or speaking. **Cutting in** on the [Displays page](../home-assistant/Integration.md#the-same-on-every-display) chooses how:

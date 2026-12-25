@@ -49,7 +49,7 @@ object AssistChat {
             Prefs.setAssistConversation(c, reply.conversationId)
             if (reply.speech.isNotBlank()) said.value = reply.speech
         }
-        return reply.speech.ifBlank { "(Lena didn't say anything.)" }
+        return reply.speech.ifBlank { nothing(spoken) }
     }
 
     /**
@@ -110,7 +110,7 @@ object AssistChat {
                 Prefs.setAssistConversation(c, reply.conversationId)
                 if (reply.speech.isNotBlank()) said.value = reply.speech
             }
-            return reply.speech.ifBlank { "(Lena didn't say anything.)" }
+            return reply.speech.ifBlank { nothing(spoken = true) }
         }
     }
 
@@ -149,6 +149,10 @@ object AssistChat {
         }
         return reply ?: throw IOException("Assist ended without an answer")
     }
+
+    /** What her answer is when she said nothing: with several people talking, just that, because it wasn't for her. */
+    private fun nothing(spoken: Boolean): String =
+        if (spoken && VoiceId.together.now) "" else "(Lena didn't say anything.)"
 
     /** Whom to ask ([LenaAgents.pick]). */
     private suspend fun agent(ha: HomeAssistant, spoken: Boolean): String? {

@@ -26,6 +26,10 @@ object SpeakerModel {
     /** Less speech than this says nothing about whose it is. */
     private const val LEAST_SECONDS = 0.5f
 
+    /** The stretches a turn is taken apart in, for two people right after each other, and how far each is from the last. */
+    private const val STRETCH_SECONDS = 1.0f
+    private const val STEP_SECONDS = 0.5f
+
     private var model: Interpreter? = null
 
     /**
@@ -47,19 +51,42 @@ object SpeakerModel {
             val steps = (rows.size - 1) / length
             List(steps + 1) { it * (rows.size - length) / steps }
         }
-        val input = ByteBuffer.allocateDirect(length * VoiceFeatures.MELS * 4).order(ByteOrder.nativeOrder())
-        val output = Array(1) { FloatArray(interpreter.getOutputTensor(0).shape()[1]) }
-        val sum = FloatArray(output[0].size)
+        val sum = FloatArray(interpreter.getOutputTensor(0).shape()[1])
         for (start in starts) {
-            input.rewind()
-            for (i in 0 until length) rows[(start + i) % rows.size].forEach { input.putFloat(it) }
-            input.rewind()
-            interpreter.run(input, output)
-            val one = unit(output[0])
+            val one = print(interpreter, rows, start, length)
             for (i in sum.indices) sum[i] += one[i]
             soFar(Voiceprint(unit(sum), seconds))
         }
         return Voiceprint(unit(sum), seconds)
+    }
+
+    /**
+     * The voiceprints of each second of speech in [sound], every half second: two people right after each other are one
+     * turn, and in its own voiceprint they're mixed. Empty when it's too short for two people.
+     */
+    @Synchronized
+    fun stretches(context: Context, sound: ShortArray): List<FloatArray> {
+        val speech = VoiceFeatures.speech(sound)
+        val size = (STRETCH_SECONDS * VoiceFeatures.RATE).toInt()
+        val step = (STEP_SECONDS * VoiceFeatures.RATE).toInt()
+        if (speech.size < size + step) return emptyList()
+        val interpreter = model ?: load(context).also { model = it }
+        val length = interpreter.getInputTensor(0).shape()[1]
+        val steps = (speech.size - size + step - 1) / step
+        return List(steps + 1) { i ->
+            val start = i * (speech.size - size) / steps
+            print(interpreter, VoiceFeatures.features(speech.copyOfRange(start, start + size)), 0, length)
+        }
+    }
+
+    /** What the model makes of [length] of [rows] from [start], repeated when there are fewer. */
+    private fun print(interpreter: Interpreter, rows: Array<FloatArray>, start: Int, length: Int): FloatArray {
+        val input = ByteBuffer.allocateDirect(length * VoiceFeatures.MELS * 4).order(ByteOrder.nativeOrder())
+        val output = Array(1) { FloatArray(interpreter.getOutputTensor(0).shape()[1]) }
+        for (i in 0 until length) rows[(start + i) % rows.size].forEach { input.putFloat(it) }
+        input.rewind()
+        interpreter.run(input, output)
+        return unit(output[0])
     }
 
     /** Loads the model, if it isn't yet. */

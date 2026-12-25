@@ -50,6 +50,29 @@ In a conversation of such turns, from across the room in quiet or with the TV on
 
 **What this doesn't show.** These are adults reading aloud, through a loudspeaker, and nobody is related. Brothers and sisters, children (whose voices are more alike, and change), a cold or two people talking at once make it worse. It hasn't been measured on a real tablet in a home. **Settings → Who's talking** on a display says how close the last voice there was.
 
+## Several people
+
+Two people right after each other ("Tacos!" "No, pizza") are one turn, because she waits for about a second of quiet. Its voiceprint is a mix of theirs, and going by that she names only the first person in about a quarter of such turns, only the second in another quarter, and nobody in the rest: half the time, somebody's words would be given to somebody else.
+
+So the display also sends a voiceprint of each second of speech, every half second (`SpeakerModel.stretches`). `speaker.several` cuts the turn in two at each moment between them, and takes the cut where those before it are most clearly one person and those after it another. Each side has to be at least `STRETCH_SURE` like someone she knows, and `STRETCH_MARGIN` more than like anyone else.
+
+`tools/voice_model.py measure` makes 2,400 such turns from the same recordings: 0.8 to 3 seconds of each person, up to 0.4 seconds of the room between them, in households of four, taught in another room.
+
+| Where | Both named, in the right order, as taught | Once she has heard them for a while |
+|---|---|---|
+| Close by, quiet | 87% | 88% |
+| Close by, TV on | 79% | 83% |
+| Across the room, quiet | 66% | 74% |
+| Across the room, TV on | 49% | 60% |
+
+In the others she mostly goes by the whole turn, as above. Two other names than the right ones come out in at most 0.8%, and one person talking for 1.5 to 6 seconds is taken for two in 0.3 to 0.7%. When the second one is a guest, she takes them for someone who lives there in 5 to 14%: that's the price of these limits. With `STRETCH_SURE` at 0.35 it's about half that, and both are named 8 in a hundred times less often. Naming each second by itself, without cutting, found both about 5 in a hundred times less often for as many mistakes, and parts of 1.5 or 2 seconds do too, because people answer in a few words. Only two people are told apart in one turn, not three.
+
+The voiceprints of the seconds are worked out after the whole one, and nobody waits for them in a conversation with one person; with several, up to 0.3 seconds. When they aren't there in time, she goes by the whole.
+
+She learns nothing from a turn with two people in it, and doesn't add it to the conversation's voice. While several people are talking, a turn isn't taken for whoever spoke last either (`STILL`, or one too short to tell). Someone there she's nearly sure of (`MAYBE`) is "Sam?" to her model, and nobody to anything else.
+
+What her model is told and how it reads who said what is in `together.py`. **These limits belong to this voice model:** measure them again with a new one, and the same doubts apply as [above](#how-well-it-works).
+
 ## The limits
 
 The limits in `speaker.py` come from that measurement, and `tools/voice_model.py` has the same numbers. With `SURE` at 0.40 she's right about two in a hundred times more often and takes strangers for someone almost twice as often; at 0.45 it's four in a hundred less, and half the strangers. Each sentence taught has to be at least `SAME_PERSON` like the others: in CREMA-D fewer than one in 200 sentences by the same person, said with feeling, was under it.

@@ -18,10 +18,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * What the integration made of a voice (speaker.py): the [person] when she's sure, [maybe] when she's nearly sure,
  * and how close that was, in percent: how [alike] the [closest] person's voice is, and how much is [needed] to be sure.
- * [again] are the people who have to teach her their voice again before she can tell.
+ * [again] are the people who have to teach her their voice again before she can tell. [several] are two or more people
+ * right after each other, and [together] everyone in the conversation while several people are.
  */
 class WhoItWas(
     val person: String?, val maybe: String?, val closest: String?, val alike: Int, val needed: Int, val again: List<String>,
+    val several: List<String>, val together: List<String>,
 )
 
 /**
@@ -49,6 +51,9 @@ object VoiceId {
     /** How long she waits, after that, for how it was said. */
     private const val MANNER_MS = 100L
 
+    /** While several people are talking, how long she waits for the voiceprint of each second as well ([Together]). */
+    private const val WAIT_STRETCHES_MS = 300L
+
     private const val MOST = 15 * VoiceFeatures.RATE // the first 15 seconds of a turn are plenty
 
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -59,7 +64,8 @@ object VoiceId {
     @Volatile private var turn: Turn? = null
 
     /** Who asked last, as the integration said; null when it wasn't sure. */
-    @Volatile private var asked: String? = null
+    @Volatile var asked: String? = null
+        private set
 
     /** A voice whose loudest is under this is a quiet one: worth saying when she couldn't tell whose it was. */
     private const val QUIET = 150
@@ -68,11 +74,15 @@ object VoiceId {
     @Volatile var lastTime: String? = null
         private set
 
+    /** Whether several people are talking with her here, as the integration last said. */
+    val together = Together()
+
     /** One turn's sound, and its voiceprint once it has ended. */
     class Turn internal constructor(private val context: Context) {
         private var sound = ShortArray(4 * VoiceFeatures.RATE)
         private var size = 0
         private var print: Deferred<Voiceprint?>? = null
+        private var stretches: Deferred<List<FloatArray>>? = null
         private val soFar = MutableStateFlow<Voiceprint?>(null)
 
         /** How loud the voice was, once the turn has ended ([VoiceFeatures.loudness]). */
@@ -95,6 +105,12 @@ object VoiceId {
                     async { soFar.filterNotNull().first() }.onAwait { it }
                 }.also { coroutineContext.cancelChildren() }
             }
+        }
+
+        /** The voiceprints of each second of it, when they're ready within [ms]; else none. */
+        internal suspend fun stretches(ms: Long): List<FloatArray> {
+            val ready = synchronized(this) { stretches } ?: return emptyList()
+            return withTimeoutOrNull(ms.coerceAtLeast(1)) { ready.await() }.orEmpty()
         }
 
         /** Adds [count] samples of sound (16 kHz) from [from]. */
@@ -122,7 +138,16 @@ object VoiceId {
                 runCatching { SpeakerModel.of(context, whole) { soFar.value = it } }
                     .onFailure { Logs.w(TAG, "Couldn't work out whose voice it is", it) }
                     .getOrNull()
-            }.also { print = it }
+            }.also { first ->
+                print = first
+                // After the whole, which nobody should wait longer for.
+                stretches = work.async {
+                    first.join()
+                    runCatching { SpeakerModel.stretches(context, whole) }
+                        .onFailure { Logs.w(TAG, "Couldn't tell whether two people were talking", it) }
+                        .getOrDefault(emptyList())
+                }
+            }
         }
     }
 
@@ -133,6 +158,7 @@ object VoiceId {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("voices", now).apply()
         if (!now) {
             turn = null
+            together.are(emptyList())
             SpeakerModel.close()
         }
     }
@@ -170,14 +196,17 @@ object VoiceId {
         }
         val ha = HomeAssistant.from(c) ?: return false
         val print = if (spoken && last != null) last.inTime() else null
+        val stretches = if (print != null) last?.stretches(if (together.now) WAIT_STRETCHES_MS else 0).orEmpty() else emptyList()
         val before = asked
         val who = try {
-            ha.heardVoice(Room.id(c), print, spoken, if (print != null) last?.manner() else null)
+            val manner = if (print != null) last?.manner() else null
+            ha.heardVoice(Room.id(c), print, spoken, stretches, manner).also { together.are(it.together) }
         } catch (e: CancellationException) {
             throw e // someone cut in: this question isn't sent
         } catch (e: Exception) {
             // An unreachable Home Assistant is about to be noticed by the question itself.
             Logs.i(TAG, "Couldn't tell Home Assistant whose voice it was: ${e.message}")
+            together.are(emptyList())
             null
         }
         asked = who?.person
@@ -193,6 +222,7 @@ object VoiceId {
         val alike = "${who.alike}% alike, and she's sure from ${who.needed}%"
         val from = "from %.1f seconds of speech".format(print.seconds)
         return when {
+            who.several.isNotEmpty() -> "she heard ${who.several.joinToString(", then ")}, $from"
             who.person != null && who.person == who.closest -> "she knew it was ${who.person}, $from (${who.alike}% alike)"
             who.person != null -> "she took it to be ${who.person}, who was just talking"
             who.maybe != null -> "she thought it was ${who.maybe}, $from ($alike).$quiet"

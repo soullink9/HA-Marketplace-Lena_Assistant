@@ -569,23 +569,30 @@ class HomeAssistant(
     /**
      * This display heard someone, and their question is about to follow: whose voice it was, as far as
      * the integration can tell (speaker.py). Without a [print] it's told nobody was heard (a typed question), or,
-     * when it was [spoken], a voice that couldn't be told. [manner] is how it was said, while it wants that ([HowSaid]).
+     * when it was [spoken], a voice that couldn't be told. [stretches] are the voiceprints of each part of it, for
+     * two people right after each other. [manner] is how it was said, while it wants that ([HowSaid]).
      * Asked once: it's only worth anything right before the question.
      */
-    suspend fun heardVoice(displayId: String, print: Voiceprint?, spoken: Boolean, manner: Array<Double?>?): WhoItWas {
-        val body = JSONObject().put("id", displayId).put("spoken", spoken)
-        if (print != null) body.put("model", SpeakerModel.NAME).put("print", numbers(print)).put("seconds", print.seconds.toDouble())
+    suspend fun heardVoice(
+        displayId: String, print: Voiceprint?, spoken: Boolean, stretches: List<FloatArray>, manner: Array<Double?>?,
+    ): WhoItWas {
+        // "quiet": when she says nothing, because it wasn't for her, this display listens on ([Together]).
+        val body = JSONObject().put("id", displayId).put("spoken", spoken).put("quiet", true)
+        if (print != null) body.put("model", SpeakerModel.NAME).put("print", numbers(print.numbers)).put("seconds", print.seconds.toDouble())
+        if (stretches.isNotEmpty()) body.put("stretches", JSONArray().also { a -> stretches.forEach { a.put(numbers(it)) } })
         if (manner != null) body.put("manner", JSONArray().also { a -> manner.forEach { a.put(it ?: JSONObject.NULL) } })
         val answer = JSONObject(callOnce("POST", "/api/lena/display/voice", body, readTimeoutMs = 1_500))
         fun name(key: String) = if (answer.isNull(key)) null else answer.optString(key)
-        val again = answer.optJSONArray("again") ?: JSONArray()
+        fun names(key: String) = (answer.optJSONArray(key) ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } }
         return WhoItWas(
             person = name("person"),
             maybe = name("maybe"),
             closest = name("closest"),
             alike = answer.optInt("alike"),
             needed = answer.optInt("needed"),
-            again = List(again.length()) { again.getString(it) },
+            again = names("again"),
+            several = names("several"),
+            together = names("together"),
         )
     }
 
@@ -595,7 +602,7 @@ class HomeAssistant(
     /** Teaches her [person]'s voice from the sentences they read, and returns whose she knows now. */
     suspend fun learnVoice(person: String, prints: List<Voiceprint>): KnownVoices {
         val all = JSONArray()
-        prints.forEach { all.put(numbers(it)) }
+        prints.forEach { all.put(numbers(it.numbers)) }
         val body = JSONObject().put("person", person).put("model", SpeakerModel.NAME).put("prints", all)
         return known(call("POST", "/api/lena/voices", body))
     }
@@ -603,7 +610,7 @@ class HomeAssistant(
     /** Has her forget [person]'s voice, and returns whose she knows now. */
     suspend fun forgetVoice(person: String): KnownVoices = known(call("DELETE", "/api/lena/voices?person=${enc(person)}"))
 
-    private fun numbers(print: Voiceprint) = JSONArray().also { a -> print.numbers.forEach { a.put(it.toDouble()) } }
+    private fun numbers(print: FloatArray) = JSONArray().also { a -> print.forEach { a.put(it.toDouble()) } }
 
     private fun known(answer: String): KnownVoices {
         val o = JSONObject(answer)

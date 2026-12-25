@@ -9,6 +9,7 @@ import io.github.soullink9.lena.Retry
 import io.github.soullink9.lena.Sentences
 import io.github.soullink9.lena.VoiceSounds
 import io.github.soullink9.lena.SlideProblems
+import io.github.soullink9.lena.Together
 import io.github.soullink9.lena.explained
 import java.io.EOFException
 import java.io.IOException
@@ -97,6 +98,19 @@ fun main() {
     slides.shown("a")
     val pauses = List(7) { slides.failed("p$it", gone); slides.pauseMs(20_000) }
     check(pauses == List(5) { 1_000L } + List(2) { 20_000L }, "a few missing photos are skipped quickly, more in a row at the slideshow's own pace ($pauses)")
+
+    // Several people talking with her (Together.kt): she listens on, and leaves them to it after a while.
+    val table = Together()
+    check(table.listensOn("Six o'clock.") == null && !table.now, "with one person the setting decides whether she listens again")
+    table.are(listOf("Alex", "Sam"))
+    check(table.now && table.listensOn("Six o'clock.") == true, "with several she listens on after an answer")
+    check(List(4) { table.listensOn("") } == listOf(true, true, true, false), "and after what wasn't for her, but not for ever")
+    check(table.listensOn("") == true, "the next time she's asked, it starts again")
+    table.listensOn("")
+    table.listensOn("Tacos it is.")
+    check(List(3) { table.listensOn("") }.all { it == true }, "an answer in between starts it again too")
+    table.are(emptyList())
+    check(table.listensOn("") == null, "it ends when only one person is left")
 
     println()
     if (failures > 0) {

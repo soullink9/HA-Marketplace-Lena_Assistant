@@ -7,7 +7,7 @@ without being asked (presence: kept between restarts).
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, time, timedelta
 import logging
 from pathlib import Path
@@ -77,6 +77,7 @@ from .stories import Stories
 from .takeover import TakeOver
 from .talking import Talking
 from .thinking import Thinking
+from .together import Together
 from .tone import Tone
 from .wake import Arbiter
 from .with_you import WithYou
@@ -178,6 +179,7 @@ class LenaCore:
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
         self.tone = Tone(hass, self)  # how they usually sound, and how someone sounded just now
+        self.together = Together(self)  # conversations with several people at once: who's in them, who said what
         self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
         self.papers = Papers(hass, self)  # a flyer or appointment card they showed her, until they've said yes or no
         self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
@@ -697,12 +699,14 @@ class LenaCore:
         person: str | None = None,
         device_id: str | None = None,
         talking: bool = False,
+        together: Sequence[str] = (),
     ) -> str:
         """The time, who's home, the weather outside from your own sensors, who she's talking with and
         how the room should change how she talks, how she feels (and what still lingers) and what she
         remembers. [person] is the person's name, [device_id] the device she's talking
         through (a display or a voice satellite), when they're known. [talking] when it's for a message
-        someone just sent (around.py: a greeting or a question is then counted as offered).
+        someone just sent (around.py: a greeting or a question is then counted as offered). [together] is
+        everyone in a conversation with several people (together.py), which is with no one [person].
         """
         now = dt_util.now()
         home = [s.name for s in self.hass.states.async_all("person") if s.state == STATE_HOME]
@@ -716,9 +720,9 @@ class LenaCore:
             )
         if person:
             right_now += "\n" + brain.talk_line(person, self.presence["talks"].get(person), now)
-        if voice := self.voices.lines(device_id, person, talking):
+        if voice := self.together.lines(device_id) if together else self.voices.lines(device_id, person, talking):
             right_now += "\n" + voice
-        if talking and (sounds := self.tone.lines(device_id)):
+        if talking and (sounds := self.tone.lines(device_id, several=bool(together))):
             right_now += "\n" + sounds
         if rough := self.rough_days.context(person):
             right_now += "\n" + rough
@@ -744,7 +748,7 @@ class LenaCore:
         if snoozes := self.snoozes():
             parts.append(brain.snoozed_line(snoozes))
         if memory:
-            present = list(dict.fromkeys(home + ([person] if person else [])))
+            present = list(dict.fromkeys(home + ([person] if person else []) + list(together)))
             text = brain.remembered_items(self.memory, present, now.date(), person)
             if hers := brain.hers_line(self.todays_hers()):
                 text += "\n" + hers

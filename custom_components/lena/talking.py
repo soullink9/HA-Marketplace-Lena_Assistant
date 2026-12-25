@@ -27,6 +27,7 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from . import access, assistant
 from .const import DOMAIN
 from .runtime import loaded_core
+from .together import Script
 
 if TYPE_CHECKING:
     from homeassistant.components.llama_cpp import LlamaCppConfigEntry
@@ -63,21 +64,26 @@ class _StraightAnswers:
     create), and asks the real one the same thing with thinking turned off for that request.
     """
 
-    def __init__(self, client: Any, first_word: Callable[[], None] | None = None) -> None:
+    def __init__(self, client: Any, first_word: Callable[[], None] | None = None, script: Script | None = None) -> None:
         """Asks through [client], the llama.cpp server's own. [first_word] is called as something of a streamed
-        answer arrives: until then the model hasn't begun (simple_commands.py).
+        answer arrives: until then the model hasn't begun (simple_commands.py). [script] puts the names in a
+        conversation with several people (together.py).
         """
         self._client = client
         self._first_word = first_word
+        self._script = script
         self.chat = self
         self.completions = self
 
     async def create(self, **request: Any) -> Any:
         """The same request, answered without thinking first."""
+        if self._script is not None:
+            request["messages"] = self._script.read(request["messages"])
         answer = await self._client.chat.completions.create(**{**request, "reasoning_effort": "none"})
         if self._first_word is None or not request.get("stream"):
             return answer
-        return self._noticed(answer, self._first_word)
+        noticed = self._noticed(answer, self._first_word)
+        return noticed if self._script is None else self._script.answer(noticed)
 
     async def _noticed(self, answer: AsyncIterable[Any], first_word: Callable[[], None]) -> AsyncGenerator[Any]:
         """The streamed [answer], unchanged, saying when it arrives."""
@@ -91,10 +97,10 @@ class _Server:
     from it: its settings, always streaming (so she can start speaking after her first sentence), and its client.
     """
 
-    def __init__(self, entry: ConfigEntry, first_word: Callable[[], None] | None) -> None:
+    def __init__(self, entry: ConfigEntry, first_word: Callable[[], None] | None, script: Script | None) -> None:
         """The server [entry], which has to be loaded."""
         self.data = {**entry.data, "streaming": True}
-        self.runtime_data = _StraightAnswers(entry.runtime_data, first_word)
+        self.runtime_data = _StraightAnswers(entry.runtime_data, first_word, script)
 
 
 async def async_answer(
@@ -104,16 +110,17 @@ async def async_answer(
     entity_id: str,
     chat_log: ChatLog,
     first_word: Callable[[], None] | None = None,
+    script: Script | None = None,
 ) -> None:
     """Answers the last message in [chat_log] as the agent [subentry] on the server [entry], which has to be
     connected (SimpleCommands.is_up), would, tools included, without thinking first. What she says is added to the
-    chat log as it's written, as [entity_id]'s. [first_word] is called as the model's answers arrive. Raises
-    HomeAssistantError when the server doesn't answer.
+    chat log as it's written, as [entity_id]'s. [first_word] is called as the model's answers arrive. [script]
+    is how it reads a conversation with several people. Raises HomeAssistantError when the server doesn't answer.
     """
     # Imported here: it needs the OpenAI package, which only an install with a llama.cpp server has.
     from homeassistant.components.llama_cpp.entity import LlamaCppBaseLLMEntity
 
-    agent = LlamaCppBaseLLMEntity(cast("LlamaCppConfigEntry", _Server(entry, first_word)), subentry)
+    agent = LlamaCppBaseLLMEntity(cast("LlamaCppConfigEntry", _Server(entry, first_word, script)), subentry)
     agent.hass = hass
     agent.entity_id = entity_id
     await agent._async_handle_chat_log(chat_log)

@@ -23,6 +23,7 @@ from .const import DOMAIN
 from .core import LenaCore
 from .entity import LenaEntity
 from .runtime import LenaConfigEntry
+from .together import listed
 
 PARALLEL_UPDATES = 0  # nothing is polled, and two rooms may talk to her at once
 
@@ -80,6 +81,8 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
         """
         asking = user_input.as_llm_context(DOMAIN)
         who = self._core.asker(asking)
+        together = self._core.together
+        together.note(chat_log, user_input.device_id)
         if said := await self._core.emergency.heard(user_input.text, who, user_input.device_id):
             chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=said))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
@@ -94,11 +97,16 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             return await simple.without_her_model(user_input, chat_log)
         # Home Assistant keeps a conversation's prompt. It's written again for someone else, for someone who sounds
         # different than before (tone.py), and in the middle of a story, whose place in it isn't in the prompt it
-        # started from (stories.py). Both of the first two keep note of what the prompt says, so both are always asked.
-        someone_new = self._core.voices.someone_new(chat_log.conversation_id, who, user_input.device_id)
-        sounds_different = self._core.tone.changed(chat_log.conversation_id, user_input.device_id)
+        # started from (stories.py). With several people it's about all of them, and written again only when somebody
+        # joins (together.py). Both of the first two keep note of what the prompt says, so both are always asked.
+        people = together.people(user_input.device_id)
+        everyone = listed(people) or who
+        someone_new = self._core.voices.someone_new(chat_log.conversation_id, everyone, user_input.device_id)
+        sounds_different = self._core.tone.changed(chat_log.conversation_id, user_input.device_id, bool(people))
         if someone_new or sounds_different or self._core.stories.telling_on(user_input.device_id):
             chat_log.llm_api = None
+        elif everyone != who:
+            self._core.talked(who, user_input.device_id)  # nobody's prompt is written for it, which would note it
         try:
             await chat_log.async_provide_llm_data(
                 asking,
@@ -108,7 +116,8 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             )
         except conversation.ConverseError as error:
             return error.as_conversation_result()
-        her_model = partial(talking.async_answer, self.hass, entry, subentry, self.entity_id, chat_log)
+        script = together.script(chat_log, user_input.device_id)
+        her_model = partial(talking.async_answer, self.hass, entry, subentry, self.entity_id, chat_log, script=script)
         if done := await simple.ask(her_model, user_input, chat_log):
             return done
         last = chat_log.content[-1]
