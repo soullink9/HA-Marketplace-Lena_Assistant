@@ -113,6 +113,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.unusual.async_start()
     await core.chatting.async_start()
     await core.stories.async_start()
+    await core.games.async_start()
     core.calls.async_start()
     # Up to 0.6.9 each display had an Announcement event entity; its Assist satellite does that now.
     entities = er.async_get(hass)
@@ -136,6 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.hub.async_stop)
     entry.async_on_unload(core.showing.async_stop)
     entry.async_on_unload(core.stories.async_stop)
+    entry.async_on_unload(core.games.async_stop)
     entry.async_on_unload(core.calls.async_stop)
     entry.async_on_unload(llm.async_register_api(hass, LenaAPI(hass=hass, id="lena", name="Lena")))
 

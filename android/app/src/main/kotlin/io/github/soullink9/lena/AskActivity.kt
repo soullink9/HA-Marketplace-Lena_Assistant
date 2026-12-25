@@ -248,6 +248,9 @@ class AskActivity : ComponentActivity() {
     private val ORB_LEAST = 120.dp
     private val ORB_NAME = 220.dp
 
+    /** What the game's Stop button says to her, and "stop" while she speaks in one. */
+    private val STOP_GAME = "Stop the game"
+
     /** How long a paused story waits before the sheet closes; the integration waits as long (stories.py). */
     private val PAUSED_STORY_MS = 20 * 60_000L
 
@@ -329,6 +332,7 @@ class AskActivity : ComponentActivity() {
     private var working = false
     private val restart = mutableIntStateOf(0) // bumped when the gesture is used again while the sheet is open
     private var startTalking = false
+    private var wasPlaying = false // there was a game here when the sheet opened
     private var style = AskStyle.ORB
 
     /** Opened over the lock screen and still locked: private mode (see [unlockThen]). */
@@ -369,6 +373,10 @@ class AskActivity : ComponentActivity() {
         val announcement = intent.getStringExtra(EXTRA_ANNOUNCE)
             ?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }
             ?.let { it to intent.getBooleanExtra(EXTRA_LISTEN, false) }
+
+        // A game from before: it shows again once Home Assistant says that it's still on (see Sheet).
+        wasPlaying = Games.now.value != null
+        Games.update(null)
 
         style = Prefs.askStyle(this)
         // The orb blurs whatever's behind it, where the phone supports it (Android 12; otherwise it just darkens).
@@ -565,7 +573,10 @@ class AskActivity : ComponentActivity() {
         var page by remember { mutableStateOf<Page.Paragraph?>(null) } // the paragraph she's telling, for the screen
         var paused by remember { mutableStateOf(false) }
         var dark by remember { mutableStateOf(false) } // a bedtime story is over: only black, until the sheet closes
-        var syncing by remember { mutableStateOf<Job?>(null) } // finding out whether her answer started a story
+        var syncing by remember { mutableStateOf<Job?>(null) } // finding out whether her answer started a story or a game
+
+        // A game on this display ([Games]): she listens again after each answer, and what's said goes to the game.
+        val game by Games.now.collectAsState()
 
         lateinit var listen: (followUp: Boolean) -> Unit
         lateinit var tellStory: () -> Unit
@@ -617,7 +628,7 @@ class AskActivity : ComponentActivity() {
                     goBack()
                     break
                 }
-                val patience = if (story != null) PAUSED_STORY_MS else IDLE_CLOSE_MS
+                val patience = if (story != null) PAUSED_STORY_MS else if (Games.on != null) Game.WAITS_MS else IDLE_CLOSE_MS
                 if (phase == Phase.IDLE && !dark && WallDisplay.idleMillis() > patience && !WallDisplay.typing(this@AskActivity)) {
                     Logs.i("Ask", "Left alone; closing the sheet")
                     goBack()
@@ -636,20 +647,23 @@ class AskActivity : ComponentActivity() {
          */
         fun listenAgainAfter(answer: String): Boolean = when (Prefs.followUp(this@AskActivity)) {
             FollowUp.ALWAYS -> true
-            FollowUp.QUESTIONS -> answer.trimEnd().endsWith("?")
+            FollowUp.QUESTIONS -> answer.trimEnd().endsWith("?") || Games.on != null
             FollowUp.OFF -> false
         }
 
         /**
          * She's said her whole [answer]: listens again, or closes after [stays]. In the middle of a story it goes on
-         * instead, unless she asked something; and when what she answered was that she'll tell one, it begins.
+         * instead, unless she asked something; and when what she answered was that she'll tell one, it begins. In a
+         * game she listens again after anything, an announcement too, and one that's waiting comes between two turns.
          */
         suspend fun afterAnswer(answer: String, listenAfter: Boolean?, stays: Long) {
             withTimeoutOrNull(3_000) { syncing?.join() }
             // With several people it doesn't end after each answer, unless she's set to never listen again.
             val several = if (listenAfter == null && Prefs.followUp(this@AskActivity) != FollowUp.OFF) VoiceId.together.listensOn(answer) else null
-            val again = several ?: (answer.isNotBlank() && (listenAfter ?: listenAgainAfter(answer)))
+            val asks = listenAfter?.takeIf { it || Games.on == null } ?: listenAgainAfter(answer)
+            val again = several ?: (answer.isNotBlank() && asks)
             when {
+                Games.on != null && incoming.value != null -> phase = Phase.IDLE
                 Storytime.waiting.value != null || Calls.waiting.value != null -> phase = Phase.IDLE
                 story != null && !paused && !(again && answer.trimEnd().endsWith("?")) -> {
                     delay(700)
@@ -658,7 +672,8 @@ class AskActivity : ComponentActivity() {
                 again -> listen(true)
                 else -> {
                     phase = Phase.IDLE
-                    if (story == null) closeAfter(stays) // a paused one waits on the screen
+                    // A paused one waits on the screen, and so does a game, or for a moment how it ended.
+                    if (story == null) closeAfter(if (Games.now.value == null) stays else maxOf(stays, if (Games.on != null) Game.WAITS_MS else 15_000L))
                 }
             }
         }
@@ -762,6 +777,7 @@ class AskActivity : ComponentActivity() {
             try {
                 val answer = AssistChat.askStreaming(this@AskActivity, turn.question, conversation = ongoing) { text ->
                     written.append(text)
+                    if (Games.on != null && Game.maybeNothing(written.toString())) return@askStreaming
                     turn.answer = written.toString()
                     sentences.add(text)
                 }
@@ -839,6 +855,13 @@ class AskActivity : ComponentActivity() {
                                 turn.answer = askAssist(turn.question)
                             }
                         }
+                    }
+                    if (spoken && Game.wasNothing(turn.answer)) {
+                        // They were talking among themselves: not a word about it, and on with the game.
+                        turns -= turn
+                        working = false
+                        if (Games.on != null && Prefs.followUp(this@AskActivity) != FollowUp.OFF) listen(true) else phase = Phase.IDLE
+                        return@launch
                     }
                     turn.done = true
                     working = false
@@ -1151,16 +1174,20 @@ class AskActivity : ComponentActivity() {
             job = scope.launch {
                 // After Lena speaks, a short pause so the mic doesn't catch the end of her voice.
                 if (followUp) delay(350)
-                val said = hear()
+                val said = hear(Games.on?.patienceMs ?: PATIENCE_MS)
                 level = 0f
                 if (story != null && midStory(said)) return@launch
                 if (said.isBlank()) {
                     phase = Phase.IDLE
                     // Saying nothing after a reply just ends the conversation; no warning.
                     if (note == null && !followUp) note = "Didn't catch that."
-                    // From a wall screen, silence means you're done: back to it.
-                    closeAfter(if (note != null && !followUp) 2_000 else 300)
-                } else if (isGoodbye(said)) {
+                    // From a wall screen, silence means you're done: back to it. In a game somebody may be thinking.
+                    if (Games.on != null) {
+                        note = null
+                        WallDisplay.touched()
+                        closeAfter(Game.WAITS_MS)
+                    } else closeAfter(if (note != null && !followUp) 2_000 else 300)
+                } else if (isGoodbye(said) && Games.on == null) { // in a game it's how that ends, or an answer
                     Logs.i("Ask", "Heard a goodbye; closing")
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                     phase = Phase.IDLE
@@ -1226,7 +1253,7 @@ class AskActivity : ComponentActivity() {
                         }
                         settled.complete(Unit)
                     }
-                    isGoodbye(said) -> {
+                    isGoodbye(said) && Games.on == null -> {
                         Logs.i("Ask", "Heard a goodbye; closing")
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         asking?.cancel()
@@ -1262,6 +1289,10 @@ class AskActivity : ComponentActivity() {
                     if (phase == Phase.SPEAKING && story != null) {
                         Logs.i("Ask", "Heard “stop”; the story stops")
                         stopStory()
+                    } else if (phase == Phase.SPEAKING && Games.on != null) {
+                        Logs.i("Ask", "Heard “stop”; the game stops")
+                        mouth?.stop()
+                        send(STOP_GAME, spoken = true)
                     } else if (phase == Phase.SPEAKING) {
                         Logs.i("Ask", "Heard “stop”; she stops speaking")
                         job?.cancel()
@@ -1290,11 +1321,19 @@ class AskActivity : ComponentActivity() {
                 Phase.IDLE -> listen(false)
             }
         }
+        /** One of the game's buttons: what's on it is said to her, whatever she's doing. */
+        fun sayInGame(word: String) {
+            job?.cancel()
+            ear?.finish()
+            mouth?.stop()
+            heard = ""
+            send(word, spoken = true)
+        }
         // The remote's talk button, kept up to date with this composition's tapOrb.
         SideEffect { onRemoteTalk = { tapOrb() } }
         // Her 3D figure, when there is one, stays out of a story, the camera and the keyboard's way.
         SideEffect {
-            FigureShow.scene(this, hidden = story != null || dark || showing != null || (typing && !tv),
+            FigureShow.scene(this, hidden = story != null || dark || game != null || showing != null || (typing && !tv),
                 low = style == AskStyle.ISLAND, voice = mouth?.player)
         }
 
@@ -1303,6 +1342,7 @@ class AskActivity : ComponentActivity() {
             Connections.ensure(this@AskActivity)
             AssistChat.prepare(this@AskActivity)
         }
+        LaunchedEffect(Unit) { if (wasPlaying) DisplaySync.now(this@AskActivity) }
 
         LaunchedEffect(Unit) {
             if (house != null) feelings = runCatching { house.feelings() }.getOrNull()
@@ -1409,7 +1449,23 @@ class AskActivity : ComponentActivity() {
             close = { finish() },
         )
 
-        when (style) {
+        // A game fills the screen instead of any look; not on a phone's lock screen, nor while somebody types: a look has
+        // the text box.
+        val playing = game?.takeIf { story == null && !dark && !ui.typing && !locked.value }
+        if (playing != null) GameScreen(
+            playing,
+            said = turns.lastOrNull()?.takeIf { it.answer.isNotBlank() }?.let { playing.remark(Markdown.plain(it.answer)) }.orEmpty(),
+            doing = when (phase) {
+                Phase.LISTENING -> heard.ifBlank { "Listening…" }
+                Phase.THINKING -> heard.ifBlank { "Thinking…" }
+                Phase.SPEAKING -> ""
+                Phase.IDLE -> note ?: if (playing.on) "Tap Talk, or say her name, when you’re ready" else ""
+            },
+            busy = phase == Phase.THINKING,
+            onSay = { sayInGame(it) },
+            onTalk = { if (phase == Phase.SPEAKING) cutIn(byTalking = false) else tapOrb() },
+            onStop = { if (playing.on) sayInGame(STOP_GAME) else goBack() },
+        ) else when (style) {
             AskStyle.SHEET -> SheetLook(ui)
             AskStyle.GLOW -> GlowLook(ui)
             AskStyle.BAR -> BarLook(ui)

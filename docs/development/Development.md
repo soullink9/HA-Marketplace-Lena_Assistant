@@ -49,6 +49,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── chores.py                  whose turn is it: who did which chore, turns, and a nudge when one's late (household_chores)
 │   ├── stories.py                 telling stories: who's listening, a chapter ahead, dimming the lights, going on the next night (tell_story)
 │   ├── storywriting.py            what her writing agent is asked for a story, for each age, and reading its answer
+│   ├── games.py                   games by voice: a quiz, riddles, twenty questions and an animal chain, with the turns and the score (play_game)
+│   ├── gamebook.py, games.yaml    what the games need to know: the questions, things and animals, and whether an answer is right
 │   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
 │   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
@@ -120,6 +122,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── onthego_check/         whole conversations in the car and on a watch, with a pretend microphone and voice
 │   │   ├── presence_check/        how loud the wake word was above the room, and what each display says it's doing
 │   │   ├── story_check/           telling a story: stopping in the middle, going on, and what someone says in between
+│   │   ├── games_check/           a game on the display: the question, what she says around it, who's ahead, and people talking among themselves
 │   │   ├── echo_check/            hearing someone while she speaks: her own voice taken out, theirs left alone
 │   │   ├── room_check/            tuning her to a room: what's best comes out, and nothing that lets her stop herself
 │   │   ├── figure_check/          her 3D figure: where she is and flies, and which expression goes with a feeling (in Node)
@@ -165,6 +168,8 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | A setting in the app | `Settings` and `Prefs` in `Prefs.kt` (its default comes from `Defaults.kt`, written from `adjustments/defaults.env` by `tools/defaults.py`; add an entry to its `SETTINGS` for a new one), its row in `SettingsActivity.kt`, a line in that file's `findable` list (so **Search settings** finds it), and the [app guide](../app/How-It-Works.md#settings). Only for what one device needs for itself; anything else is the next row. |
 | A setting for every display | `SETTINGS` in `tools/defaults.py` (then `apply`, which writes `Defaults.kt` and `display_defaults.py`), `CONF_DISPLAY_*` in `const.py`, the Displays page in `config_flow.py` with its text in `strings.json` and `translations/en.json`, `display_settings.py` (what a display is sent, and what an older one had), `SharedSettings.kt` in the app, and [the integration](../home-assistant/Integration.md#the-same-on-every-display) |
 | An option of hers in Home Assistant | First whether it has to be one: a constant in `brain.py` will do when homes don't differ in it. Then its key in `const.py`, a default in `brain.DEFAULTS`, its page in `config_flow.py`, what its list may show in `choices.py`, its text in `strings.json` and `translations/en.json`, and [the integration](../home-assistant/Integration.md). When one goes or changes, a step in `migration.py` and a higher `MINOR_VERSION` |
+| What a display shows of a game (`Game.screen` in `games.py`) | `Game.kt` and `GameScreen.kt` in the app, and `LISTENING_ON`, which is the same in both (`tests/app/games_check` compares them) |
+| The questions in the games | Only `games.yaml`, by the rules at its top; `tests/home-assistant/tests/test_games.py` checks each one |
 | A Home Assistant call the app makes | `HomeAssistant.kt`, and the call list in [App development](App.md) |
 | A new screen (activity) in the app | `WallDisplay.watch(this)` in its `onCreate` and `WallDisplay.touched()` in `onUserInteraction`, so the wall display keeps the screen on and its screen saver comes on there too |
 

@@ -171,6 +171,17 @@ The switch is **Settings → Calls between rooms**, on by default. Off, the devi
 - **On a phone** the screen stays on while she tells it. Closing the sheet or locking the phone ends the story; ask again within three hours and she goes on where she was.
 - On a watch and in the car, and where she speaks **Nowhere**, she gives a short one as her answer.
 
+### Games
+
+"Hey Lena, let's play a quiz." Riddles, twenty questions and an animal word chain work too ([Games](../home-assistant/Integration.md#games)).
+
+- **You say her name once.** She listens again after each question, for longer than usual, so there's time to think. If you talk it over among yourselves, she says nothing and goes on listening.
+- **The question stays on the screen,** large, with whose turn it is, the score and the last few answers. **Hint**, **Skip**, **Talk** and **Stop** are there to tap too.
+- **When nobody says anything,** the question waits on the screen for two minutes. After that a wall display goes back, and for five minutes in all "Hey Lena" and your answer go on with the game.
+- **"Stop"** ends it with the score, also while she's speaking. An alarm, a timer and an emergency come first.
+- With **Keep listening** on **Off**, tap **Talk** or say her name for each answer.
+- On a watch and in the car there's nothing to see, and you ask her for each turn.
+
 ### Reporting a reply
 
 If she says something offensive or harmful, choose **Report this reply** (beside **Copy**, or under **⋮**). You see what would be reported and can take out anything private, then GitHub opens with it filled in. Reports are public, and need a GitHub account.

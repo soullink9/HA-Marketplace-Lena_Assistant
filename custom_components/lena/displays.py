@@ -111,8 +111,9 @@ def describe(hass: HomeAssistant, device: dr.BaseDeviceEntry) -> dict[str, Any]:
 
 class LenaDisplayView(HomeAssistantView):
     """POST /api/lena/display {"id": "<the app's own id>", "name": "Kitchen tablet", "camera": "on",
-    "stories": true, "calls": true}: registers the app as a display (once; afterwards it only reads), notes whether it
-    has a camera she may look through (showing.py), can tell a story (stories.py) and can have calls (calls.py), and
+    "stories": true, "games": true, "calls": true}: registers the app as a display (once; afterwards it only reads),
+    notes whether it has a camera she may look through (showing.py), can tell a story (stories.py), shows games
+    (games.py) and can have calls (calls.py), and
     answers with describe(). Any signed-in user may call it, the same token the app already uses.
     """
 
@@ -146,6 +147,7 @@ class LenaDisplayView(HomeAssistantView):
         )
         core.showing.report(device.id, body.get("camera"))
         core.stories.report(device.id, body.get("stories"))
+        core.games.report(device.id, body.get("games"))
         core.calls.report(device.id, body.get("calls"))
         if existing is None:
             async_dispatcher_send(hass, SIGNAL_NEW_DISPLAY, device.id)

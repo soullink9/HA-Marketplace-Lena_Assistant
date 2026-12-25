@@ -142,6 +142,8 @@ object DisplaySync {
             .put("camera", Showing.camera(c))
             // Whether it can tell a story bit by bit; elsewhere she tells a short one in her answer.
             .put("stories", Storytime.can(c))
+            // Whether it shows games, and goes on listening between two questions.
+            .put("games", Games.can(c))
             // Whether it can have calls with other rooms.
             .put("calls", Calls.can(c))
             // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
@@ -166,6 +168,7 @@ object DisplaySync {
         synced = SystemClock.elapsedRealtime()
         Emergencies.update(c, reply.optJSONObject("emergency")) // before anything else she's asked to do
         Calls.update(c, reply.optJSONObject("call"))
+        Games.update(reply.optJSONObject("game"))
         Loudness.roomWantsQuiet = reply.optBoolean("quiet")
         VoiceId.wanted(c, reply.optBoolean("voices"))
         HowSaid.wanted = reply.optBoolean("tone")

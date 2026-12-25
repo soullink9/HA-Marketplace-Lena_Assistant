@@ -47,7 +47,7 @@ object AssistChat {
             deviceId = Room.info(c).value?.deviceId)
         if (conversation) {
             Prefs.setAssistConversation(c, reply.conversationId)
-            if (reply.speech.isNotBlank()) said.value = reply.speech
+            if (reply.speech.isNotBlank() && !Game.wasNothing(reply.speech)) said.value = reply.speech
         }
         return reply.speech.ifBlank { nothing(spoken) }
     }
@@ -108,7 +108,7 @@ object AssistChat {
             }
             if (conversation) {
                 Prefs.setAssistConversation(c, reply.conversationId)
-                if (reply.speech.isNotBlank()) said.value = reply.speech
+                if (reply.speech.isNotBlank() && !Game.wasNothing(reply.speech)) said.value = reply.speech
             }
             return reply.speech.ifBlank { nothing(spoken = true) }
         }

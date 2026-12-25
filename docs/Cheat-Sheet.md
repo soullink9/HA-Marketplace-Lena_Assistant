@@ -63,13 +63,14 @@ More: [Promises](home-assistant/Integration.md#promises), [chores](home-assistan
 | **Another room** | "Tell the kitchen dinner's ready" |
 | **Call a room** | "Call the kitchen" · "Video call the office." Nobody is heard until someone there answers |
 | **Stories** | "Tell Mia a bedtime story" · "Can there be a dragon?" · "Wait" · "Go on." She carries on with it the next night |
+| **Games** | "Let's play a quiz" · "Riddles for Mia and Sam" · "Twenty questions" · "Play the animal game." Then: "hint", "skip", "stop" |
 | **Memory** | "Remember Sam is allergic to cats" · "What do you remember about Alex?" · "Forget what I said about cats" |
 | **Nicknames** | "The big light is the kitchen ceiling light" |
 | **A bad day** | "I slept terribly." She's gentler with you until the next morning |
 | **All of you at once** ⚙ | Once she knows your voices, just join in: she follows who said what, and stays out of what isn't for her |
 | **Your voice** ⚙ | On a shared display she can tell who's talking, once you've taught her your voice |
 
-More: [Calls](home-assistant/Integration.md#calls-between-rooms), [stories](home-assistant/Integration.md#stories), [memory](home-assistant/Memory.md), [who's talking](home-assistant/Integration.md#whos-talking)
+More: [Calls](home-assistant/Integration.md#calls-between-rooms), [stories](home-assistant/Integration.md#stories), [games](home-assistant/Integration.md#games), [memory](home-assistant/Memory.md), [who's talking](home-assistant/Integration.md#whos-talking)
 
 ## 🚨 In an emergency
 

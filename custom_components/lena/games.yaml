@@ -1,0 +1,463 @@
+# What Lena plays with (games.py): quiz questions, riddles, things to think of for twenty questions, and the animals she
+# knows for the animal chain. Nothing but text, so anyone can add to it.
+#
+# - A question and its answers: ["The question?", "the answer she says", "another one she accepts", ...]. Capitals,
+#   "a", "an" and "the", and numbers as words or figures don't matter. Every question ends with a question mark.
+# - True or false: ["the statement, as after a colon", "true" or "false", "What's really so, said after the answer."].
+# - A riddle: ["The riddle?", "a hint", "the answer she says", "another one she accepts", ...].
+# - Something to think of: ["its name", "another name", ...].
+# - Nothing whose answer changes with time (records, who's in charge), and no answer that's a call for help ("fire", see
+#   CALLS in emergency.py) or a goodbye to the app ("stop"). tests/home-assistant/tests/test_games.py checks all this.
+#
+# easy: for young children. medium: for everyone. hard: for people who like quizzes.
+
+quiz:
+  animals:
+    easy:
+      - ["How many legs does a spider have?", "eight"]
+      - ["What do we call a baby dog?", "a puppy", "pup"]
+      - ["What do we call a baby cat?", "a kitten", "kitty"]
+      - ["Which animal has a very long trunk?", "an elephant", "elephants"]
+      - ["Which black and white bear loves to eat bamboo?", "a panda", "panda bear", "pandas", "giant panda"]
+      - ["What do bees make that we can eat?", "honey"]
+      - ["Which animal is the tallest in the world?", "a giraffe", "giraffes"]
+      - ["What does a caterpillar turn into?", "a butterfly", "butterflies", "moth", "butterfly or a moth"]
+      - ["Which animal says moo?", "a cow", "cows"]
+      - ["Which bird can turn its head almost all the way around and hoots at night?", "an owl", "owls"]
+    medium:
+      - ["What's the largest animal that has ever lived?", "the blue whale", "blue whales"]
+      - ["What's the fastest animal on land?", "the cheetah", "cheetahs"]
+      - ["How many arms does an octopus have?", "eight"]
+      - ["What do we call a group of lions?", "a pride"]
+      - ["Which is the only mammal that can truly fly?", "the bat", "bats"]
+      - ["What's the largest bird in the world?", "the ostrich", "ostriches"]
+      - ["What do we call a baby kangaroo?", "a joey"]
+      - ["What do we call an animal that eats only plants?", "a herbivore", "herbivores", "vegetarian"]
+      - ["Which sleepy Australian animal lives on eucalyptus leaves?", "the koala", "koala bear", "koalas"]
+    hard:
+      - ["What do we call a group of crows?", "a murder"]
+      - ["What's the largest living lizard in the world?", "the Komodo dragon", "komodo", "komodo dragons"]
+      - ["Two kinds of mammals lay eggs. One is the echidna. What's the other?", "the platypus", "duck billed platypus", "platypuses"]
+      - ["What's the closest living relative of the giraffe, with striped legs like a zebra?", "the okapi", "okapis"]
+      - ["What do we call a baby hare?", "a leveret", "leverets"]
+  nature and space:
+    easy:
+      - ["Which planet do we live on?", "Earth", "planet earth"]
+      - ["What do plants need from the sky, besides rain, to grow?", "sunlight", "sun", "sunshine", "light"]
+      - ["What shines in the sky at night and changes its shape through the month?", "the moon"]
+      - ["What's the star closest to us, that keeps us warm?", "the sun"]
+      - ["What do we call frozen water?", "ice"]
+      - ["How many colors do we usually count in a rainbow?", "seven"]
+      - ["In which season do leaves fall from the trees?", "fall", "autumn"]
+    medium:
+      - ["Which planet is known as the red planet?", "Mars"]
+      - ["What's the biggest planet in our solar system?", "Jupiter"]
+      - ["Which planet is closest to the sun?", "Mercury"]
+      - ["How many planets are there in our solar system?", "eight"]
+      - ["Which gas do plants take in from the air, that we breathe out?", "carbon dioxide", "co2", "c o 2"]
+      - ["What do we call the scientist who studies the stars?", "an astronomer", "astronomers"]
+      - ["What's the hardest natural substance most people know, often seen in rings?", "diamond", "diamonds"]
+      - ["What do we call the hot melted rock that flows out of a volcano?", "lava"]
+      - ["What pulls the sea in and out twice a day?", "the moon", "moons gravity", "the moon's gravity"]
+    hard:
+      - ["Which planet spins on its side?", "Uranus"]
+      - ["What's the largest moon of Saturn?", "Titan"]
+      - ["Which gas makes up most of the air we breathe?", "nitrogen"]
+      - ["About how many minutes does sunlight take to reach the Earth?", "eight", "eight and a half", "eight minutes"]
+      - ["What do we call the study of earthquakes?", "seismology"]
+      - ["Which galaxy is the nearest large one to our own?", "Andromeda", "andromeda galaxy"]
+  around the world:
+    easy:
+      - ["In which country would you find the Eiffel Tower?", "France"]
+      - ["Which country is shaped like a boot?", "Italy"]
+      - ["What's the big sandy place called where it almost never rains?", "a desert", "deserts", "the sahara"]
+      - ["Which cold place is home to penguins, at the bottom of the world?", "Antarctica", "the south pole", "antarctic"]
+      - ["Where do kangaroos live?", "Australia"]
+      - ["What's the capital city of England?", "London"]
+    medium:
+      - ["What's the largest ocean in the world?", "the Pacific", "pacific ocean"]
+      - ["What's the capital of Japan?", "Tokyo"]
+      - ["What's the highest mountain in the world?", "Mount Everest", "everest"]
+      - ["Which country gave the Statue of Liberty to the United States?", "France"]
+      - ["What's the capital of Canada?", "Ottawa"]
+      - ["In which country are the pyramids of Giza?", "Egypt"]
+      - ["Which river runs through London?", "the Thames", "river thames", "thames river"]
+      - ["What's the smallest country in the world?", "Vatican City", "the vatican"]
+      - ["What's the largest country in the world by area?", "Russia"]
+      - ["What's the capital of Australia?", "Canberra"]
+    hard:
+      - ["What's the capital of New Zealand?", "Wellington"]
+      - ["What's the largest hot desert in the world?", "the Sahara", "sahara desert"]
+      - ["Which two countries share the longest border in the world? One is Canada.", "the United States", "usa", "us", "america", "united states of america", "canada and the united states", "the states"]
+      - ["What's the deepest lake in the world?", "Lake Baikal", "baikal"]
+      - ["Which city was called Constantinople until the twentieth century?", "Istanbul"]
+      - ["What's the capital of Iceland?", "Reykjavik"]
+  food:
+    easy:
+      - ["What yellow fruit do monkeys love in cartoons?", "a banana", "bananas"]
+      - ["What's ketchup made from?", "tomatoes", "tomato"]
+      - ["What are french fries made from?", "potatoes", "potato"]
+      - ["Which orange vegetable is Bugs Bunny always chewing?", "a carrot", "carrots"]
+      - ["What do you get when you freeze juice on a stick?", "a popsicle", "ice pop", "popsicles", "ice lolly", "lollipop"]
+      - ["What's cheese made from?", "milk"]
+    medium:
+      - ["What's the main ingredient of guacamole?", "avocado", "avocados"]
+      - ["Which country does sushi come from?", "Japan"]
+      - ["What are raisins, before they're dried?", "grapes", "grape"]
+      - ["What's hummus mostly made from?", "chickpeas", "chickpea", "garbanzo beans", "garbanzos"]
+      - ["What are prunes, before they're dried?", "plums", "plum"]
+      - ["Which nut is marzipan made from?", "almonds", "almond"]
+      - ["Which bean is chocolate made from?", "the cocoa bean", "cocoa", "cacao", "cacao bean", "cocoa beans", "cacao beans"]
+      - ["What's the green sauce made from basil, pine nuts, cheese and oil?", "pesto"]
+    hard:
+      - ["Which spice, the most expensive in the world by weight, comes from a crocus flower?", "saffron"]
+      - ["Which fruit has its seeds on the outside?", "the strawberry", "strawberries"]
+      - ["What's the Japanese soup paste made from fermented soybeans called?", "miso"]
+      - ["Which grain is traditional Italian polenta made from?", "corn", "cornmeal", "maize"]
+      - ["What makes bread rise?", "yeast"]
+  science and the body:
+    easy:
+      - ["What do you breathe in with, that sits in the middle of your face?", "your nose", "nose"]
+      - ["How many fingers and thumbs do most people have altogether?", "ten"]
+      - ["What part of your body pumps your blood?", "your heart", "heart"]
+      - ["What do you use to see?", "your eyes", "eyes", "eye"]
+      - ["What holds your body up inside, and is made of bones?", "your skeleton", "skeleton", "bones", "your bones"]
+      - ["What sticks to a fridge and pulls on metal?", "a magnet", "magnets"]
+    medium:
+      - ["What's the largest organ of the human body?", "your skin", "skin", "the skin"]
+      - ["At what temperature in Fahrenheit does water freeze?", "32 degrees", "32"]
+      - ["What's H2O better known as?", "water"]
+      - ["What do we call an animal with a backbone?", "a vertebrate", "vertebrates"]
+      - ["What force keeps your feet on the ground?", "gravity"]
+      - ["Which part of the body has the smallest bones, and lets you hear?", "the ear", "ears", "your ear", "your ears", "middle ear"]
+      - ["What do we call a scientist who studies fossils of dinosaurs?", "a paleontologist", "palaeontologist", "paleontologists"]
+      - ["How many bones does an adult have: about 100, 200 or 300?", "about 200", "200", "206"]
+    hard:
+      - ["What's the chemical symbol for gold?", "Au", "a u"]
+      - ["What's the longest bone in the human body?", "the thigh bone", "femur", "thighbone", "thigh"]
+      - ["Which vitamin does your skin make in sunlight?", "vitamin D", "d"]
+      - ["Which element has the chemical symbol Fe?", "iron"]
+      - ["What does DNA carry?", "genes", "genetic information", "genetic code", "your genes", "genetic instructions", "genetics"]
+      - ["Who came up with the theory of relativity?", "Albert Einstein", "einstein"]
+  stories and movies:
+    easy:
+      - ["Who lost a glass slipper at the ball?", "Cinderella"]
+      - ["What grows when Pinocchio tells a lie?", "his nose", "nose"]
+      - ["Which snowman in Frozen loves warm hugs?", "Olaf"]
+      - ["How many dwarfs does Snow White live with?", "seven"]
+      - ["Whose porridge did Goldilocks eat?", "the three bears", "bears", "three bears", "baby bear", "the bears"]
+      - ["What kind of animal is Winnie the Pooh?", "a bear", "teddy bear"]
+      - ["Which fish gets lost and has to be found by his dad Marlin?", "Nemo"]
+    medium:
+      - ["Which wizard school does Harry Potter go to?", "Hogwarts"]
+      - ["What does Peter Pan never want to do?", "grow up", "growing up", "get older", "get old"]
+      - ["What's the name of the cowboy in Toy Story?", "Woody"]
+      - ["In The Lion King, what's the name of Simba's father?", "Mufasa"]
+      - ["Which ship sinks in the 1997 movie with Jack and Rose?", "the Titanic"]
+      - ["Which green ogre lives in a swamp with a donkey for a friend?", "Shrek"]
+      - ["Who wrote Charlie and the Chocolate Factory?", "Roald Dahl", "dahl"]
+      - ["What's the name of Sherlock Holmes's friend, the doctor?", "Doctor Watson", "watson", "john watson", "dr watson"]
+    hard:
+      - ["Who wrote Pride and Prejudice?", "Jane Austen", "austen"]
+      - ["Which Shakespeare play has the line “To be, or not to be”?", "Hamlet"]
+      - ["Who directed Jaws, E.T. and Jurassic Park?", "Steven Spielberg", "spielberg"]
+      - ["What's the name of the whale in Herman Melville's novel?", "Moby Dick"]
+      - ["Which novel by George Orwell has a farm run by pigs?", "Animal Farm"]
+  history and inventions:
+    easy:
+      - ["What did people ride before there were cars?", "horses", "horse"]
+      - ["Which huge animals lived long ago, like the Tyrannosaurus rex?", "dinosaurs", "dinosaur"]
+      - ["Where did kings and queens live, with towers and a moat?", "in a castle", "castle", "castles", "palace"]
+    medium:
+      - ["Who was the first person to walk on the moon?", "Neil Armstrong", "armstrong"]
+      - ["In which year did people first land on the moon?", "1969", "nineteen sixty nine", "sixty nine"]
+      - ["Which brothers made the first powered airplane flight?", "the Wright brothers", "wright", "orville and wilbur wright", "orville and wilbur"]
+      - ["Who invented the telephone, according to its first patent?", "Alexander Graham Bell", "graham bell", "bell"]
+      - ["Which ancient people built the Colosseum?", "the Romans", "roman", "romans", "ancient romans"]
+      - ["Who painted the Mona Lisa?", "Leonardo da Vinci", "da vinci", "leonardo"]
+      - ["Who was the first president of the United States?", "George Washington", "washington"]
+    hard:
+      - ["In which year did the Berlin Wall come down?", "1989", "nineteen eighty nine", "eighty nine"]
+      - ["Who painted the ceiling of the Sistine Chapel?", "Michelangelo"]
+      - ["Which scientist won Nobel Prizes in both physics and chemistry, and discovered radium?", "Marie Curie", "madame curie", "curie"]
+      - ["Which Roman city was buried by Mount Vesuvius in the year 79?", "Pompeii", "herculaneum"]
+      - ["Which queen of Egypt loved Mark Antony?", "Cleopatra"]
+  music and sports:
+    easy:
+      - ["Which instrument has black and white keys?", "the piano", "keyboard", "pianos"]
+      - ["In which game do you try to throw a ball through a high hoop?", "basketball"]
+      - ["What do you hit with two sticks to make a beat?", "drums", "drum", "a drum", "the drums"]
+      - ["What do you wear on your feet to glide over ice?", "ice skates", "skates"]
+    medium:
+      - ["How many strings does a normal guitar have?", "six"]
+      - ["How many players from one soccer team are on the field at the start of a game?", "eleven"]
+      - ["Which sport is played at Wimbledon?", "tennis"]
+      - ["How often are the Summer Olympics held?", "every four years", "four years", "every 4 years", "4"]
+      - ["Which band were John, Paul, George and Ringo in?", "the Beatles", "beatles"]
+      - ["What's it called when a bowler knocks down all ten pins with the first ball?", "a strike"]
+      - ["How many keys does a full-size piano have: 66, 88 or 100?", "88"]
+    hard:
+      - ["Who composed the Ninth Symphony, with the Ode to Joy, when he was almost completely deaf?", "Beethoven", "ludwig van beethoven"]
+      - ["Which composer wrote The Four Seasons?", "Vivaldi", "antonio vivaldi"]
+      - ["How long is a marathon in miles, to the nearest mile?", "26 miles", "26"]
+      - ["In golf, what's one stroke under par called?", "a birdie"]
+      - ["Which ballet by Tchaikovsky is danced everywhere at Christmas?", "The Nutcracker"]
+  numbers and words:
+    easy:
+      - ["How many sides does a triangle have?", "three"]
+      - ["What's five plus four?", "nine"]
+      - ["How many days are there in a week?", "seven"]
+      - ["What's the opposite of hot?", "cold"]
+      - ["Which letter comes after D?", "E"]
+      - ["What do you get when you mix blue and yellow paint?", "green"]
+      - ["What rhymes with cat and goes on your head?", "a hat", "hat"]
+    medium:
+      - ["How many minutes are there in two hours?", "120"]
+      - ["How many sides does a hexagon have?", "six"]
+      - ["What's half of 90?", "45"]
+      - ["What do we call a word that means the opposite of another one?", "an antonym", "antonyms"]
+      - ["How many zeros does a million have?", "six"]
+      - ["What's seven times eight?", "56"]
+      - ["What do you call a word that reads the same backwards, like level?", "a palindrome", "palindromes"]
+    hard:
+      - ["What's the square root of 169?", "13"]
+      - ["What's the next prime number after 13?", "17"]
+      - ["Which Roman numeral stands for fifty?", "L"]
+      - ["What's 15 percent of 200?", "30"]
+      - ["How many degrees do the angles of a triangle add up to?", "180 degrees", "180"]
+
+true or false:
+  easy:
+    - ["fish can breathe under water", "true", "They use gills."]
+    - ["the moon is made of cheese", "false", "It's rock and dust. A shame, really."]
+    - ["a baby frog is called a tadpole", "true", "It grows legs later."]
+    - ["snakes have legs", "false", "They get along fine without them."]
+    - ["penguins can fly", "false", "But they swim as if they're flying."]
+    - ["the sun is a star", "true", "It's just the one we live closest to."]
+    - ["cows lay eggs", "false", "That's the chickens."]
+    - ["some turtles can live for more than a hundred years", "true", "Giant tortoises do."]
+    - ["the stars are still there in the daytime", "true", "The sky's just too bright to see them."]
+    - ["polar bears and penguins live next to each other", "false", "Polar bears live in the north, and wild penguins almost all in the south."]
+  medium:
+    - ["an octopus has three hearts", "true", "Two of them only pump blood through its gills."]
+    - ["lightning never strikes the same place twice", "false", "Tall buildings get hit many times a year."]
+    - ["bananas are berries, to a botanist", "true", "And strawberries aren't."]
+    - ["you can see the Great Wall of China from the moon with your own eyes", "false", "It's far too narrow."]
+    - ["honey can keep for thousands of years", "true", "Pots of it were found in ancient tombs."]
+    - ["goldfish forget everything after three seconds", "false", "They can remember things for months."]
+    - ["sharks have been around longer than trees", "true", "By tens of millions of years."]
+    - ["bulls get angry because of the color red", "false", "They can't really see red. It's the waving."]
+    - ["a group of flamingos is called a flamboyance", "true", "Whoever named that one had a good day."]
+    - ["sound travels faster than light", "false", "That's why you see the lightning before the thunder."]
+    - ["Venus is hotter than Mercury, though Mercury is closer to the sun", "true", "Its thick air holds the heat in."]
+    - ["humans use only ten percent of their brain", "false", "We use all of it, even asleep."]
+  hard:
+    - ["a day on Venus is longer than its year", "true", "It turns more slowly than it goes around the sun."]
+    - ["Napoleon was unusually short for his time", "false", "He was about average for a Frenchman then."]
+    - ["wombats have cube-shaped droppings", "true", "Nobody asked them why."]
+    - ["Oxford University is older than the Aztec capital Tenochtitlan", "true", "By more than two hundred years."]
+    - ["Vikings wore helmets with horns in battle", "false", "That comes from opera costumes in the nineteenth century."]
+    - ["Scotland's national animal is the unicorn", "true", "And they mean it."]
+    - ["glass is a slow-moving liquid, which is why old windows are thicker at the bottom", "false", "Glass is a solid. Old panes were just made uneven."]
+    - ["Cleopatra lived closer in time to the moon landing than to the building of the Great Pyramid", "true", "The pyramid was about 2,500 years old when she was born."]
+
+riddles:
+  easy:
+    - ["I have hands but I can't clap. What am I?", "I'm usually on the wall, and I know something you often ask.", "a clock", "watch", "clocks"]
+    - ["What has to be broken before you can use it?", "You might have one for breakfast.", "an egg", "eggs"]
+    - ["What gets wetter the more it dries?", "It hangs in the bathroom.", "a towel", "towels"]
+    - ["I have a neck but no head, and I hold your drink. What am I?", "You'll find me in the fridge, or in the recycling.", "a bottle", "bottles"]
+    - ["What has teeth but can't bite?", "You use it on your hair.", "a comb", "combs", "hairbrush", "zipper", "saw"]
+    - ["What goes up when the rain comes down?", "You hold it over your head.", "an umbrella", "umbrellas"]
+    - ["What has four legs but can't walk?", "You eat dinner at it.", "a table", "chair", "tables", "bed", "desk", "a table or a chair"]
+    - ["What's full of holes but still holds water?", "It lives by the sink.", "a sponge", "sponges"]
+    - ["I follow you all day, and when it gets dark I'm gone. What am I?", "Try standing in the sun and looking down.", "your shadow", "shadow", "a shadow", "my shadow"]
+    - ["What has an eye but can't see?", "It's thin and sharp, and it needs thread.", "a needle", "needles", "storm", "hurricane"]
+    - ["What can you catch but never throw?", "You'll be sneezing.", "a cold", "cold", "the flu"]
+    - ["What has lots of ears but can't hear a thing?", "It grows on a farm, in rows.", "a cornfield", "corn", "corn field", "field of corn"]
+  medium:
+    - ["The more you take, the more you leave behind. What are they?", "Look behind you on a beach.", "footsteps", "steps", "footprints", "foot steps", "foot prints"]
+    - ["What has keys but can't open a single lock?", "It makes music, if you've practiced.", "a piano", "keyboard", "pianos"]
+    - ["What can travel all around the world while staying in one corner?", "It's on an envelope.", "a stamp", "postage stamp", "stamps"]
+    - ["What belongs to you, but other people use it more than you do?", "I use yours when I want your attention.", "your name", "name", "my name"]
+    - ["I have cities but no houses, forests but no trees, and rivers without water. What am I?", "You'd unfold me on a road trip.", "a map", "maps", "globe", "atlas"]
+    - ["What has a head and a tail but no body?", "Flip it.", "a coin", "coins", "penny", "quarter"]
+    - ["What goes up but never comes down?", "You get one more every birthday.", "your age", "age", "my age"]
+    - ["What gets bigger the more you take away from it?", "You'd make one with a shovel.", "a hole", "holes"]
+    - ["What has one head, one foot and four legs?", "You were lying in it this morning.", "a bed", "beds"]
+    - ["I'm tall when I'm young and short when I'm old. What am I?", "Somebody might blow me out.", "a candle", "candles", "pencil"]
+    - ["What can fill a whole room but takes up no space?", "There's a switch for it.", "light", "the light", "lights", "air", "sound"]
+    - ["What do you serve that nobody can eat?", "There's a net, and a racket.", "a tennis ball", "tennis balls", "volleyball", "ball"]
+    - ["What comes once in a minute, twice in a moment, but never in a thousand years?", "Think of the letters, not the time.", "the letter M", "m", "letter m", "em"]
+    - ["What has a thumb and four fingers but isn't alive?", "There are usually two, and one goes missing.", "a glove", "gloves", "mitten"]
+  hard:
+    - ["The person who makes it sells it. The person who buys it never uses it. The person who uses it never sees it. What is it?", "It's a box, and not a cheerful one.", "a coffin", "casket", "coffins"]
+    - ["I speak without a mouth and hear without ears. I have no body, but I come alive with wind. What am I?", "Shout in a canyon.", "an echo", "echoes", "echos"]
+    - ["What word is spelled wrong in every dictionary?", "Take it very literally.", "wrong", "the word wrong"]
+    - ["What can you hold in your left hand, but never in your right?", "Bend your arm.", "your right elbow", "right elbow", "my right elbow", "your right hand", "right hand", "elbow"]
+    - ["Forward I'm heavy, but backward I'm not. What am I?", "Two thousand pounds, and read it both ways.", "a ton", "ton", "the word ton"]
+    - ["What five-letter word becomes shorter when you add two letters to it?", "Add an E and an R.", "short", "the word short"]
+    - ["If you have me, you want to share me. If you share me, you no longer have me. What am I?", "Somebody told you not to tell.", "a secret", "secrets"]
+    - ["What runs around the whole yard without moving?", "It keeps the dog in.", "a fence", "fences"]
+    - ["What breaks as soon as you say its name?", "Shh.", "silence", "the silence", "quiet"]
+    - ["What has thirteen hearts, but no other organs?", "Shuffle it.", "a deck of cards", "deck of cards", "cards", "playing cards", "pack of cards", "a pack of cards"]
+
+things:
+  animals:
+    easy:
+      - ["dog", "puppy", "doggy"]
+      - ["cat", "kitten", "kitty"]
+      - ["elephant"]
+      - ["giraffe"]
+      - ["penguin"]
+      - ["lion"]
+      - ["frog"]
+      - ["butterfly"]
+      - ["duck"]
+      - ["horse", "pony"]
+      - ["rabbit", "bunny"]
+      - ["shark"]
+      - ["cow"]
+      - ["monkey"]
+      - ["owl"]
+      - ["bee", "honeybee", "bumblebee"]
+      - ["snake"]
+      - ["dinosaur", "t rex", "tyrannosaurus"]
+    medium:
+      - ["octopus"]
+      - ["kangaroo"]
+      - ["dolphin"]
+      - ["hedgehog"]
+      - ["crocodile", "alligator"]
+      - ["bat"]
+      - ["squirrel"]
+      - ["flamingo"]
+      - ["polar bear"]
+      - ["spider"]
+      - ["camel"]
+      - ["snail"]
+    hard:
+      - ["platypus"]
+      - ["chameleon"]
+      - ["seahorse", "sea horse"]
+      - ["sloth"]
+      - ["narwhal"]
+      - ["armadillo"]
+      - ["jellyfish", "jelly fish"]
+      - ["vulture"]
+  food:
+    easy:
+      - ["banana"]
+      - ["pizza"]
+      - ["ice cream"]
+      - ["apple"]
+      - ["egg"]
+      - ["carrot"]
+      - ["cookie", "biscuit"]
+      - ["strawberry"]
+      - ["birthday cake", "cake"]
+      - ["watermelon"]
+    medium:
+      - ["popcorn"]
+      - ["cheese"]
+      - ["honey"]
+      - ["pancake", "pancakes"]
+      - ["onion"]
+      - ["spaghetti", "pasta", "noodles"]
+      - ["peanut butter"]
+      - ["pineapple"]
+    hard:
+      - ["garlic"]
+      - ["coconut"]
+      - ["mustard"]
+      - ["artichoke"]
+      - ["fortune cookie"]
+  things at home:
+    easy:
+      - ["bed"]
+      - ["toothbrush"]
+      - ["spoon"]
+      - ["chair"]
+      - ["sock", "socks"]
+      - ["window"]
+      - ["television", "tv"]
+      - ["pillow"]
+      - ["bathtub", "bath", "tub"]
+      - ["teddy bear", "stuffed animal"]
+      - ["key", "keys"]
+      - ["umbrella"]
+    medium:
+      - ["refrigerator", "fridge"]
+      - ["mirror"]
+      - ["vacuum cleaner", "vacuum"]
+      - ["scissors"]
+      - ["candle"]
+      - ["washing machine", "washer"]
+      - ["toaster"]
+      - ["doorbell", "door bell"]
+      - ["broom"]
+      - ["alarm clock", "clock"]
+    hard:
+      - ["corkscrew", "bottle opener"]
+      - ["remote control", "remote"]
+      - ["light switch"]
+      - ["tape measure", "measuring tape"]
+      - ["doormat", "door mat"]
+      - ["shoelace", "shoelaces"]
+  things out there:
+    easy:
+      - ["rainbow"]
+      - ["snowman"]
+      - ["bus", "school bus"]
+      - ["airplane", "plane", "aeroplane"]
+      - ["moon"]
+      - ["tree"]
+      - ["train"]
+      - ["bicycle", "bike"]
+      - ["swing"]
+      - ["boat", "ship"]
+    medium:
+      - ["volcano"]
+      - ["traffic light", "stoplight", "traffic lights"]
+      - ["lighthouse", "light house"]
+      - ["cloud"]
+      - ["bridge"]
+      - ["helicopter"]
+      - ["waterfall"]
+      - ["roller coaster", "rollercoaster"]
+      - ["library"]
+      - ["pyramid"]
+    hard:
+      - ["shadow"]
+      - ["windmill", "wind turbine"]
+      - ["escalator"]
+      - ["satellite"]
+      - ["iceberg"]
+      - ["scarecrow"]
+      - ["hot air balloon"]
+      - ["Eiffel Tower"]
+
+# The well-known ones first: with young children she mostly uses those.
+animals:
+  easy: >-
+    alligator, ant, bear, bee, bird, butterfly, camel, cat, chicken, cow, crab, crocodile, deer, dog, dolphin, donkey,
+    duck, eagle, elephant, fish, fox, frog, giraffe, goat, goose, gorilla, hamster, hippo, horse, iguana, jellyfish,
+    kangaroo, koala, ladybug, lion, lizard, monkey, moose, mouse, octopus, otter, owl, panda, parrot, penguin, pig,
+    rabbit, raccoon, rat, seal, shark, sheep, snail, snake, spider, squirrel, swan, tiger, turkey, turtle, unicorn,
+    whale, wolf, worm, yak, zebra
+  more: >-
+    aardvark, albatross, alpaca, anaconda, angelfish, anteater, antelope, armadillo, baboon, badger, bat, beaver, beetle,
+    bison, boar, bobcat, buffalo, bull, canary, caribou, caterpillar, catfish, centipede, chameleon, cheetah,
+    chimpanzee, chinchilla, chipmunk, clownfish, cobra, cockatoo, cod, condor, cougar, coyote, crane, cricket, crow,
+    cuckoo, dingo, dodo, dormouse, dove, dragonfly, dromedary, eel, egret, elk, emu, ermine, falcon, ferret, finch,
+    firefly, flamingo, flea, fly, gazelle, gecko, gerbil, gibbon, gnu, goldfish, grasshopper, grizzly bear, grouse,
+    guinea pig, gull, hare, hawk, hedgehog, hen, heron, herring, hornet, hummingbird, hyena, ibex, ibis, impala, jackal,
+    jackdaw, jaguar, jay, kingfisher, kiwi, komodo dragon, lamb, lemming, lemur, leopard, llama, lobster, locust, lynx,
+    macaw, mackerel, magpie, mammoth, manatee, meerkat, mole, mongoose, moth, mule, narwhal, newt, nightingale, numbat,
+    ocelot, okapi, opossum, orangutan, orca, oriole, oryx, osprey, ostrich, ox, oyster, panther, peacock, pelican,
+    pheasant, pigeon, piranha, platypus, polar bear, porcupine, porpoise, praying mantis, puffin, puma, python, quail,
+    quokka, ram, raven, ray, red panda, reindeer, rhino, rhinoceros, roadrunner, robin, rooster, salamander, salmon,
+    sardine, scorpion, sea lion, sea urchin, seagull, seahorse, shrew, shrimp, skunk, sloth, slug, sparrow, squid, starfish,
+    stingray, stork, swallow, tadpole, tapir, tarantula, termite, toad, tortoise, toucan, trout, tuna, viper,
+    vole, vulture, wallaby, walrus, warthog, wasp, weasel, wildebeest, wolverine, wombat, woodpecker, wren, yellowjacket,
+    zebu

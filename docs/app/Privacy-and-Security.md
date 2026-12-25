@@ -94,6 +94,8 @@ What you say to her goes to Home Assistant's Assist like any other voice assista
 
 **What's normal in your home** ([Not like usual](../home-assistant/Integration.md#not-like-usual)) is learned from your Home Assistant's own history and stays there: a short summary of each of the last 28 days, with how long doors were open, when the ones to outside opened, how long nobody was home and when somebody first stirred. Turning **Tell us when something's unusual** off stops the learning. The notifications themselves reach your phones the way all of Home Assistant's do.
 
+**Games** with her keep two things in Home Assistant: which questions she has asked, so they don't come back soon, and your longest animal chain. Not who played, and not what anyone said.
+
 ## Who can make Lena send a prompt
 
 Sending a prompt can switch things in your home, so Lena is careful about it:

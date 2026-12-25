@@ -77,10 +77,11 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - what isn't like usual in the house right now, if anything ([Not like usual](#not-like-usual));
    - what she takes care of in the house ([Taking over](#taking-over)): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
    - the story she's in the middle of telling there, or the ones she could go on with ([Stories](#stories));
+   - the game that's on there: what was asked, whose turn it is and the score ([Games](#games));
    - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless **What she does on her own** is Off), `thats_normal` (only while she has noticed something unusual, or keeps quiet about something) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `play_game`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless **What she does on her own** is Off), `thats_normal` (only while she has noticed something unusual, or keeps quiet about something) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -293,6 +294,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `household_chores` | | Who did which chore, and whose turn it is ([Whose turn is it?](#whose-turn-is-it)). |
 | `update_fact` | `lena.update_fact` | Corrects a memory in place. |
 | `tell_story` | | A story she makes up for whoever's listening: starts one or goes on with theirs, changes it on the way, stops it, or forgets it ([Stories](#stories)). |
+| `play_game` | | A game out loud: starts one, passes on what somebody said in it, or ends it ([Games](#games)). |
 | `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
 | `add_from_paper` | | What was on a paper someone showed her, onto the calendar and the shopping list, once they've said yes ([Papers](#papers)). |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Privacy and memory), described by her llama-server. |
@@ -519,6 +521,30 @@ A story asked for in a bedroom between 6 PM and 5 AM, or anywhere after the hous
 A device that can't tell a story bit by bit (a voice satellite, your watch, the car, or no agent to write it) gets a short one in her answer.
 
 **What's kept:** the last 12 stories, as a title, who's in it, what happened so far, who it was for and how old they are, in Home Assistant's own storage (`.storage/lena.stories`). It isn't in her memory list or her diagnostics.
+
+## Games
+
+"Let's play a quiz." She asks, listens, says whether it's right in her own way, and keeps the score, on the display you asked on. There's nothing to turn on.
+
+| Game | What it is | Try |
+|---|---|---|
+| **Quiz** | 10 questions, or as many as you say, about a bit of everything or one thing: animals, nature and space, around the world, food, science and the body, stories and movies, history and inventions, music and sports, numbers and words | "A quiz about space for Mia and Sam" |
+| **Riddles** | 5 of them, with hints | "Riddle me something" · "Easy riddles" |
+| **Twenty questions** | She thinks of something, and you find out what with yes-or-no questions | "Let's play twenty questions" |
+| **The other way around** | You think of something, and she finds out what | "Guess what I'm thinking of" |
+| **Animal chain** | You and she take turns: tiger, rabbit, turtle. Each animal starts with the last letter of the one before. Three misses in a row and it's over, and she remembers your longest | "Play the animal game" |
+
+- **Together, or taking turns.** Say who's playing ("Alex, Sam and Mia", or two teams) and she goes around by name, with as many questions for each and a score of their own. Without names you play together. Whose turn it is gets the point, whoever says it, so she needn't know your voices.
+- **For their age.** Young children (up to 9) get easy questions, when she knows how old they are, as with [stories](#stories). You can also ask for easy or hard ones.
+- **Two tries at each,** with a hint after the first. "Hint", "skip", "say that again", "what's the score?" and "stop" work in every game.
+- **Say it your way.** "The one with the long neck" can be right for a giraffe, and so can a word her speech recognition got slightly wrong. The answer itself always counts; anything else her model decides.
+- **The questions are written, not made up.** A model that makes up quiz questions gets some of the answers wrong. Hers are in `games.yaml`: about 200 questions, 36 riddles and more than 100 things to guess. One doesn't come back until the others like it have been asked.
+- **Ask her something else in between,** and she does it: "turn on the kitchen light". Then the question is still there. If you're only talking among yourselves, she waits. She waits 5 minutes for the next answer; within an hour, "let's go on with the game" picks it up.
+- **An emergency always comes first.** "Help" on its own is a call for help in a game too. Say "hint" when you're stuck.
+
+On a display the question and the score are on the screen, and she listens again after each one ([on the display](../app/How-It-Works.md#games)). A Home Assistant Voice device works too, without a screen, when its assistant uses **Lena Talking**. With another agent, each turn goes through her model and its `play_game` tool, which takes longer.
+
+**What's kept:** which questions she has asked and your longest animal chain, in Home Assistant's own storage (`.storage/lena.games`). A game that's on isn't kept when Home Assistant restarts.
 
 ## Around the house
 
@@ -776,6 +802,7 @@ data:
 ## Known limitations
 
 - **A story is only as good as the model that writes it,** and one that takes longer to write than to tell has pauses in it. She can't tell whether somebody has fallen asleep; she only never takes them for gone.
+- **In a game she can misjudge an answer in other words,** and in twenty questions her yes or no comes from her model, which can be wrong about unusual things. Without her AI server a game goes on only with answers that are plainly right.
 - **Without her AI server she only does simple things** by voice, in Home Assistant's words ([Without her AI server](#without-her-ai-server)). Her memory, reminders, stories and everything else wait for it.
 - **Calls are between two rooms,** through displays running the Lena app. Home Assistant Voice devices can't join one, and there are no calls to phone numbers. How well two tablets keep their own sound out of the microphone depends on the tablets ([Calls between rooms](#calls-between-rooms)).
 - **One Lena per Home Assistant.** She's one character with one memory; a second entry can't be added.
@@ -820,7 +847,7 @@ POST /api/lena/display   {"id": "<the app's own id>", "name": "Kitchen tablet"}
 
 Registers the app as a display the first time (and adds its Assist satellite), then just reads it. Returns its `device_id`, `name`, `area` (`{"id", "name"}`, or null), the room's `speakers` (`entity_id`, `name`, `music_assistant`; Music Assistant's first) and its `satellite`. An admin's token works, or one of a user chosen under **Who may use Lena**.
 
-While Lena is on screen, `POST /api/lena/display/sync` follows every few seconds. Its answer has `settings`: what's [the same on every display](#the-same-on-every-display) as it applies to this one, with the sensors in its room and the voice of the Lena assistant. An app updated from v2026.12.23.5 or earlier sends `had`, what was set on it, until it has been answered.
+While Lena is on screen, `POST /api/lena/display/sync` follows every few seconds. Its answer has `settings`: what's [the same on every display](#the-same-on-every-display) as it applies to this one, with the sensors in its room and the voice of the Lena assistant. An app updated from v2026.12.23.5 or earlier sends `had`, what was set on it, until it has been answered. `game` is the [game](#games) being played on it, or null: its `title`, `question`, `where` it is, whose `turn`, the `scores`, the last answers (`log`), how many seconds to wait for one (`patience`), what its buttons say (`helps`), and whether it's `over`. Only an app that says `"games": true` gets an answer of "…" when nobody was talking to her.
 
 ## /api/lena/story
 

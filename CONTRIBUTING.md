@@ -66,6 +66,7 @@ tests/app/connection_check/run.sh          # when failed requests are tried agai
 tests/app/onthego_check/run.sh            # conversations in the car and on a watch (needs Gradle)
 tests/app/presence_check/run.sh            # wake word loudness and display state (needs kotlinc or Gradle)
 tests/app/story_check/run.sh               # telling a story, stopping in it and going on (needs kotlinc or Gradle)
+tests/app/games_check/run.sh               # a game on the display (needs kotlinc or Gradle)
 tests/app/echo_check/run.sh                # hearing you while she speaks (needs kotlinc or Gradle)
 tests/app/room_check/run.sh                # tuning her to a room (needs kotlinc or Gradle)
 tests/app/figure_check/run.sh              # her 3D figure: where she flies, her faces (kotlinc or Gradle; Node for the faces)

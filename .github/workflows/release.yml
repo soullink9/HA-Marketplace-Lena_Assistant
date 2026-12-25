@@ -216,6 +216,10 @@ jobs:
       - name: Check telling a story
         run: tests/app/story_check/run.sh
 
+      # A game on the display: the question, what she says around it, the score, and people talking among themselves.
+      - name: Check games
+        run: tests/app/games_check/run.sh
+
       # Whole conversations away from the sheet (the car, a watch), with a pretend microphone, voice and Home Assistant.
       - name: Check conversations in the car and on a watch
         run: tests/app/onthego_check/run.sh

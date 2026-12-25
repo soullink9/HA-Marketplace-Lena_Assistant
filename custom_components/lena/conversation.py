@@ -76,7 +76,8 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
         """Answers one thing said to her: her prompt and tools as her agent ticks them, then her answer. A call for
-        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py). With her
+        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py), and what
+        belongs to a game that's on goes to the game (games.py). With her
         server down or busy, Home Assistant does what it understands itself (simple_commands.py).
         """
         asking = user_input.as_llm_context(DOMAIN)
@@ -87,25 +88,36 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=said))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
         to_end = self._core.chatting.answered(user_input.device_id, user_input.text)
+        self._core.talking.put_right(chat_log)
+        if said := await self._core.games.heard(user_input.text, user_input.device_id):
+            self._core.talked(who, user_input.device_id)  # as her prompt would (llm_api.py)
+            self._core.briefings.hold(self._core)
+            chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=said))
+            return conversation.async_get_result_from_chat_log(user_input, chat_log)
         behind = talking.agent_behind(self.hass)
         if behind is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_agent_to_talk_with")
         entry, subentry = behind
-        self._core.talking.put_right(chat_log)
         simple = self._core.simple_commands
         if not await simple.is_up(entry):
             self._core.talked(who, user_input.device_id)  # as her prompt would (llm_api.py)
             return await simple.without_her_model(user_input, chat_log)
         # Home Assistant keeps a conversation's prompt. It's written again for someone else, for someone who sounds
-        # different than before (tone.py), in the middle of a story, whose place in it isn't in the prompt it started
-        # from (stories.py), and when it's time to bring a conversation she started to an end (chatting.py). With
-        # several people it's about all of them, and written again only when somebody joins (together.py). The voices
-        # and the tone keep note of what the prompt says, so both are always asked.
+        # different than before (tone.py), in the middle of a story or a game, whose place in it isn't in the prompt it
+        # started from (stories.py, games.py), and when it's time to bring a conversation she started to an end
+        # (chatting.py). With several people it's about all of them, and written again only when somebody joins
+        # (together.py). The voices and the tone keep note of what the prompt says, so both are always asked.
         people = together.people(user_input.device_id)
         everyone = listed(people) or who
         someone_new = self._core.voices.someone_new(chat_log.conversation_id, everyone, user_input.device_id)
         sounds_different = self._core.tone.changed(chat_log.conversation_id, user_input.device_id, bool(people))
-        if to_end or someone_new or sounds_different or self._core.stories.telling_on(user_input.device_id):
+        if (
+            to_end
+            or someone_new
+            or sounds_different
+            or self._core.stories.telling_on(user_input.device_id)
+            or self._core.games.game_on(user_input.device_id)
+        ):
             chat_log.llm_api = None
         elif everyone != who:
             self._core.talked(who, user_input.device_id)  # nobody's prompt is written for it, which would note it

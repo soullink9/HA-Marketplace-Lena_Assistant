@@ -64,6 +64,7 @@ from .const import (
 )
 from .duties import Duties
 from .emergency import Emergency
+from .games import Games
 from .hub import Hub
 from .papers import Papers
 from .promises import Promises
@@ -187,6 +188,7 @@ class LenaCore:
         self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
         self.papers = Papers(hass, self)  # a flyer or appointment card they showed her, until they've said yes or no
         self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
+        self.games = Games(hass, self)  # a quiz, riddles, twenty questions: the score, and whose turn it is
         self.calls = Calls(hass, self)  # two displays talking with each other
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
@@ -771,6 +773,8 @@ class LenaCore:
             parts.append(chores)
         if talking and (stories := self.stories.context(device_id)):
             parts.append(stories)
+        if talking and (game := self.games.context(device_id)):
+            parts.append(game)
         parts += self.around.context(person, device_id, talking)
         lately = self.hub.said.get(device_id, []) if device_id else []
         if talking and (hers := self.chatting.context(device_id)):

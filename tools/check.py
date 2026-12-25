@@ -67,7 +67,7 @@ def rel(path):
 
 
 # ---- 1. YAML and JSON parse -------------------------------------------------------------------
-for path in [FEELINGS, LENA / "services.yaml", *COMPOSE_FILES, *WORKFLOWS]:
+for path in [FEELINGS, LENA / "services.yaml", LENA / "games.yaml", *COMPOSE_FILES, *WORKFLOWS]:
     try:
         yaml.safe_load(path.read_text())
         check(True, f"{rel(path)} is valid YAML")

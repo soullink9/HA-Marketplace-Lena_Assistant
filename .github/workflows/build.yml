@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/tone_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/games_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/tone_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -108,6 +108,10 @@ jobs:
       # and what someone says in the middle of it.
       - name: Check telling a story
         run: tests/app/story_check/run.sh
+
+      # A game on the display: the question, what she says around it, the score, and people talking among themselves.
+      - name: Check games
+        run: tests/app/games_check/run.sh
 
       # Whole conversations away from the sheet (the car, a watch), with a pretend microphone, voice and Home Assistant.
       - name: Check conversations in the car and on a watch

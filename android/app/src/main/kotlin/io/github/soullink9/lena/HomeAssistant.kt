@@ -366,11 +366,11 @@ class HomeAssistant(
      * Registers this app as one of Lena's displays (or reads it, once registered) with the Lena integration's
      * /api/lena/display: its device, room, the room's speakers and its Announcement entity. [camera]: whether it
      * has one she may look through ([Showing.camera]); [stories]: whether it can tell a story ([Storytime.can]);
-     * [calls]: whether it can have calls with other rooms ([Calls.can]). Throws IOException("HTTP 404") without the
+     * [games]: whether it shows games ([Games.can]); [calls]: whether it can have calls with other rooms ([Calls.can]). Throws IOException("HTTP 404") without the
      * integration.
      */
-    suspend fun registerDisplay(id: String, name: String, camera: String, stories: Boolean, calls: Boolean): JSONObject =
-        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera).put("stories", stories)
+    suspend fun registerDisplay(id: String, name: String, camera: String, stories: Boolean, games: Boolean, calls: Boolean): JSONObject =
+        JSONObject(call("POST", "/api/lena/display", JSONObject().put("id", id).put("name", name).put("camera", camera).put("stories", stories).put("games", games)
             .put("calls", calls)))
 
     /** The rooms this display ([id]) can call now, and which of them can't be right now ([CallPlace.state]). */

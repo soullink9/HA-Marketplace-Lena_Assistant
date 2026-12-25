@@ -19,7 +19,8 @@ Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_hi
 cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them, or do something,
 when something happens: promises.py), household_chores (who did which chore, and whose turn it is: chores.py), emergency
 (someone needs help now, or answers her during one: emergency.py; not with that switched off), tell_story (made up for
-whoever's listening, and carried on another night: stories.py), when there's another room to talk with from here,
+whoever's listening, and carried on another night: stories.py), play_game (a quiz, riddles, twenty questions or an animal
+chain, by voice: games.py), when there's another room to talk with from here,
 call_room (a two-way call between two displays: calls.py), when she takes over the household's daily habits (Configure >
 What she does on her own), taken_over_tasks, when there's a calendar she may write to, add_calendar_event, when there
 are cameras she may look at (Configure > Privacy and memory), look_at_camera and, on a device with a camera of its own,
@@ -46,6 +47,7 @@ from . import (
     emergency,
     events,
     feeling,
+    games,
     history,
     papers,
     promises,
@@ -795,6 +797,75 @@ class StoryTool(llm.Tool):
             return llm.ToolResult(data={"told": False, "error": str(error)}, error=True)
 
 
+class GameTool(llm.Tool):
+    """play_game: a game by voice, whose questions, turns and score are kept for her (games.py)."""
+
+    name = "play_game"
+    title = "Play a game"
+    annotations = ADDS
+    integration = DOMAIN
+    description = (
+        "Play a game with them out loud, whenever someone wants to play, a quiz, trivia or a riddle. Never run one "
+        "yourself, not even twenty questions or guessing what they're thinking of: only this has the questions and the "
+        "answers, keeps the turns and the score, and shows it on the display, so nothing's in a game until you've called "
+        "it. start: begins a game, as soon as you know which. When they only say they'd like to play, ask which one "
+        "first, naming a few. turn: someone said something that belongs to the game that's on: an answer, a guess, hint, "
+        "skip, or that they'd like to go on with it. stop: they've had enough. Games: quiz; riddles; twenty_questions "
+        '("let\'s play twenty questions": you think of something and they find out what); guess_theirs ("I\'m thinking of '
+        'an animal", "guess what I\'m thinking of": they think of something and you find out what); animal_chain (you '
+        "and they take turns naming animals, each starting with the last letter of the one before)."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required("action", description="start, turn or stop"): probatio.In(["start", "turn", "stop"]),
+            probatio.Optional("game", description="For start: which one"): probatio.In(games.KINDS),
+            probatio.Optional(
+                "players",
+                description="For start, optional. The names of who's playing, or of the teams, when they say them: you "
+                "then go around, and each has a score",
+            ): probatio.All(cv.ensure_list, [cv.string]),
+            probatio.Optional(
+                "level",
+                description="For start, optional. easy for young children, hard when they ask for it; leave it out for the "
+                "family together",
+            ): probatio.In(games.LEVELS),
+            probatio.Optional(
+                "about", description="For a quiz, optional. What it's about, when they say: animals, space, food"
+            ): cv.string,
+            probatio.Optional(
+                "how_many", description="For a quiz or riddles, optional. How many, when they say"
+            ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=games.MOST_QUESTIONS)),
+            probatio.Optional("said", description="For turn: exactly what they said"): cv.string,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Starts one, passes on what was said in it, or ends it; and tells her what to say, word for word."""
+        args = checked(self, tool_input)
+        playing, device_id = _core(hass).games, llm_context.device_id
+        try:
+            if args["action"] == "start":
+                say = playing.start(
+                    args.get("game", games.QUIZ),
+                    device_id,
+                    args.get("players"),
+                    args.get("level"),
+                    args.get("about"),
+                    args.get("how_many"),
+                )
+            elif args["action"] == "turn":
+                say = await playing.turn(args.get("said", ""), device_id)
+            else:
+                say = playing.stop(device_id)
+        except games.GameError as error:
+            return llm.ToolResult(data={"playing": False, "error": str(error)}, error=True)
+        return llm.ToolResult(
+            data={"say": say, "how": "Say exactly this, word for word and all of it, and add nothing: it's all there."}
+        )
+
+
 class TakenOverTool(llm.Tool):
     """taken_over_tasks: what she does herself from the household's daily habits (takeover.py)."""
 
@@ -1099,6 +1170,7 @@ class LenaAPI(llm.API):
             PromiseTool(),
             ChoresTool(),
             StoryTool(),
+            GameTool(),
         ]
         if rooms := core.calls.rooms(llm_context.device_id):
             tools.append(CallTool(rooms))

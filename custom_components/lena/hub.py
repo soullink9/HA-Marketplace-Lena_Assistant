@@ -378,18 +378,19 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
-    "phase", "photo", "place", "wall", "tv", "used", "feeling", "camera", "stories", "calls", "had"}: a display reports what it has and what it's
-    doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
+    "phase", "photo", "place", "wall", "tv", "used", "feeling", "camera", "stories", "games",
+    "calls", "had"}: a display reports what it has and what it's doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
     rather than in a room; whether it's a TV, and how many seconds ago someone last used it, rooms.py; whether it speaks
-    with feeling, whether it has a camera she may look through,
-    showing.py, whether it can tell a story, stories.py, and whether it can have calls, calls.py), and collects what it's been asked to do.
+    with feeling, whether it has a camera she may look through, showing.py, whether it can tell a story, stories.py,
+    whether it shows games, games.py, and whether it can have calls, calls.py), and collects what it's been asked to do.
     "had" is what was set on the display itself before v2026.12.24's shared settings; the app sends it until it has got
     those (display_settings.adopt).
-    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "tone", "emergency", "call", "settings"}: quiet is true while it's a bedroom
-    at night, voices while it's a wall display that should say whose voice it hears (speaker.py), tone while it
-    should say how it was said too (tone.py), emergency is
-    what a wall display fills its screen with and says in one (emergency.py), else null, and call is the one ringing on
-    it (calls.py), else null. settings are the home's for its displays (display_settings.for_display).
+    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "tone", "emergency", "call", "game", "settings"}:
+    quiet is true while it's a bedroom at night, voices while it's a wall display that should say whose voice it hears
+    (speaker.py), tone while it should say how it was said too (tone.py), emergency is what a wall display fills its
+    screen with and says in one (emergency.py), else null, call is the one ringing on it (calls.py), else null, and game
+    is the one being played on it (games.py), else null.
+    settings are the home's for its displays (display_settings.for_display).
     With "only": "emergency" it reports nothing and collects nothing, and gets just those last two: a wall display
     asks so from a screen that can't do the rest now (a camera's picture, a conversation, what's ringing).
     """
@@ -446,6 +447,7 @@ class LenaSyncView(HomeAssistantView):
         )
         core.showing.report(device.id, body.get("camera"))
         core.stories.report(device.id, body.get("stories"))
+        core.games.report(device.id, body.get("games"))
         core.calls.report(device.id, body.get("calls"))
         if isinstance(had := body.get("had"), dict):
             user = request.get(KEY_HASS_USER)
@@ -469,6 +471,7 @@ class LenaSyncView(HomeAssistantView):
                 "tone": core.tone.listening and core.hub.shared(device.id),
                 "emergency": emergency,
                 "call": call,
+                "game": core.games.for_display(device.id),
                 "settings": display_settings.for_display(core, device),
             }
         )
