@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.25
 
 Lena is much better at knowing you by your voice. She can also talk with several of you at once, hear how you say something, notice what isn't normal at home, start a conversation and play games. **Update the integration and the app, then teach her your voice again.**
 

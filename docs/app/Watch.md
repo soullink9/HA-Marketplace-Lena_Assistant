@@ -28,7 +28,7 @@ The names of these settings differ a little between watches; these are Samsung's
 
    ```sh
    adb connect ADDRESS:PORT
-   adb -s ADDRESS:PORT install -r lena-v2026.12.24.2.apk
+   adb -s ADDRESS:PORT install -r lena-v2026.12.25.apk
    ```
 
 5. Turn **Wireless debugging** off again. It uses the battery, and nobody else needs it.
