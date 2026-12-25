@@ -6,7 +6,7 @@ stays as it is, and Home Assistant's llama.cpp agent has no setting of its own f
 with each request (reasoning_effort "none", which seeing.py already uses for a look at a camera), so a spoken
 question goes to her own conversation entity (conversation.py) and is answered here: with Home Assistant's own
 llama.cpp code and her agent's own settings (its Instructions, what it ticks, its model), and that one thing
-added. Typed questions, scheduled prompts and her writing agent think as before.
+added. Typed questions and her writing agent think as before.
 
 Cutting in: when someone talks over her, the display says how much of her answer she got to say aloud
 (POST /api/lena/cut_in, LenaCutInView), and the conversation is put right before her next answer (Talking.

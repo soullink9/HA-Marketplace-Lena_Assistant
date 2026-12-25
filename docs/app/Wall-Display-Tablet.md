@@ -12,9 +12,9 @@ The apps listed at the top of the script, in `PROTECT`. As shipped, that's Lena,
 |---|---|
 | Google Play services and sign-in, Android Setup, Play system updates | The Play Store, and Google account sync. |
 | Android System WebView | Lena's dashboards are web pages inside the app. |
-| Google's speech engine (Speech Recognition and Synthesis), Android System Intelligence and Private Compute Services (on a Galaxy Tab A9+, without the last two the recognizer never gets ready: "Couldn't hear you, error 11") | Lena hearing you with the tablet's own recognizer, where that was chosen or Home Assistant can't. A wall display normally uses Home Assistant's speech-to-text, like a Voice satellite. |
+| Google's speech engine (Speech Recognition and Synthesis), Android System Intelligence and Private Compute Services (on a Galaxy Tab A9+, without the last two the recognizer never gets ready: "Couldn't hear you, error 11") | Lena hearing you with the tablet's own speech recognition. Without them she uses Home Assistant's speech-to-text. |
 | Samsung Keyboard (or whichever keyboard you use) | Signing in. Samsung's works before the tablet is unlocked, unlike most. |
-| Your text-to-speech engine | Lena's voice when it's set to **The phone's voice**. |
+| Your text-to-speech engine | Lena's voice when Home Assistant's can't speak. |
 | Alarm sounds, the lock screen clock, time zone data | Clock. |
 | Device care, the biometrics page | Settings' Battery, Storage and Device care pages. |
 | Samsung's software and security updates | **Settings → Software update** keeps working. |

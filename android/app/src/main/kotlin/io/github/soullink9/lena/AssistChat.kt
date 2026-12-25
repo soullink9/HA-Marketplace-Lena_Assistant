@@ -12,8 +12,7 @@ import org.json.JSONObject
 import java.io.IOException
 
 /**
- * Asking Home Assistant's Assist, for everything that asks her: the sheet, quick prompts and scheduled
- * prompts. Each question says which display it's from ([Room]), so Assist knows the room, and goes to her
+ * Asking Home Assistant's Assist, for everything that asks her. Each question says which display it's from ([Room]), so Assist knows the room, and goes to her
  * agent: the one chosen in Settings, else the one the Lena integration's setup made. What's spoken goes to the one
  * that answers for it without thinking first, when the integration has it ([LenaAgents.pick]).
  *
@@ -34,7 +33,7 @@ object AssistChat {
 
     /**
      * Asks Assist and returns its answer. With [conversation], it continues the ongoing Assist
-     * conversation (so the agent remembers what was just said); a scheduled prompt asks on its own. [spoken]: you
+     * conversation (so the agent remembers what was just said). [spoken]: you
      * said it, and are waiting for her to say something back. Throws
      * IllegalStateException without Home Assistant, HaAuthException if it refuses the token, and an
      * IOException if it can't be reached.

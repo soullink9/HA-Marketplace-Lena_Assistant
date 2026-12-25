@@ -82,8 +82,16 @@ class EarError(val code: Int) : IOException("Speech recognition error $code") {
             SpeechRecognizer.ERROR_SERVER,
         )
 
+    /** Whether it's the recognizer that doesn't work, rather than the microphone, the network, a permission or a busy moment. */
+    val broken: Boolean
+        get() = code !in setOf(
+            SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_NETWORK,
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS,
+        )
+
     /** The error in plain words, for the note under the mic and the logs. */
     fun describe(): String = when (code) {
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "the phone's recognizer never got ready, or stopped answering (error 11)"
         SpeechRecognizer.ERROR_AUDIO -> "the microphone is in use"
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "no microphone permission"
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "the phone's recognizer was busy"
@@ -103,22 +111,31 @@ class EarError(val code: Int) : IOException("Speech recognition error $code") {
  * answers. Within a sheet, the speech service runs one session at a time and refuses a new one while the
  * last is still closing ("error 10", ERROR_TOO_MANY_REQUESTS), so a new session waits a moment after the
  * last is cancelled, and a busy recognizer gets a pause and another try. A session that never gets ready
- * is given up after a few seconds, so listening can't hang; the sheet then uses Home Assistant's speech-to-text.
+ * is given up after a few seconds, so listening can't hang; Home Assistant's speech-to-text then does it ([Ears]).
  */
 class PhoneEar(private val context: Context) : Ear {
 
     companion object {
-        /** After the recognizer never gets ready, how long it's passed over for another way of hearing. */
-        private const val UNRELIABLE_MS = 24 * 60 * 60_000L
+        private const val HOUR_MS = 60 * 60_000L
+
+        /** How long it's passed over, by how often in a row it didn't work, and that in words. */
+        private val PASSED_OVER = listOf(
+            HOUR_MS to "an hour", 24 * HOUR_MS to "a day", 7 * 24 * HOUR_MS to "a week", 30 * 24 * HOUR_MS to "a month",
+        )
+
+        private fun kept(c: Context) = c.getSharedPreferences("lena_voice", Context.MODE_PRIVATE)
+
+        /** Whether this device has a recognizer of the kind Lena would use ([onDevice]). */
+        fun exists(c: Context): Boolean =
+            if (onDevice(c)) SpeechRecognizer.isOnDeviceRecognitionAvailable(c) else SpeechRecognizer.isRecognitionAvailable(c)
 
         /**
-         * Whether this phone has a recognizer that works: one that never got ready lately (some tablets have
-         * one that never answers) counts as not having one, for a day.
+         * Whether this device has a recognizer that works. One that didn't lately counts as not having one for a while,
+         * longer each time in a row: some tablets have one that never answers, and every try costs somebody a question.
          */
         fun available(c: Context): Boolean {
-            val exists = if (onDevice(c)) SpeechRecognizer.isOnDeviceRecognitionAvailable(c) else SpeechRecognizer.isRecognitionAvailable(c)
-            return exists &&
-                System.currentTimeMillis() - c.getSharedPreferences("lena_voice", Context.MODE_PRIVATE).getLong("phone_unreliable", 0) > UNRELIABLE_MS
+            val left = kept(c).getLong("passed_over_until", 0) - System.currentTimeMillis()
+            return exists(c) && left !in 1..PASSED_OVER.last().first
         }
 
         /**
@@ -136,15 +153,21 @@ class PhoneEar(private val context: Context) : Ear {
          */
         fun givesSound(c: Context): Boolean = Compat.recognizerTakesAudio && onDevice(c)
 
-        /** Gives the phone's recognizer another chance (choosing On this phone again in Settings). */
+        /** Gives it another chance: it just worked, or someone tapped refresh in Settings. */
         fun trustAgain(c: Context) {
-            c.getSharedPreferences("lena_voice", Context.MODE_PRIVATE).edit().remove("phone_unreliable").apply()
+            if (kept(c).contains("passed_over_until")) kept(c).edit().remove("passed_over_until").remove("passed_over_times").apply()
         }
 
-        /** The recognizer never got ready: use another way of hearing for a day (see [available]). */
-        fun markUnreliable(c: Context) {
-            Logs.w("Voice", "The phone's recognizer never got ready; using another way of hearing for a day")
-            c.getSharedPreferences("lena_voice", Context.MODE_PRIVATE).edit().putLong("phone_unreliable", System.currentTimeMillis()).apply()
+        /**
+         * It didn't work, because of [why]: Home Assistant's is used for a while ([available]), except on a TV, where
+         * nothing else hears the remote. Always in the log.
+         */
+        private fun passOver(c: Context, why: String) {
+            if (!onDevice(c)) return Logs.w("Voice", "This device's own speech recognition didn't work: $why")
+            val times = kept(c).getInt("passed_over_times", 0)
+            val (ms, words) = PASSED_OVER[times.coerceIn(PASSED_OVER.indices)]
+            Logs.w("Voice", "This device's own speech recognition didn't work: $why. Home Assistant's is used for $words, then it gets another try")
+            kept(c).edit().putLong("passed_over_until", System.currentTimeMillis() + ms).putInt("passed_over_times", times + 1).apply()
         }
 
         /** How long the speech service needs to close a cancelled session before the next can start. */
@@ -222,7 +245,10 @@ class PhoneEar(private val context: Context) : Ear {
                     else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(context, onLevel) else null
                 }
                 if (relay == null) VoiceId.notHeard("its own speech recognition kept the sound to itself, so she couldn't tell whose voice it was")
-                return once(onPartial, onLevel, relay = relay)
+                return once(onPartial, onLevel, relay = relay).also { if (it.isNotBlank()) trustAgain(context) }
+            } catch (e: EarUnavailable) {
+                passOver(context, "it doesn't have your language yet")
+                throw e
             } catch (e: EarError) {
                 when {
                     // It couldn't use Lena's microphone, but has one of its own that may hear: a TV's remote.
@@ -241,7 +267,11 @@ class PhoneEar(private val context: Context) : Ear {
                         reconnected = true
                         delay(SETTLE_MS)
                     }
-                    else -> throw e
+                    else -> {
+                        // Given Lena's microphone, a microphone error means that it can't take the sound.
+                        if (e.broken || lastRelayed && e.code == SpeechRecognizer.ERROR_AUDIO) passOver(context, e.describe()) else Logs.w("Voice", "The phone couldn't listen: ${e.describe()}")
+                        throw e
+                    }
                 }
             }
         }
@@ -402,6 +432,39 @@ class PhoneEar(private val context: Context) : Ear {
         recognizer = null
         sessionOpen = false
     }
+}
+
+/**
+ * How this device hears you, which isn't a setting: with its own speech recognition, and with Home Assistant's
+ * speech-to-text where that can't be used.
+ */
+object Ears {
+    /** The ear to listen with. If it's a [PhoneEar] and fails, [house] is the one to try next. */
+    fun first(c: Context): Ear = if (own(c)) PhoneEar(c) else house(c) ?: PhoneEar(c)
+
+    /** Home Assistant's; null without one. */
+    fun house(c: Context): Ear? = HomeAssistant.from(c)?.let { HaEar(c, it, Room.hearing(c)) }
+
+    /**
+     * Whether it's this device's own.
+     *
+     * - On a phone or tablet only Android's on-device recognition, which never sends the sound anywhere. Before Android 12
+     *   there's only the maker's speech service, which may, so there it's Home Assistant's.
+     * - Android 12's keeps the sound to itself, so a wall display there that's to know people by their voice ([VoiceId])
+     *   hears through Home Assistant.
+     * - A TV hears through its own speech service, which is the only way to the remote's microphone; with a microphone
+     *   plugged in, it doesn't need that.
+     */
+    fun own(c: Context): Boolean = when {
+        Tv.isTv(c) -> PhoneEar.exists(c) && !pluggedIn(c)
+        !PhoneEar.onDevice(c) || !PhoneEar.available(c) -> false
+        else -> PhoneEar.givesSound(c) || !VoiceId.isWanted(c) || !DashboardActivity.isWallDisplay(c)
+    }
+
+    /** Whether a USB microphone, webcam or headset is plugged in. */
+    private fun pluggedIn(c: Context): Boolean =
+        c.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .any { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET }
 }
 
 /**

@@ -16,7 +16,7 @@ This is the privacy policy of the Lena app for Android phones, tablets, TVs and 
 
 | What | Why | Where it goes |
 |---|---|---|
-| **Your voice**, from the microphone | To hear what you ask | Your Home Assistant, which turns it into text. With **On this phone** chosen for hearing you, Android's own on-device recognizer does it and the recording stays on the device. |
+| **Your voice**, from the microphone | To hear what you ask | Nowhere, where Android's own on-device speech recognition turns it into text: the sound stays on the device. Where that can't be used, your Home Assistant, which turns it into text. On a TV, the TV's own speech service, unless a microphone is plugged in. |
 | **Your voice, and your picture if you turn the camera on**, during a call between two rooms | So the person at the other display can hear and see you | Your Home Assistant, which passes it to the other display. Nothing of it is kept. A call only begins when someone answers it. |
 | **What you type or say**, and her answers | To answer you | Your Home Assistant and the assistant you've set up in it. The app keeps no conversation. |
 | **The sound around you**, while the wake word is on, and while Lena is answering you | To notice her name, or that you're cutting in | Nowhere. The device listens for the wake word by itself and throws the sound away (after **Tune her to this room**, too); only what you say after her name is sent, as above. The wake word is off until you turn it on. |
@@ -26,7 +26,7 @@ This is the privacy policy of the Lena app for Android phones, tablets, TVs and 
 | **A picture of what you show her**, from the device's own camera, only when you ask her something she needs to see | To answer you | Your Home Assistant, which has the AI model you run there look at it. One picture each time, after a countdown on the screen. The app doesn't save it, and leaves out the place, time and device a camera app would write into it. If it's a paper with dates or things to bring, your Home Assistant adds them to your calendar and shopping list only after you've said yes. |
 | **Camera pictures, photos and dashboards** from your Home Assistant | To show them to you | Shown on the device. The app doesn't save the pictures. |
 | **Which paired device is your car**, only if you choose one | To answer its voice button, and to keep it short while you drive | The device's name and address are kept on the phone. Your Home Assistant is told only that you're talking from a car. |
-| **Timers, alarms, prompts and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
+| **Timers, alarms and settings** | To do what you set | Kept on the device. On a display, its timers, alarms and what it's doing (listening, speaking, the photo it shows) are also told to your Home Assistant. |
 | **A reply you report**, with what you asked | So something offensive or harmful she said can be fixed | GitHub, once you've looked it over and tapped **Continue to GitHub**. It's posted as a public issue only if you submit it there, with your own GitHub account. |
 | **A log of problems** | So you can see what went wrong | Kept on the device, without messages or passwords. It leaves only if you copy or share it. |
 
@@ -37,13 +37,13 @@ Your Home Assistant is a server you, or someone you know, run. What it keeps, an
 - **Reports.** **Report this reply** shows you exactly what the report says, and you can change it. Continuing opens GitHub's website with that text, so GitHub receives it then, under its privacy statement (below).
 - **Updates.** When you open the Updates page or tap a button on it, the app asks GitHub (or your own Gitea) for the latest release. GitHub then sees your device's internet address, as any website does, under [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 - **Links and dashboards.** Your dashboards load whatever your Home Assistant's pages contain. Links to other sites open in your browser.
-- **The phone's own voice and speech recognition**, if you choose them, are made by whoever made your device or its speech app, and follow their policies.
+- **The device's own voice and speech recognition** are made by whoever made your device or its speech app, and follow their policies. On a phone or tablet Lena uses only the recognition that works on the device itself. A TV's own speech service, usually Google's, may send what you say into the remote to whoever made it. The device's own voice only speaks when Home Assistant's can't.
 
 ## Permissions
 
 - **Microphone:** talking to Lena, the wake word, and calls between rooms once someone has answered. Android shows its indicator whenever it's in use, and the app doesn't listen in the background.
 - **Camera:** showing Lena something when you ask about it. Android asks you the first time. While the camera is on, it fills the screen and says **Camera on**; it closes after one picture. Switch it off under **Settings → Show her things**. In a call between rooms it's on only while you've turned it on, and the screen says so.
-- **Notifications:** scheduled prompts, timers and alarms, and house alerts.
+- **Notifications:** timers and alarms, and house alerts.
 - **Alarms, and showing over the lock screen:** so a timer or alarm rings on time and you can stop it.
 - **Nearby devices** (Bluetooth): only if you choose your car in Settings, to find it among your paired devices. The app doesn't look for other devices around you.
 - **Installing apps:** only for installing Lena's own updates, when you tap Install.

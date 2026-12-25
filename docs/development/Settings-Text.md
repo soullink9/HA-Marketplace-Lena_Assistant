@@ -27,7 +27,7 @@ How the words in Lena's Settings are written, so every page sounds like the same
 |---|---|---|
 | Title | What it is or does, sentence case, no period, about 4 words | Where she speaks |
 | Detail | One line: the current value, or what it does; under about 90 characters | Her replies only show on the screen |
-| Needs something | Ends the detail: "Needs Home Assistant." | Her mood on the widget |
+| Needs something | Ends the detail: "Needs Home Assistant." | Set in Home Assistant |
 | Off state | "Off: …" when off isn't obvious | Off: she never opens this camera |
 | Example in a field | The placeholder, never the label | https://ha.example.com |
 | In progress | Ends with … | Looking in Home Assistant… |

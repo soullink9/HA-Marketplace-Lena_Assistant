@@ -9,14 +9,10 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Videocam
 import android.Manifest
-import android.app.StatusBarManager
 import android.app.TimePickerDialog
-import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Icon as PlatformIcon
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
@@ -64,8 +60,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.automirrored.outlined.AddToHomeScreen
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
@@ -83,22 +77,19 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TouchApp
-import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -131,7 +122,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -168,18 +158,16 @@ class SettingsActivity : ComponentActivity() {
         HOME_ASSISTANT("Home Assistant", Area.CONNECTIONS),
         ALARMS("Alarms and timers", Area.HERE),
         SHARED("Set in Home Assistant", Area.HOME),
-        CAR("Your car", Area.PHONE), NOTIFICATIONS("Notifications", Area.PHONE), PHONE("Widgets and tile", Area.PHONE),
-        QUICK("Quick prompts", Area.PHONE), SCHEDULED("Scheduled prompts", Area.PHONE), SCHEDULE("Scheduled prompt", Area.PHONE),
+        CAR("Your car", Area.PHONE), NOTIFICATIONS("Notifications", Area.PHONE),
         LICENSES("Licenses", Area.ABOUT), DEVELOPMENT("Development", Area.ABOUT), UPDATES("Updates", Area.ABOUT);
 
         /**
-         * Where back goes: a scheduled prompt to the list, Updates to Development (the hidden page behind
-         * Software version), everything else to the main list.
+         * Where back goes: Updates to Development (the hidden page behind Software version), everything else to the main
+         * list.
          */
         val parent: Page?
             get() = when (this) {
                 MAIN -> null
-                SCHEDULE -> SCHEDULED
                 UPDATES -> DEVELOPMENT
                 else -> MAIN
             }
@@ -204,15 +192,12 @@ class SettingsActivity : ComponentActivity() {
     private val wall by lazy { DashboardActivity.isWallDisplay(this) }
 
     /**
-     * What this wall display had set before its Settings lost it (up to v2026.12.23.5), so it can still be switched off or
-     * deleted here. As they were on arrival: nothing disappears while you're looking at it.
+     * What this wall display had set before its Settings lost it (up to v2026.12.23.5), so it can still be switched off
+     * here. As they were on arrival: nothing disappears while you're looking at it.
      */
     private class Kept(s: Settings) {
-        val onDeviceHearing = s.hearing == Hearing.PHONE
         val lockScreen = s.lockScreen
         val alerts = s.alerts
-        val quickPrompts = s.quickPrompts.isNotEmpty()
-        val schedules = s.schedules.isNotEmpty()
     }
     private val kept by lazy { Kept(original) }
 
@@ -238,15 +223,10 @@ class SettingsActivity : ComponentActivity() {
         setContent { LenaTheme { Screen() } }
     }
 
-    /** Things that follow from the settings (alarms, shortcuts, the widget), once you leave. */
+    /** The alert check follows from the settings, once you leave. */
     override fun onPause() {
         super.onPause()
-        WidgetMoodWorker.sync(this)
         Alerts.sync(this)
-        Schedules.rescheduleAll(this)
-        Shortcuts.update(this)
-        val app = applicationContext
-        lifecycleScope.launch { runCatching { LenaWidget().updateAll(app) } }
     }
 
     /** Leaving settings. */
@@ -268,9 +248,7 @@ class SettingsActivity : ComponentActivity() {
                 else -> Page.MAIN
             })
         }
-        var editing by remember { mutableStateOf<String?>(null) }
         var query by remember { mutableStateOf("") } // Search settings; kept while you look at a result
-        val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
         /** Saves a change straight away. Addresses only once they're valid; the page shows why not. */
         fun set(n: Settings) {
@@ -282,10 +260,6 @@ class SettingsActivity : ComponentActivity() {
                     haServer = if (n.haServer.isBlank()) "" else Prefs.normalize(n.haServer) ?: saved.haServer,
                 ),
             )
-            val wantsNotifications = n.schedules.any { it.enabled }
-            if (wantsNotifications && Compat.asksForNotifications && !this@SettingsActivity.notificationsAllowed()) {
-                notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
 
         /** Back: up to the page this one belongs to, or out of Settings from the main list. */
@@ -338,11 +312,7 @@ class SettingsActivity : ComponentActivity() {
                             Page.HOME_ASSISTANT -> HomeAssistantPage(s, ::set)
                             Page.SHARED -> SharedPage()
                             Page.CAR -> CarPage()
-                            Page.QUICK -> QuickPage(s, ::set)
-                            Page.SCHEDULED -> ScheduledPage(s, ::set) { id -> editing = id; page = Page.SCHEDULE }
-                            Page.SCHEDULE -> SchedulePage(s, editing, ::set) { page = Page.SCHEDULED }
                             Page.NOTIFICATIONS -> NotificationsPage(s, ::set)
-                            Page.PHONE -> PhonePage(s, ::set)
                             Page.ALARMS -> AlarmsPage()
                             Page.LICENSES -> LicensesPage()
                             Page.DEVELOPMENT -> DevelopmentPage(s, ::set) { page = it }
@@ -385,10 +355,10 @@ class SettingsActivity : ComponentActivity() {
             // again if the last check is more than a minute old.
             val status by Connections.state.collectAsState()
             LaunchedEffect(Unit) { Connections.ensure(this@SettingsActivity) }
-            Item(Icons.Outlined.Home, "Home Assistant", withStatus(if (house) host(s.haServer) ?: "Connected" else "Not connected", status[Server.HOME_ASSISTANT])) {
+            Item(Icons.Outlined.Home, "Home Assistant", withStatus(if (house) host(s.haServer) ?: "Connected" else "Not connected", status[Server.HOME_ASSISTANT]),
+                button = if (house) ({ RefreshButton() }) else null) {
                 open(Page.HOME_ASSISTANT)
             }
-            RefreshItem()
         }
         ThisDevice(s, set, open)
         Section(title(Area.HOME)) {
@@ -403,21 +373,13 @@ class SettingsActivity : ComponentActivity() {
                 if (house) startActivity(Intent(this@SettingsActivity, VoicesActivity::class.java)) else open(Page.HOME_ASSISTANT)
             }
         }
-        if (!wall || kept.lockScreen || kept.alerts || kept.quickPrompts || kept.schedules) Section(title(Area.PHONE)) {
+        if (!wall || kept.lockScreen || kept.alerts) Section(title(Area.PHONE)) {
             if (!wall || kept.lockScreen) SwitchItem(Icons.Outlined.Lock, "On the lock screen",
                 if (s.lockScreen) "Anyone holding it can talk to her, and she can do what she does at home. Leave it off if she controls locks or alarms."
                 else "Talk to her without unlocking", s.lockScreen) { set(s.copy(lockScreen = it)) }
             if (!wall && hasCarPage()) Item(Icons.Outlined.DirectionsCar, "Your car", Car.chosen(this@SettingsActivity)?.let { "Answers the voice button of ${it.name}" }
                 ?: "Talk to her with the car's voice button") { open(Page.CAR) }
             if (!wall || kept.alerts) Item(Icons.Outlined.Notifications, "Notifications", if (s.alerts) "House alerts" else "Off") { open(Page.NOTIFICATIONS) }
-            if (!wall) Item(Icons.Outlined.Widgets, "Widgets and tile", if (s.widgetMood) "Widget shows her mood" else "Talk to Lena from the home screen or the shade") {
-                open(Page.PHONE)
-            }
-            if (!wall || kept.quickPrompts) Item(Icons.Outlined.Bolt, "Quick prompts", count(s.quickPrompts.size, "prompt", "None yet")) { open(Page.QUICK) }
-            if (!wall || kept.schedules) Item(Icons.Outlined.Schedule, "Scheduled prompts",
-                if (s.schedules.isEmpty()) "None yet" else s.schedules.filter { it.enabled }.joinToString(", ") { it.title }.ifBlank { "All paused" }) {
-                open(Page.SCHEDULED)
-            }
         }
         Section(title(Area.ANDROID)) {
             // On a TV, Lena is the wall display and nothing else: no assistant gesture ([Tv]).
@@ -491,7 +453,6 @@ class SettingsActivity : ComponentActivity() {
                 }
             }
             WhereSheSpeaks(s, ::tell)
-            if (!wall || Tv.isTv(this@SettingsActivity) || kept.onDeviceHearing) HearingItem(s, set)
             if (remember { Showing.camera(this@SettingsActivity) != "none" }) {
                 SwitchItem(Icons.Outlined.PhotoCamera, "Show her things",
                     if (s.showThings) "Ask about something you're holding: the camera opens, takes one picture and closes" else "Off: she never opens this camera",
@@ -565,34 +526,6 @@ class SettingsActivity : ComponentActivity() {
                 Room.chooseVoiceSpeaker(this, it)
             }
             set(s.copy(speaking = if (it == NOWHERE) Speaking.OFF else Speaking.HOME_ASSISTANT))
-        }
-    }
-
-    /** Hearing you: Home Assistant's speech-to-text, or this device's own. A wall display uses Home Assistant's, so only one that had chosen otherwise shows it. */
-    @Composable
-    private fun HearingItem(s: Settings, set: (Settings) -> Unit) {
-        val phoneEar = PhoneEar.available(this) // read each time, so choosing On this phone again shows at once
-        // On a TV, "this phone" is the TV's voice search: the one way to hear through the remote's microphone.
-        val tv = Tv.isTv(this)
-        PickItem(Icons.Outlined.Hearing, "Hearing you",
-            listOfNotNull(
-                if (s.haServer.isNotBlank()) Hearing.HOME_ASSISTANT to "Home Assistant" else null,
-                Hearing.PHONE to if (tv) "The TV's voice search" else "On ${Tv.thisDevice(this)}",
-            ), s.hearing,
-            detail = {
-                when (it) {
-                    Hearing.PHONE -> when {
-                        !phoneEar -> "Not working on this device lately; another way is used."
-                        tv -> "The TV's own speech recognition, which hears through the remote's microphone. Hold OK, or press the remote's search button if it has one."
-                        else -> "Your words appear as you speak. The audio never leaves ${Tv.thisDevice(this)}."
-                    }
-                    Hearing.HOME_ASSISTANT -> "The speech-to-text of your Lena assistant there" + if (tv) ". Needs a microphone plugged into the TV box; the remote's can't be used." else ""
-                }
-            }) {
-            // Choosing On this phone (again) gives a recognizer that wasn't answering another chance,
-            // such as after putting back the speech packages a debloat removed.
-            if (it == Hearing.PHONE) PhoneEar.trustAgain(this)
-            set(s.copy(hearing = it))
         }
     }
 
@@ -880,9 +813,9 @@ class SettingsActivity : ComponentActivity() {
             title = { Text("Return to defaults?") },
             text = {
                 Text(
-                    "Where she speaks, who hears you, showing her things, calls between rooms, the lock screen and alerts go back to how a " +
+                    "Where she speaks, showing her things, calls between rooms, the lock screen and alerts go back to how a " +
                         "new install starts.\n\nKept: your Home Assistant connection, whether she listens for her name and shows the house's " +
-                        "cameras here, your car, and your quick and scheduled prompts. What's set in Home Assistant for every display " +
+                        "cameras here, and your car. What's set in Home Assistant for every display " +
                         "stays as it is there."
                 )
             },
@@ -905,32 +838,37 @@ class SettingsActivity : ComponentActivity() {
         return if (status.ok) "$address · working at $at" else "$address · ${status.problem}"
     }
 
+    /** Whether [refreshAll] is still checking. */
+    private val refreshing = mutableStateOf(false)
+
     /**
-     * Refresh all connections: checks Home Assistant again ([Connections.ensure], which also updates its
-     * row) and says how it answered, and has the dashboards reload their pages when you go back to them. (It replaces the reload buttons that were in the menu and on the wall display.)
+     * Checks Home Assistant again (the row says how it answered), has the dashboards reload their pages when you go back
+     * to them, and gives this device's own speech recognition another chance ([PhoneEar.available]).
      */
-    @Composable
-    private fun RefreshItem() {
-        val scope = rememberCoroutineScope()
-        var result by remember { mutableStateOf<String?>(null) }
-        Item(Icons.Outlined.Refresh, "Refresh all connections", result ?: "Checks Home Assistant and reloads your dashboards") {
-            Refresh.request()
-            result = "Checking…"
-            scope.launch {
-                val c = this@SettingsActivity
-                if (!Connections.online(c)) {
-                    result = "No network · pages reload when you go back"
-                    return@launch
-                }
-                Connections.ensure(c, fresherThanMs = 0)
-                val status = Connections.state.value
-                val house = when {
-                    HomeAssistant.from(c) == null -> "No Home Assistant"
-                    status[Server.HOME_ASSISTANT]?.ok == true -> "Home Assistant connected"
-                    else -> "Home Assistant unreachable"
-                }
-                result = listOf(house, "pages reload when you go back").joinToString(" · ")
+    private fun refreshAll() {
+        if (refreshing.value) return
+        refreshing.value = true
+        Refresh.request()
+        PhoneEar.trustAgain(this)
+        lifecycleScope.launch {
+            val online = Connections.online(this@SettingsActivity)
+            if (online) Connections.ensure(this@SettingsActivity, fresherThanMs = 0)
+            refreshing.value = false
+            val how = when {
+                !online -> "No network"
+                Connections.state.value[Server.HOME_ASSISTANT]?.ok == true -> "Home Assistant answers"
+                else -> "Home Assistant doesn't answer"
             }
+            Toast.makeText(this@SettingsActivity, "$how. Your dashboards reload when you go back to them.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Refresh all connections, at the end of the Home Assistant row. */
+    @Composable
+    private fun RefreshButton() {
+        IconButton(onClick = ::refreshAll, enabled = !refreshing.value) {
+            if (refreshing.value) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Outlined.Refresh, "Refresh all connections")
         }
     }
 
@@ -1012,7 +950,6 @@ class SettingsActivity : ComponentActivity() {
             },
             Findable("Listen for her name", "wake word hey lena jarvis microphone hotword always on", Page.MAIN, Area.HERE),
             Findable("Where she speaks", "speaker speak through tts voice media player sonos echo mute silent read aloud", Page.MAIN, Area.HERE),
-            Findable("Hearing you", "speech-to-text stt microphone recognition on device whisper voice", Page.MAIN, Area.HERE).takeIf { !wall || Tv.isTv(this) || kept.onDeviceHearing },
             Findable("Show her things", "camera picture photo look see hold up plant", Page.MAIN, Area.HERE).takeIf { Showing.camera(this) != "none" },
             Findable("Calls between rooms", "call intercom talk room ring", Page.MAIN, Area.HERE).takeIf { Calls.possible(this) },
             Findable("Show the house's cameras", "camera cameras security unifi protect doorbell cctv video live camera mode", Page.MAIN, Area.HERE),
@@ -1020,10 +957,7 @@ class SettingsActivity : ComponentActivity() {
             Findable("Who's talking", "voice voices recognize recognise know people person family speaker teach learn forget voiceprint", null, Area.HOME) {
                 startActivity(Intent(this, VoicesActivity::class.java))
             },
-            Findable("Refresh all connections", "reload refresh reconnect check server page dashboard", null, Area.CONNECTIONS) {
-                Refresh.request()
-                Toast.makeText(this, "Your dashboards reload when you go back to them", Toast.LENGTH_SHORT).show()
-            },
+            Findable("Refresh all connections", "reload refresh reconnect check server page dashboard", null, Area.CONNECTIONS, ::refreshAll),
             Findable("Make it this device's home screen", "home app launcher dashboard mode full screen kiosk tablet", null, Area.ANDROID, ::openHomeSettings),
             Findable("Make it this device's screensaver", "android screen saver dream charging daydream", null, Area.ANDROID, ::openDreamSettings),
             Findable("Screensaver", "idle dim timeout sleep when no one's around clock", Page.SHARED),
@@ -1039,10 +973,6 @@ class SettingsActivity : ComponentActivity() {
             Findable("On the lock screen", "locked privacy unlock lockscreen", Page.MAIN, Area.PHONE).takeIf { !wall || kept.lockScreen },
             Findable("Your car", "bluetooth steering wheel voice button headset hands-free drive driving android auto", Page.CAR).takeIf { !wall && hasCarPage() },
             Findable("Alerts on ${Tv.thisDevice(this@SettingsActivity)}", "worried leak alarm house warning notify", Page.NOTIFICATIONS).takeIf { !wall || kept.alerts },
-            Findable("Widget", "home screen launcher mood on widget", Page.PHONE).takeIf { !wall },
-            Findable("Quick Settings tile", "notification shade pull-down tile talk", Page.PHONE).takeIf { !wall },
-            Findable("Quick prompts", "shortcuts one tap chips widget prompts", Page.QUICK).takeIf { !wall || kept.quickPrompts },
-            Findable("Scheduled prompts", "briefing morning schedule repeat daily recurring automatic", Page.SCHEDULED).takeIf { !wall || kept.schedules },
             Findable("Alarms and timers", "alarm timer wake up countdown ring snooze kitchen clock", Page.ALARMS),
             Findable("Alarm volume", "alarm timer ring volume loud quiet sound", Page.MAIN, Area.HERE),
             Findable("Updates", "update version release github gitea download install", Page.UPDATES),
@@ -1335,10 +1265,9 @@ class SettingsActivity : ComponentActivity() {
             "tells her which motion sensors see someone walk in.")
     }
 
-    /** What Lena tells you about: scheduled prompts' answers, and worries at home. */
+    /** What Lena tells you about: worries at home. */
     @Composable
     private fun NotificationsPage(s: Settings, set: (Settings) -> Unit) {
-        Footnote("Scheduled prompts always notify you with their answer.")
         Group {
             SwitchItem(Icons.Outlined.NotificationImportant, "Alerts on ${Tv.thisDevice(this@SettingsActivity)}",
                 "Checks every 15 minutes and tells you when she's worried about something at home. Needs Home Assistant.", s.alerts) {
@@ -1412,174 +1341,6 @@ class SettingsActivity : ComponentActivity() {
         )
     }
 
-    /** Up to six one-tap prompts for the sheet, the widget and the app icon's menu. */
-    @Composable
-    private fun QuickPage(s: Settings, set: (Settings) -> Unit) {
-        var newPrompt by remember { mutableStateOf("") }
-        Footnote("One tap from the sheet, the widget and the app icon's long-press menu. Up to six.")
-        if (s.quickPrompts.isNotEmpty()) Group {
-            s.quickPrompts.forEachIndexed { i, p ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = rowModifier().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
-                    Text(p, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    IconButton(onClick = { set(s.copy(quickPrompts = s.quickPrompts.filterIndexed { j, _ -> j != i })) }) {
-                        Icon(Icons.Outlined.Delete, "Remove")
-                    }
-                }
-            }
-        }
-        if (s.quickPrompts.size < 6) Group {
-            FieldItem {
-                OutlinedTextField(
-                    value = newPrompt, onValueChange = { newPrompt = it },
-                    placeholder = { Text("e.g. What's my day look like?") }, singleLine = true,
-                    trailingIcon = {
-                        IconButton(enabled = newPrompt.isNotBlank(), onClick = {
-                            set(s.copy(quickPrompts = s.quickPrompts + newPrompt.trim()))
-                            newPrompt = ""
-                        }) { Icon(Icons.Outlined.Add, "Add") }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-
-    /** Your scheduled prompts by name; tap one to change it. */
-    @Composable
-    private fun ScheduledPage(s: Settings, set: (Settings) -> Unit, open: (String) -> Unit) {
-        Footnote("Lena asks these on her own, through Assist, and notifies you with the answer.")
-        if (s.schedules.isNotEmpty()) Group {
-            s.schedules.forEach { sch ->
-                Item(Icons.Outlined.Schedule, sch.title, scheduleSummary(sch),
-                    trailing = {
-                        Switch(checked = sch.enabled, modifier = Modifier.padding(end = 12.dp), onCheckedChange = { on ->
-                            set(s.copy(schedules = s.schedules.map { if (it.id == sch.id) it.copy(enabled = on) else it }))
-                        })
-                    },
-                ) { open(sch.id) }
-            }
-        }
-        Group {
-            Item(Icons.Outlined.Add, "Add a scheduled prompt", null) {
-                val n = Schedule(name = "Morning briefing", prompt = "Give me my morning briefing.")
-                set(s.copy(schedules = s.schedules + n))
-                open(n.id)
-            }
-        }
-    }
-
-    /** One scheduled prompt: its name, what she's asked, and when. */
-    @Composable
-    private fun SchedulePage(s: Settings, id: String?, set: (Settings) -> Unit, done: () -> Unit) {
-        val sch = s.schedules.firstOrNull { it.id == id } ?: run { Footnote("That scheduled prompt was removed."); return }
-        /** Saves a change to this one scheduled prompt. */
-        fun put(n: Schedule) = set(s.copy(schedules = s.schedules.map { if (it.id == sch.id) n else it }))
-        Group {
-            FieldItem {
-                OutlinedTextField(value = sch.name, onValueChange = { put(sch.copy(name = it)) }, label = { Text("Name") },
-                    placeholder = { Text("e.g. Morning briefing") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            FieldItem {
-                OutlinedTextField(value = sch.prompt, onValueChange = { put(sch.copy(prompt = it)) }, label = { Text("What she's asked") },
-                    minLines = 2, modifier = Modifier.fillMaxWidth())
-            }
-            SwitchItem(null, "On", if (sch.enabled) Schedules.next(sch)?.let { "Next: " + nextLabel(it) } ?: "Won't run again" else "Paused", sch.enabled) {
-                put(sch.copy(enabled = it))
-            }
-        }
-
-        Section("When") {
-            Item(Icons.Outlined.Timer, if (sch.repeat == Repeat.HOURS) "Starting at" else "Time", timeLabel(sch.hour, sch.minute)) {
-                TimePickerDialog(this@SettingsActivity, { _, h, m -> put(sch.copy(hour = h, minute = m)) },
-                    sch.hour, sch.minute, DateFormat.is24HourFormat(this@SettingsActivity)).show()
-            }
-            PickItem(Icons.Outlined.Schedule, "Repeats", Repeat.entries.map { it to it.label }, sch.repeat) {
-                put(sch.copy(repeat = it, date = if (it == Repeat.ONCE && sch.date == 0L) java.time.LocalDate.now().toEpochDay() else sch.date))
-            }
-            when (sch.repeat) {
-                Repeat.DAYS -> FieldItem {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        java.time.DayOfWeek.entries.forEach { d ->
-                            val on = d.value in sch.days
-                            FilterChip(
-                                selected = on,
-                                onClick = { put(sch.copy(days = if (on) sch.days - d.value else sch.days + d.value)) },
-                                label = { Text(d.getDisplayName(java.time.format.TextStyle.NARROW, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-                Repeat.HOURS -> PickItem(null, "Every", listOf(1, 2, 3, 4, 6, 8, 12).map { it to if (it == 1) "Hour, until midnight" else "$it hours, until midnight" },
-                    sch.everyHours) { put(sch.copy(everyHours = it)) }
-                Repeat.MONTHLY -> PickItem(null, "On the", (1..31).map { it to if (it >= 29) "${ordinal(it)} (or the month's last day)" else ordinal(it) },
-                    sch.dayOfMonth) { put(sch.copy(dayOfMonth = it)) }
-                Repeat.ONCE -> {
-                    val day = if (sch.date > 0) java.time.LocalDate.ofEpochDay(sch.date) else java.time.LocalDate.now()
-                    Item(null, "On", java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).format(day)) {
-                        android.app.DatePickerDialog(this@SettingsActivity, { _, y, m, d ->
-                            put(sch.copy(date = java.time.LocalDate.of(y, m + 1, d).toEpochDay()))
-                        }, day.year, day.monthValue - 1, day.dayOfMonth).show()
-                    }
-                }
-                else -> Unit
-            }
-        }
-
-        Group {
-            Item(Icons.Outlined.PlayArrow, "Run it now", "Asks her straight away and notifies you with the answer") {
-                PromptWorker.enqueue(this@SettingsActivity, sch.id)
-                Toast.makeText(this@SettingsActivity, "Asked. The answer comes as a notification.", Toast.LENGTH_SHORT).show()
-            }
-            Item(Icons.Outlined.Delete, "Delete", null) {
-                set(s.copy(schedules = s.schedules.filter { it.id != sch.id }))
-                done()
-            }
-        }
-    }
-
-    /** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st… */
-    private fun ordinal(n: Int) = "$n" + if (n in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
-
-    /** "7:00 AM on weekdays" */
-    private fun scheduleSummary(sch: Schedule): String {
-        val time = timeLabel(sch.hour, sch.minute)
-        val days = java.time.DayOfWeek.entries.filter { it.value in sch.days }
-            .joinToString(" ") { it.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }
-        val whenText = when (sch.repeat) {
-            Repeat.DAILY -> "$time every day"
-            Repeat.WEEKDAYS -> "$time on weekdays"
-            Repeat.WEEKENDS -> "$time at weekends"
-            Repeat.DAYS -> "$time · ${days.ifBlank { "no days picked" }}"
-            Repeat.HOURS -> "Every ${if (sch.everyHours == 1) "hour" else "${sch.everyHours} hours"} from $time"
-            Repeat.MONTHLY -> "$time on the ${ordinal(sch.dayOfMonth)} of each month"
-            Repeat.ONCE -> "Once, " + (if (sch.date > 0) java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
-                .format(java.time.LocalDate.ofEpochDay(sch.date)) else "date not set") + " at $time"
-        }
-        return whenText
-    }
-
-    /** When a scheduled prompt runs next, in the phone's 12- or 24-hour style. */
-    private fun nextLabel(millis: Long): String =
-        DateFormat.format(if (DateFormat.is24HourFormat(this)) "EEE, MMM d, HH:mm" else "EEE, MMM d, h:mm a", millis).toString()
-
-    /** The widget and the Quick Settings tile. */
-    @Composable
-    private fun PhonePage(s: Settings, set: (Settings) -> Unit) {
-        Group {
-            SwitchItem(null, "Her mood on the widget", "Updated every half hour. Only the mood, never the reasons. Needs Home Assistant.", s.widgetMood) {
-                set(s.copy(widgetMood = it))
-            }
-        }
-        Group {
-            Item(Icons.AutoMirrored.Outlined.AddToHomeScreen, "Add the widget", "Talk, type and your quick prompts") { addWidget() }
-            // Android 13 can add it from here; before that, Quick Settings' own edit button adds it.
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                Item(Icons.Outlined.TouchApp, "Add the Quick Settings tile", "Talk to Lena from the notification shade") { addTile() }
-            }
-        }
-    }
-
     /**
      * Whether Home Assistant is set up (address and token), which the wall display's dashboards and photos
      * need.
@@ -1601,7 +1362,7 @@ class SettingsActivity : ComponentActivity() {
     /** Just the host of an address, for the main list's summaries. */
     private fun host(address: String): String? = Uri.parse(address.trim()).host?.ifBlank { null }
 
-    /** "3 prompts", "1 prompt", or the text for none. */
+    /** "3 cameras", "1 camera", or the text for none. */
     private fun count(n: Int, noun: String, none: String) = if (n == 0) none else "$n $noun${if (n == 1) "" else "s"}"
 
     /** The screensaver in a few words: what it shows, and after how long. */
@@ -1616,23 +1377,4 @@ class SettingsActivity : ComponentActivity() {
     private fun timeLabel(h: Int, m: Int): String =
         if (DateFormat.is24HourFormat(this)) "%02d:%02d".format(h, m)
         else "%d:%02d %s".format(if (h % 12 == 0) 12 else h % 12, m, if (h < 12) "AM" else "PM")
-
-    /** Asks Android to add the Talk to Lena tile to Quick Settings; Android shows its own confirmation (Android 13). */
-    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.TIRAMISU)
-    private fun addTile() {
-        getSystemService(StatusBarManager::class.java).requestAddTileService(
-            ComponentName(this, LenaTile::class.java),
-            getString(R.string.tile_label),
-            PlatformIcon.createWithResource(this, R.drawable.ic_glyph_talk),
-            mainExecutor,
-        ) { }
-    }
-
-    /** Asks the launcher to place Lena's widget, where the launcher supports that. */
-    private fun addWidget() {
-        val manager = getSystemService(AppWidgetManager::class.java)
-        if (manager.isRequestPinAppWidgetSupported) {
-            manager.requestPinAppWidget(ComponentName(this, LenaWidgetReceiver::class.java), null, null)
-        }
-    }
 }

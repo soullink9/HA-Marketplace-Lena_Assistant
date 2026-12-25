@@ -81,7 +81,7 @@ Checking happens when you open the Updates page or tap **Check for updates**, an
 
 | What | Where |
 |---|---|
-| Your Home Assistant's address, what's set on the device, a copy of what's [the same on every display](../home-assistant/Integration.md#the-same-on-every-display), quick prompts and scheduled prompts | Lena's private app settings |
+| Your Home Assistant's address, what's set on the device, a copy of what's [the same on every display](../home-assistant/Integration.md#the-same-on-every-display) | Lena's private app settings |
 | What Home Assistant's pages keep in the browser | Lena's private web view storage |
 | Your Home Assistant token | Lena's private storage, encrypted with a keystore key |
 | Pending background checks | Lena's private WorkManager database |
@@ -101,12 +101,7 @@ What you say to her goes to Home Assistant's Assist like any other voice assista
 Sending a prompt can switch things in your home, so Lena is careful about it:
 
 - **Other apps** can open the Ask sheet (by sharing text, for example) but can only fill the box. Nothing is sent until you tap send.
-- **Lena's own widget and quick prompt shortcuts** send straight away. They carry a random secret that only Lena knows, so another app can't fake them.
-- **Scheduled prompts** only run what you set up in Lena's settings.
-
-## Notifications
-
-A scheduled prompt's notification shows the start of her answer. On a locked screen, Android hides the text unless you've told Android to show sensitive notification content.
+- **Announcements** from Home Assistant, which she says by herself, carry a random secret that only Lena knows, so another app can't have her say something.
 
 ## What Lena turns off
 
@@ -124,7 +119,7 @@ Off by default. With it off, Android asks you to unlock before the sheet opens. 
 
 Off until you choose your car in Settings → **Your car**. Until then Android isn't told that Lena can answer a voice button at all. Android asks whether Lena may see nearby devices; she uses that only to list your paired devices when you open that page, and to check that the button pressed was your car's. The car's name and Bluetooth address stay in Lena's private settings, and nothing about it goes to Home Assistant except that you're talking to her from a car.
 
-Choosing a car lets her answer it over the lock screen, so anyone in the car with your phone can talk to her, and she can do what she can at home. Her screen there never shows what's said. Choose **None** to undo it. What you say goes to Home Assistant's speech-to-text, whatever **Hearing you** is set to.
+Choosing a car lets her answer it over the lock screen, so anyone in the car with your phone can talk to her, and she can do what she can at home. Her screen there never shows what's said. Choose **None** to undo it. What you say goes to Home Assistant's speech-to-text.
 
 ## Your watch
 
@@ -134,9 +129,10 @@ The app on a watch does the same as on a phone and nothing more: it talks only t
 
 When you talk to Lena in the sheet:
 
-- **Home Assistant** (the default) records until you stop talking and sends the recording to Home Assistant's speech-to-text (Whisper, say), as a Home Assistant voice satellite does.
-- **On this phone** uses Android's on-device speech recognition. The audio stays on the phone; only the words go to Home Assistant.
-- Spoken replies are made by Home Assistant's text-to-speech (the reply text is already there), or by the phone's own voice if you choose.
+- **Android's on-device speech recognition** turns it into text on a phone or tablet with Android 12 or later. The sound stays on the device; only the words go to Home Assistant.
+- **Home Assistant** does it where that can't be used ([which one when](How-It-Works.md#how-she-hears-you)): Lena records until you stop talking and sends the recording to its speech-to-text (Whisper, say), as a Home Assistant voice satellite does.
+- **On a TV** it's the TV's own speech service, the only one that hears the remote's microphone. It's usually Google's and may send what you say to them. To keep it in your home, plug a USB microphone into the TV box: then Home Assistant does it.
+- Spoken replies are made by Home Assistant's text-to-speech (the reply text is already there), or by the phone's own voice when Home Assistant's can't.
 
 The sheet records what you say only while it shows "Listening…". While she thinks and speaks, it also listens for you cutting in (her name and "stop" with the wake word on, or with **Cutting in** on **By just talking** any voice): on the device only, like the wake word, and nothing is sent until you do. Then your question is sent as usual, with the last second before it when you just started talking. The wake word (off unless you turn it on) listens the whole time the wall display or the screen saver is showing (or whenever Lena is on screen, if you choose that), but on the device only: the sound goes through two small models a few times a second (the wake word and a voice check) and is thrown away, and nothing is recorded or sent until it hears her name and hands over to the sheet. Web pages in the app (your dashboards) can use neither the microphone nor the camera.
 

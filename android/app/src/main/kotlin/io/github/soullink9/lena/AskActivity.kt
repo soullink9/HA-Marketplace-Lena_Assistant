@@ -33,14 +33,12 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -76,7 +74,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -132,7 +129,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.appwidget.updateAll
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
@@ -162,7 +158,6 @@ class AskActivity : ComponentActivity() {
     companion object {
         const val ACTION_ASK = "io.github.soullink9.lena.ASK"   // keyboard
         const val ACTION_TALK = "io.github.soullink9.lena.TALK" // listening
-        private const val EXTRA_PROMPT = "prompt"
         private const val EXTRA_KEY = "key"
 
         private const val EXTRA_FROM = "from"
@@ -171,22 +166,20 @@ class AskActivity : ComponentActivity() {
         private const val EXTRA_STORY = "story"
 
         /**
-         * Opens the sheet; with [prompt], sends it straight away (only Lena's own widget and shortcuts
-         * use that). [from]: the wall screen that called her, which she goes back to when the
-         * conversation's over.
+         * Opens the sheet, ready to type or, with [talk], listening. [from]: the wall screen that called her, which
+         * she goes back to when the conversation's over.
          */
-        fun intent(c: Context, prompt: String? = null, talk: Boolean = false, from: From? = null): Intent =
+        fun intent(c: Context, talk: Boolean = false, from: From? = null): Intent =
             Intent(c, AskActivity::class.java)
                 .setAction(if (talk) ACTION_TALK else ACTION_ASK)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .apply {
-                    if (prompt != null) putExtra(EXTRA_PROMPT, prompt).putExtra(EXTRA_KEY, Prefs.launchKey(c))
                     if (from != null) putExtra(EXTRA_FROM, from.name)
                 }
 
         /**
          * Opens the sheet to say an announcement from Home Assistant ([DisplaySync]); with [listen], she
-         * then listens for an answer. Only Lena's own key lets it speak, as with a prompt.
+         * then listens for an answer. Only Lena's own key lets it speak.
          */
         fun announce(c: Context, message: String, listen: Boolean, from: From? = null): Intent =
             Intent(c, AskActivity::class.java)
@@ -341,8 +334,7 @@ class AskActivity : ComponentActivity() {
 
     /**
      * Without Home Assistant, Settings first. Otherwise works out whether it's on the lock screen (and
-     * whether that's allowed), where it was called from, and whether to start listening, typing or sending
-     * a prompt.
+     * whether that's allowed), where it was called from, and whether to start listening or typing.
      */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -363,13 +355,11 @@ class AskActivity : ComponentActivity() {
         if (Prefs.lockScreen(this) && intent.action != Intent.ACTION_SEND) setShowWhenLocked(true)
         locked.value = Prefs.lockScreen(this) && keyguard.isKeyguardLocked
 
-        // Shared text only fills the box. A prompt is sent automatically only with Lena's own key.
+        // Shared text only fills the box.
         val shared = if (intent.action == Intent.ACTION_SEND) {
             listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))
                 .distinct().joinToString("\n").trim()
         } else ""
-        val auto = intent.getStringExtra(EXTRA_PROMPT)
-            ?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }
         val announcement = intent.getStringExtra(EXTRA_ANNOUNCE)
             ?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }
             ?.let { it to intent.getBooleanExtra(EXTRA_LISTEN, false) }
@@ -387,7 +377,7 @@ class AskActivity : ComponentActivity() {
         // On the wall display the screen never goes dark, the sheet included.
         if (DashboardActivity.isHomeScreen(this)) WallDisplay.keepScreenOn(this, true)
         enableEdgeToEdge()
-        setContent { LenaTheme { Sheet(shared, auto, announcement) } }
+        setContent { LenaTheme { Sheet(shared, announcement) } }
     }
 
     /**
@@ -432,21 +422,6 @@ class AskActivity : ComponentActivity() {
             }
         })
     }
-
-    /**
-     * Whoever Hearing you names: Home Assistant's speech-to-text (her pipeline's) or the phone's
-     * recognizer. When the phone's recognizer isn't there, Home Assistant's.
-     */
-    private fun newEar(): Ear {
-        val ha = HomeAssistant.from(this)
-        return when (Prefs.hearing(this)) {
-            Hearing.HOME_ASSISTANT -> if (ha != null) HaEar(this, ha, Room.hearing(this)) else PhoneEar(this)
-            Hearing.PHONE -> if (PhoneEar.available(this)) PhoneEar(this) else otherEar() ?: PhoneEar(this)
-        }
-    }
-
-    /** Another way of hearing when the phone can't: Home Assistant's speech-to-text. */
-    private fun otherEar(): Ear? = HomeAssistant.from(this)?.let { HaEar(this, it, Room.hearing(this)) }
 
     /**
      * Home Assistant's voice where Settings says she speaks: on this device or on a speaker, or none when replies
@@ -504,7 +479,7 @@ class AskActivity : ComponentActivity() {
      * itself on a wall screen), drawn by whichever look is chosen.
      */
     @Composable
-    private fun Sheet(initial: String, autoPrompt: String?, announcement: Pair<String, Boolean>? = null) {
+    private fun Sheet(initial: String, announcement: Pair<String, Boolean>? = null) {
         val scope = rememberCoroutineScope()
         val view = LocalView.current
         var typing by remember { mutableStateOf(!startTalking) }
@@ -531,7 +506,6 @@ class AskActivity : ComponentActivity() {
         var feelings by remember { mutableStateOf<Feelings?>(null) }
         val house = remember { HomeAssistant.from(this) }
         var job by remember { mutableStateOf<Job?>(null) }
-        val prompts = remember { Prefs.quickPrompts(this) }
         val startedForStory = remember { intent.getBooleanExtra(EXTRA_STORY, false) }
         // Locked: a fresh, private conversation; the ongoing one (and its history) stays hidden.
         val startedLocked = remember { locked.value }
@@ -872,7 +846,6 @@ class AskActivity : ComponentActivity() {
                     // She may have reacted to what you said; show how she feels now.
                     if (house != null) scope.launch {
                         feelings = runCatching { house.feelings() }.getOrNull() ?: feelings
-                        if (Prefs.widgetMood(this@AskActivity)) runCatching { LenaWidget().updateAll(this@AskActivity) }
                     }
                     if (!spoken) phase = Phase.IDLE else if (!alreadySpeaking) speakThenMaybeListen(turn.answer)
                 } catch (e: CancellationException) {
@@ -907,7 +880,7 @@ class AskActivity : ComponentActivity() {
 
         // Home Assistant's speech-to-text, for when the phone's recognizer can't listen this time.
         suspend fun hearViaServer(patience: Long, onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
-            val other = otherEar() ?: return ""
+            val other = Ears.house(this@AskActivity) ?: return ""
             return try {
                 other.also { fallbackEar = it; it.patienceMs = patience }.listen(onPartial, onLevel)
             } catch (c: CancellationException) {
@@ -932,37 +905,31 @@ class AskActivity : ComponentActivity() {
             if (!MicRelay.waiting()) withTimeoutOrNull(1_000) {
                 while (WakeListener.micsOpen > 0) delay(50)
             }
-            val e = ear ?: newEar().also { ear = it }
+            val e = ear ?: Ears.first(this@AskActivity).also { ear = it }
             e.patienceMs = patience
             return try {
                 e.listen(onPartial, onLevel)
             } catch (c: CancellationException) {
                 throw c
             } catch (_: EarUnavailable) {
-                // The phone's speech model is still downloading: use Home Assistant's meanwhile.
+                // The phone's speech model isn't there: use Home Assistant's, and the phone's once Android has it.
                 e.release()
-                val other = otherEar()
+                val other = Ears.house(this@AskActivity)
                 if (other == null) {
                     ear = null
                     note = "The phone's speech model is downloading. Try again in a minute."
                     ""
                 } else {
                     ear = other
-                    note = "The phone's speech model is downloading; using Home Assistant for now."
                     hearViaServer(patience, onPartial, onLevel)
                 }
             } catch (err: EarError) {
-                Logs.w("Voice", "The phone couldn't listen: ${err.describe()}")
                 if (err.code == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     note = "Lena needs the microphone to hear you."
                     ""
                 } else {
-                    // Never got ready, even after starting afresh: some tablets' recognizers never answer.
-                    // Hear another way from now on (for a day), starting with this time.
-                    if (err.code == android.speech.SpeechRecognizer.ERROR_SERVER_DISCONNECTED) {
-                        PhoneEar.markUnreliable(this@AskActivity)
-                        otherEar()?.let { e.release(); ear = it }
-                    }
+                    // The recognizer doesn't work: Home Assistant's from now on, and starting with this time.
+                    if (!Ears.own(this@AskActivity)) Ears.house(this@AskActivity)?.let { e.release(); ear = it }
                     // The phone couldn't listen this time; Home Assistant can.
                     hearViaServer(patience, onPartial, onLevel).also {
                         if (it.isBlank() && note == null) note = "Couldn't hear you (${err.describe()})."
@@ -1366,7 +1333,6 @@ class AskActivity : ComponentActivity() {
             speakThenMaybeListen(message, listenAfter)
                 }
                 restart.intValue == 0 && startedForStory -> typing = false // it begins above
-                restart.intValue == 0 && autoPrompt != null -> send(autoPrompt, spoken = false)
                 restart.intValue > 0 && story != null -> tapOrb() // cuts in on it
                 restart.intValue > 0 || !typing -> listen(false)
                 else -> runCatching { focus.requestFocus() }
@@ -1396,14 +1362,12 @@ class AskActivity : ComponentActivity() {
             note = note,
             // Locked: her mood, but not the reasons (they can mention people and the house).
             feelings = if (f != null && locked.value) f.copy(moodWhy = "", momentWhy = "") else f,
-            prompts = prompts,
             lockedHint = startedLocked && turns.isEmpty(),
             locked = locked.value,
             scroll = scroll,
             focus = focus,
             onText = { text = it },
             send = { if (phase == Phase.IDLE) send(text, spoken = false) },
-            sendPrompt = { send(it, spoken = false) },
             tapOrb = { tapOrb() },
             show = if (!canShow) null else ({ send("Take a look at this.", spoken = !typing) }),
             toggleTyping = {
@@ -1503,14 +1467,12 @@ class AskActivity : ComponentActivity() {
         val level: Float,
         val note: String?,
         val feelings: Feelings?,
-        val prompts: List<String>,
         val lockedHint: Boolean,
         val locked: Boolean,
         val scroll: ScrollState,
         val focus: FocusRequester,
         val onText: (String) -> Unit,
         val send: () -> Unit,
-        val sendPrompt: (String) -> Unit,
         val tapOrb: () -> Unit,
         /** Shows her something through the camera, or null when this device has none she may use. */
         val show: (() -> Unit)?,
@@ -1639,24 +1601,10 @@ class AskActivity : ComponentActivity() {
         return cramped
     }
 
-    /** A rounded box to type in, with your quick prompts above it before you've said anything. */
+    /** A rounded box to type in. */
     @Composable
     private fun TypeBar(a: AskUi, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (a.turns.isEmpty() && a.prompts.isNotEmpty()) {
-                val chips = @Composable {
-                    a.prompts.forEach { p ->
-                        AssistChip(
-                            onClick = { a.sendPrompt(p) },
-                            label = { Text(p, maxLines = 1) },
-                            colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                        )
-                    }
-                }
-                // One row to swipe through when there's little room: more would leave none for the text box.
-                if (cramped()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { chips() }
-                else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
-            }
             Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                 TextField(
                     value = a.text,
@@ -1742,7 +1690,7 @@ class AskActivity : ComponentActivity() {
 
     // ---- 1. Sheet: the conversation in a panel from the bottom ---------------------------------
 
-    /** The Sheet look: a panel from the bottom with the whole conversation, the input row and quick prompts. */
+    /** The Sheet look: a panel from the bottom with the whole conversation, and the input row. */
     @Composable
     private fun SheetLook(a: AskUi) {
         val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp

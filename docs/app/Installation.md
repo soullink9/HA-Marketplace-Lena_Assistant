@@ -65,9 +65,9 @@ Lena opens on its settings screen. She needs the [Lena integration](../home-assi
 
 1. Tap **Set up from your phone** and scan the code with another phone, then **Sign in with Home Assistant** on the page that opens (Lena makes herself a long-lived token). Or open **Home Assistant** here and enter its address, starting with `https://`, and a token you made (your Home Assistant profile → Security → Long-lived access tokens).
 2. **Test connection**, then go back. She finds her agent in Home Assistant by herself.
-3. Allow notifications when asked, if you want scheduled prompt, timer and house alert notifications.
+3. Allow notifications when asked, if you want timer and house alert notifications.
 
-What's the same on every display (her wake word, her look, the screensaver) is set once in Home Assistant, on the [Displays page](../home-assistant/Integration.md#the-same-on-every-display); the first wall display to connect brings what it had. On a phone, add quick prompts and scheduled prompts in Settings. The app icon now opens your Home Assistant dashboards.
+What's the same on every display (her wake word, her look, the screensaver) is set once in Home Assistant, on the [Displays page](../home-assistant/Integration.md#the-same-on-every-display); the first wall display to connect brings what it had. The app icon now opens your Home Assistant dashboards.
 
 ## 6. Make Lena your assistant
 

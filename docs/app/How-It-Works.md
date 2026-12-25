@@ -4,14 +4,15 @@
 
 Lena is a voice front end for her voice assistant in Home Assistant, plus the things Home Assistant's own app doesn't do: being your phone's assistant, a wake word, and a wall display. Everything she says comes from Home Assistant: her character, feelings and memory are in the Lena integration, and she runs on Home Assistant's own llama.cpp agent and Assist. The app talks only to your Home Assistant, with the address and token from its settings.
 
-There's no chat screen. You talk to her in the **Ask sheet**: the assistant gesture, the wake word, the tile, the widget, a quick prompt or sharing to her opens it, listening or ready to type. The app icon opens **Home**, your Home Assistant dashboards with her bar (Settings, until Home Assistant is set up).
+There's no chat screen. You talk to her in the **Ask sheet**: the assistant gesture, the wake word, the tile, the widget or sharing to her opens it, listening or ready to type. The app icon opens **Home**, your Home Assistant dashboards with her bar (Settings, until Home Assistant is set up).
 
 ## Talking to her
 
-- **Her agent:** everything you ask goes to the agent the Lena integration's setup made, which the app finds by itself. What you say aloud goes through Home Assistant's Assist pipeline over its WebSocket API (just the conversation part, with that agent), so she hears her answer as it's written and **starts speaking after her first sentence** instead of after her whole reply; the sheet shows the words as they come. What you type, and scheduled prompts, go to `/api/conversation/process` and wait for the whole answer. If the WebSocket can't be opened, a spoken question goes that way too.
+- **Her agent:** everything you ask goes to the agent the Lena integration's setup made, which the app finds by itself. What you say aloud goes through Home Assistant's Assist pipeline over its WebSocket API (just the conversation part, with that agent), so she hears her answer as it's written and **starts speaking after her first sentence** instead of after her whole reply; the sheet shows the words as they come. What you type goes to `/api/conversation/process` and waits for the whole answer. If the WebSocket can't be opened, a spoken question goes that way too.
 - **When her AI server is down,** what you say still switches lights, sets timers and adds to your lists ([Without her AI server](../home-assistant/Integration.md#without-her-ai-server)).
 - **One conversation at a time:** talking to her continues the ongoing Assist conversation, so she knows what was just said; **New conversation** in the sheet starts another. Home Assistant forgets a conversation a few minutes after the last message, and then the next one simply starts fresh.
-- **Her voice is Home Assistant's:** by default the sheet records you and sends the recording to Home Assistant's speech-to-text (Whisper, say), and plays her answer in Home Assistant's text-to-speech voice (Piper, say), so she sounds the same on the wall and on your phone. Both are the ones of your **Lena** assistant there (Settings → Voice assistants), so that's where you change them. On a phone or a TV, **Hearing you** can be the device's own recognizer instead.
+- **She hears you on the device itself.** With Android's own on-device speech recognition your words appear as you speak, and the sound never leaves the device. Home Assistant's speech-to-text (Whisper, say) steps in where that can't be used ([which one when](#how-she-hears-you)). There's nothing to set.
+- **Her voice is Home Assistant's:** its text-to-speech (Piper, say), so she sounds the same on the wall and on your phone. It's the voice of your **Lena** assistant there (Settings → Voice assistants), so that's where you change it, and the speech-to-text too.
 - **Words only:** Assist takes no photos. It can switch things in your home, so from the lock screen the sheet waits until you unlock, unless **On the lock screen** is on, and then it starts a fresh, private conversation.
 - **Her memory** is a to-do list in Home Assistant, **Lena Memory**. Look at it and change it there ([Memory](../home-assistant/Memory.md)), or just tell her what to remember or forget.
 
@@ -27,10 +28,10 @@ What's left in the app is what belongs to one device. A setting with several cho
 
 | Section | Rows |
 |---|---|
-| **Connections** | **Set up from your phone**, **Home Assistant** (address, token, test, this display's room) and **Refresh all connections** (checks Home Assistant, and reloads your dashboards when you go back to them). Under Home Assistant, how it answered its last check: working, and when, or what went wrong. |
-| **On this tablet** (or phone, or TV) | **Listen for her name**, **Where she speaks**, **Hearing you** (phones and TVs), **Show her things**, **Calls between rooms**, **Show the house's cameras**, **Alarm volume**, **Alarms and timers** and **Tune her to this room**. |
+| **Connections** | **Set up from your phone**, and **Home Assistant** (address, token, test, this display's room). Under Home Assistant, how it answered its last check: working, and when, or what went wrong. The refresh button at the end of that row checks again, reloads your dashboards when you go back to them, and gives the device's own speech recognition another try if it wasn't working. |
+| **On this tablet** (or phone, or TV) | **Listen for her name**, **Where she speaks**, **Show her things**, **Calls between rooms**, **Show the house's cameras**, **Alarm volume**, **Alarms and timers** and **Tune her to this room**. |
 | **The same everywhere** | **Set in Home Assistant** (what's set there, to look at) and **Who's talking** (the people whose voices she knows). |
-| **Your phone** (or tablet) | Not on a wall display or a TV, unless something in it is still in use there: **On the lock screen**, **Your car** ([in the car](In-the-Car.md)), **Notifications** (house alerts), **Widgets and tile**, **Quick prompts** and **Scheduled prompts**. |
+| **Your phone** (or tablet) | Not on a wall display or a TV, unless something in it is still in use there: **On the lock screen**, **Your car** ([in the car](In-the-Car.md)) and **Notifications** (house alerts). |
 | **In Android's settings** | **Make it this device's home screen** ↗ (dashboard mode), **Make it this device's screensaver** ↗ (Android's screen saver while charging) and **Make Lena your digital assistant** ↗. |
 | **About** | The **software version**. Tap it for **Development**, a page with no row of its own: **Updates**, **Logs** and **Return to defaults**. |
 
@@ -38,7 +39,7 @@ What's left in the app is what belongs to one device. A setting with several cho
 
 **A microphone or a camera is only ever switched on at the device.** Nothing in Home Assistant, and no update, turns on **Listen for her name** or **Show the house's cameras**.
 
-**Return to defaults** puts where she speaks, who hears you, showing her things, calls between rooms, the lock screen and alerts back to how a new install starts. It keeps your Home Assistant connection, whether she listens for her name and shows the house's cameras there, your car, and your quick and scheduled prompts. What's set in Home Assistant stays as it is. It asks first.
+**Return to defaults** puts where she speaks, showing her things, calls between rooms, the lock screen and alerts back to how a new install starts. It keeps your Home Assistant connection, whether she listens for her name and shows the house's cameras there, and your car. What's set in Home Assistant stays as it is. It asks first.
 
 **Any screen size.** On a foldable's outer screen (or any narrow screen) her clock, the photo frame's clock and the orb shrink to fit. On a wide inner screen or a tablet, Settings and Memory stay a readable width in the middle.
 
@@ -117,7 +118,7 @@ You say her name once. After each answer she listens again (**Keep listening**),
 
 - **Several of you can talk with her at once.** On a display that knows your voices she follows who said what, listens on for whoever's next, and stays out of what you say to each other ([Talking with the whole family](../home-assistant/Integration.md#talking-with-the-whole-family)).
 - **She answers quickly.** What you say out loud goes to **Lena Talking**, which answers without the model thinking first, and she starts speaking after her first sentence ([Quick answers](../home-assistant/Integration.md#quick-answers)). What you type still gets the thinking.
-- **She notices sooner that you've finished,** after about a second of quiet. With **Hearing you: On this phone** she also goes by your words: after "turn off the…" she waits twice as long.
+- **She notices sooner that you've finished,** after about a second of quiet. With the device's own speech recognition she also goes by your words: after "turn off the…" she waits twice as long.
 - **You can cut in** while she's thinking or speaking. **Cutting in** on the [Displays page](../home-assistant/Integration.md#the-same-on-every-display) chooses how:
   - **By saying her name** (the default, where **Listen for her name** is on): say it and she stops at once and listens. Go straight on, as you would when starting ("Lena, the other lamp"). If she missed it, say it again.
   - **By just talking:** talk over her. She lowers her voice for a moment, and stops when you go on. Someone else talking in the room, or the TV, can stop her too; choose her name there.
@@ -264,36 +265,52 @@ There's nothing to set in the app. What sets it off, which lights and speakers j
 
 Share text or a link from any app and pick **Ask Lena**. It goes into the sheet's text box so you can add what you want ("Summarise this", "Is this right?") before sending. Nothing is sent until you tap send.
 
+## How she hears you
+
+| Device | What turns your voice into text |
+|---|---|
+| A phone or tablet with Android 12 or later | Its own on-device speech recognition |
+| The same, when that isn't there, doesn't have your language, or fails | Home Assistant's speech-to-text |
+| A wall display with Android 12 that [knows people by their voice](../home-assistant/Integration.md#whos-talking) | Home Assistant's: Android 12's own recognition doesn't share the sound |
+| Android 11 | Home Assistant's: its own could send your voice to whoever made it |
+| A TV | The TV's own voice search, the only one that hears the remote's microphone. Home Assistant's with a USB microphone, webcam or headset plugged in |
+| A watch, and your car | Home Assistant's |
+
+When a device's own recognition fails, Home Assistant's takes over for that question. The log says why. If it's the recognition itself that's broken, she leaves it alone for an hour, and if it then fails again for a day, a week and a month. The refresh button in Settings has her try it again right away.
+
 ## No phone calls
 
 Lena can't call phone numbers, and there's no calling her: talking to her is the Ask sheet (the assistant gesture, the tile, the widget, the wake word), which listens, answers aloud and listens again. Two of her displays can call each other ([Calls between rooms](#calls-between-rooms)).
 
 ## Quick Settings tile
 
-Settings → Widgets and tile → **Add the Quick Settings tile**. Tapping **Talk to Lena** in the pull-down shade opens the sheet, listening, the same as the assistant gesture (including its lock-screen setting).
+Pull the shade all the way down, tap its pencil, and drag **Talk to Lena** in. Tapping it opens the sheet, listening, the same as the assistant gesture (including its lock-screen setting).
 
 ## Home screen widget
 
-Settings → Widgets and tile → **Add the widget**, or add it from your launcher's widget list. It has **Talk** and **Type** buttons, and your first three quick prompts, which open the sheet and send straight away. It uses your wallpaper's colors.
+Add it from your launcher's widget list (hold an empty spot on the home screen). It has a **Talk** and a **Type** button, in your wallpaper's colors.
 
-Turn on **Her mood on the widget** (Settings → Widgets and tile, needs Home Assistant) to show how she feels under her name. It updates every half hour and after you talk to her. It shows only her mood, never the reasons, since anyone can see your home screen.
+## A question at a set time
 
-## Quick prompts
+An automation in Home Assistant asks her, and sends the answer wherever you like:
 
-Settings → Quick prompts. Up to six. They appear as chips in the sheet when typing; the first three also appear on the widget and on the app icon's long-press menu.
+```yaml
+triggers:
+  - trigger: time
+    at: "07:00:00"
+actions:
+  - action: conversation.process
+    data:
+      agent_id: conversation.lena
+      text: What's my day look like?
+    response_variable: answer
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Lena
+      message: "{{ answer.response.speech.plain.speech }}"
+```
 
-## Scheduled prompts
-
-Settings → Scheduled prompts lists them by **name**, each with when it runs and an on/off switch. Tap one to open it:
-
-| Setting | What it does |
-|---|---|
-| **Name** | What it's called in the list and on its notification, such as "Morning briefing". |
-| **What she's asked** | The prompt. |
-| **Time** and **Repeats** | Every day, weekdays, weekends, on the days you pick, every few hours (1 to 12, from the time until midnight), once a month (on a day you pick; the 29th to 31st mean the month's last day in shorter months) or once (on a date). The next run is shown under **On**. |
-| **Run it now** | Asks her straight away, to try it out. |
-
-At each time Lena asks her agent in Home Assistant, on its own (not in the ongoing conversation), and notifies you with the answer. Android runs these alarms within a few minutes of the time to save battery, and after a restart Lena sets them again.
+For a word from her as you walk in, there's [speaking first](../home-assistant/Integration.md#speaking-first).
 
 ## Links
 
@@ -316,9 +333,9 @@ What she was doing (the wake word hearing her, a remote's buttons, a camera tryi
 | Internet | To reach your Home Assistant, and GitHub or Gitea for updates. |
 | Microphone | Talking to Lena, the wake word, and [calls between rooms](#calls-between-rooms). Asked the first time. Web pages (your dashboards) can't use it. |
 | Camera | [Showing her things](#showing-her-things), and your side of a video call between rooms. Asked the first time. Web pages can't use it. |
-| Notifications | Scheduled prompts, timers and alarms, and house alerts. Asked the first time you open Lena. |
+| Notifications | Timers and alarms, and house alerts. Asked when you set the first one or turn alerts on. |
 | Alarms and full-screen notifications | Timers and alarms ring on time, with Stop over the lock screen. Android allows both by itself, but asks about notifications, which Stop needs; if any of them is off, Settings → Alarms and timers says so and opens the setting. |
-| Run at startup | Sets your scheduled prompts again after the phone restarts. |
+| Run at startup | Sets your timers and alarms again after the phone restarts. |
 | Change audio settings | Handing the microphone between the wake word and the sheet, and the speaker and volume of a call between rooms. It never prompts. |
 | Install apps | Installing an update you downloaded in Settings → Software version → Updates. You allow it in Android's settings, and every install asks you to confirm. |
 

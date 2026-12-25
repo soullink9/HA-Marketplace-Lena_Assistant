@@ -30,14 +30,10 @@ object Defaults {
     const val CAMERA_MODE: Boolean = false
     /** Settings › Where she speaks: This device */
     val SPEAKING: Speaking = Speaking.HOME_ASSISTANT
-    /** Settings › Hearing you (phones and TVs): Home Assistant */
-    val HEARING: Hearing = Hearing.HOME_ASSISTANT
     /** Settings › On the lock screen (phones): Off */
     const val LOCK_SCREEN: Boolean = false
     /** Settings › Alerts on this phone: Off */
     const val ALERTS: Boolean = false
-    /** Settings › Her mood on the widget (phones): Off */
-    const val WIDGET_MOOD: Boolean = false
     /** Fixed › Photo album › Each photo for: 1 minute */
     const val SLIDE_SECONDS: Int = 60
     /** Fixed › Photo album › Transition: Fade */

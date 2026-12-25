@@ -71,9 +71,10 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 ## Talking to Lena doesn't hear me
 
 - Allow the microphone when asked, or in **Settings → Apps → Lena → Permissions**.
-- **Hearing you: Home Assistant** (the default) needs a speech-to-text engine in Home Assistant (Whisper, Speech-to-Phrase or Cloud), chosen in your **Lena** assistant under Settings → Voice assistants there. Check it works in Home Assistant's own Assist first.
-- With **Hearing you: On this phone**, Android may need to download its speech model first; Lena uses Home Assistant meanwhile.
-- **"Couldn't hear you (error 11)"**, after a few seconds with the microphone off: the phone's recognizer never got ready (some tablets', like the Galaxy Tab A9+, never answer). Lena then hears you through Home Assistant's speech-to-text straight away and keeps doing so for a day. A wall display always hears through Home Assistant, unless it was set to its own recognizer before; then **Hearing you** still shows in its Settings, to put it on **Home Assistant**.
+- She hears you with the device's own speech recognition, and with Home Assistant's where that can't be used ([which one when](How-It-Works.md#how-she-hears-you)). **Settings → Software version → Logs** says so when the device's own failed, and why.
+- Home Assistant's needs a speech-to-text engine there (Whisper, Speech-to-Phrase or Cloud), chosen in your **Lena** assistant under Settings → Voice assistants. Check it works in Home Assistant's own Assist first.
+- **"It doesn't have your language yet"** in the log: Android has to download its speech model for your language first. Lena asks it to on Android 13 and later, and uses Home Assistant's meanwhile. In Android's settings, search for **On-device recognition** to see which languages it has.
+- **"Couldn't hear you (error 11)"**, after a few seconds with the microphone off: the phone's recognizer never got ready (some tablets' never answer, like a Galaxy Tab A9+ whose Android System Intelligence was removed). Lena then hears you through Home Assistant's speech-to-text straight away and keeps to that for an hour, then a day, a week and a month if it still doesn't answer. Once you've put back what was missing, tap the refresh button at the end of **Settings → Home Assistant** to have her try it again.
 - The warning says what went wrong, for example that the microphone is in use by another app.
 - **"Couldn't hear you (error 10)"** (or "still busy with the last time") means Android's speech service hadn't finished with the previous turn. Lena now waits for the service and tries again by herself, so this should be rare; if it still shows, check that no other app is listening (a voice assistant's wake word, for example).
 - If the mic doesn't open again after Lena replies, check **Keep listening** in Lena's settings.
@@ -131,11 +132,10 @@ She should start speaking once her first sentence is written. If she still speak
 - Home Assistant tells the display the moment its sensor turns on. While that connection is down (Home Assistant restarting) it looks every 3 seconds instead.
 - She looks again right before she speaks, and says nothing when you've already left. A motion sensor stays on for a while after you've gone, so she trusts it only for the first 15 seconds; a presence (occupancy) sensor, or a camera that tells people apart, lets her take longer when you stay in the room.
 
-## No scheduled prompt notifications
+## No house alert notifications
 
 - **Settings → Apps → Lena → Notifications** must be allowed.
 - If they arrive late or not at all, set **Settings → Apps → Lena → Battery** to **Unrestricted**. Android delays background work for apps it's saving battery on.
-- Scheduled prompts run within a few minutes of their time, not to the second.
 
 ## An update won't install
 

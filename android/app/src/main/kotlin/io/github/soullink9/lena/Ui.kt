@@ -83,7 +83,10 @@ fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
-/** A tappable row: icon, title, optional summary, optional trailing content. */
+/**
+ * A tappable row: icon, title, optional summary, optional trailing content. A [button] at its end does something of its
+ * own; it's beside the part you tap for the row, not in it, so a remote's arrows get there too.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Item(
@@ -95,26 +98,35 @@ fun Item(
     container: Color = MaterialTheme.colorScheme.surfaceContainer,
     maxTitleLines: Int = 2,
     onLongClick: (() -> Unit)? = null,
+    button: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else container
     val ink = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = rowModifier(background, if (summary == null) 56.dp else 64.dp)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 20.dp, end = if (trailing != null) 8.dp else 20.dp, top = 12.dp, bottom = 12.dp),
-    ) {
-        if (icon != null) {
-            Icon(icon, null, Modifier.size(24.dp), tint = ink)
-            Spacer(Modifier.width(20.dp))
+    val height = if (summary == null) 56.dp else 64.dp
+    val row = @Composable { modifier: Modifier ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(start = 20.dp, end = if (trailing != null) 8.dp else 20.dp, top = 12.dp, bottom = 12.dp),
+        ) {
+            if (icon != null) {
+                Icon(icon, null, Modifier.size(24.dp), tint = ink)
+                Spacer(Modifier.width(20.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = ink, maxLines = maxTitleLines, overflow = TextOverflow.Ellipsis)
+                if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            trailing?.invoke()
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = ink, maxLines = maxTitleLines, overflow = TextOverflow.Ellipsis)
-            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        trailing?.invoke()
+    }
+    if (button == null) row(rowModifier(background, height))
+    else Row(Modifier.fillMaxWidth().background(background), verticalAlignment = Alignment.CenterVertically) {
+        row(Modifier.weight(1f).heightIn(min = height).focusOutline())
+        Box(Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(24.dp)).focusOutline()) { button() }
     }
 }
 

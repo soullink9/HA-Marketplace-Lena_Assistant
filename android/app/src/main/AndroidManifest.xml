@@ -10,9 +10,9 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Showing her something you're holding (Showing.kt): asked for the first time she wants to look. -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Scheduled-prompt and update notifications; asked for when you turn them on. -->
+    <!-- Timers, alarms, house alerts and update notifications; asked for when there's one to show. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Sets scheduled prompts again after the phone restarts. -->
+    <!-- Sets timers and alarms again after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Lena's own timers and alarms: exact alarm clock times, the ringing as a foreground service that
          keeps an alarm going (systemExempted, Android's type for apps that set exact alarms), and the
@@ -269,7 +269,6 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/lena_widget_info" />
         </receiver>
 
-        <receiver android:name=".ScheduleReceiver" android:exported="false" />
         <!-- Android's installer reports an update's progress here. -->
         <receiver android:name=".UpdateReceiver" android:exported="false" />
 

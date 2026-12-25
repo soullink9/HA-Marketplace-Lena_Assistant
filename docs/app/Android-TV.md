@@ -22,7 +22,7 @@ If the page says Home Assistant won't talk to the TV (HTTP 403), Home Assistant 
 
 For anything the phone page doesn't cover, the **Google TV** app's remote on your phone has a keyboard that types into the TV, and you can paste there too.
 2. **Her agent**: nothing to do. She finds the agent the Lena integration made in Home Assistant by herself.
-3. **Hearing you**: **The TV's voice search** (the default). It's the TV's own speech recognition, the one that hears through the remote's microphone.
+3. **How she hears you**: nothing to do. She uses the TV's own voice search, the only one that hears through the remote's microphone. It's usually Google's and may send what you say to them. With a USB microphone, webcam or headset plugged into the TV box, she hears you through that and Home Assistant's speech-to-text instead.
 
 ## Make her the TV's home screen
 

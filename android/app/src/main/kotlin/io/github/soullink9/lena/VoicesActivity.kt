@@ -138,8 +138,8 @@ class VoicesActivity : ComponentActivity() {
         return when {
             !DashboardActivity.isWallDisplay(this) -> "On $device she goes by who's signed in, not by the voice: it counts as " +
                 "someone's own. She goes by the voice on TVs and on tablets where Lena is the home app."
-            !PhoneEar.givesSound(this) && Prefs.hearing(this) == Hearing.PHONE -> "On $device she can't go by the voice: its own speech " +
-                "recognition keeps the sound to itself."
+            !PhoneEar.givesSound(this) && Ears.own(this) -> "On $device she can't go by the voice: what you say into the remote goes " +
+                "through the TV's own speech recognition, which keeps the sound to itself. With a microphone plugged into the TV box she can."
             else -> VoiceId.lastTime?.let { "The last time someone talked to her on $device, ${it.removeSuffix(".")}." }
                 ?: "Nobody has talked to her on $device since Lena started. Ask her something and look here again."
         }

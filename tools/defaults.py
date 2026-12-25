@@ -228,15 +228,8 @@ SETTINGS = [
         "Speaking",
         {"This device": "Speaking.HOME_ASSISTANT", "Silent": "Speaking.OFF"},
     ),
-    Setting(
-        "Settings › Hearing you (phones and TVs)",
-        "HEARING",
-        "Hearing",
-        {"Home Assistant": "Hearing.HOME_ASSISTANT", "On this phone": "Hearing.PHONE"},
-    ),
     Setting("Settings › On the lock screen (phones)", "LOCK_SCREEN", "Boolean", ON_OFF),
     Setting("Settings › Alerts on this phone", "ALERTS", "Boolean", ON_OFF),
-    Setting("Settings › Her mood on the widget (phones)", "WIDGET_MOOD", "Boolean", ON_OFF),
     Setting(
         "Fixed › Photo album › Each photo for",
         "SLIDE_SECONDS",

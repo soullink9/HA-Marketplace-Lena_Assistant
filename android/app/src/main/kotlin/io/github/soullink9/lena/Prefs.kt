@@ -4,16 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import org.json.JSONArray
-import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.Locale
-import java.util.UUID
-
-/**
- * Who turns your voice into text in the Ask sheet: Home Assistant (the speech-to-text its voice assistants
- * use) or the phone's own recognizer. (A saved "your server" from the Open WebUI days reads as the default.)
- */
-enum class Hearing { PHONE, HOME_ASSISTANT }
 
 /**
  * Whether Lena's spoken replies are read aloud, with Home Assistant's text-to-speech: here or on a speaker
@@ -70,64 +62,6 @@ enum class WakePhrase(val label: String, val file: String, val detail: String) {
     HEY_HOME_ASSISTANT("Hey Home Assistant", "hey_home_assistant.tflite", "Home Assistant's experimental model: may start by mistake more often"),
 }
 
-/** How often a scheduled prompt runs. */
-enum class Repeat(val label: String) {
-    DAILY("Every day"), WEEKDAYS("Weekdays"), WEEKENDS("Weekends"), DAYS("On the days you pick"),
-    HOURS("Every few hours"), MONTHLY("Once a month"), ONCE("Once"),
-}
-
-/**
- * A prompt Lena sends on her own at [hour]:[minute], as often as [repeat] says, through Assist; her
- * answer comes as a notification.
- */
-data class Schedule(
-    val id: String = UUID.randomUUID().toString(),
-    val name: String = "",
-    val hour: Int = 7,
-    val minute: Int = 0,
-    val prompt: String = "",
-    val enabled: Boolean = true,
-    val repeat: Repeat = Repeat.DAILY,
-    /** For [Repeat.DAYS]: ISO days of the week, 1 = Monday ... 7 = Sunday. */
-    val days: Set<Int> = setOf(1, 2, 3, 4, 5),
-    /** For [Repeat.HOURS]: every this many hours, from [hour]:[minute] until midnight. */
-    val everyHours: Int = 3,
-    /** For [Repeat.MONTHLY]: the day of the month (the last day, in shorter months). */
-    val dayOfMonth: Int = 1,
-    /** For [Repeat.ONCE]: the date, as days since 1970-01-01. */
-    val date: Long = 0,
-) {
-    /** What it's called in Settings: its name, or the start of its prompt. */
-    val title: String get() = name.trim().ifBlank { prompt.lineSequence().firstOrNull()?.take(40)?.ifBlank { null } ?: "Scheduled prompt" }
-
-    /** How it's kept in the app's settings. Every field has a default when read, so adding one never loses old schedules. */
-    fun toJson(): JSONObject = JSONObject()
-        .put("id", id).put("name", name).put("hour", hour).put("minute", minute)
-        .put("prompt", prompt).put("enabled", enabled)
-        .put("repeat", repeat.name).put("days", JSONArray(days.sorted()))
-        .put("every_hours", everyHours).put("day_of_month", dayOfMonth).put("date", date)
-
-    companion object {
-        /** Reads one back, putting anything out of range back in range. */
-        fun fromJson(o: JSONObject): Schedule {
-            val days = o.optJSONArray("days")
-            return Schedule(
-                id = o.getString("id"),
-                name = o.optString("name"),
-                hour = o.getInt("hour"),
-                minute = o.getInt("minute"),
-                prompt = o.getString("prompt"),
-                enabled = o.optBoolean("enabled", true),
-                repeat = runCatching { Repeat.valueOf(o.optString("repeat", "DAILY")) }.getOrDefault(Repeat.DAILY),
-                days = if (days == null) setOf(1, 2, 3, 4, 5) else List(days.length()) { days.optInt(it) }.filter { it in 1..7 }.toSet(),
-                everyHours = o.optInt("every_hours", 3).coerceIn(1, 12),
-                dayOfMonth = o.optInt("day_of_month", 1).coerceIn(1, 31),
-                date = o.optLong("date", 0),
-            )
-        }
-    }
-}
-
 /**
  * Everything on the settings screen: what's set on this device alone. What's the same on every display (her wake word,
  * her look, the screensaver...) is set in Home Assistant and arrives with each sync ([SharedSettings]), so it isn't
@@ -144,16 +78,12 @@ data class Settings(
     /** Camera mode ([CameraActivity]): this device may show the house's cameras. Which ones is the home's ([Cameras]). */
     val cameraMode: Boolean = Defaults.CAMERA_MODE,
     val speaking: Speaking = Defaults.SPEAKING,
-    val hearing: Hearing = Defaults.HEARING,
     /** Only a watch sets this itself; everywhere else it's the home's. */
     val followUp: FollowUp = Defaults.FOLLOW_UP,
     val lockScreen: Boolean = Defaults.LOCK_SCREEN,
     val alerts: Boolean = Defaults.ALERTS,
-    val widgetMood: Boolean = Defaults.WIDGET_MOOD,
     /** Her 3D figure is on this device's screens; there's only something to switch on once there's a model ([FigureShow]). */
     val figure: Boolean = false,
-    val quickPrompts: List<String> = emptyList(),
-    val schedules: List<Schedule> = emptyList(),
 )
 
 /** Lena's settings, stored privately on the phone (and kept out of backups). */
@@ -168,9 +98,6 @@ object Prefs {
      */
     private inline fun <reified E : Enum<E>> enumPref(c: Context, key: String, default: E): E =
         p(c).getString(key, null)?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default
-
-    /** The widget shows how she feels (needs Home Assistant). */
-    fun widgetMood(c: Context): Boolean = p(c).getBoolean("widget_mood", Defaults.WIDGET_MOOD)
 
     /** She may open this device's camera when you ask about something you're holding. */
     fun showThings(c: Context): Boolean = p(c).getBoolean("show_things", Defaults.SHOW_THINGS)
@@ -192,10 +119,6 @@ object Prefs {
     /** Your Home Assistant, for Lena's feelings and shared memory. Null when not set. */
     fun haServer(c: Context): String? = p(c).getString("ha_server", "")?.ifBlank { null }
 
-    /** Who turns your voice into text: Home Assistant or the phone. */
-    fun hearing(c: Context): Hearing =
-        enumPref(c, "hearing", Defaults.HEARING)
-
     /** Whether her replies are read aloud. */
     fun speaking(c: Context): Speaking =
         enumPref(c, "speaking", Defaults.SPEAKING)
@@ -215,32 +138,18 @@ object Prefs {
     fun assistConversation(c: Context): String? = p(c).getString("assist_conversation", null)
     fun setAssistConversation(c: Context, id: String?) = p(c).edit().putString("assist_conversation", id).apply()
 
-    /** Your quick prompts, in order, blanks dropped. */
-    fun quickPrompts(c: Context): List<String> {
-        val a = runCatching { JSONArray(p(c).getString("quick_prompts", "[]")) }.getOrDefault(JSONArray())
-        return List(a.length()) { a.getString(it) }.filter { it.isNotBlank() }
-    }
-
-    /** Your scheduled prompts. A damaged list reads as empty rather than crashing the app. */
-    fun schedules(c: Context): List<Schedule> {
-        val a = runCatching { JSONArray(p(c).getString("schedules", "[]")) }.getOrDefault(JSONArray())
-        return List(a.length()) { Schedule.fromJson(a.getJSONObject(it)) }
-    }
-
     /**
      * Settings → Return to defaults: what's set on this device back to how a new install starts, keeping what
-     * connects Lena and what's yours. Kept: the Home Assistant connection (address and token), whether she listens for
-     * her name and whether it shows the house's cameras (turning a microphone or a camera on or off is yours to decide,
-     * never a reset's), and your quick and scheduled prompts. Whether this is the home screen is Android's setting, and
-     * what every display shares is Home Assistant's ([SharedSettings]), so neither is touched.
+     * connects Lena and what's yours. Kept: the Home Assistant connection (address and token), and whether she listens
+     * for her name and shows the house's cameras (turning a microphone or a camera on or off is yours to decide, never a
+     * reset's). Whether this is the home screen is Android's setting, and what every display shares is Home Assistant's
+     * ([SharedSettings]), so neither is touched.
      */
     fun defaultsKeeping(current: Settings): Settings = Settings(
         haServer = current.haServer,
         wakeWord = current.wakeWord,
         cameraMode = current.cameraMode,
         followUp = current.followUp,
-        quickPrompts = current.quickPrompts,
-        schedules = current.schedules,
     )
 
     /** Every setting at once, for the Settings screen. */
@@ -251,14 +160,10 @@ object Prefs {
         roomCalls = roomCalls(c),
         cameraMode = cameraMode(c),
         speaking = speaking(c),
-        hearing = hearing(c),
         followUp = followUp(c),
         lockScreen = lockScreen(c),
         alerts = alerts(c),
-        widgetMood = widgetMood(c),
         figure = figure(c),
-        quickPrompts = quickPrompts(c),
-        schedules = schedules(c),
     )
 
     /**
@@ -266,7 +171,6 @@ object Prefs {
      * mid-way.
      */
     fun save(c: Context, s: Settings) {
-        val schedules = JSONArray(s.schedules.map { it.toJson() })
         edit(c)
             .putString("ha_server", s.haServer)
             .putBoolean("wake_word", s.wakeWord)
@@ -274,15 +178,11 @@ object Prefs {
             .putBoolean("room_calls", s.roomCalls)
             .putBoolean("cameras_on", s.cameraMode)
             .putString("speaking", s.speaking.name)
-            .putString("hearing", s.hearing.name)
             // The home's anywhere but on a watch: Settings held open mustn't put an older one back.
             .apply { if (Watch.isWatch(c)) putString("follow_up", s.followUp.name) }
             .putBoolean("lock_screen", s.lockScreen)
             .putBoolean("alerts", s.alerts)
-            .putBoolean("widget_mood", s.widgetMood)
             .putBoolean("figure", s.figure)
-            .putString("quick_prompts", JSONArray(s.quickPrompts.filter { it.isNotBlank() }).toString())
-            .putString("schedules", schedules.toString())
             .apply()
     }
 
@@ -359,8 +259,8 @@ object Prefs {
         enumPref(c, "ask_style", Defaults.ASK_STYLE)
 
     /**
-     * A random secret only Lena knows. Lena's own widget and shortcuts include it, so a prompt
-     * is only ever sent automatically when Lena herself asked; other apps can't trigger a send.
+     * A random secret only Lena knows. Her own announcements include it, so the sheet only ever says one that Lena
+     * herself opened it for; other apps can't make her say something.
      */
     fun launchKey(c: Context): String {
         p(c).getString("launch_key", null)?.let { return it }

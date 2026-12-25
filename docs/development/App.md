@@ -15,7 +15,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `Voice.kt` | Listening (Home Assistant's speech-to-text, `HaEar`, or the on-device recognizer, one per sheet, with a pause between sessions and a watchdog so it can't hang) and speaking (Home Assistant's voice, `HaMouth`, or the phone's), and her tone of voice. |
 | `SettingsActivity.kt` | The settings screen and all its pages, in sections (Connections, Wall display, Talking to Lena, Device customization, About), with **Search settings**. Its `findable` list is what search finds: a new setting needs a line there too. |
 | `Ui.kt` | The shared rows and groups the settings and lists are built from. |
-| `Prefs.kt` | Stored settings, scheduled prompts, and address checks. |
+| `Prefs.kt` | Stored settings and address checks. |
 | `HomeAssistant.kt` | Everything the app asks Home Assistant: Assist (`/api/conversation/process`, its agents, and her agent from the Lena integration), speech-to-text and text-to-speech, her feelings, weather, shared memory, media, and the encrypted secret store (`Secrets`). |
 | `Dashboard.kt` | The wall display: Home Assistant in a web view signed in through "external auth", Lena's single bar, the screen saver. |
 | `AssistChat.kt` | Asking her agent, or for what's spoken the one that answers without thinking first: the ongoing conversation's id, the room's device, and the last thing she said (for the display). |
@@ -46,11 +46,11 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `java/…/MicroFrontend.java` | A line-for-line port of TensorFlow Lite Micro's audio front end, checked bit for bit against the C on every build. |
 | `SharedSettings.kt` | What's the same on every display, set in Home Assistant (Configure → Displays): takes it over from each sync, and tells Home Assistant once what an older version had set here. |
 | `Defaults.kt` | Every setting's default, written from `adjustments/defaults.env` by `tools/defaults.py`. Don't edit it by hand. |
-| `Refresh.kt` | Settings → Refresh all connections: open screens reload their page when next shown. |
+| `Refresh.kt` | The refresh button in Settings: open screens reload their page when next shown. |
 | `Connections.kt` | Keeping Home Assistant ready: tries a dropped connection again once the network is back (`retrying`, used by `HomeAssistant.kt`), checks it before asking (`ensure`), and checks it every few minutes on the wall display, and at once when the network comes back (`keepAlive`, `watchNetwork`). What each check found (`state`) is shown in Settings and the wall display's bar. |
 | `Retry.kt` | Which failed requests are tried again and how long to wait (never a POST that may have reached the server), whether a question that got no reply may still be answered, and how often to look at an answer being written; the exceptions for refusals (a 403 says how to lift a Home Assistant ban). Plain Kotlin, checked by `tests/app/connection_check`. |
 | `WallDisplay.kt` | The wall display on every screen: in dashboard mode each screen keeps the display on and, after **Screensaver after** without a touch (one clock for all screens), brings up the dashboard's screen saver. Every screen calls `WallDisplay.watch` in `onCreate` and `WallDisplay.touched` from `onUserInteraction`; a new screen needs both. `touched` also says that someone used this display, which Home Assistant goes by when a room has two (`rooms.py`); `waitAgain` only starts the wait again. |
-| `Background.kt` | Notifications, the scheduled-prompt worker (asking her agent), schedule alarms, boot handling and quick prompt shortcuts. |
+| `Background.kt` | What happens after a restart or an update: timers and alarms are set again, and what removed features left behind is cleared. |
 | `Alerts.kt` | This phone's own 15-minute check for her worries. |
 | `Updates.kt` | Updating from GitHub releases (or your Gitea's): checking, downloading, verifying and installing. |
 | `UpdateSource.kt` | Where updates come from: GitHub, or the Gitea address typed on the Updates page. |
@@ -122,7 +122,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `GET /api/` | **Test connection** in settings |
 | `GET /api/lena/context?memory=0` | How she feels, the weather, which agents are hers and her voice with feeling, from the Lena integration (the sheet, the wall display, house alerts) |
 | `GET /api/lena/figure` | Her 3D model, when there's one and it's switched on ([Her 3D figure](Figure.md)) |
-| `POST /api/conversation/process` | Talking to her and scheduled prompts, to her agent with this display's device |
+| `POST /api/conversation/process` | Talking to her, to her agent with this display's device |
 | `GET /api/states` | The speakers for Where she speaks, the speech engines, cameras |
 | `GET /api/states/{entity}` | The room's motion and presence sensors, while the WebSocket that tells about them is down |
 | `GET /api/config`, `GET /api/stt/{engine}`, `POST /api/stt/{engine}` | Hearing you through Home Assistant: the house's language, what the engine takes, then the recording |

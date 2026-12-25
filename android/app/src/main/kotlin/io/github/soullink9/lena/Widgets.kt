@@ -23,19 +23,15 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
-import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Quick Settings tile: talk to Lena from the pull-down shade (the sheet, already listening). */
 class LenaTile : TileService() {
@@ -65,66 +61,32 @@ class LenaTile : TileService() {
     }
 }
 
-/**
- * Home screen widget: Talk and Type, plus your first three quick prompts, and
- * (if you turn it on) how Lena feels. Only her mood shows here, never the reasons, since anyone
- * can see your home screen.
- */
+/** Home screen widget: Talk and Type. */
 class LenaWidget : GlanceAppWidget() {
 
-    /**
-     * Builds the widget: your first three quick prompts and, if chosen, her mood (only the mood, since
-     * anyone can see a home screen). Home Assistant gets eight seconds, so a slow server never leaves the
-     * widget blank.
-     */
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prompts = Prefs.quickPrompts(context).take(3)
-        val feelings = if (!Prefs.widgetMood(context)) null
-        else HomeAssistant.from(context)?.let { house -> withTimeoutOrNull(8_000) { runCatching { house.feelings() }.getOrNull() } }
-        provideContent { GlanceTheme { Content(context, prompts, feelings) } }
-    }
+    override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent { GlanceTheme { Content(context) } }
 
-    /**
-     * The widget itself: her name and mood, the three action buttons, then the quick prompts, in your
-     * wallpaper's colours.
-     */
+    /** The widget itself: her name and the two buttons, in your wallpaper's colours. */
     @Composable
-    private fun Content(c: Context, prompts: List<String>, feelings: Feelings?) {
-        Column(
+    private fun Content(c: Context) {
+        Row(
             GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(24.dp).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    provider = ImageProvider(R.drawable.lena_avatar),
-                    contentDescription = null,
-                    modifier = GlanceModifier.size(28.dp).cornerRadius(14.dp),
-                )
-                Spacer(GlanceModifier.width(8.dp))
-                Column(GlanceModifier.defaultWeight()) {
-                    Text(
-                        "Lena",
-                        style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium),
-                    )
-                    if (feelings != null) Text(
-                        listOfNotNull(feelings.mood, feelings.energy.ifBlank { null }, feelings.moment).joinToString(" · "),
-                        maxLines = 1,
-                        style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp),
-                    )
-                }
-                Action(R.drawable.ic_glyph_talk, "Talk to Lena", AskActivity.intent(c, talk = true))
-                Spacer(GlanceModifier.width(8.dp))
-                Action(R.drawable.ic_glyph_ask, "Type to Lena", AskActivity.intent(c))
-            }
-            prompts.forEach { p ->
-                Spacer(GlanceModifier.height(8.dp))
-                Box(
-                    GlanceModifier.fillMaxWidth().background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .clickable(actionStartActivity(AskActivity.intent(c, p))),
-                ) {
-                    Text(p, maxLines = 1, style = TextStyle(color = GlanceTheme.colors.onSecondaryContainer, fontSize = 13.sp))
-                }
-            }
+            Image(
+                provider = ImageProvider(R.drawable.lena_avatar),
+                contentDescription = null,
+                modifier = GlanceModifier.size(28.dp).cornerRadius(14.dp),
+            )
+            Spacer(GlanceModifier.width(8.dp))
+            Text(
+                "Lena",
+                modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+            )
+            Action(R.drawable.ic_glyph_talk, "Talk to Lena", AskActivity.intent(c, talk = true))
+            Spacer(GlanceModifier.width(8.dp))
+            Action(R.drawable.ic_glyph_ask, "Type to Lena", AskActivity.intent(c))
         }
     }
 

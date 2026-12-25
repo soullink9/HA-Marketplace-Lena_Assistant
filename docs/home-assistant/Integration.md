@@ -359,7 +359,7 @@ Then, when you ask her something on a wall display, she knows it's you:
 
 **Ask her whether she knows your voice.** She says how it stands: that it's switched off, that nobody has taught her theirs yet, whose voices she knows, or that she didn't recognize yours this time. Until she goes by voices, she takes whoever talks to a display to be the person its app is signed in as.
 
-**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. With **Hearing you: On this phone**, it needs Android 13 or later and doesn't work on a TV, because the device's own speech recognition keeps the sound to itself there. **Settings → Who's talking** on a display says how it went the last time someone talked to her there: whose voice it was most like, how close that was, and whether it reached the microphone very quietly. If a device's own recognition can't take the sound from Lena, Home Assistant's speech-to-text hears you instead, and she still knows whose voice it is.
+**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. A TV that hears you through its remote can't either, because the TV's own speech recognition keeps the sound to itself; with a USB microphone plugged in it can. **Settings → Who's talking** on a display says how it went the last time someone talked to her there: whose voice it was most like, how close that was, and whether it reached the microphone very quietly. If a device's own recognition can't take the sound from Lena, Home Assistant's speech-to-text hears you instead, and she still knows whose voice it is.
 
 **How often she's right.** On recordings from real rooms, a four-second question was recognized 87% of the time from across a quiet room, 72% with a TV on, and 95% close by; she gets better as she hears you more. Two words are often too little ([the figures](../development/Voices.md#how-well-it-works)).
 
@@ -708,7 +708,7 @@ Her character, her answers and most of her tools need llama-server. The simple t
 - **The words are Home Assistant's** ("Turned off the lights"), not hers. She knows afterwards what was done, as long as the conversation lasts.
 - **"The shopping list"** is your [shopping list](#around-the-house), whatever it's called. It has to be exposed to Assist, like the devices.
 
-It doesn't cover what you type to her, or voice assistants whose conversation agent is her llama.cpp agent itself (Home Assistant's own agent has no such thing). She also has to hear you: if your speech-to-text runs on the same machine as llama-server and that machine is off, choose **Hearing you: On this phone** in the app on a phone or a TV that can.
+It doesn't cover what you type to her, or voice assistants whose conversation agent is her llama.cpp agent itself (Home Assistant's own agent has no such thing). She also has to hear you. A device with its own speech recognition does ([which ones](../app/How-It-Works.md#how-she-hears-you)); one that needs Home Assistant's doesn't when that speech-to-text runs on the machine that's off.
 
 ## Her voice with feeling
 

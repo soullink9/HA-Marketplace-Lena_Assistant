@@ -308,13 +308,13 @@ class EmergencyActivity : ComponentActivity() {
 
     /**
      * Listens for an answer, again and again until this is cancelled; the integration knows which words are one. With
-     * the way of hearing chosen in Settings, or Home Assistant's when the device's own doesn't work.
+     * Home Assistant's speech-to-text once the device's own doesn't work ([Ears]).
      */
     private suspend fun listen() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         withTimeoutOrNull(1_000) { while (WakeListener.micsOpen > 0) delay(50) }
-        val device: () -> Ear? = { PhoneEar(this).takeIf { Prefs.hearing(this) == Hearing.PHONE && PhoneEar.available(this) } }
-        val house: () -> Ear? = { HomeAssistant.from(this)?.let { HaEar(this, it, Room.hearing(this)) } }
+        val device: () -> Ear? = { PhoneEar(this).takeIf { Ears.own(this) } }
+        val house: () -> Ear? = { Ears.house(this) }
         for (choose in listOf(device, house)) {
             val ear = choose() ?: continue
             try {

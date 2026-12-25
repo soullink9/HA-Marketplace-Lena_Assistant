@@ -105,10 +105,10 @@ More: [Speaking first](home-assistant/Integration.md#speaking-first), [taking ov
 
 - **Wall display:** your Home Assistant dashboards, then a photo frame or her clock when no one's around. Ask "where was this?" about an Immich photo ⚙.
 - **TV:** favorites and rooms made for the remote.
-- **Phone:** share any text to **Ask Lena**, and schedule a question for every morning.
+- **Phone:** share any text to **Ask Lena**.
 - **Tune her to a room:** "Lena, tune yourself to this room" if she doesn't hear you over herself.
 
-More: [Wall display](app/How-It-Works.md#wall-display), [TV](app/Android-TV.md), [scheduled prompts](app/How-It-Works.md#scheduled-prompts)
+More: [Wall display](app/How-It-Works.md#wall-display), [TV](app/Android-TV.md), [a question at a set time](app/How-It-Works.md#a-question-at-a-set-time)
 
 ## 🔌 When her AI server is down
 

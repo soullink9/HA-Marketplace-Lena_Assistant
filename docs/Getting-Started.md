@@ -41,7 +41,7 @@ Full details: [App installation](app/Installation.md).
 2. Connect it to Home Assistant (Settings → Connections → Home Assistant): your Home Assistant's `https://` address and a long-lived access token (an admin's, or one of a user allowed under **Who may use Lena** in Lena's options). Or **Set up from your phone**: scan its QR code and **Sign in with Home Assistant** on your phone, and Lena makes her own token, the easy way on a TV or a wall tablet.
 3. Make her your assistant: Android Settings → Apps → Default apps → **Digital assistant app** → Lena.
 
-The app asks her through Assist with her agent, so it's the same Lena with the same feelings, memory and tools. She hears you and speaks with Home Assistant's speech-to-text and text-to-speech by default (**Hearing you** in Settings lets a phone use its own recognizer instead). What's the same on every display, such as her wake word and the screensaver, is set once in Home Assistant ([Displays](home-assistant/Integration.md#the-same-on-every-display)).
+The app asks her through Assist with her agent, so it's the same Lena with the same feelings, memory and tools. She hears you with the device's own speech recognition, or Home Assistant's where that can't be used, and speaks with Home Assistant's voice. What's the same on every display, such as her wake word and the screensaver, is set once in Home Assistant ([Displays](home-assistant/Integration.md#the-same-on-every-display)).
 
 **Test:** use your phone's assistant gesture and ask her something out loud. Then ask her on your phone what she remembers about Alex: it's the same memory.
 
