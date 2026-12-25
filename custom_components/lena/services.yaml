@@ -309,6 +309,17 @@ answer_emergency:
         device:
           integration: lena
 
+start_conversation:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: lena
+    room:
+      example: Kitchen
+      selector:
+        text:
+
 rehearse_emergency:
   fields:
     kind:

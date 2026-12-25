@@ -36,6 +36,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── calls.py                   calls between rooms: who can call whom, ringing, and passing the sound and pictures on (call_room)
 │   ├── assist_satellite.py        each display as an Assist satellite: announcements, conversations, timers, wake word
 │   ├── briefing.py                speaking first: worries, welcome home, the morning briefing, heading out, follow-ups, late habits
+│   ├── chatting.py                conversations she starts herself: when, with whom, about what, and how they end (lena.start_conversation)
 │   ├── routines.py                the household's habits, learned each night from the recorder
 │   ├── unusual.py                 what isn't like usual in the house: learning it each night, looking, telling, "that's normal" (thats_normal)
 │   ├── normal.py                  the rules behind it, as plain functions: what's normal over four weeks, and what's far from it

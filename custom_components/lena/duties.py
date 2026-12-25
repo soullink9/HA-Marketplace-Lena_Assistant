@@ -879,6 +879,15 @@ class Duties:
             if s.entity_id.endswith("_phone_state") and s.state in CALL_STATES
         ]
 
+    def someone_on_the_phone(self) -> bool:
+        """Whether someone who's home is on a phone call now, as far as the phones say."""
+        return any(
+            (state := self.hass.states.get(phone)) is not None
+            and state.state == ON_A_CALL
+            and self._phone_owner(phone)[1]
+            for phone in self._phones()
+        )
+
     def _phone_owner(self, phone: str) -> tuple[str | None, bool]:
         """Whose phone it is, by the person whose device tracker is on the same device, and whether they're
         home: (their name or None, home). With no owner found, home is whether anyone is.

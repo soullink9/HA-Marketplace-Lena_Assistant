@@ -44,6 +44,8 @@ How much of this she says is Configure > Displays > What she brings up by hersel
 before you head out, follow-ups, late routines, birthdays, the seasons and batteries are the extras that "Everything"
 adds; "Only what worries her" leaves the worries, the promises and what's unusual.
 
+Starting a conversation isn't for the door but for someone who's staying: chatting.py does that, through the same gate.
+
 While someone's having a bad day at home, the small things wait for another day (rough_days.SMALL_THINGS).
 
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there, never twice
@@ -193,6 +195,7 @@ class Briefings:
         """
         self._talk_until = dt_util.now() + timedelta(seconds=TALK_SECONDS)
         core.thinking.hold()
+        core.chatting.hold()
         stopped = False
         for device_id, ready in list(self._ready.items()):
             if not ready.task.done() and ready.task not in self._saying:
@@ -266,7 +269,7 @@ class Briefings:
         if sensor and said.get("sensor") != sensor:
             said["sensor"] = sensor
             self._save()
-        plan = self._plan(core, device, now, self._busy(core, device))
+        plan = self._plan(core, device, now, self.busy(core, device))
         if plan is None:
             return "", False
         ready = self._ready.get(device.id)
@@ -280,7 +283,7 @@ class Briefings:
             self._saying.discard(ready.task)
         # Nothing below waits until it's marked as said, so two displays never both say it.
         now = dt_util.now()
-        still = self._plan(core, device, now, self._busy(core, device))
+        still = self._plan(core, device, now, self.busy(core, device))
         if still is None or still.same != plan.same:
             return "", False
         here = core.seeing.here_now(device.area_id, sensor, came)
@@ -294,9 +297,7 @@ class Briefings:
         text = ready.task.result()
         still.mark()
         if text:
-            said["last"] = now.isoformat()
-            self._save()
-            note_spoken(core, now, plan.kind, device.name_by_user or device.name or "", text)
+            self.spoke(core, device, plan.kind, text, now)
         if still.celebrate:
             self.hass.async_create_task(core.around.celebrate())
         self.prepare_soon(core)  # the next thing, if there is one
@@ -323,7 +324,7 @@ class Briefings:
         ]
         return not others or rooms.in_turn(core, [device, *others])[0].id == device.id
 
-    def _busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+    def busy(self, core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
         """Whether someone's talking in this display's room right now, to her or in a call, on any display there."""
         recent = time.time() - OFFLINE_SECONDS
         for there in rooms.together(core, device):
@@ -339,6 +340,38 @@ class Briefings:
         """When she last spoke first in this display's room, on any display there."""
         there = (self._said.get(d.id, {}).get("last") for d in rooms.together(core, device))
         return dt_util.parse_datetime(max((last for last in there if last), default=""))
+
+    def _gate(
+        self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str, now: datetime, busy: bool, last: datetime | None
+    ) -> bool:
+        """The one gate for everything she says without being asked (brain.may_speak), [last]: when she last did there."""
+        if kind in SMALL_THINGS and core.rough_days.at_home():
+            return False
+        return brain.may_speak(
+            kind,
+            now,
+            last,
+            spoken_today(core, now)["count"],
+            0 if core.brings_up == brain.WORRIES_ONLY else brain.SPEAK_DAILY,
+            core.quiet(device.id) or core.around.watching(device.id),
+            busy,
+            bool(core.presence.get("do_not_disturb")),
+        )
+
+    def may(self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str, now: datetime) -> bool:
+        """Whether she may say something of [kind] on [device] now, for what doesn't wait for someone to come in
+        (chatting.py).
+        """
+        if core.emergency.holding:
+            return False
+        return self._gate(core, device, kind, now, self.busy(core, device), self._last_here(core, device))
+
+    @callback
+    def spoke(self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str, text: str, now: datetime) -> None:
+        """Notes that she said [text] on [device] without being asked, for the gate and the Lena Spoke first sensor."""
+        self._said.setdefault(device.id, {})["last"] = now.isoformat()
+        self._save()
+        note_spoken(core, now, kind, device.name_by_user or device.name or "", text)
 
     def _heard(self, kind: str, key: str) -> bool:
         """Whether the home has heard this one (the day's briefing, this worry). With several people home nobody can
@@ -373,27 +406,13 @@ class Briefings:
         display's half hour since it last spoke may be over by the time someone comes in, so it doesn't count.
         """
         last = self._last_here(core, device)
-        spoken = spoken_today(core, now)
         around = core.around
         today = now.date()
         day = today.isoformat()
-
-        gentle = core.rough_days.at_home()
         everything = core.brings_up == brain.EVERYTHING
 
         def may(kind: str) -> bool:
-            if gentle and kind in SMALL_THINGS:
-                return False
-            return brain.may_speak(
-                kind,
-                now,
-                None if ahead else last,
-                spoken["count"],
-                0 if core.brings_up == brain.WORRIES_ONLY else brain.SPEAK_DAILY,
-                core.quiet(device.id) or core.around.watching(device.id),
-                busy,
-                bool(core.presence.get("do_not_disturb")),
-            )
+            return self._gate(core, device, kind, now, busy, None if ahead else last)
 
         f = core.feelings
         worry = (

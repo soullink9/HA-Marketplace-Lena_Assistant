@@ -107,6 +107,9 @@
     "answer_emergency": {
       "service": "mdi:check-decagram"
     },
+    "start_conversation": {
+      "service": "mdi:chat-processing-outline"
+    },
     "rehearse_emergency": {
       "service": "mdi:bullhorn"
     }

@@ -87,6 +87,7 @@ More: [Emergencies](home-assistant/Integration.md#emergencies)
 | | |
 |---|---|
 | **Speaks first** ⚙ | A morning briefing when you walk in. If you like, also welcome home, take an umbrella, how did the interview go, birthdays and holidays, low batteries |
+| **Starts a conversation** ⚙ | Every few days, when you've settled in a room: what's on her mind, and what do you think? "Not now" is fine, and "stop starting conversations" keeps her from it for a month |
 | **Warns you** ⚙ | Tells your phones about a leak or a door left open, and what's still open when everyone's out. **Snooze** on the display puts a worry off |
 | **Knows what's normal** ⚙ | "The back door has been open for 2 hours, it never is." Also movement while everyone's out, a freezer warming up, water that won't stop. She learns for two weeks first; say "that's normal" and she leaves it alone |
 | **Takes over habits** | Do the same thing at the same time for three weeks and she starts doing it, then tells you |

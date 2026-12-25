@@ -269,7 +269,7 @@ async def test_away_and_busy(house: House) -> None:
     assert status == 409 and "already in a call" in why["message"]
     device = dr.async_get(house.hass).async_get(house.devices["office"])
     assert device is not None and device.area_id is not None
-    assert house.core.briefings._busy(house.core, device)
+    assert house.core.briefings.busy(house.core, device)
     assert await house.core.seeing.looks_occupied(device.area_id)
     assert not house.core.calls.talking_in(None)
     house.core.calls._heard[house.devices["hall"]] -= calls.REACH_SECONDS + 1

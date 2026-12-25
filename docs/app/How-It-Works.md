@@ -234,7 +234,7 @@ Under **She may speak first when someone walks in** on the [Displays page](../ho
 
 Never more than once every half hour in the same room. She writes what she'd say ahead of time, so she says it as soon as you walk in, and if you ask "what did you say?" afterwards she knows. If you've already walked on by the time she has something to say, she keeps it for the next time you come in instead of talking to an empty room.
 
-With **What she brings up by herself** on **Everything** (the integration's Configure → Displays) she also welcomes you home, tells you to take an umbrella on a display by the door, asks how something went, or mentions a habit that's late. Never in a bedroom at night or while **Do not disturb** is on. See [Speaking first](../home-assistant/Integration.md#speaking-first).
+With **What she brings up by herself** on **Everything** (the integration's Configure → Displays) she also welcomes you home, tells you to take an umbrella on a display by the door, asks how something went, or mentions a habit that's late. With **Listen for the answer after she asks** on too, every few days she also starts a conversation with whoever has settled in the room, and listens for the answer: say "not now" and she leaves you alone for a week ([Starting a conversation](../home-assistant/Integration.md#starting-a-conversation)). Never in a bedroom at night or while **Do not disturb** is on. See [Speaking first](../home-assistant/Integration.md#speaking-first).
 
 ## House alerts
 

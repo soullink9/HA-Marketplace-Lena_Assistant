@@ -119,6 +119,11 @@ She should start speaking once her first sentence is written. If she still speak
 - It needs **She may speak first when someone walks in** on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in), the display put in a room, and a motion, occupancy or presence sensor in that room (or a camera there that tells people apart). It only works while Lena is on screen as the home screen.
 - The morning briefing comes once a day, on the first display that sees someone and not on the others after it, from the time **She wakes up at** (the integration's Configure → Your home) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
 
+## She never starts a conversation
+
+- It needs three things on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in): **She may speak first when someone walks in** for that display, **What she brings up by herself** on **Everything**, and **Listen for the answer after she asks** on. The display also has to listen for her name.
+- Then it's days between two, and only when someone has been in the room for a few minutes. To hear one now, run `lena.start_conversation` with the room under **Developer tools → Actions** ([Starting a conversation](../home-assistant/Integration.md#starting-a-conversation)).
+
 ## Speaking first comes late
 
 - The first time a display asks after the integration is updated (or after a week without asking), the line is written while you wait. From then on she writes it ahead, so it's ready when you come in.

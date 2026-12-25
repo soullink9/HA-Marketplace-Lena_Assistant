@@ -86,6 +86,7 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
         if said := await self._core.emergency.heard(user_input.text, who, user_input.device_id):
             chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=said))
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
+        to_end = self._core.chatting.answered(user_input.device_id, user_input.text)
         behind = talking.agent_behind(self.hass)
         if behind is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_agent_to_talk_with")
@@ -96,14 +97,15 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             self._core.talked(who, user_input.device_id)  # as her prompt would (llm_api.py)
             return await simple.without_her_model(user_input, chat_log)
         # Home Assistant keeps a conversation's prompt. It's written again for someone else, for someone who sounds
-        # different than before (tone.py), and in the middle of a story, whose place in it isn't in the prompt it
-        # started from (stories.py). With several people it's about all of them, and written again only when somebody
-        # joins (together.py). Both of the first two keep note of what the prompt says, so both are always asked.
+        # different than before (tone.py), in the middle of a story, whose place in it isn't in the prompt it started
+        # from (stories.py), and when it's time to bring a conversation she started to an end (chatting.py). With
+        # several people it's about all of them, and written again only when somebody joins (together.py). The voices
+        # and the tone keep note of what the prompt says, so both are always asked.
         people = together.people(user_input.device_id)
         everyone = listed(people) or who
         someone_new = self._core.voices.someone_new(chat_log.conversation_id, everyone, user_input.device_id)
         sounds_different = self._core.tone.changed(chat_log.conversation_id, user_input.device_id, bool(people))
-        if someone_new or sounds_different or self._core.stories.telling_on(user_input.device_id):
+        if to_end or someone_new or sounds_different or self._core.stories.telling_on(user_input.device_id):
             chat_log.llm_api = None
         elif everyone != who:
             self._core.talked(who, user_input.device_id)  # nobody's prompt is written for it, which would note it

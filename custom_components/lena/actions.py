@@ -1,7 +1,8 @@
 """The lena.* actions behind her newer tools, for automations and scripts: timers (Home Assistant's own, through its timer intents),
 alarms, reminders, volume, the intercom, remembering (with who it's about and a day to come back to it),
-correcting a memory, the house's history, and emergencies (calling for help, answering, rehearsing). Her tools in Assist
-call the same code directly (llm_api.py), except timers, which Assist has as its own tools.
+correcting a memory, the house's history, starting a conversation, and emergencies (calling for help, answering,
+rehearsing). Her tools in Assist call the same code directly (llm_api.py), except timers, which Assist has as its own
+tools.
 
 device_id is the display to act on; room, when given, picks the room's display instead.
 """
@@ -14,9 +15,10 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 import probatio
 
-from . import abilities, access, brain, emergency, history
+from . import abilities, access, brain, emergency, history, rooms
 from .const import DOMAIN
 from .core import LenaCore
+from .hub import TargetError
 from .runtime import require_core
 
 TARGET = {
@@ -159,14 +161,15 @@ def register(hass: HomeAssistant) -> None:
         SupportsResponse.ONLY,
     )
 
-    async def may(call: ServiceCall) -> LenaCore:
+    async def may(call: ServiceCall, refusal: str = "may_not_in_emergency") -> LenaCore:
         """The running core, for whoever may use Lena (an admin, or a user chosen in Who may use Lena; automations
-        and scripts may): raising an alarm in every room, or silencing one, isn't for every account.
+        and scripts may): raising an alarm in every room, silencing one, or having a display listen isn't for every
+        account. [refusal] is what the others are told.
         """
         core = require_core(hass)
         if call.context.user_id and not access.allowed(core, await hass.auth.async_get_user(call.context.user_id)):
             # Not Unauthorized: its 401 would read to the Lena app as a token Home Assistant refused.
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="may_not_in_emergency")
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=refusal)
         return core
 
     async def call_for_help(call: ServiceCall) -> None:
@@ -201,6 +204,29 @@ def register(hass: HomeAssistant) -> None:
                 translation_placeholders={"reason": str(error)},
             ) from error
 
+    async def start_conversation(call: ServiceCall) -> dict[str, Any]:
+        """lena.start_conversation: she starts one now, on the display chosen or in the room, and it listens."""
+        core = await may(call, "may_not_start_conversation")
+        try:
+            devices = core.hub.targets(device_ids=call.data.get("device_id"), room=call.data.get("room"))
+        except TargetError as error:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="no_such_display",
+                translation_placeholders={"reason": str(error)},
+            ) from error
+        said = await core.chatting.start_now(rooms.in_turn(core, devices)[0])
+        if said is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_conversation_now")
+        return {"said": said}
+
+    hass.services.async_register(
+        DOMAIN,
+        "start_conversation",
+        start_conversation,
+        schema=probatio.Schema(TARGET),
+        supports_response=optional,
+    )
     hass.services.async_register(
         DOMAIN,
         "call_for_help",

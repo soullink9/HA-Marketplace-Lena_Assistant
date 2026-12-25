@@ -123,7 +123,7 @@
           "display_wake_screen": "With the motion, occupancy and presence sensors in the display's room, and the cameras' person detection. Not in a bedroom at night.",
           "display_speak_first": "She stays quiet in a bedroom at night, in a room without a sensor, and while Do not disturb is on.",
           "brings_up": "At most six times a day, and never twice within half an hour in the same room. Worries don't count.",
-          "follow_up_listen": "When she asks how something went, the display listens for the answer and she replies.",
+          "follow_up_listen": "When she asks how something went, the display listens for the answer and she replies. With Everything above, she also starts a conversation herself every other day or so, with someone who has settled in a room.",
           "display_updates": "Its https address, ending in your account there. Leave it empty for GitHub."
         }
       },
@@ -687,6 +687,20 @@
         }
       }
     },
+    "start_conversation": {
+      "name": "Start a conversation",
+      "description": "She starts a conversation about something on her mind, now, and the display listens for the answer. She does this by herself now and then with What she brings up by herself on Everything and Listen for the answer after she asks on. This is for trying it, or for an automation that knows it's a good moment.",
+      "fields": {
+        "device_id": {
+          "name": "Display",
+          "description": "The display to talk on."
+        },
+        "room": {
+          "name": "Room",
+          "description": "Or the room, by name."
+        }
+      }
+    },
     "rehearse_emergency": {
       "name": "Rehearse an emergency",
       "description": "Does everything she'd do in a real one, for a little over a minute: every display at full volume, the lights, and the phones chosen for alerts, saying each time that it's only a rehearsal. Tell the household first. Afterwards a notification says which rooms and phones it reached. She's an extra: test your real alarms too.",
@@ -707,7 +721,7 @@
       "options": {
         "worries": "Only what worries her",
         "essentials": "The essentials: worries, the morning briefing, chores and what she did in the house",
-        "everything": "Everything: also welcome home, an umbrella before you leave, how something went, a late routine, birthdays, the seasons and low batteries"
+        "everything": "Everything: also welcome home, an umbrella before you leave, how something went, a late routine, birthdays, the seasons, low batteries, and a conversation now and then"
       }
     },
     "take_over": {
@@ -901,6 +915,12 @@
     },
     "emergencies_off": {
       "message": "Taking charge in an emergency is switched off (Lena > Configure > Emergencies)."
+    },
+    "may_not_start_conversation": {
+      "message": "This Home Assistant user may not use Lena, so not have her start a conversation either. An admin can allow it in Lena's options (Who may use Lena)."
+    },
+    "no_conversation_now": {
+      "message": "She couldn't start a conversation: someone is talking on that display, there's an emergency, or her model didn't write anything (Settings → Devices & services → Lena → Configure → Her voice assistant sets it up)."
     },
     "may_not_in_emergency": {
       "message": "This Home Assistant user may not use Lena, so not raise or answer an emergency here either. An admin can allow it in Lena's options (Who may use Lena)."

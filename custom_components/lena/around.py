@@ -111,6 +111,12 @@ class AroundTheHouse:
         self.data["said"][kind] = day.isoformat()
         self._save()
 
+    @callback
+    def asked_about_them(self, person: str, day: date) -> None:
+        """Remembers that [person] was asked a getting-to-know-you question on [day], so the next one waits."""
+        self.data["curious"][person] = day.isoformat()
+        self._save()
+
     # ---- Her context -------------------------------------------------------------------------
 
     def context(self, person: str | None, device_id: str | None, talking: bool) -> list[str]:
@@ -142,8 +148,7 @@ class AroundTheHouse:
         if person and curious and brain.curious_due(self.data["curious"].get(person), today):
             lines.append(brain.curious_line(person, brain.curious_subject(person, self.core.names(), self.core.memory)))
             if talking:
-                self.data["curious"][person] = today.isoformat()
-                self._save()
+                self.asked_about_them(person, today)
         lines.append(brain.NICKNAME_LINE)
         if line := self.music(device_id):
             lines.append(line)

@@ -34,7 +34,7 @@ LEAST_HOURS = (
     12  # it lasts until the next morning that's at least this far off: said in the evening, the day after counts
 )
 # What can wait while someone's having a bad day at home (briefing.Plan.kind).
-SMALL_THINGS = {"took_over", "chore", "thought", "routine", "season", "upkeep"}
+SMALL_THINGS = {"chat", "took_over", "chore", "thought", "routine", "season", "upkeep"}
 SOFTLY = "Someone at home is having a hard day: you're entirely yourself, only softer and a little shorter. Don't mention it. "
 
 

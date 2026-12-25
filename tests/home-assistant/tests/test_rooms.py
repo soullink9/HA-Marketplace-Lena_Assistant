@@ -264,12 +264,12 @@ async def test_no_speaking_first_over_someone_talking(hass: HomeAssistant, hass_
     there = await _kitchen(hass, hass_client, display_speak_first="every")
     core, tv = there.core, there.devices["tv"]
     sensor(hass, "kitchen_motion", "Kitchen")
-    assert not core.briefings._busy(core, tv)
+    assert not core.briefings.busy(core, tv)
     await there.sync("one", phase="listening")
-    assert core.briefings._busy(core, tv)
-    assert not core.briefings._busy(core, there.devices["hall"])
+    assert core.briefings.busy(core, tv)
+    assert not core.briefings.busy(core, there.devices["hall"])
     core.hub.reported[there.devices["one"].id].seen -= 61  # it's gone, and never said it was done
-    assert not core.briefings._busy(core, tv)
+    assert not core.briefings.busy(core, tv)
 
 
 async def test_a_display_that_does_not_speak_first(hass: HomeAssistant, hass_client) -> None:

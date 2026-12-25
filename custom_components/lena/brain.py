@@ -1748,8 +1748,8 @@ def time_left(attributes: dict[str, Any], playing: bool, now: datetime) -> str:
 # The photo on the wall display, from Immich.
 
 
-def photo_line(info: dict[str, Any] | None, today: date) -> str:
-    """What the photo on the display she's speaking through shows, as a line of her context, or "". info is
+def photo_words(info: dict[str, Any] | None, today: date) -> str:
+    """What a photo shows, "from May 3, 2019, in Lisbon, with Sam. It was taken...", or "" when nothing's known. info is
     {"taken": "YYYY-MM-DD", "place", "people": [...], "description"}.
     """
     if not info:
@@ -1768,13 +1768,21 @@ def photo_line(info: dict[str, Any] | None, today: date) -> str:
         bits.append("with " + (", ".join(people[:-1]) + " and " + people[-1] if len(people) > 1 else people[0]))
     if not bits:
         return ""
-    line = "On this display's screen right now: a photo " + ", ".join(bits) + "."
+    line = ", ".join(bits) + "."
     if info.get("description"):
         line += f" Its caption: {info['description']}."
     if taken and (taken.month, taken.day) == (today.month, today.day) and taken.year < today.year:
         years = today.year - taken.year
         line += f" It was taken on this day {'a year' if years == 1 else f'{years} years'} ago."
-    return line + " If someone asks about it, that's what it is."
+    return line
+
+
+def photo_line(info: dict[str, Any] | None, today: date) -> str:
+    """What the photo on the display she's speaking through shows ([photo_words]), as a line of her context, or ""."""
+    words = photo_words(info, today)
+    if not words:
+        return ""
+    return f"On this display's screen right now: a photo {words} If someone asks about it, that's what it is."
 
 
 # ---- Outside text in her writing prompts ------------------------------------------------------

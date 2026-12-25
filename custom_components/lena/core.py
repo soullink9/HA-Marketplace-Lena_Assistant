@@ -40,6 +40,7 @@ from .around import AroundTheHouse
 from .asks import Asks
 from .briefing import PREPARE_MINUTES, Briefings
 from .calls import Calls
+from .chatting import Chatting
 from .chores import Chores
 from .const import (
     CONF_ALERT_AGENT,
@@ -172,6 +173,7 @@ class LenaCore:
         self.asks = Asks(hass, self)  # what she's asked on the phones, with Yes and Leave it
         self.thinking = Thinking(hass, self)  # her own ideas about the house
         self.unusual = Unusual(hass, self)  # what's normal in the house, and what isn't right now
+        self.chatting = Chatting(hass, self)  # conversations she starts herself
         self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
@@ -770,7 +772,12 @@ class LenaCore:
         if talking and (stories := self.stories.context(device_id)):
             parts.append(stories)
         parts += self.around.context(person, device_id, talking)
-        if device_id and (said := brain.said_aloud(self.hub.said.get(device_id, []), now)):
+        lately = self.hub.said.get(device_id, []) if device_id else []
+        if talking and (hers := self.chatting.context(device_id)):
+            parts.append(hers)
+            if chat := self.chatting.going_on(device_id):
+                lately = [(at, text) for at, text in lately if text != chat.text]  # it's in the conversation
+        if said := brain.said_aloud(lately, now):
             parts.append(said)
         return "\n\n".join(parts)
 

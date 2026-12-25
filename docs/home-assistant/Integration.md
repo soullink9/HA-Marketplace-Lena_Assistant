@@ -23,6 +23,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Action | `lena.add_event` | Adds an event to a calendar with Home Assistant's `calendar.create_event`: a calendar's name, a title, a start (`2026-11-14` for all day, `2026-11-14T15:30` at a time), and optionally an end, a location and a description. Returns what was added. |
 | Action | `lena.announce` | Says a message on Lena's displays, like Home Assistant Voice's announcements: choose displays (if none, one in every room: [Several displays in one room](#several-displays-in-one-room)), the message, and **Listen for an answer** to have her listen afterwards. |
 | Action | `lena.snooze_worries` | For a while (`minutes`, up to a day), a worry doesn't worry her: no banner on the displays, no phone alert, and opening, closing, locking and unlocking it don't bring it back, as when people working on the house come and go. Without `entity_id`, it snoozes what's worrying her right now (the Snooze button on a display's banner does this). If it's still open, unlocked or on when the time is up, she's worried again and the phones are told; `minutes: 0` ends a snooze now. Other worries still count. Snoozes are kept over a restart. People may snooze only if they may use Lena (an admin, or chosen under **Who may use Lena**); automations may. Returns what's snoozed until when. |
+| Action | `lena.start_conversation` | She starts a conversation on one display now (`room` or `device_id`), and it listens for the answer. Returns what she `said` ([Starting a conversation](#starting-a-conversation)). |
 | Action | `lena.call_for_help` | Someone needs help now: she calls everyone, in every room and on every phone ([Emergencies](#emergencies)). Optionally who it is (`person`) and where (`room`). For a panic button, or a watch that notices a fall. |
 | Action | `lena.answer_emergency` | Answers her during an emergency: `answer` is `okay`, `need_help` or `false_alarm`, or `text` is what someone said. The displays' buttons use it. |
 | Action | `lena.rehearse_emergency` | Rehearses an emergency (`kind`, `room`), and answers with whom she'd reach and what's missing ([Rehearse it](#rehearse-it)). |
@@ -241,7 +242,7 @@ Then:
 | **Wake the screen when someone walks in** | Only on displays that did before | [Below](#when-someone-walks-in). |
 | **She may speak first when someone walks in** | Only on displays that did before | [Below](#when-someone-walks-in). |
 | **What she brings up by herself** | The essentials | How much she says without being asked ([Speaking first](#speaking-first)). |
-| **Listen for the answer after she asks** | Off | When she asks how something went. |
+| **Listen for the answer after she asks** | Off | When she asks how something went. With **Everything** above, she also [starts a conversation](#starting-a-conversation) now and then. |
 | **Your Gitea address** | GitHub | Where the app looks for updates. |
 
 **One display's photos and cameras,** in the same menu, gives one display its own album or its own cameras. It uses the home's for everything else.
@@ -465,7 +466,7 @@ She also tells you: a [promise](#promises) she kept while nobody could be told, 
 |---|---|
 | **Only what worries her** | Worries, promises she kept, and what isn't like usual. |
 | **The essentials** (the default) | Also the morning briefing, chores, how you are on a [bad day](#a-bad-day), her own ideas and what she did in the house. |
-| **Everything** | Also 2 and 4 to 9 above. |
+| **Everything** | Also 2 and 4 to 9 above, and, with **Listen for the answer after she asks**, [a conversation](#starting-a-conversation) now and then. |
 
 Except for worries, promises and what isn't like usual (which has a limit of its own), she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
 
@@ -478,6 +479,21 @@ The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), fr
 **In time, or not at all.** Home Assistant tells the display the moment a sensor in its room turns on, and right before a line is said she looks again whether someone's still there: the room's camera person detection when it has one, else its presence (occupancy) sensors, else motion, which counts only for the first 15 seconds because those sensors stay on after someone has walked on. If they've gone, or someone started talking to her meanwhile, she says nothing and keeps the line for the next time someone comes in. So a line that takes a while to write reaches you only if you're still in the room; a presence sensor or a camera sensor makes that surer than motion alone.
 
 **"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
+
+### Starting a conversation
+
+Everything above has a reason. Now and then she also starts a conversation for no reason but company: she says what's on her mind, asks what you think, and the display listens, so it goes on from there without her name.
+
+**Turn it on** under **Configure → Displays**: **What she brings up by herself** on **Everything**, and **Listen for the answer after she asks** on. She needs both, because it opens a microphone nobody asked for.
+
+- **How often:** every one to three days, at a different time each day, from two hours after she wakes up until an hour and a half before bedtime. When nobody joins in, the next one waits 3 days, then 5, then a week. "Not now" makes it a week. "Stop starting conversations" makes it a month. To have none at all, change one of the two settings, or have her remember that you don't want her to start conversations: as long as that's in her [memory](Memory.md), she doesn't.
+- **With whom:** someone who's staying. The room's sensors have to have seen somebody for at least four minutes, and see them again right before she speaks. It has to be a display that listens for her name, so never a TV or a display whose microphone is off.
+- **Not when it's a bad time:** the limits of speaking first hold here too (6 times a day, half an hour between two in a room, no film, no call, **Do not disturb**). She also leaves you alone in a bedroom at any hour, while a phone in the house is in a call, on a [bad day](#a-bad-day), when something worries her, and for half an hour after you've talked with her.
+- **What about:** the photo on the display, the weather when there's some worth talking about, a holiday in the next few days, something she remembers, someone she'd like to know better (**Getting-to-know-you questions**), an opinion of hers, or a thought of her own. Never the same kind twice in a row, and not the same thing again for a long time. Her model puts it in her words, and may decide that something is better left alone.
+- **What she keeps to herself:** she doesn't go by who she thinks is in the room. What she remembers about someone, or was told by them, only comes up while they're the only one home, which takes a person in Home Assistant for each of you.
+- **Letting you go:** when you answer in a word or two or say goodbye, she leaves it at that. After eight answers she brings it to an end herself, so a TV that keeps answering her doesn't keep her talking.
+
+The `lena.start_conversation` action has her start one right away, whatever the time and these settings: to hear what it's like, or from an automation that knows a good moment. `room` or `device_id` says where. It returns what she `said`.
 
 **Check these when everyone leaves** (Configure → Worries and alerts): doors, windows, the garage or locks that may be open while someone's home. When everyone's been out for 5 minutes and one is still open or unlocked, the alert phones get "Everyone's out and the garage door is open."
 
