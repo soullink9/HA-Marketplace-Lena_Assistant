@@ -8,6 +8,7 @@ or health (configuration and diagnostic ones). A list says what fits right now. 
 
 from collections.abc import Callable, Iterable
 import re
+from typing import TYPE_CHECKING
 
 from homeassistant.components.media_player import MediaPlayerDeviceClass, MediaPlayerEntityFeature
 from homeassistant.components.todo import TodoListEntityFeature
@@ -17,7 +18,9 @@ from homeassistant.util import slugify
 
 from . import brain, seeing
 from .const import DOMAIN
-from .core import LenaCore
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads unusual.py, which uses this module
 
 # Doors, windows and what else can be left open, as Home Assistant types them.
 OPENINGS = {"door", "garage_door", "opening", "window", "lock"}

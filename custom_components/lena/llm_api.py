@@ -1034,6 +1034,46 @@ class PaperTool(llm.Tool):
             return llm.ToolResult(data={"added": None, "error": str(error)}, error=True)
 
 
+class NormalTool(llm.Tool):
+    """thats_normal: what she noticed as unusual is normal here, or someone wants to hear about it after all
+    (unusual.py). There only while there's something to say it about.
+    """
+
+    name = "thats_normal"
+    title = "That's normal here"
+    annotations = SETS
+    integration = DOMAIN
+    description = (
+        "Stop mentioning something you noticed as not like usual, when they say that it's normal, that it's fine or "
+        "not to mention it. With again, start mentioning it again when they ask for that. Say so only after this "
+        "succeeds."
+    )
+
+    def __init__(self, about: list[str]) -> None:
+        """Built per request with what she noticed and what she keeps quiet about."""
+        self.parameters = probatio.Schema(
+            {
+                probatio.Required("about", description="Which one, exactly as listed"): probatio.In(about),
+                probatio.Optional("again", description="true to start mentioning it again"): cv.boolean,
+            }
+        )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Keeps quiet about it from now on, or no longer."""
+        args = checked(self, tool_input)
+        unusual = _core(hass).unusual
+        about = args["about"]
+        if args.get("again"):
+            if key := unusual.left_alone().get(about):
+                unusual.watch_again(key)
+            return llm.ToolResult(data={"mentioning_again": about})
+        if finding := unusual.about_now().get(about):
+            unusual.thats_normal(finding)
+        return llm.ToolResult(data={"not_mentioning": about})
+
+
 class LenaAPI(llm.API):
     """Who she is and what only she can do, for a conversation agent that also has Assist ticked: her
     character, her context and her own tools (see the top of this file for how the two fit together).
@@ -1066,6 +1106,8 @@ class LenaAPI(llm.API):
             tools.append(EmergencyTool())
         if core.takeover.on:
             tools.append(TakenOverTool())
+        if about := sorted({*core.unusual.about_now(), *core.unusual.left_alone()}):
+            tools.append(NormalTool(about))
         if moments:
             tools.append(FeelTool(moments))
         if cameras := sorted(core.seeing.camera_names()):

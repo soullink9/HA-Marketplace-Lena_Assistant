@@ -89,6 +89,7 @@ from .const import (
     CONF_TIDY,
     CONF_TIDY_TASK,
     CONF_TONE,
+    CONF_UNUSUAL,
     CONF_VOICES,
     CONF_WEATHER,
     CONF_WORRIES,
@@ -627,6 +628,7 @@ class LenaOptionsFlow(OptionsFlowWithReload):
             **self._some(CONF_WORRIES, choices.worries(self.hass)),
             **self._some(CONF_LEAVE_CHECKS, choices.leave_checks(self.hass)),
             **self._some(CONF_ROUTINES, choices.routines(self.hass)),
+            **self._switch(CONF_UNUSUAL),
         }
         return self._page("worries", fields, user_input)
 

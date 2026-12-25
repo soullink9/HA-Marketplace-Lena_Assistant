@@ -10,6 +10,8 @@
   (when she asks first) ones she's offered marked.
 - Lena Thoughts (sensor.lena_thoughts): how many ideas of her own she had about the house today (thinking.py), with
   the latest ones as attributes: what, why, and what came of it. In the trial it's where to see what she'd do.
+- Lena Unusual (sensor.lena_unusual): how many things in the house aren't like usual now (unusual.py), with how far
+  she's got learning what's normal, how much she watches, and what she noticed lately.
 """
 
 from typing import Any
@@ -30,9 +32,17 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Her four sensors."""
+    """Her five sensors."""
     core = entry.runtime_data
-    async_add_entities([SpokeFirstSensor(core), RoutinesSensor(core), TakenOverSensor(core), ThoughtsSensor(core)])
+    async_add_entities(
+        [
+            SpokeFirstSensor(core),
+            RoutinesSensor(core),
+            TakenOverSensor(core),
+            ThoughtsSensor(core),
+            UnusualSensor(core),
+        ]
+    )
 
 
 class _LenaSensor(LenaEntity, SensorEntity):
@@ -114,3 +124,20 @@ class ThoughtsSensor(_LenaSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Trial or on, how often she looked today, and her latest ideas."""
         return self._core.thinking.describe()
+
+
+class UnusualSensor(_LenaSensor):
+    """sensor.lena_unusual."""
+
+    _attr_translation_key = "unusual"
+    _attr_unique_id = "lena_unusual"
+
+    @property
+    def native_value(self) -> int:
+        """How many things aren't like usual right now."""
+        return len(self._core.unusual.now()) if self._core.unusual.on else 0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """How far she's got learning, what she watches, and what she noticed."""
+        return self._core.unusual.describe()

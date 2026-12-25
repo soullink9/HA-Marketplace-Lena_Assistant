@@ -169,13 +169,15 @@
           "alert_phones": "Phones to tell",
           "worries": "Things that worry her",
           "leave_checks": "Check these when everyone leaves",
-          "routines": "Habits to watch"
+          "routines": "Habits to watch",
+          "unusual": "Tell us when something's unusual"
         },
         "data_description": {
           "alert_phones": "She tells these phones when something worries her and when it's sorted, and rings them in an emergency. With What she does on her own switched on, she may also ask on them whether to turn something off. Phones with the Home Assistant app are listed.",
           "worries": "She worries while one of these is on, open or unlocked for two minutes. For locks and doors that are fine while someone's home, use Check these when everyone leaves instead.",
           "leave_checks": "When everyone's been out for 5 minutes and one of these is still open or unlocked, she tells the phones. She also mentions them when you say goodnight.",
-          "routines": "Things you turn on or open at about the same time most days, like the coffee machine's plug. She learns for two weeks before she mentions that one is late."
+          "routines": "Things you turn on or open at about the same time most days, like the coffee machine's plug. She learns for two weeks before she mentions that one is late.",
+          "unusual": "She learns what's normal in your home from four weeks of its history, and tells these phones when something clearly isn't: a door open far longer than ever, movement while everyone's out, a freezer warming up, water that doesn't stop. She needs two weeks of history first. What she learns stays in Home Assistant."
         }
       },
       "emergencies": {
@@ -322,6 +324,9 @@
       },
       "thoughts": {
         "name": "Thoughts"
+      },
+      "unusual": {
+        "name": "Unusual"
       }
     },
     "switch": {

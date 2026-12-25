@@ -6,6 +6,7 @@ this order, the first that applies:
 
 - When she's worried about something at home that she hasn't mentioned yet: once.
 - A promise she kept while nobody could be told ("tell me when Sam gets home", promises.py): once.
+- Something in the house that isn't like usual (unusual.py), after telling the phones, while it's news: once.
 - Welcome home: someone she missed just got home; the first display that
   sees someone within half an hour says it, with a word on anything worth it that happened while they were
   out (from the house's history: someone coming or going, a door, a delivery).
@@ -41,14 +42,14 @@ nothing (seeing.someone_there).
 
 How much of this she says is Configure > Displays > What she brings up by herself (brain.BRINGS_UP). Welcome home,
 before you head out, follow-ups, late routines, birthdays, the seasons and batteries are the extras that "Everything"
-adds; "Only what worries her" leaves the worries and the promises.
+adds; "Only what worries her" leaves the worries, the promises and what's unusual.
 
 While someone's having a bad day at home, the small things wait for another day (rough_days.SMALL_THINGS).
 
 Every one of them goes through one gate (brain.may_speak): never while someone's talking to her there, never twice
-within half an hour in the same room, and, except for worries (and promises, for the day's number), not in a bedroom at
-night, not over a film, a show or TV playing in that room (around.watching), not while Do not disturb is on
-(switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. With several displays in a room, one of
+within half an hour in the same room, and, except for worries (and promises and what's unusual, for the day's number),
+not in a bedroom at night, not over a film, a show or TV playing in that room (around.watching), not while Do not
+disturb is on (switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY times a day. With several displays in a room, one of
 them does the talking (rooms.py), and the half hour counts for all of them. What's been said is kept, so a
 restart of Home Assistant doesn't bring the morning briefing back, and the last few are on the Lena Spoke first sensor
 with why.
@@ -110,7 +111,7 @@ TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits th
 class Plan:
     """What she'd say first on a display right now, before it's written."""
 
-    kind: str  # worry, promise, welcome, morning, heading_out, check_in, follow_up, took_over, chore, thought, routine, celebration, season, upkeep
+    kind: str  # worry, promise, unusual, welcome, morning, heading_out, check_in, follow_up, took_over, chore, thought, routine, celebration, season, upkeep
     key: str  # what it's about: a line written ahead is said only for the same kind and key
     write: Callable[[], Coroutine[Any, Any, str]]
     mark: Callable[[], None]  # remembers it as said, so it isn't said again
@@ -416,6 +417,11 @@ class Briefings:
                 return core.promises.late_words(promise, now)
 
             return Plan("promise", promise["id"], as_promised, lambda: core.promises.told(promise))
+        if (odd := core.unusual.to_say(now)) and may("unusual"):
+            noticed = odd
+            return Plan(
+                "unusual", noticed["id"], lambda: core.unusual.line(noticed), lambda: core.unusual.said(noticed)
+            )
         if welcome and may("welcome"):
 
             def welcomed() -> None:

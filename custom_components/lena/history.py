@@ -93,6 +93,23 @@ async def _changes(hass: HomeAssistant, entity_ids: list[str] | None, start: dat
     return await get_instance(hass).async_add_executor_job(read)
 
 
+async def _between(
+    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime
+) -> dict[str, list[State]]:
+    """How each of these changed from [start] to [end], without their attributes, beginning with how it was at [start]."""
+    if "recorder" not in hass.config.components:
+        raise HistoryError("Home Assistant isn't recording history (the recorder is off)")
+    if not entity_ids:
+        return {}
+    from homeassistant.components.recorder import get_instance, history
+
+    def read() -> dict[str, list[State]]:
+        found = history.get_significant_states(hass, start, end, entity_ids, no_attributes=True)
+        return {entity_id: [s for s in states if isinstance(s, State)] for entity_id, states in found.items()}
+
+    return await get_instance(hass).async_add_executor_job(read)
+
+
 def _when(moment: datetime) -> str:
     """ "8:01 AM today", "6:30 PM yesterday", "Tuesday at 7:00 AM"."""
     local = dt_util.as_local(moment)

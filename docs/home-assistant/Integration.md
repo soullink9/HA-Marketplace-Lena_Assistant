@@ -16,6 +16,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Worries and alerts → **Habits to watch**), each with its usual time, or "not regular yet". A diagnostic entity. |
 | Sensor | `sensor.lena_taken_over` | How many of the household's daily habits she does herself now ([Taking over](#taking-over)), with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), and what she looks after on her own and whether she does. A diagnostic entity. |
 | Sensor | `sensor.lena_thoughts` | How many ideas of her own she had about the house today (Configure → What she does on her own → **Thinking for herself**). Attributes: `mode`, `looked_today` and `recent`, her latest ideas with why and what came of them. A diagnostic entity. |
+| Sensor | `sensor.lena_unusual` | How many things in the house aren't like usual right now ([Not like usual](#not-like-usual)). Attributes: `learning` ("day 9 of 14", or "done"), `watching` (how many doors, movement sensors and temperatures she knows, what's always on, and which meters), `recent`, what she noticed lately, and `thats_normal`, what she was told not to mention. A diagnostic entity. |
 | Switch | `switch.lena_do_not_disturb` | While on, she doesn't speak first (worries still reach the alert phones, and an [emergency](#emergencies) every room). |
 | Action | `lena.remember` | Saves a memory: the fact, and optionally who it's `about` (a person or someone in the household), a `follow_up` date to ask how it went, its `kind` (fact, plan, or hers: her own opinion or running joke) and `by` (who told her). For your own automations. |
 | Action | `lena.feel` | Sets her moment, with a reason. For your own automations. |
@@ -72,12 +73,13 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - in a [conversation with several people](#talking-with-the-whole-family), who they all are, how to tell whose words are whose, and when to say nothing; otherwise who she's talking with (the Home Assistant person of the user asking, or on a shared display whoever's [voice](#whos-talking) it is) and when they last talked ("this morning", "three days ago"), and which room she's in, with "keep it soft and short" in a bedroom at night;
    - how she feels right now: only her current mood, energy and moment, each with its description from `feelings.yaml` and the reason, and what's still with her from a moment that's passed (an afterglow: a few hours after something made her proud, it still shows a little);
    - habits that are late today ([Routines](#routines));
+   - what isn't like usual in the house right now, if anything ([Not like usual](#not-like-usual));
    - what she takes care of in the house ([Taking over](#taking-over)): the habits she's taken over, what she did today, what she just started doing or did on her own and hasn't told anyone yet, what she could take over when she asks first, and what someone keeps undoing;
    - the story she's in the middle of telling there, or the ones she could go on with ([Stories](#stories));
    - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless **What she does on her own** is Off) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless **What she does on her own** is Off), `thats_normal` (only while she has noticed something unusual, or keeps quiet about something) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -455,17 +457,17 @@ A wall display asks `POST /api/lena/display/briefing` when someone comes in, whe
 8. **The seasons**: the winter's first frost or first snow, the shortest or longest day, an equinox, the clocks changing tonight or last night;
 9. **Batteries and filters**: what's running low, at most once a week, or at once when one is about to run out (5% for a battery, 3% for a filter).
 
-She also tells you: a [promise](#promises) she kept while nobody could be told, a [chore](#whose-turn-is-it) that's late, something she [thought of herself](#taking-over), and what she did on her own ([Taking over](#taking-over)).
+She also tells you: a [promise](#promises) she kept while nobody could be told, something that [isn't like usual](#not-like-usual), a [chore](#whose-turn-is-it) that's late, something she [thought of herself](#taking-over), and what she did on her own ([Taking over](#taking-over)).
 
 **Configure → Displays → What she brings up by herself** says how much of this she does:
 
 | | What she says without being asked |
 |---|---|
-| **Only what worries her** | Worries, and promises she kept. |
+| **Only what worries her** | Worries, promises she kept, and what isn't like usual. |
 | **The essentials** (the default) | Also the morning briefing, chores, how you are on a [bad day](#a-bad-day), her own ideas and what she did in the house. |
 | **Everything** | Also 2 and 4 to 9 above. |
 
-Except for worries and promises, she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
+Except for worries, promises and what isn't like usual (which has a limit of its own), she speaks first at most **6** times a day, never twice within half an hour in the same room, never in a bedroom at night, never over a film, a show or TV playing in that room, never while the display is listening, thinking or speaking, never while **Do not disturb** is on, and never to a room whose [camera](#cameras) sees no one. `sensor.lena_spoke_first` counts it.
 
 The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), from the facts: today, your weather station, the forecast, today's calendar events, sensors named for trash or recycling, and anything that needs attention. What's been said is kept across restarts.
 
@@ -556,6 +558,38 @@ It isn't saved in her memory and isn't in her diagnostics: when it's over, it's 
 Routines are habits she only notices; for ones she does herself, see [Taking over](#taking-over). Under **Configure → Worries and alerts → Habits to watch**, choose things that happen at about the same time most days: the coffee machine's plug, the back door for the dog's walk. Every night she reads the last four weeks of each from the recorder and learns when it usually first happens, separately for weekdays and weekends. A habit counts only when it's regular (it happened on at least 4 days and 70% of them, mostly within an hour of its usual time). When a regular habit is well past its usual time today, she knows, and may mention it when [What she brings up by herself](#speaking-first) is Everything.
 
 For the first two weeks after you choose something she only learns: `sensor.lena_routines` shows what she believes, but she never mentions it, so a wrong guess can be spotted first.
+
+## Not like usual
+
+She learns what's normal in your home and speaks up when something clearly isn't. There's nothing to choose: she finds the doors, sensors and meters herself, and compares with the most extreme of the last four weeks, not with an average.
+
+| She tells you when | For example |
+|---|---|
+| something's **open or on far longer** than it ever was: a door to outside, the garage, a lock, a valve, the fridge or freezer door, an iron's plug | "Back door has been open for 2 hours. The longest in the last four weeks was 35 minutes." |
+| **a door to outside opens in the night**, at an hour when none ever does, and nobody was up, came or went | "Front door opened at 3:12 AM." |
+| **something moves, or a door opens, while everyone's out**, and that never happens | "Something moved in the Hall at 2:50 PM, and nobody's home." |
+| **nobody has stirred** though someone's home, 90 minutes after the latest start of a day | "Nobody has stirred yet today, and Sam is home. Is everything all right?" |
+| **a fridge, a freezer or a room** has been far from any temperature it had, for an hour | "Freezer is at -4°C." |
+| the house has used **far more electricity, gas or water** by this hour than on any day | "The house has used 3 times as much electricity today as it ever had by this time." |
+| **water doesn't stop running** | "Water has been running for 9 hours without a break." |
+| **something that's always on has no power** | "Freezer has had no power for 3 hours." |
+
+**How she tells you.** The phones under **Worries and alerts → Phones to tell** get a notification, and whoever comes into a room with a display where [she may speak first](#when-someone-walks-in) hears it once, never while everyone's out. What can't wait goes at once and in plain words, also at night: someone in an empty house, a door in the night, a freezer, water, no power, nobody up, and a door left open while everyone's out or asleep. The rest waits for the morning and is at most two a day. When it's over, the same notification says so, without a sound.
+
+**"That's normal."** Tap it on the notification, or say it to her, and she leaves that one alone for four weeks. By then she knows it. Say it a second time and it's a year. "Tell me about the back door again" undoes it. Whatever happened once in the last four weeks counts as normal from then on anyway.
+
+**What she needs.**
+
+- **Two weeks.** Doors and movement come from the recorder, which keeps 10 days unless you've set it to more, so on a new install she starts on those about four days later. Temperatures, meters and what's always on she reads from Home Assistant's long-term statistics, which it keeps for good, so if yours go back two weeks, she knows them within the hour. `sensor.lena_unusual` shows how far she's got.
+- **Names, types and areas.** A door counts as one to outside by its type (a garage door, a lock), by its name ("Front door", "Patio") or because you chose it under **Check these when everyone leaves**. Something that moved is told with its room.
+- **The energy dashboard** for electricity, gas and water. With solar panels she needs the grid and the panels there, or she can't tell what the house used.
+- **A person with a phone** for each of you, to know when everyone's out.
+
+**What she leaves out.** What's already a worry of yours isn't told twice, and smoke, gas, carbon monoxide and water leaks are [emergencies](#emergencies), which wait for none of this. A hot room on a hot day, and a house you left cold while you're away, are what anyone would expect. While a worry is snoozed because people are working on the house, doors and movement don't count.
+
+The switch is **Configure → Worries and alerts → Tell us when something's unusual**, on unless you turn it off. She keeps a short summary of each day for four weeks in Home Assistant (how long things were open, when doors to outside opened, how long nobody was home, when somebody first stirred), and nothing of it goes anywhere else.
+
+It hasn't been tried in a lived-in house yet. Over 40 made-up years of ordinary days, the four kinds that go by doors and movement spoke up without reason 7 to 10 times a year for each house.
 
 ## Taking over
 
@@ -733,6 +767,7 @@ data:
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
 - **No sampling settings of her own.** Home Assistant's llama.cpp agent sends its own temperature (0.7 with Recommended settings on).
 - **History needs the recorder,** and only goes back as far as it keeps (10 days by default), so routines take that long to learn.
+- **What isn't like usual is a remark, not an alarm system.** She needs two weeks to know a house, waits a few minutes for someone's phone to say they're home, and would rather miss something than cry wolf ([Not like usual](#not-like-usual)).
 - **In an emergency she's an extra, not an alarm system.** She needs Home Assistant, the network and power, displays that show her, and phones that let her through ([What can keep her quiet](#what-can-keep-her-quiet)).
 - **Phones always look available,** since a phone only syncs after an answer.
 - **The newest Home Assistant only.** Each release of hers may need the Home Assistant release before it.

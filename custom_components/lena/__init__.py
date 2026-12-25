@@ -14,7 +14,7 @@ to her is answered by conversation.lena_talking, without thinking first (convers
 first, Routines (routines.py) and Taken over (takeover.py: what she does herself now) sensors and her Do not
 disturb switch come with her, and so do the promises she keeps (promises.py), whose turn the chores are
 (chores.py), taking charge in an emergency (emergency.py), what she asks on your phone (asks.py), her own ideas about the house and the Thoughts sensor they're on
-(thinking.py), being gentler on a bad day (rough_days.py), and what she knows around the house (around.py: goodnight,
+(thinking.py), noticing what isn't like usual and the Unusual sensor it's on (unusual.py), being gentler on a bad day (rough_days.py), and what she knows around the house (around.py: goodnight,
 celebrations, the seasons, the shopping list, upkeep, the photo on the wall, nicknames).
 """
 
@@ -110,6 +110,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.promises.async_start()
     await core.chores.async_start()
     await core.thinking.async_start()
+    await core.unusual.async_start()
     await core.stories.async_start()
     core.calls.async_start()
     # Up to 0.6.9 each display had an Announcement event entity; its Assist satellite does that now.
@@ -127,6 +128,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.emergency.async_stop)
     entry.async_on_unload(core.asks.async_stop)
     entry.async_on_unload(core.thinking.async_stop)
+    entry.async_on_unload(core.unusual.async_stop)
     entry.async_on_unload(core.promises.async_stop)
     entry.async_on_unload(core.around.async_stop)
     entry.async_on_unload(core.hub.async_stop)

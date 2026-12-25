@@ -37,6 +37,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── assist_satellite.py        each display as an Assist satellite: announcements, conversations, timers, wake word
 │   ├── briefing.py                speaking first: worries, welcome home, the morning briefing, heading out, follow-ups, late habits
 │   ├── routines.py                the household's habits, learned each night from the recorder
+│   ├── unusual.py                 what isn't like usual in the house: learning it each night, looking, telling, "that's normal" (thats_normal)
+│   ├── normal.py                  the rules behind it, as plain functions: what's normal over four weeks, and what's far from it
 │   ├── takeover.py                taking over: what people do by hand every day, done by her (taken_over_tasks)
 │   ├── duties.py                  what she looks after: closing up, comfort, winding down, empty rooms, the pet's lamp, gentle mornings, the heat, lights for a film, pausing for a call
 │   ├── asks.py                    asking on the phones, with Yes and Leave it
@@ -52,7 +54,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── together.py                talking with several people at once: who's in it, who said what, and staying out of it
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
 │   ├── rooms.py                   several displays in one room: which one does the talking
-│   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, and Do not disturb
+│   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, Lena Unusual, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
 │   ├── immich.py                  asking Immich what a photo shows, and why one can't be shown
 │   ├── saying.py                  POST /api/lena/say: her answer on a speaker while she's still writing it

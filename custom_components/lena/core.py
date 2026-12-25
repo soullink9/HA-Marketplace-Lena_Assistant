@@ -79,6 +79,7 @@ from .talking import Talking
 from .thinking import Thinking
 from .together import Together
 from .tone import Tone
+from .unusual import Unusual
 from .wake import Arbiter
 from .with_you import WithYou
 
@@ -170,6 +171,7 @@ class LenaCore:
         self.emergency = Emergency(hass, self)  # smoke, gas, a leak, someone calling for help: she takes charge
         self.asks = Asks(hass, self)  # what she's asked on the phones, with Yes and Leave it
         self.thinking = Thinking(hass, self)  # her own ideas about the house
+        self.unusual = Unusual(hass, self)  # what's normal in the house, and what isn't right now
         self.rough_days = RoughDays(self)  # who's having a bad day, so she's gentler with them
         self.arbiter = Arbiter(hass, self)  # which display answers the wake word
         self.talking = Talking()  # where she was cut off, until the next question
@@ -759,6 +761,8 @@ class LenaCore:
             parts.append(looked_after)
         if asked := self.asks.context():
             parts.append(asked)
+        if odd := self.unusual.context():
+            parts.append(odd)
         if promised := self.promises.context(talking):
             parts.append(promised)
         if chores := self.chores.context(talking):

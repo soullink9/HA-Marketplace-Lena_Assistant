@@ -148,6 +148,7 @@ DEFAULTS: dict[str, Any] = {
     "hear_tone": False,  # and how someone sounds is at least as personal
     "take_over": "do",  # she takes over what the household does by hand every day, and tells them (takeover.py)
     "thinking": "trial",  # she has ideas of her own about the house, and only notes them (thinking.py)
+    "unusual": True,  # she learns what's normal in the house, and tells when something clearly isn't (unusual.py)
     "emergencies_on": True,  # she takes charge when there's smoke, gas or a leak, or someone calls for help (emergency.py)
     "curious": True,  # now and then she asks a getting-to-know-you question
 }
@@ -937,15 +938,17 @@ def afterglow_pull(glows: list[dict[str, Any]], now: datetime) -> list[str]:
 # Every time she speaks up without being asked goes through one gate, so the house never feels nagged.
 
 # How much she brings up by herself (Configure > Displays), in the order the choice shows them: only what worries her
-# (and what someone asked to be told); the morning briefing, chores and what she did in the house too; or everything,
-# with a welcome home, an umbrella, how something went, a late routine, special days, the seasons and low batteries.
+# (with what isn't like usual, and what someone asked to be told); the morning briefing, chores and what she did in the
+# house too; or everything, with a welcome home, an umbrella, how something went, a late routine, special days, the
+# seasons and low batteries.
 WORRIES_ONLY, ESSENTIALS, EVERYTHING = "worries", "essentials", "everything"
 BRINGS_UP = (WORRIES_ONLY, ESSENTIALS, EVERYTHING)
 SPEAK_QUIET_MINUTES = 30  # never twice within this long in the same room
 
 
-# Kinds that don't count toward the day's number: a worry, and what someone asked her to tell them.
-ASKED_FOR = {"worry", "promise"}
+# Kinds that don't count toward the day's number: a worry, what someone asked her to tell them, and something unusual in
+# the house, which has a limit of its own (unusual.MOST_A_DAY).
+ASKED_FOR = {"worry", "promise", "unusual"}
 
 
 def may_speak(
@@ -960,8 +963,8 @@ def may_speak(
 ) -> bool:
     """Whether she may speak first now on a display. Never while someone's talking to her there, and not
     twice within half an hour in the same room. A worry always may (it's why she speaks up at all);
-    everything else waits out the night in a bedroom and Do not disturb, and fits in the day's budget (a promise
-    kept doesn't count: someone asked to be told).
+    everything else waits out the night in a bedroom and Do not disturb, and fits in the day's budget (ASKED_FOR doesn't
+    count).
     """
     if busy:
         return False

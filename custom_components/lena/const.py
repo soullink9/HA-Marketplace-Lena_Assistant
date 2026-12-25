@@ -22,6 +22,7 @@ CONF_ALERT_PHONES = "alert_phones"
 CONF_WORRIES = "worries"
 CONF_LEAVE_CHECKS = "leave_checks"
 CONF_ROUTINES = "routines"
+CONF_UNUSUAL = "unusual"  # she learns what's normal in the house and speaks up when something isn't (unusual.py)
 # Emergencies (emergency.py).
 CONF_EMERGENCIES = "emergencies_on"
 CONF_EMERGENCY_SENSORS = "emergency_sensors"  # beside the ones she finds herself

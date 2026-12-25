@@ -28,6 +28,9 @@
       },
       "thoughts": {
         "default": "mdi:thought-bubble-outline"
+      },
+      "unusual": {
+        "default": "mdi:home-search-outline"
       }
     },
     "switch": {
