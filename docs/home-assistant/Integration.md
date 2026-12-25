@@ -364,6 +364,22 @@ Then, when you ask her something on a wall display, she knows it's you:
 
 **Ask people first.** Everyone teaches her their own voice, or nobody does: a guest or a child is only recognized if they (and a parent) want to be, and everyone else is simply "not sure". In some places a voiceprint counts as biometric data with rules of its own.
 
+## How someone sounds
+
+She can hear that someone sounds tired, upset or happy, and not only what they say. It's off until you turn it on: **Configure → Privacy and memory → Hear how someone sounds**. It needs [Recognize voices](#whos-talking), because she compares people with how they usually sound themselves.
+
+- **Tired or down, or upset:** she's a little gentler and shorter, in her soft voice if she has [her voice with feeling](../voice/Chatterbox.md). If the words fit it too, she may ask whether everything's okay, at most once in four hours.
+- **Happy or excited:** she goes along with it.
+- **Whispering:** she answers in a few quiet words. That works for anyone, also a guest.
+
+She stays entirely herself, does what's asked as always, and nothing in the house happens because of it. She doesn't bring up how someone sounds. Ask her "how do I sound?" and she says what she hears, or why she can't tell.
+
+**She needs a few conversations first,** about six turns with each person, to learn how they usually sound. After that their usual follows them slowly.
+
+**It's a guess, and often a miss.** From one short question she notices about half of what an actor puts into it, less in a real room, and in about four of a hundred calm turns she hears something that isn't there ([the figures](../development/Tone.md#how-well-it-works)). Laughing and crying she doesn't notice as such.
+
+**What's kept:** for each person whose voice she knows, one set of numbers for how they usually sound, in Home Assistant's private storage. No recording, and nothing about how anyone sounded on a day. It's deleted with their voice, when this or Recognize voices is turned off, and when Lena is removed. **Tell everyone at home before you turn it on.**
+
 ## She comes with you
 
 Start talking to her at home, carry on from your watch or in the car, and she still knows what you were talking about: "and Saturday?" makes sense to her there. It works the other way round too, when you come home. There's nothing to turn on; you need the Lena app on your watch or phone.
@@ -772,7 +788,7 @@ Someone cut in on her answer in that conversation, having heard this much of it 
 POST /api/lena/display/voice   {"id": "<the app's own id>", "model": "...", "print": [192 numbers], "seconds": 2.4, "spoken": true}
 ```
 
-Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. Without a `print`, nobody was heard (a typed question), or, with `spoken`, a voice the display couldn't make a voiceprint of. Returns `{"person": "Alex"}`, or null when she isn't sure, and how close it was: `maybe` (who it probably was), `closest` (whom it was most like), `alike` and `needed` in percent, and `again` (who has to teach her again after an update).
+Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. With **Hear how someone sounds** on (`"tone": true` in the sync's answer) also `"manner"`, nine numbers for how it was said, null for one that can't be told. Without a `print`, nobody was heard (a typed question), or, with `spoken`, a voice the display couldn't make a voiceprint of. Returns `{"person": "Alex"}`, or null when she isn't sure, and how close it was: `maybe` (who it probably was), `closest` (whom it was most like), `alike` and `needed` in percent, and `again` (who has to teach her again after an update).
 
 ## /api/lena/voices
 

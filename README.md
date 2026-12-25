@@ -74,6 +74,7 @@ The other pages here cover everything else:
 | [App development](docs/development/App.md) | Building and releasing the app |
 | [Cutting in](docs/development/Cutting-In.md) | How she hears you while she speaks, and how well |
 | [Voices](docs/development/Voices.md) | How she tells people apart by voice, and how well |
+| [Tone of voice](docs/development/Tone.md) | How she notices that someone sounds tired, upset or happy, and how often she's right |
 
 ## Privacy and Security
 

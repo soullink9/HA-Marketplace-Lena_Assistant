@@ -28,7 +28,7 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 import probatio
 
-from . import access, actions, display_settings, events, rooms, tidy
+from . import access, actions, display_settings, events, rooms, tidy, tone
 from .briefing import LenaBriefingView
 from .calls import LenaCallSoundView, LenaCallView
 from .const import DOMAIN
@@ -101,6 +101,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     await core.around.async_start()
     await core.async_start()
     await core.voices.async_start()
+    await core.tone.async_start()
     await core.routines.async_start()
     await core.takeover.async_start()
     await core.duties.async_start()
@@ -329,8 +330,9 @@ async def async_remove_config_entry_device(
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None:
-    """Lena is being removed: the voiceprints people taught her go with her."""
+    """Lena is being removed: the voiceprints people taught her go with her, and how they usually sound."""
     await async_forget_all(hass)
+    await tone.async_forget_all(hass)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None:

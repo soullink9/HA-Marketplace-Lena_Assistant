@@ -42,6 +42,7 @@ CONF_SHOPPING_LIST = "shopping_list"  # missing: the only one she may add to
 # Privacy and memory.
 CONF_ACCESS_USERS = "access_users"  # non-admin users who may use her web addresses (access.py)
 CONF_VOICES = "know_voices"  # recognizing people by their voice (speaker.py), off until it's turned on
+CONF_TONE = "hear_tone"  # how someone sounds, and not only the words (tone.py); it needs CONF_VOICES
 CONF_SEEING = "seeing"  # the cameras' person and pet detection sensors, read by room (seeing.py)
 CONF_LOOK_CAMERAS = "look_cameras"  # the cameras she may look at when asked
 CONF_CURIOUS = "curious"

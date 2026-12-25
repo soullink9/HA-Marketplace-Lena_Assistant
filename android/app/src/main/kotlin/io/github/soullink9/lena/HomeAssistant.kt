@@ -569,12 +569,13 @@ class HomeAssistant(
     /**
      * This display heard someone, and their question is about to follow: whose voice it was, as far as
      * the integration can tell (speaker.py). Without a [print] it's told nobody was heard (a typed question), or,
-     * when it was [spoken], a voice that couldn't be told.
+     * when it was [spoken], a voice that couldn't be told. [manner] is how it was said, while it wants that ([HowSaid]).
      * Asked once: it's only worth anything right before the question.
      */
-    suspend fun heardVoice(displayId: String, print: Voiceprint?, spoken: Boolean): WhoItWas {
+    suspend fun heardVoice(displayId: String, print: Voiceprint?, spoken: Boolean, manner: Array<Double?>?): WhoItWas {
         val body = JSONObject().put("id", displayId).put("spoken", spoken)
         if (print != null) body.put("model", SpeakerModel.NAME).put("print", numbers(print)).put("seconds", print.seconds.toDouble())
+        if (manner != null) body.put("manner", JSONArray().also { a -> manner.forEach { a.put(it ?: JSONObject.NULL) } })
         val answer = JSONObject(callOnce("POST", "/api/lena/display/voice", body, readTimeoutMs = 1_500))
         fun name(key: String) = if (answer.isNull(key)) null else answer.optString(key)
         val again = answer.optJSONArray("again") ?: JSONArray()

@@ -70,6 +70,7 @@ tests/app/echo_check/run.sh                # hearing you while she speaks (needs
 tests/app/room_check/run.sh                # tuning her to a room (needs kotlinc or Gradle)
 tests/app/figure_check/run.sh              # her 3D figure: where she flies, her faces (kotlinc or Gradle; Node for the faces)
 tests/app/voice_check/run.sh               # what the voice model hears, against Kaldi (needs kotlinc or Gradle)
+tests/app/tone_check/run.sh                # how something was said, as nine numbers (needs kotlinc or Gradle)
 tests/app/pairing_check/run.sh             # Set up from your phone: QR codes, the page, its cipher (kotlinc or Gradle; Node for the cipher)
 tests/app/frontend_check/run.sh            # the wake word front end against the original C (needs g++ and a JDK)
 scripts/check_python.sh                # ruff check and format check of all the Python (in a virtualenv: it pip installs)

@@ -46,6 +46,9 @@ object VoiceId {
     /** And how much longer when there's no part of it yet (a slow tablet); then she doesn't know who it is. */
     private const val WAIT_LONGER_MS = 1_000L
 
+    /** How long she waits, after that, for how it was said. */
+    private const val MANNER_MS = 100L
+
     private const val MOST = 15 * VoiceFeatures.RATE // the first 15 seconds of a turn are plenty
 
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -76,6 +79,11 @@ object VoiceId {
         @Volatile internal var loudness = 0
             private set
 
+        /** How it was said, while that's asked for ([HowSaid]); ready long before the voiceprint. */
+        private var manner: Deferred<Array<Double?>?>? = null
+
+        internal suspend fun manner(): Array<Double?>? = withTimeoutOrNull(MANNER_MS) { manner?.await() }
+
         /** The turn's voiceprint: all of it, or what there is of it when that takes too long; null without any. */
         internal suspend fun inTime(): Voiceprint? {
             val whole = ended()
@@ -104,6 +112,11 @@ object VoiceId {
         fun ended(): Deferred<Voiceprint?> = print ?: run {
             val whole = sound.copyOf(size)
             sound = ShortArray(0)
+            if (HowSaid.wanted) manner = work.async {
+                runCatching { HowSaid.of(VoiceFeatures.speech(whole)) }
+                    .onFailure { Logs.w(TAG, "Couldn't work out how it was said", it) }
+                    .getOrNull()
+            }
             work.async {
                 loudness = VoiceFeatures.loudness(whole)
                 runCatching { SpeakerModel.of(context, whole) { soFar.value = it } }
@@ -159,7 +172,7 @@ object VoiceId {
         val print = if (spoken && last != null) last.inTime() else null
         val before = asked
         val who = try {
-            ha.heardVoice(Room.id(c), print, spoken)
+            ha.heardVoice(Room.id(c), print, spoken, if (print != null) last?.manner() else null)
         } catch (e: CancellationException) {
             throw e // someone cut in: this question isn't sent
         } catch (e: Exception) {

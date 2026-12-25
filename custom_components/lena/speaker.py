@@ -523,13 +523,16 @@ class LenaVoicesView(HomeAssistantView):
         core = self._core(request)
         if isinstance(core, web.Response):
             return core
-        await core.voices.async_forget(request.query.get("person", ""))
+        person = request.query.get("person", "")
+        await core.voices.async_forget(person)
+        await core.tone.async_forget(person)
         return self._answer(core, request)
 
 
 class LenaHeardView(HomeAssistantView):
-    """POST /api/lena/display/voice {"id", "model", "print": [...], "seconds", "spoken"}: a display heard someone, and
-    their question is on its way. Answers {"person"}: who it was, or null when she can't tell; and for Settings → Who's
+    """POST /api/lena/display/voice {"id", "model", "print": [...], "seconds", "spoken", "manner": [...]}: a display
+    heard someone, and their question is on its way. "manner" is how it was said, while she listens for that (tone.py).
+    Answers {"person"}: who it was, or null when she can't tell; and for Settings → Who's
     talking there, how close it was: {"maybe": who it probably was, "closest": whom it was most like, "alike" and
     "needed" in percent, "again": who has to teach her their voice again before she can tell}. For a typed question the
     display sends no print, so an earlier voice isn't taken for whoever's typing; "spoken" without a print is a
@@ -558,14 +561,11 @@ class LenaHeardView(HomeAssistantView):
         device = next((d for d in displays(hass, core.entry.entry_id) if display_id_of(d) == display_id), None)
         if device is None:
             return self.json_message("Not a registered display: register first", status_code=404)
-        seconds = body.get("seconds")
-        person = core.voices.hear(
-            device.id,
-            str(body.get("model") or ""),
-            body.get("print"),
-            float(seconds) if isinstance(seconds, (int, float)) and math.isfinite(seconds) else 0.0,
-            spoken=body.get("spoken") is True,
-        )
+        given = body.get("seconds")
+        seconds = float(given) if isinstance(given, (int, float)) and math.isfinite(given) else 0.0
+        model, heard = str(body.get("model") or ""), body.get("print")
+        person = core.voices.hear(device.id, model, heard, seconds, spoken=body.get("spoken") is True)
+        core.tone.hear(device.id, person, model, heard, body.get("manner"), seconds)
         turn = core.voices.turn(device.id)
         if turn is None:
             return self.json({"person": person})

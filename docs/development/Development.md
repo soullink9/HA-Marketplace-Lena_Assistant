@@ -81,6 +81,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── personality_check.py       asks her the same questions every time and saves her answers, to compare two versions of her
 │   ├── make_images.py             app icon, notification icon, avatars and the TV banner from the logo
 │   ├── voice_model.py             makes the app's voice model and measures how well it tells people apart (Voices.md)
+│   ├── tone_model.py              learns what tone of voice says, and measures how often she'd be right (Tone.md)
 │   ├── settings_text.py           lists every title and detail in Settings, for a read-through
 │   ├── figure/                    a 3D model of her: checking and previewing one, a stand-in to test with, and making the 3D engine
 │   ├── git-hooks/                 the Conventional Commits check (git config core.hooksPath tools/git-hooks)
@@ -119,6 +120,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── room_check/            tuning her to a room: what's best comes out, and nothing that lets her stop herself
 │   │   ├── figure_check/          her 3D figure: where she is and flies, and which expression goes with a feeling (in Node)
 │   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
+│   │   ├── tone_check/            how something was said, against the tool its weights were learned with
 │   │   ├── commands_check/        what she understands on her own, on example sentences
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's
 │   └── release/test_release.py    the release scripts in scripts/, against a fake Gitea

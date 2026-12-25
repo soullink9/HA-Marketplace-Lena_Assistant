@@ -385,8 +385,9 @@ class LenaSyncView(HomeAssistantView):
     showing.py, whether it can tell a story, stories.py, and whether it can have calls, calls.py), and collects what it's been asked to do.
     "had" is what was set on the display itself before v2026.12.24's shared settings; the app sends it until it has got
     those (display_settings.adopt).
-    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "emergency", "call", "settings"}: quiet is true while it's a bedroom
-    at night, voices while it's a wall display that should say whose voice it hears (speaker.py), emergency is
+    Answers {"boot", "seq", "commands": [...], "quiet", "voices", "tone", "emergency", "call", "settings"}: quiet is true while it's a bedroom
+    at night, voices while it's a wall display that should say whose voice it hears (speaker.py), tone while it
+    should say how it was said too (tone.py), emergency is
     what a wall display fills its screen with and says in one (emergency.py), else null, and call is the one ringing on
     it (calls.py), else null. settings are the home's for its displays (display_settings.for_display).
     With "only": "emergency" it reports nothing and collects nothing, and gets just those last two: a wall display
@@ -465,6 +466,7 @@ class LenaSyncView(HomeAssistantView):
                 "commands": commands,
                 "quiet": core.quiet(device.id),
                 "voices": core.voices.listening and core.hub.shared(device.id),
+                "tone": core.tone.listening and core.hub.shared(device.id),
                 "emergency": emergency,
                 "call": call,
                 "settings": display_settings.for_display(core, device),

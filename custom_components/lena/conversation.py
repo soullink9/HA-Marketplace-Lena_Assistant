@@ -92,11 +92,12 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
         if not await simple.is_up(entry):
             self._core.talked(who, user_input.device_id)  # as her prompt would (llm_api.py)
             return await simple.without_her_model(user_input, chat_log)
-        # Home Assistant keeps a conversation's prompt. It's written again for someone else, and in the middle of a
-        # story, whose place in it isn't in the prompt it started from (stories.py).
-        if self._core.voices.someone_new(
-            chat_log.conversation_id, who, user_input.device_id
-        ) or self._core.stories.telling_on(user_input.device_id):
+        # Home Assistant keeps a conversation's prompt. It's written again for someone else, for someone who sounds
+        # different than before (tone.py), and in the middle of a story, whose place in it isn't in the prompt it
+        # started from (stories.py). Both of the first two keep note of what the prompt says, so both are always asked.
+        someone_new = self._core.voices.someone_new(chat_log.conversation_id, who, user_input.device_id)
+        sounds_different = self._core.tone.changed(chat_log.conversation_id, user_input.device_id)
+        if someone_new or sounds_different or self._core.stories.telling_on(user_input.device_id):
             chat_log.llm_api = None
         try:
             await chat_log.async_provide_llm_data(

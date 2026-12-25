@@ -176,7 +176,7 @@ class LenaVoice(LenaEntity, TextToSpeechEntity):
         another mood are made anew. At night it depends on the room as well, which isn't known yet when Home
         Assistant asks (it does before she's heard the question), so what's said then is never one kept from before.
         """
-        if self._core.outside_waking_hours():
+        if self._core.outside_waking_hours() or self._core.tone.listening:
             return {OPTION_FEELING: f"{AT_NIGHT} {uuid.uuid4().hex[:8]}"}
         return {OPTION_FEELING: self._sounds_like(None)}
 
@@ -208,7 +208,11 @@ class LenaVoice(LenaEntity, TextToSpeechEntity):
     def _sounds_like(self, device_id: str | None) -> str:
         """How she sounds now, on this device when it's known."""
         core = self._core
-        return feelings.sounds_like(core.feelings, quiet=core.quiet(device_id), softly=bool(core.rough_days.at_home()))
+        return feelings.sounds_like(
+            core.feelings,
+            quiet=core.quiet(device_id) or core.tone.hushed(device_id),
+            softly=core.rough_days.at_home() or core.tone.softly(device_id),
+        )
 
     def _feeling(self, asked: str) -> str:
         """How to say it: as [asked], or at night, by the room she was just spoken to in."""

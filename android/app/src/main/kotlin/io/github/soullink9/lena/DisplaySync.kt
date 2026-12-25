@@ -168,6 +168,7 @@ object DisplaySync {
         Calls.update(c, reply.optJSONObject("call"))
         Loudness.roomWantsQuiet = reply.optBoolean("quiet")
         VoiceId.wanted(c, reply.optBoolean("voices"))
+        HowSaid.wanted = reply.optBoolean("tone")
         reply.optJSONObject("settings")?.let { settings ->
             runCatching { SharedSettings.take(c, settings) }.onFailure { Logs.w("Display", "Couldn't take over the settings from Home Assistant", it) }
         }

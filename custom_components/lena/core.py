@@ -77,6 +77,7 @@ from .stories import Stories
 from .takeover import TakeOver
 from .talking import Talking
 from .thinking import Thinking
+from .tone import Tone
 from .wake import Arbiter
 from .with_you import WithYou
 
@@ -176,6 +177,7 @@ class LenaCore:
         self.around = AroundTheHouse(hass, self)  # goodnight, celebrations, seasons, shopping, upkeep, photos
         self.seeing = Seeing(hass, self)  # who's in which room, from the cameras' own detection
         self.voices = Voices(hass, self)  # whose voices she knows, and who's talking on each display
+        self.tone = Tone(hass, self)  # how they usually sound, and how someone sounded just now
         self.showing = Showing(hass, self)  # what someone holds up to a display's or phone's own camera
         self.papers = Papers(hass, self)  # a flyer or appointment card they showed her, until they've said yes or no
         self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
@@ -716,6 +718,8 @@ class LenaCore:
             right_now += "\n" + brain.talk_line(person, self.presence["talks"].get(person), now)
         if voice := self.voices.lines(device_id, person, talking):
             right_now += "\n" + voice
+        if talking and (sounds := self.tone.lines(device_id)):
+            right_now += "\n" + sounds
         if rough := self.rough_days.context(person):
             right_now += "\n" + rough
         area_id, area = self.area_of(device_id)

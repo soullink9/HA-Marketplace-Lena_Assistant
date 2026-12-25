@@ -88,6 +88,7 @@ from .const import (
     CONF_THINKING,
     CONF_TIDY,
     CONF_TIDY_TASK,
+    CONF_TONE,
     CONF_VOICES,
     CONF_WEATHER,
     CONF_WORRIES,
@@ -671,6 +672,7 @@ class LenaOptionsFlow(OptionsFlowWithReload):
         fields = {
             **await self._users(),
             **self._switch(CONF_VOICES),
+            **self._switch(CONF_TONE),
             **self._some(CONF_SEEING, choices.detections(self.hass)),
             **self._some(CONF_LOOK_CAMERAS, choices.look_cameras(self.hass)),
             **self._switch(CONF_CURIOUS),

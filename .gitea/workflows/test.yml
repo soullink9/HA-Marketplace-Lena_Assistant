@@ -249,6 +249,10 @@ jobs:
       - name: Check what the voice model hears
         run: tests/app/voice_check/run.sh
 
+      # How someone sounds: the numbers have to be the ones its weights were learned from.
+      - name: Check how the way something was said is measured
+        run: tests/app/tone_check/run.sh
+
       # Cutting in: her own voice has to go from the microphone, and yours has to stay.
       - name: Check that she hears you while she speaks
         run: tests/app/echo_check/run.sh

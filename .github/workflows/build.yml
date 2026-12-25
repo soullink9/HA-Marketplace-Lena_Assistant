@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/tone_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -116,6 +116,10 @@ jobs:
       # Who's talking: what the voice model hears has to be exactly what it was trained on.
       - name: Check what the voice model hears
         run: tests/app/voice_check/run.sh
+
+      # How someone sounds: the numbers have to be the ones its weights were learned from.
+      - name: Check how the way something was said is measured
+        run: tests/app/tone_check/run.sh
 
       # Cutting in: her own voice has to go from the microphone, and yours has to stay.
       - name: Check that she hears you while she speaks

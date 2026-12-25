@@ -145,6 +145,7 @@ DEFAULTS: dict[str, Any] = {
     "brings_up": "essentials",  # what she says without being asked (BRINGS_UP)
     "follow_up_listen": False,
     "know_voices": False,  # voices are personal: a household turns it on, and each person teaches theirs
+    "hear_tone": False,  # and how someone sounds is at least as personal
     "take_over": "do",  # she takes over what the household does by hand every day, and tells them (takeover.py)
     "thinking": "trial",  # she has ideas of her own about the house, and only notes them (thinking.py)
     "emergencies_on": True,  # she takes charge when there's smoke, gas or a leak, or someone calls for help (emergency.py)

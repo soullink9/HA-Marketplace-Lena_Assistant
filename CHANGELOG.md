@@ -11,6 +11,7 @@ Lena is much better at knowing you by your voice. **Update the integration and t
 - **Quiet microphones work.** Where the device's own speech recognition is used, a voice that came in very quietly was thrown away, so she could never tell whose it was.
 - **See why she didn't know you.** **Settings → Who's talking** on a display now says whose voice it was most like the last time, how close that was, how much she needs, and whether your voice came in very quietly.
 - The old figures in [Voices](docs/development/Voices.md) came from rooms made up by a computer and were far too good. They're replaced by these.
+- **She hears how you say it.** When someone whose voice she knows sounds tired, upset or happy, she answers accordingly: a little gentler and in her soft voice, or going along with it. Whisper to her and she keeps it down too. It's a guess from how you differ from your own usual, which she learns over your first few conversations, and it only changes how she says something. Off by default: **Configure → Privacy and memory → Hear how someone sounds**, with **Recognize voices** on ([How someone sounds](docs/home-assistant/Integration.md#how-someone-sounds), [how often she's right](docs/development/Tone.md#how-well-it-works)).
 - **No more yawning at 1 PM.** Lena could be Groggy at any hour of the day, and more often after lunch. Now she can only be Groggy between 10 PM and 9 AM. The rest of the day she's mostly Steady and sometimes Wired, until she winds down near bedtime ([Her feelings](docs/personality/Moods.md#what-moves-her)).
 
 ### What to update
