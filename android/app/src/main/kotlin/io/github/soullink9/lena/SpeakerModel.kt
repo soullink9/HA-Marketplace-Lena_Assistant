@@ -12,16 +12,16 @@ import kotlin.math.sqrt
 class Voiceprint(val numbers: FloatArray, val seconds: Float)
 
 /**
- * The model that turns speech into a voiceprint, on this device: WeSpeaker's ResNet34, trained on thousands of
- * voices (assets/voices, THIRD_PARTY_NOTICES.md). It can't be turned back into words or sound.
+ * The model that turns speech into a voiceprint, on this device: 3D-Speaker's CAM++, trained on a great many voices
+ * (assets/voices, THIRD_PARTY_NOTICES.md). A voiceprint can't be turned back into words or sound.
  *
  * Loaded when the first voice is heard and kept for the next; [close] lets it go when recognizing is turned off.
  */
 object SpeakerModel {
     /** Kept with every voiceprint in Home Assistant: prints from different models can't be compared. */
-    const val NAME = "wespeaker-resnet34-lm"
+    const val NAME = "3dspeaker-campplus-zh-en"
 
-    private const val FILE = "voices/wespeaker-resnet34-lm.tflite"
+    private const val FILE = "voices/$NAME.tflite"
 
     /** Less speech than this says nothing about whose it is. */
     private const val LEAST_SECONDS = 0.5f
@@ -30,7 +30,7 @@ object SpeakerModel {
 
     /**
      * The voiceprint of whoever speaks in [sound] (16 kHz), or null when there's hardly any speech in it. More than
-     * three seconds of speech takes several rounds; [soFar] gets the voiceprint after each, for whoever can't wait.
+     * two seconds of speech takes several rounds; [soFar] gets the voiceprint after each, for whoever can't wait.
      */
     @Synchronized
     fun of(context: Context, sound: ShortArray, soFar: (Voiceprint) -> Unit = {}): Voiceprint? {

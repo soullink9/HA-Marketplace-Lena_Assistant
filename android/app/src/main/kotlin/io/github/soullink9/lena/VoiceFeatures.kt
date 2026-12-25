@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -30,9 +31,17 @@ object VoiceFeatures {
 
     private const val BLOCK = RATE / 50 // 20 ms, for telling speech from silence
     private const val AROUND = 5 // blocks kept on each side of speech: soft starts and ends of words
-    private const val QUIETEST = 200.0 // below this level it's silence, however quiet the room
+    private const val QUIETEST = 20.0 // below this level it's silence, however quiet the room
 
-    private val window = DoubleArray(WINDOW) { 0.54 - 0.46 * cos(2 * PI * it / (WINDOW - 1)) }
+    /**
+     * A voice may be this quiet: a tablet in a frame, across the room. Android asks for about 80 from someone
+     * talking a meter away. Then it has to stand out from the room ([CLEAR]), or it's only the room.
+     */
+    private const val QUIET_VOICE = 200.0
+    private const val CLEAR = 3
+
+    /** Kaldi's own "povey" window, which the model was trained with. */
+    private val window = DoubleArray(WINDOW) { (0.5 - 0.5 * cos(2 * PI * it / (WINDOW - 1))).pow(0.85) }
 
     /** Each mel band's first FFT bin and its weights from there on. */
     private val bands: List<Pair<Int, DoubleArray>> = run {
@@ -58,18 +67,15 @@ object VoiceFeatures {
      * [MOST_SECONDS] of it. Empty when nobody spoke.
      */
     fun speech(sound: ShortArray): ShortArray {
-        val blocks = sound.size / BLOCK
+        val levels = levels(sound)
+        val blocks = levels.size
         if (blocks == 0) return ShortArray(0)
-        val levels = DoubleArray(blocks) { b ->
-            var sum = 0.0
-            for (i in b * BLOCK until (b + 1) * BLOCK) sum += sound[i].toDouble() * sound[i]
-            sqrt(sum / BLOCK)
-        }
         val sorted = levels.sortedArray()
         // The room is its quietest moments; the voice its loudest. Speech is what stands clear of the room, but
         // a recording that's all speech has no quiet moments, so the line never goes above a quarter of the voice.
         val room = sorted[blocks / 10]
         val voice = sorted[(blocks * 95 / 100).coerceAtMost(blocks - 1)]
+        if (voice < QUIET_VOICE && voice < room * CLEAR) return ShortArray(0)
         val line = max(QUIETEST, min(room * 2.5, voice / 4))
         val keep = BooleanArray(blocks)
         for (b in 0 until blocks) if (levels[b] > line) {
@@ -79,6 +85,19 @@ object VoiceFeatures {
         val out = ShortArray(kept.size * BLOCK)
         kept.forEachIndexed { n, b -> sound.copyInto(out, n * BLOCK, b * BLOCK, (b + 1) * BLOCK) }
         return out
+    }
+
+    /** How loud the voice in [sound] is at its loudest, from 0 to 32,767. */
+    fun loudness(sound: ShortArray): Int {
+        val sorted = levels(sound).sortedArray()
+        return if (sorted.isEmpty()) 0 else sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)].toInt()
+    }
+
+    /** The level of each block of [sound]. */
+    private fun levels(sound: ShortArray) = DoubleArray(sound.size / BLOCK) { b ->
+        var sum = 0.0
+        for (i in b * BLOCK until (b + 1) * BLOCK) sum += sound[i].toDouble() * sound[i]
+        sqrt(sum / BLOCK)
     }
 
     /**

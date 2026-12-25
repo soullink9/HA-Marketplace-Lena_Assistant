@@ -31,6 +31,11 @@ fun main(args: Array<String>) {
     check(quietRoom in 2.0..2.3, "the silence around two seconds of speech is left out ($quietRoom)")
     val loudRoom = seconds(VoiceFeatures.speech(tone(1.0, 900) + tone(2.0, 6000) + tone(1.5, 900)))
     check(loudRoom in 2.0..2.3, "and a louder room's noise ($loudRoom)")
+    // A tablet in a frame, across the room: Android asks for no more than about this from a voice at a meter.
+    val faint = seconds(VoiceFeatures.speech(tone(1.0, 6) + tone(2.0, 110) + tone(1.5, 6)))
+    check(faint in 2.0..2.3, "a voice that comes in very quietly is still a voice ($faint)")
+    check(VoiceFeatures.speech(tone(3.0, 110)).isEmpty(), "but the hum of a quiet room isn't one")
+    check(VoiceFeatures.loudness(tone(1.0, 0) + tone(1.0, 1000)) in 690..715, "how loud a voice is")
     check(seconds(VoiceFeatures.speech(tone(2.0, 6000))) == 2.0, "a recording that's all speech is kept whole")
     check(seconds(VoiceFeatures.speech(tone(20.0, 6000))) == 8.0, "at most eight seconds")
     check(VoiceFeatures.features(ShortArray(100)).isEmpty(), "less than one window has no features")

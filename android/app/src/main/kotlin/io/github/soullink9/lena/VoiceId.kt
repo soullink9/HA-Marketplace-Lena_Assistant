@@ -16,6 +16,15 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
+ * What the integration made of a voice (speaker.py): the [person] when she's sure, [maybe] when she's nearly sure,
+ * and how close that was, in percent: how [alike] the [closest] person's voice is, and how much is [needed] to be sure.
+ * [again] are the people who have to teach her their voice again before she can tell.
+ */
+class WhoItWas(
+    val person: String?, val maybe: String?, val closest: String?, val alike: Int, val needed: Int, val again: List<String>,
+)
+
+/**
  * Who's talking: whoever speaks to this display, told apart by their voice (Home Assistant → Lena → Configure →
  * Privacy and memory; off until it's turned on there and someone has taught her their voice, [VoicesActivity]).
  *
@@ -49,6 +58,9 @@ object VoiceId {
     /** Who asked last, as the integration said; null when it wasn't sure. */
     @Volatile private var asked: String? = null
 
+    /** A voice whose loudest is under this is a quiet one: worth saying when she couldn't tell whose it was. */
+    private const val QUIET = 150
+
     /** How it went with the last question here, for Settings → Who's talking; null before the first. */
     @Volatile var lastTime: String? = null
         private set
@@ -59,6 +71,10 @@ object VoiceId {
         private var size = 0
         private var print: Deferred<Voiceprint?>? = null
         private val soFar = MutableStateFlow<Voiceprint?>(null)
+
+        /** How loud the voice was, once the turn has ended ([VoiceFeatures.loudness]). */
+        @Volatile internal var loudness = 0
+            private set
 
         /** The turn's voiceprint: all of it, or what there is of it when that takes too long; null without any. */
         internal suspend fun inTime(): Voiceprint? {
@@ -89,6 +105,7 @@ object VoiceId {
             val whole = sound.copyOf(size)
             sound = ShortArray(0)
             work.async {
+                loudness = VoiceFeatures.loudness(whole)
                 runCatching { SpeakerModel.of(context, whole) { soFar.value = it } }
                     .onFailure { Logs.w(TAG, "Couldn't work out whose voice it is", it) }
                     .getOrNull()
@@ -133,11 +150,15 @@ object VoiceId {
     suspend fun tell(c: Context, spoken: Boolean): Boolean {
         val last = turn
         turn = null
-        if (!isWanted(c) || Room.info(c).value == null) return false
+        if (!isWanted(c)) return false
+        if (Room.info(c).value == null) {
+            if (spoken) lastTime = "the display hadn't registered with Lena in Home Assistant yet"
+            return false
+        }
         val ha = HomeAssistant.from(c) ?: return false
         val print = if (spoken && last != null) last.inTime() else null
         val before = asked
-        asked = try {
+        val who = try {
             ha.heardVoice(Room.id(c), print, spoken)
         } catch (e: CancellationException) {
             throw e // someone cut in: this question isn't sent
@@ -146,11 +167,25 @@ object VoiceId {
             Logs.i(TAG, "Couldn't tell Home Assistant whose voice it was: ${e.message}")
             null
         }
-        if (spoken) lastTime = when {
-            print == null -> "she couldn't make out a voice"
-            asked == null -> "she wasn't sure whose voice it was, from %.1f seconds of speech".format(print.seconds)
-            else -> "she knew it was $asked"
-        }
+        asked = who?.person
+        if (spoken) lastTime = howItWent(print, who, last?.loudness ?: 0)
         return asked != before
+    }
+
+    /** How it went, in words for whoever wants to know why she didn't recognize them. */
+    private fun howItWent(print: Voiceprint?, who: WhoItWas?, loudness: Int): String {
+        val quiet = if (loudness in 1..QUIET) " Your voice reached the microphone very quietly ($loudness)." else ""
+        if (print == null) return if (loudness == 0) "no sound reached her" else "she heard too little of a voice.$quiet"
+        if (who == null) return "Home Assistant didn't answer in time"
+        val alike = "${who.alike}% alike, and she's sure from ${who.needed}%"
+        val from = "from %.1f seconds of speech".format(print.seconds)
+        return when {
+            who.person != null && who.person == who.closest -> "she knew it was ${who.person}, $from (${who.alike}% alike)"
+            who.person != null -> "she took it to be ${who.person}, who was just talking"
+            who.maybe != null -> "she thought it was ${who.maybe}, $from ($alike).$quiet"
+            who.closest != null -> "she wasn't sure whose voice it was, $from. It was most like ${who.closest}'s ($alike).$quiet"
+            who.again.isNotEmpty() -> "she couldn't compare the voice: ${who.again.joinToString()} should teach her again"
+            else -> "she wasn't sure whose voice it was, $from.$quiet"
+        }
     }
 }

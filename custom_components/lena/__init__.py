@@ -119,6 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.runtime_data = core
 
     entry.async_on_unload(core.async_stop)
+    entry.async_on_unload(core.voices.async_stop)
     entry.async_on_unload(core.routines.async_stop)
     entry.async_on_unload(core.takeover.async_stop)
     entry.async_on_unload(core.duties.async_stop)

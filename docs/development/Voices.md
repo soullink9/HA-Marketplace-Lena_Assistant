@@ -15,34 +15,47 @@ How Lena tells people apart by their voice (Configure → Privacy and memory →
 ## From sound to a name
 
 1. **The sound** (`VoiceId.kt`). While she listens, a copy of the turn is kept in memory, up to 15 seconds, from her name on. What was heard while she herself was still speaking is left out.
-2. **The speech** (`VoiceFeatures.speech`). Only the parts clearly louder than the room, up to 8 seconds.
+2. **The speech** (`VoiceFeatures.speech`). Only the parts clearly louder than the room, up to 8 seconds, however quietly the voice comes in. Android asks a microphone for a level of only about 80 (of 32,767) from someone talking a meter away.
 3. **What the model hears** (`VoiceFeatures.features`). 80 log-mel numbers every 10 ms, exactly as Kaldi computes them, since the model was trained on those. `tests/app/voice_check` compares them with Kaldi's own; `gen.py` there makes the reference again.
-4. **The voiceprint** (`SpeakerModel.kt`). WeSpeaker's ResNet34, run with LiteRT, turns three seconds into 256 numbers. Shorter speech is repeated to fill the three seconds; longer speech is taken in stretches and averaged. Your words don't wait long for it: after half a second the first stretch will do, and a display that has none a second later says that it couldn't tell (`VoiceId.Turn.inTime`).
-5. **Whose it is** (`speaker.py`). The app sends the voiceprint just before the question, and it's compared with the middle of each person's six. The closest person is the answer if they're close enough (`SURE`) and clearly closer than anyone else (`MARGIN`).
+4. **The voiceprint** (`SpeakerModel.kt`). CAM++ from Alibaba's 3D-Speaker, run with LiteRT, turns two seconds into 192 numbers. Shorter speech is repeated to fill the two seconds; longer speech is taken in stretches and averaged. Your words don't wait long for it: after half a second the first stretch will do, and a display that has none a second later says that it couldn't tell (`VoiceId.Turn.inTime`).
+5. **Whose it is** (`speaker.py`). The app sends the voiceprint just before the question, and it's compared with each person's voice. The closest person is the answer if they're close enough (`SURE`) and clearly closer than anyone else (`MARGIN`). When it's nearly that (`MAYBE`), she may say who she thinks it is, as a question; for everything else it's nobody.
 6. **Who's asking** (`core.asker`). Her context, her reminders and anything else that needs a person ask there. On a phone it's the signed-in user; on a shared wall display it's whoever's voice that was, or nobody.
 
-In a conversation, a turn too short to tell carries on with whoever was just talking on that display, for a minute and a half.
+**A conversation adds up.** Turns within a minute and a half on one display whose voiceprints are alike (`SAME_TALKER`) are taken together, so she gets surer while someone keeps talking. Whoever was just talking stays the answer with less (`STILL`), and a turn too short to tell carries on with them.
+
+**She gets to know a voice.** Reading six sentences aloud close by isn't how anyone talks to her from across the kitchen. So a turn that is very clearly someone's (`CLEARLY`, `CLEARLY_AHEAD`) adds to how they sound every day, about the last 20 of them, and that counts for half beside what they taught her. It's judged only by what they taught her, never by what was added, so one wrong turn can't lead to the next. It's kept and deleted with the rest, and teaching her again starts over.
 
 ## How well it works
 
-Measured with `tools/voice_model.py measure`: 73 people reading aloud (LibriSpeech's test sets), each teaching her with six sentences of four seconds, then asking from other recordings. The sound is given a room's echo, noise and a tablet's narrower microphone first: a quiet room close by, or across a lively room. Households are any four of the 73, and a stranger is someone who isn't one of the four.
+Measured with `tools/voice_model.py measure` on [VOiCES](https://iqtlabs.github.io/voices/): recordings of people reading aloud in English, played in four furnished rooms and recorded by microphones close by and across the room, in quiet, with a TV on, and with people talking. 99 people, each teaching her close by in one room and asking in another, from another text. Households are any four of them, and a stranger is someone who isn't one of the four.
 
-| How long they talk | Close by: right / not sure | Across a lively room: right / not sure | The wrong person | A stranger taken for someone |
-|---|---|---|---|---|
-| 0.8 s ("lights off") | 61% / 39% | 40% / 60% | under 0.1% | 0.2% |
-| 1.2 s | 85% / 15% | 65% / 35% | under 0.1% | 0.2% |
-| 2 s | 95% / 5% | 86% / 14% | under 0.1% | 0.4% |
-| 3 s | 98% / 2% | 95% / 5% | under 0.1% | 0.8% |
-| 5 s | 99.7% / 0.3% | 99% / 1% | under 0.1% | 0.8% |
+| Where, and how long they talk | Right as taught (probably) | Right once she has heard them for a while (probably) |
+|---|---|---|
+| Close by, quiet, 2 s | 86% (8%) | 90% (6%) |
+| Close by, quiet, 4 s | 95% (3%) | 96% (3%) |
+| Across the room, quiet, 2 s | 65% (19%) | 77% (13%) |
+| Across the room, quiet, 4 s | 87% (7%) | 93% (4%) |
+| Across the room, TV on, 2 s | 54% (16%) | 62% (16%) |
+| Across the room, TV on, 4 s | 72% (10%) | 80% (11%) |
+| Across the room, people talking, 2 s | 44% (17%) | 53% (17%) |
+| Across the room, people talking, 4 s | 58% (10%) | 66% (12%) |
 
-With the four most alike voices of all 73 in one house, the wrong person is still named less than 0.2% of the time, and a stranger who sounds like one of them is taken for them up to 5% of the time.
+The wrong person is named in at most 0.3% of these. A stranger is taken for someone 0.4 to 1.7% of the time as taught, and up to 3.3% once she has heard everyone for a while; she'd ask another 4 to 12% of strangers whether they're someone she knows. With the voice turned down to a level of 80, nothing drops by more than 4 points.
 
-**What this doesn't show.** Real homes are harder: these are adults reading clearly in English, the room is simulated, and nobody is related. Brothers and sisters, children (whose voices are more alike, and change), a cold, two people talking at once or a TV behind them all make it worse. It hasn't been measured on a real tablet in a real room.
+In a conversation of such turns, from across the room in quiet or with the TV on, she was right on the first in 80%, and on the third in 88%.
+
+**What was wrong before.** Up to v2026.12.24.2 this page had figures from rooms made up by a computer, and they were far too good: 95% across a room after three seconds. On these recordings, taught and asked the same way as in the table, that version was right from across a quiet room in 52% after two seconds and 76% after four, and with the TV on in 39% and 57%. The wrong person or a stranger was almost never named: its limits were too strict and its model weaker at a distance. It also dropped every sound under a level of 200, so with a quiet microphone and the device's own speech recognition it could never tell anyone.
+
+**With feeling.** In [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D), 91 actors say the same sentences in different moods. Someone who taught her calmly was recognized clearly less often when angry or happy. With two of the six sentences said with feeling that rose from 87% to 93% close by, and from 68% to 78% across a (made-up) room, measured with `SURE` at 0.40. That's why the last two sentences ask for it.
+
+**What this doesn't show.** These are adults reading aloud, through a loudspeaker, and nobody is related. Brothers and sisters, children (whose voices are more alike, and change), a cold or two people talking at once make it worse. It hasn't been measured on a real tablet in a home. **Settings → Who's talking** on a display says how close the last voice there was.
 
 ## The limits
 
-`SURE`, `MARGIN`, `STILL`, `TOO_SHORT_SECONDS` and `SAME_PERSON` in `speaker.py` come from that measurement, and `tools/voice_model.py` has the same numbers. Lower `SURE` to 0.40 and she knows a few more short questions but takes strangers for someone about three times as often; raise it to 0.55 and she almost never does, but is unsure about four in ten two-second questions from across a room.
+The limits in `speaker.py` come from that measurement, and `tools/voice_model.py` has the same numbers. With `SURE` at 0.40 she's right about two in a hundred times more often and takes strangers for someone almost twice as often; at 0.45 it's four in a hundred less, and half the strangers. Each sentence taught has to be at least `SAME_PERSON` like the others: in CREMA-D fewer than one in 200 sentences by the same person, said with feeling, was under it.
 
 ## Changing the model
 
-Voiceprints from different models can't be compared, so each is kept with its model's name (`SpeakerModel.NAME`). A new model needs a new name; everyone then teaches her again, and until they do she's not sure who they are. Measure it first and set the limits from that. `tools/voice_model.py make` writes the app's copy with 8-bit weights: a quarter of the size and several times faster, with the same results. Its license goes in `assets/voices/licenses` and [Third-party notices](../../THIRD_PARTY_NOTICES.md).
+Voiceprints from different models can't be compared, so each is kept with its model's name (`SpeakerModel.NAME`). A new model needs a new name; everyone then teaches her again. Until they do she isn't sure who they are, says why when asked, and Who's talking in the app asks for it. Measure it first and set the limits from that. `tools/voice_model.py make` writes the app's copy: it builds the network anew from the original's weights, because converting the original's file gives one that LiteRT in the app can't load, and makes the weights 8-bit, a quarter of the size and twice as fast.
+
+Tried on the same recordings, each with limits that let 1% of strangers through: CAM++ (Chinese and English) was right in 77%, WeSpeaker's ResNet34 (used up to v2026.12.24.2) in 67%, WeSpeaker's CAM++ in 65%, and 3D-Speaker's ERes2Net (Chinese) in 41%. Two models together did no better than the best one. Its license goes in `assets/voices/licenses` and [Third-party notices](../../THIRD_PARTY_NOTICES.md).

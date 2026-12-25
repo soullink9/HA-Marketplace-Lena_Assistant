@@ -6,11 +6,16 @@ themselves in the Lena app (Settings > Who's talking). It works like this:
 1. The display that hears someone turns the sound into a **voiceprint** itself: a few hundred numbers that say
    what a voice is like, not what was said. The sound isn't sent here for it, or kept anywhere.
 2. It sends the voiceprint with the turn (POST /api/lena/display/voice), just before the question goes to her.
-3. Here it's compared with the voiceprints of the people she knows, and the answer is a name or "not sure".
+3. Here it's compared with the voiceprints of the people she knows, and the answer is a name, "probably" one, or
+   "not sure".
 
-Being wrong is worse than not knowing: a name is only given when one person is clearly the closest, and a
-turn too short to tell ("yes", "stop") carries on with whoever was just talking on that display. When she isn't
-sure she's told so, and doesn't guess.
+Being wrong is worse than not knowing: a name is only given when one person is clearly the closest. The turns of
+one conversation add up, so she gets surer while someone keeps talking, and a turn too short to tell ("yes", "stop")
+carries on with whoever was just talking on that display. When she's nearly sure she may say who she thinks it is,
+as a question; nothing else goes by it. When she isn't sure she's told so, and doesn't guess.
+
+She also gets to know a voice better by hearing it: a turn that is very clearly someone's own adds to what she knows
+of them, so she learns how they sound from across the kitchen, and not only while reading aloud close by.
 
 **It isn't proof of who someone is.** A recording or a sibling can sound like them, so nothing is allowed because of
 a voice: Home Assistant's permissions stay those of the signed-in user, and what opens the house is asked about
@@ -22,7 +27,7 @@ when Lena is removed.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import math
 from typing import TYPE_CHECKING, Any
@@ -43,10 +48,13 @@ if TYPE_CHECKING:
     from .core import LenaCore
 
 # How alike two voiceprints are is the cosine between them: 1 is the same, around 0 is two strangers.
-# Measured with the app's model on 73 people (docs/development/Voices.md says how, and with what results).
-SURE = 0.45  # at least this like someone, to be them
-MARGIN = 0.10  # and this much more like them than like anyone else she knows
-STILL = 0.35  # enough to carry on with whoever was just talking, when nobody else is closer
+# Measured with the app's model on 99 people recorded in real rooms (docs/development/Voices.md says how, and with
+# what results).
+SURE = 0.42  # at least this like someone, to be them
+MAYBE = 0.32  # and this, to be them probably
+MARGIN = 0.07  # and this much more like them than like anyone else she knows
+STILL = 0.30  # enough to carry on with whoever was just talking, when nobody else is closer
+SAME_TALKER = 0.45  # two turns of a conversation this alike are the same person's: together they say more
 TOO_SHORT_SECONDS = 0.6  # less than this says nothing about whose voice it is
 
 # A turn this soon after the last one on the same display belongs to the same conversation.
@@ -59,6 +67,13 @@ MIN_PRINTS = 3
 MAX_PRINTS = 12
 SAME_PERSON = 0.30  # each sentence at least this like the rest, or somebody else was talking too
 SOMEONE_ELSES = 0.70  # this like a voice she knows by another name: it's most likely that person
+# Getting to know a voice better from everyday turns: only those very clearly like what that person taught her.
+CLEARLY = 0.50
+CLEARLY_AHEAD = 0.10
+CLEARLY_SECONDS = 1.5
+LATEST = 20  # about this many turns count: voices change, and so does where someone usually stands
+SAVE_AFTER = 300  # seconds; Home Assistant also saves when it stops
+
 PRINT_SIZES = range(64, 1025)  # how many numbers a voiceprint has, whatever the model
 MAX_MODEL = 64
 
@@ -74,12 +89,35 @@ class VoiceError(ValueError):
 
 
 @dataclass(frozen=True)
+class Match:
+    """The person a voice is most like: how much, and how much more than the next one."""
+
+    name: str
+    alike: float
+    ahead: float
+
+    @property
+    def sure(self) -> bool:
+        """It's them."""
+        return self.alike >= SURE and self.ahead >= MARGIN
+
+    @property
+    def maybe(self) -> bool:
+        """It's probably them, or surely."""
+        return self.alike >= MAYBE and self.ahead >= MARGIN
+
+
+@dataclass(frozen=True)
 class Turn:
     """Whose voice a display heard last: a name, or None when she couldn't tell."""
 
     person: str | None
     at: datetime
     before: str | None = None  # who else was talking there earlier in the same conversation
+    maybe: str | None = None  # who it probably was, when she isn't sure: only to say so, as a question
+    again: tuple[str, ...] = ()  # whose voice she can't compare it with until they teach her again (another model)
+    closest: Match | None = None  # whom it was most like, however little
+    voice: Print | None = None  # this conversation's voice so far: its turns added up, longer ones counting more
 
 
 def unit(numbers: object) -> Print | None:
@@ -104,21 +142,19 @@ def middle(prints: list[Print]) -> Print | None:
     return unit([math.fsum(column) for column in zip(*prints, strict=True)]) if prints else None
 
 
-def whose(heard: Print, known: dict[str, Print], seconds: float, talking: str | None = None) -> str | None:
-    """Whose voice was heard among those [known], or None when it isn't clear. [seconds] is how much was said,
-    [talking] who was just talking on that display.
-    """
-    if seconds < TOO_SHORT_SECONDS:
-        return talking
-    closest = sorted(((alike(heard, voice), name) for name, voice in known.items()), reverse=True)
-    if not closest:
+def closest(heard: Print, known: dict[str, Print]) -> Match | None:
+    """The person among those [known] whose voice [heard] is most like, or None when she knows nobody."""
+    by_likeness = sorted(((alike(heard, voice), name) for name, voice in known.items()), reverse=True)
+    if not by_likeness:
         return None
-    best, name = closest[0]
-    next_best = closest[1][0] if len(closest) > 1 else 0.0
-    if best >= SURE and best - next_best >= MARGIN:
-        return name
-    # Whoever was just talking, still the closest: a cough or the TV behind them doesn't make them a stranger.
-    return name if name == talking and best >= STILL else None
+    best, name = by_likeness[0]
+    return Match(name, best, best - by_likeness[1][0] if len(by_likeness) > 1 else best)
+
+
+def together(so_far: Print | None, heard: Print, seconds: float) -> Print:
+    """A conversation's voice with one more turn: longer turns say more, up to a few seconds."""
+    weight = min(seconds, 4.0)
+    return [a + b * weight for a, b in zip(so_far or [0.0] * len(heard), heard, strict=True)]
 
 
 def learned(prints: object) -> list[Print]:
@@ -139,6 +175,12 @@ def learned(prints: object) -> list[Print]:
     return voices
 
 
+def _voices_of(names: Sequence[str]) -> str:
+    """Whose voices, in words: "the voices of Alex and Sam"."""
+    those = " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+    return f"the voice{'s' if len(names) > 1 else ''} of {those}"
+
+
 def _store(hass: HomeAssistant) -> Store[dict[str, Any]]:
     """Where the voiceprints are kept: a file only Home Assistant itself may read."""
     return Store(hass, 1, f"{DOMAIN}.voices", private=True)
@@ -156,12 +198,14 @@ class Voices:
         """Knows nobody until async_start."""
         self.hass = hass
         self.core = core
-        # {person: {"model", "prints", "learned"}}
+        # {person: {"model", "prints", "learned"}}, and "everyday": {"voice", "turns"} once she has heard them talk.
         self.known: dict[str, dict[str, Any]] = {}
-        self._middles: dict[str, Print] = {}
+        self._taught: dict[str, Print] = {}  # the middle of what each person taught her
+        self._middles: dict[str, Print] = {}  # and with how they sound every day: what a voice is compared with
         self._turns: dict[str, Turn] = {}
         self._asked: dict[str, tuple[str | None, str]] = {}  # conversation -> who's talking in it, as her prompt says
         self._store = _store(hass)
+        self._unsaved = False  # everyday turns since the last save
 
     async def async_start(self) -> None:
         """Loads the voices she knows. With the setting off there's nothing to know: what was kept is deleted,
@@ -175,6 +219,23 @@ class Voices:
         self.known = dict(saved.get("known") or {})
         self._reckon()
 
+    async def async_stop(self) -> None:
+        """Saves what she has learned since the last time. Without it a save still to come could bring voiceprints
+        back after the setting was turned off.
+        """
+        if self._unsaved:
+            await self._save()
+
+    async def _save(self) -> None:
+        """Saves the voices she knows, now."""
+        self._unsaved = False
+        await self._store.async_save({"known": self.known})
+
+    def _save_later(self) -> dict[str, Any]:
+        """What to save, for a save that waited."""
+        self._unsaved = False
+        return {"known": self.known}
+
     @property
     def on(self) -> bool:
         """Whether she may tell people apart by voice (Configure > Privacy and memory > Recognize voices)."""
@@ -186,8 +247,14 @@ class Voices:
         return self.on and bool(self.known)
 
     def _reckon(self) -> None:
-        """Works out each person's middle voiceprint again."""
-        self._middles = {name: voice for name, k in self.known.items() if (voice := middle(k["prints"])) is not None}
+        """Works out each person's voice again: half what they taught her, half how they sound every day."""
+        self._taught = {name: voice for name, k in self.known.items() if (voice := middle(k["prints"])) is not None}
+        self._middles = {
+            name: middle([voice, everyday["voice"]]) or voice
+            if (everyday := self.known[name].get("everyday"))
+            else voice
+            for name, voice in self._taught.items()
+        }
 
     def _those_of(self, model: str) -> dict[str, Print]:
         """The voices learned with [model]: another model's voiceprints can't be compared with its own."""
@@ -210,26 +277,28 @@ class Voices:
                 raise VoiceError(f"That sounds like {name}, whose voice she already knows")
         self.known[person] = {"model": model, "prints": voices, "learned": dt_util.now().isoformat()}
         self._reckon()
-        await self._store.async_save({"known": self.known})
+        await self._save()
 
     async def async_forget(self, person: str) -> bool:
         """Deletes [person]'s voiceprints. False when she didn't have any."""
         if self.known.pop(person, None) is None:
             return False
         self._reckon()
-        self._turns = {d: t for d, t in self._turns.items() if person not in (t.person, t.before)}
+        self._turns = {d: t for d, t in self._turns.items() if person not in (t.person, t.before, t.maybe)}
         if self.known:
-            await self._store.async_save({"known": self.known})
+            await self._save()
         else:
+            self._unsaved = False
             await self._store.async_remove()
         return True
 
     def people(self) -> list[dict[str, Any]]:
-        """Everyone in the household who could teach her their voice, and since when she knows it (None when
-        she doesn't); then anyone she knows who isn't in the household any more, so they can still be forgotten.
+        """Everyone in the household who could teach her their voice, since when she knows it (None when she
+        doesn't) and from which of the app's voice models; then anyone she knows who isn't in the household any
+        more, so they can still be forgotten.
         """
         names = list(dict.fromkeys([*self.core.names(), *self.known]))
-        return [{"name": n, "learned": self.known.get(n, {}).get("learned")} for n in names]
+        return [{"name": n, **{key: self.known.get(n, {}).get(key) for key in ("learned", "model")}} for n in names]
 
     # ---- Who's talking ---------------------------------------------------------------------------
 
@@ -245,14 +314,62 @@ class Voices:
         if not self.listening or (voice is None and not spoken):
             return None
         going_on = last if last is not None and now - last.at <= CONTINUES else None
-        person = None
-        if voice is not None:
-            person = whose(voice, self._those_of(model), seconds, going_on.person if going_on else None)
+        known = self._those_of(model)
+        if voice is None:
+            turn = Turn(None, now)
+        elif seconds < TOO_SHORT_SECONDS:  # it says nothing about whose it is: still whoever was talking
+            turn = replace(going_on, at=now) if going_on else Turn(None, now)
+        else:
+            turn = self._told_apart(voice, seconds, known, now, going_on)
+            turn = replace(turn, again=tuple(name for name in self.known if name not in known))
+            self._get_to_know(voice, seconds, model)
         before = None
         if going_on is not None:
-            before = going_on.person if going_on.person not in (None, person) else going_on.before
-        self._turns[device_id] = Turn(person, now, before if before != person else None)
-        return person
+            before = going_on.person if going_on.person not in (None, turn.person) else going_on.before
+        self._turns[device_id] = replace(turn, before=before if before != turn.person else None)
+        return turn.person
+
+    @staticmethod
+    def _told_apart(voice: Print, seconds: float, known: dict[str, Print], now: datetime, before: Turn | None) -> Turn:
+        """Whose [voice] it is among those [known], [before] being the last turn of the same conversation."""
+        match = closest(voice, known)
+        so_far = before.voice if before is not None else None
+        if so_far is not None and alike(voice, unit(so_far) or []) < SAME_TALKER:
+            so_far = None  # someone else, or too different to add up
+        whole = together(so_far, voice, seconds)
+        if match is None:
+            return Turn(None, now, voice=whole)
+        if not match.sure and so_far is not None:
+            all_of_it = closest(unit(whole) or voice, known)
+            if all_of_it is not None and (all_of_it.sure, all_of_it.maybe) > (match.sure, match.maybe):
+                match = all_of_it
+        # Whoever was just talking, still the closest: a cough or the TV behind them doesn't make them a stranger.
+        still = before is not None and match.name == before.person and match.alike >= STILL
+        return Turn(
+            match.name if match.sure or still else None,
+            now,
+            maybe=match.name if match.maybe and not (match.sure or still) else None,
+            closest=match,
+            voice=whole,
+        )
+
+    @callback
+    def _get_to_know(self, voice: Print, seconds: float, model: str) -> None:
+        """Adds a turn to how someone sounds every day, when it's very clearly theirs. Judged only by what they
+        taught her themselves, so one wrong turn can't lead to the next.
+        """
+        match = closest(voice, {n: v for n, v in self._taught.items() if self.known[n]["model"] == model})
+        if match is None or match.alike < CLEARLY or match.ahead < CLEARLY_AHEAD or seconds < CLEARLY_SECONDS:
+            return
+        everyday = self.known[match.name].get("everyday") or {"voice": [0.0] * len(voice), "turns": 0}
+        heard = min(everyday["turns"], LATEST)
+        average = unit([a * heard + b for a, b in zip(everyday["voice"], voice, strict=True)])
+        if average is None:
+            return
+        self.known[match.name]["everyday"] = {"voice": average, "turns": everyday["turns"] + 1}
+        self._reckon()
+        self._unsaved = True
+        self._store.async_delay_save(self._save_later, SAVE_AFTER)
 
     @callback
     def turn(self, device_id: str | None) -> Turn | None:
@@ -270,7 +387,7 @@ class Voices:
         of counts as new: Lena may have started again in the middle of it, with other settings.
         """
         turn = self.turn(device_id)
-        now = (person, self._without_a_voice(device_id, person) if turn is None else "heard")
+        now = (person, self._without_a_voice(device_id, person) if turn is None else f"heard {turn.maybe}")
         new = self._asked.pop(conversation_id, None) != now
         self._asked[conversation_id] = now
         while len(self._asked) > 50:  # conversations Home Assistant has long forgotten
@@ -290,6 +407,19 @@ class Voices:
                 "anything; if they say they're someone else, believe them. You're the same Lena with everyone; only if you "
                 "remember that they're a child, be a little gentler."
             )
+        elif turn.again and turn.closest is None:
+            line = (
+                "You can tell people apart by their voice, but since an update you hear voices in a new way and don't "
+                f"recognize {_voices_of(turn.again)} until they teach you again: {TEACH}. If they ask whether you know "
+                "their voice, tell them that. Don't guess who it is or call them by a name."
+            )
+        elif turn.maybe is not None:
+            line = (
+                f"By the voice this is probably {turn.maybe}, but you're not sure. If they ask whether you know who they "
+                f"are, say you think it's {turn.maybe} and ask if that's right. If what they want depends on who it is, "
+                "ask that first, and believe their answer. Otherwise don't call them by a name, and don't tell them "
+                f"anything that's only for {turn.maybe}."
+            )
         else:
             line = (
                 f"You can tell people apart by their voice and know {self._whose_voices()}, but this time you couldn't "
@@ -298,15 +428,15 @@ class Voices:
                 "ask whether you know their voice, say you couldn't tell this time, and that a longer sentence closer by "
                 f"helps; only if you've never learned it, {TEACH}."
             )
+            if turn.again:
+                line += f" Since an update you don't know {_voices_of(turn.again)} until they teach you again."
         if turn.before is not None:
             line += f" A moment ago you were talking with {turn.before} here."
         return line
 
     def _whose_voices(self) -> str:
-        """The voices she knows, in words: "the voices of Alex and Sam"."""
-        names = list(self.known)
-        together = " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
-        return f"the voice{'s' if len(names) > 1 else ''} of {together}"
+        """The voices she knows, in words."""
+        return _voices_of(list(self.known))
 
     def _without_a_voice(self, device_id: str | None, person: str | None) -> str:
         """What she's told when there's no voice to go by. Without it she'd say that she can't tell people by their
@@ -342,7 +472,7 @@ class Voices:
 class LenaVoicesView(HomeAssistantView):
     """/api/lena/voices, for the app's settings.
 
-    GET: {"on", "people": [{"name", "learned"}], "me": the person who's signed in, if any}.
+    GET: {"on", "people": [{"name", "learned", "model"}], "me": the person who's signed in, if any}.
     POST {"person", "model", "prints": [[...], ...]}: that person taught her their voice.
     DELETE ?person=...: forget their voice. Both answer as GET does.
     """
@@ -399,8 +529,10 @@ class LenaVoicesView(HomeAssistantView):
 
 class LenaHeardView(HomeAssistantView):
     """POST /api/lena/display/voice {"id", "model", "print": [...], "seconds", "spoken"}: a display heard someone, and
-    their question is on its way. Answers {"person"}: who it was, or null when she can't tell. For a typed question
-    the display sends no print, so an earlier voice isn't taken for whoever's typing; "spoken" without a print is a
+    their question is on its way. Answers {"person"}: who it was, or null when she can't tell; and for Settings → Who's
+    talking there, how close it was: {"maybe": who it probably was, "closest": whom it was most like, "alike" and
+    "needed" in percent, "again": who has to teach her their voice again before she can tell}. For a typed question the
+    display sends no print, so an earlier voice isn't taken for whoever's typing; "spoken" without a print is a
     voice it couldn't make a voiceprint of.
     """
 
@@ -434,4 +566,17 @@ class LenaHeardView(HomeAssistantView):
             float(seconds) if isinstance(seconds, (int, float)) and math.isfinite(seconds) else 0.0,
             spoken=body.get("spoken") is True,
         )
-        return self.json({"person": person})
+        turn = core.voices.turn(device.id)
+        if turn is None:
+            return self.json({"person": person})
+        match = turn.closest
+        return self.json(
+            {
+                "person": person,
+                "maybe": turn.maybe,
+                "again": list(turn.again),
+                "closest": match.name if match else None,
+                "alike": round(match.alike * 100) if match else None,
+                "needed": round(SURE * 100),
+            }
+        )

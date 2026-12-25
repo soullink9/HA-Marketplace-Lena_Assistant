@@ -218,9 +218,9 @@ With the Lena integration, she can do more than answer:
 
 ### Who's talking
 
-On a display you share, Lena can know it's you by your voice, once you've turned that on in the integration (**Configure → Privacy and memory → Recognize voices**) and taught her your voice: **Settings → Who's talking**, your name, then six sentences to read out somewhere quiet. Tap a name again to teach her afresh (after a cold, or when she's often unsure), or the bin to have her forget it.
+On a display you share, Lena can know it's you by your voice, once you've turned that on in the integration (**Configure → Privacy and memory → Recognize voices**) and taught her your voice: **Settings → Who's talking**, your name, then six sentences to read out somewhere quiet, the last two with some feeling. She gets to know your voice better the more you talk to her. Tap a name again to teach her afresh (after a cold, or when she's often unsure), or the bin to have her forget it.
 
-The display works out who it is by itself while your words are being turned into text, so she isn't slower for it, and the recording is dropped. She's the same with everyone, she doesn't guess when she isn't sure, and a voice never unlocks anything. More in [Who's talking](../home-assistant/Integration.md#whos-talking).
+The display works out who it is by itself while your words are being turned into text, so she isn't slower for it, and the recording is dropped. She's the same with everyone, she asks when she's nearly sure and doesn't guess when she isn't, and a voice never unlocks anything. If she doesn't know it's you, look there on that display: it says how close she was the last time. More in [Who's talking](../home-assistant/Integration.md#whos-talking).
 
 ### Speaking first
 

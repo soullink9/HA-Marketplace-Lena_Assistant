@@ -567,16 +567,25 @@ class HomeAssistant(
     data class SpeaksFirst(val text: String, val listen: Boolean)
 
     /**
-     * This display heard someone, and their question is about to follow: whose voice it was, or null when the
-     * integration can't tell (speaker.py). Without a [print] it's told nobody was heard (a typed question), or,
+     * This display heard someone, and their question is about to follow: whose voice it was, as far as
+     * the integration can tell (speaker.py). Without a [print] it's told nobody was heard (a typed question), or,
      * when it was [spoken], a voice that couldn't be told.
      * Asked once: it's only worth anything right before the question.
      */
-    suspend fun heardVoice(displayId: String, print: Voiceprint?, spoken: Boolean): String? {
+    suspend fun heardVoice(displayId: String, print: Voiceprint?, spoken: Boolean): WhoItWas {
         val body = JSONObject().put("id", displayId).put("spoken", spoken)
         if (print != null) body.put("model", SpeakerModel.NAME).put("print", numbers(print)).put("seconds", print.seconds.toDouble())
         val answer = JSONObject(callOnce("POST", "/api/lena/display/voice", body, readTimeoutMs = 1_500))
-        return if (answer.isNull("person")) null else answer.optString("person")
+        fun name(key: String) = if (answer.isNull(key)) null else answer.optString(key)
+        val again = answer.optJSONArray("again") ?: JSONArray()
+        return WhoItWas(
+            person = name("person"),
+            maybe = name("maybe"),
+            closest = name("closest"),
+            alike = answer.optInt("alike"),
+            needed = answer.optInt("needed"),
+            again = List(again.length()) { again.getString(it) },
+        )
     }
 
     /** Whose voices Lena knows ([VoicesActivity]). */
@@ -601,7 +610,7 @@ class HomeAssistant(
         return KnownVoices(
             on = o.optBoolean("on"),
             people = List(people.length()) { i ->
-                people.getJSONObject(i).let { KnownVoices.Person(it.getString("name"), !it.isNull("learned")) }
+                people.getJSONObject(i).let { KnownVoices.Person(it.getString("name"), !it.isNull("learned"), it.optString("model")) }
             },
             me = if (o.isNull("me")) null else o.optString("me"),
         )

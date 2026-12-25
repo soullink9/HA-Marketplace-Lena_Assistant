@@ -2,7 +2,22 @@
 
 ## Unreleased
 
+Lena is much better at knowing you by your voice. **Update the integration and the app, then teach her your voice again.**
+
+- **She knows you far more often.** She was too strict, and weak at a distance: on recordings from real rooms, with 99 people, she recognized a four-second question from across a quiet room 76% of the time, and 57% with a TV on. Now it's 87% and 72%, and 93% and 80% once she has heard you for a while. She still almost never names the wrong person ([how well it works](docs/development/Voices.md#how-well-it-works)). It hasn't been tried on a real display yet.
+- **Everyone teaches her again.** She hears voices with a new model, 3D-Speaker's CAM++ by Alibaba, and what the old one learned can't be compared with it. Go to **Settings → Who's talking** in the app, on the display you talk to most, and tap your name. The last two of the six sentences are said with some feeling, because nobody talks to her the way they read aloud.
+- **She asks when she's nearly sure.** "I think you're Alex, am I right?" instead of saying she can't tell. Until you say so, no reminder or memory is put in your name.
+- **She gets surer as you talk.** What you say in one conversation adds up, and whenever it's very clearly you, she gets to know your voice a little better. That's kept in your Home Assistant with the rest and deleted with it.
+- **Quiet microphones work.** Where the device's own speech recognition is used, a voice that came in very quietly was thrown away, so she could never tell whose it was.
+- **See why she didn't know you.** **Settings → Who's talking** on a display now says whose voice it was most like the last time, how close that was, how much she needs, and whether your voice came in very quietly.
+- The old figures in [Voices](docs/development/Voices.md) came from rooms made up by a computer and were far too good. They're replaced by these.
 - **No more yawning at 1 PM.** Lena could be Groggy at any hour of the day, and more often after lunch. Now she can only be Groggy between 10 PM and 9 AM. The rest of the day she's mostly Steady and sometimes Wired, until she winds down near bedtime ([Her feelings](docs/personality/Moods.md#what-moves-her)).
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.24.2
 

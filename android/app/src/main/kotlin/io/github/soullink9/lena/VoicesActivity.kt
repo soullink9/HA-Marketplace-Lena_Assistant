@@ -60,8 +60,11 @@ import kotlinx.coroutines.withContext
 
 /** Whose voices Lena knows, from the integration (GET /api/lena/voices). */
 data class KnownVoices(val on: Boolean, val people: List<Person>, val me: String?) {
-    /** Someone in the household, and whether she knows their voice. */
-    data class Person(val name: String, val known: Boolean)
+    /** Someone in the household, whether she knows their voice, and from which model ([SpeakerModel.NAME]). */
+    data class Person(val name: String, val known: Boolean, val model: String) {
+        /** Taught before an update that hears voices in a new way: this app can't compare it. */
+        val outdated get() = known && model.isNotEmpty() && model != SpeakerModel.NAME
+    }
 }
 
 /**
@@ -73,19 +76,23 @@ class VoicesActivity : ComponentActivity() {
 
     private companion object {
         /** Read out to teach her a voice: everyday sentences with plenty of different sounds. No wake word in
-         * them, so no other display answers. */
+         * them, so no other display answers. The last ones are said with feeling, since hardly anyone talks to her in
+         * the voice they read aloud with. */
         val SENTENCES = listOf(
-            "The kitchen lights are far too bright for this time of night.",
-            "Could you play something quiet while I'm making dinner?",
-            "Remind me to call the dentist tomorrow morning at nine.",
-            "What's the weather going to be like over the weekend?",
-            "I think I left my keys somewhere near the front door again.",
-            "Please turn the heating down a little before we go to bed.",
+            Sentence("The kitchen lights are far too bright for this time of night."),
+            Sentence("Could you play something quiet while I'm making dinner?"),
+            Sentence("Remind me to call the dentist tomorrow morning at nine."),
+            Sentence("I think I left my keys somewhere near the front door again."),
+            Sentence("No way, that's the best news I've heard all week!", "Now as if you just heard something wonderful:"),
+            Sentence("Who left the back door open again? It's freezing in here!", "And as if you're a little annoyed:"),
         )
 
         /** Less speech than this in a sentence and she asks for it again. */
         const val ENOUGH_SECONDS = 1.5f
     }
+
+    /** One to read out, and [how] to say it when that isn't simply as you'd read it. */
+    private class Sentence(val text: String, val how: String? = null)
 
     // Dark on a TV (Tv.darkOnTv).
     override fun attachBaseContext(newBase: Context) {
@@ -133,7 +140,7 @@ class VoicesActivity : ComponentActivity() {
                 "someone's own. She goes by the voice on TVs and on tablets where Lena is the home app."
             !PhoneEar.givesSound(this) && Prefs.hearing(this) == Hearing.PHONE -> "On $device she can't go by the voice: its own speech " +
                 "recognition keeps the sound to itself. Choose Home Assistant in Settings → Hearing you."
-            else -> VoiceId.lastTime?.let { "The last time someone talked to her on $device, $it." }
+            else -> VoiceId.lastTime?.let { "The last time someone talked to her on $device, ${it.removeSuffix(".")}." }
                 ?: "Nobody has talked to her on $device since Lena started. Ask her something and look here again."
         }
     }
@@ -203,14 +210,18 @@ class VoicesActivity : ComponentActivity() {
                                 Item(
                                     Icons.Outlined.RecordVoiceOver,
                                     person.name,
-                                    if (person.known) "She knows this voice. Tap to teach it again" else "Tap to teach her this voice",
+                                    when {
+                                        person.outdated -> "Teach her this voice again: since the update she hears voices in a better way"
+                                        person.known -> "She knows this voice. Tap to teach it again"
+                                        else -> "Tap to teach her this voice"
+                                    },
                                     trailing = if (!person.known) null else {
                                         { IconButton(onClick = { forgetting = person.name }) { Icon(Icons.Outlined.Delete, "Forget ${person.name}'s voice") } }
                                     },
                                 ) { agreed = false; teaching = person.name }
                             }
                         }
-                        Footnote("She can be wrong, and a few words like \"lights off\" are often too short to tell. So a voice " +
+                        Footnote("She gets to know a voice better the more someone talks to her. She can be wrong, and a few words like \"lights off\" are often too short to tell. So a voice " +
                             "never unlocks or opens anything.")
                         Footnote(here())
                     }
@@ -226,7 +237,7 @@ class VoicesActivity : ComponentActivity() {
                     Text("Only $name should do this, and only if they want to (for a child, with a parent). It takes about a " +
                         "minute: read ${SENTENCES.size} sentences somewhere quiet.\n\nThe recordings stay on ${Tv.thisDevice(this)} " +
                         "and are deleted right away. Your Home Assistant keeps numbers that describe the voice, until you " +
-                        "forget it here. Nothing goes to the internet.")
+                        "forget it here, and adds to them when it's clearly $name talking to her. Nothing goes to the internet.")
                 },
                 confirmButton = {
                     TextButton(onClick = {
@@ -319,7 +330,8 @@ class VoicesActivity : ComponentActivity() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (sentence < SENTENCES.size) {
-                        Text(SENTENCES[sentence], style = MaterialTheme.typography.titleLarge)
+                        SENTENCES[sentence].how?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                        Text(SENTENCES[sentence].text, style = MaterialTheme.typography.titleLarge)
                         Text("Any language is fine: say something of your own that's about as long.", style = MaterialTheme.typography.bodyMedium)
                         if (!failed) LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth())
                     } else if (!failed) LinearProgressIndicator(Modifier.fillMaxWidth())

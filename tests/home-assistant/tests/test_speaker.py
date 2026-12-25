@@ -14,6 +14,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 import pytest
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.lena import speaker
 from custom_components.lena.const import DOMAIN
@@ -68,24 +69,94 @@ def test_voiceprints() -> None:
     assert speaker.middle([]) is None
 
 
-def test_whose_voice() -> None:
-    """A name only when one person is clearly the closest; too short to tell carries on with who was talking."""
+def _like(alex: float, sam: float, own: int = 2) -> list[float]:
+    """A voiceprint this like Alex's (voice 0) and this like Sam's (voice 1); the rest of it is [own]."""
+    print_ = [0.0] * SIZE
+    print_[0], print_[1], print_[own] = alex, sam, (1 - alex**2 - sam**2) ** 0.5
+    return print_
 
-    def heard(alex: float, sam: float) -> list[float]:
-        """A voiceprint this like Alex's and this like Sam's."""
-        return [alex, sam, (1 - alex**2 - sam**2) ** 0.5]
 
-    known = {"Alex": [1.0, 0.0, 0.0], "Sam": [0.0, 1.0, 0.0]}
-    assert speaker.whose(heard(0.7, 0.1), known, 3) == "Alex"
-    assert speaker.whose(heard(0.1, 0.7), known, 3) == "Sam"
-    assert speaker.whose(heard(0.6, 0.55), known, 3) is None  # it could be either
-    assert speaker.whose(heard(0.4, 0.1), known, 3) is None  # not like anyone enough
-    assert speaker.whose(heard(0.5, 0.1), known, 3) == "Alex"
-    assert speaker.whose(heard(0.4, 0.1), known, 1, talking="Alex") == "Alex"  # still Alex
-    assert speaker.whose(heard(0.1, 0.4), known, 1, talking="Alex") is None  # nobody's sure: not a guess
-    assert speaker.whose(heard(0.1, 0.9), known, 0.4, talking="Alex") == "Alex"  # "yes"
-    assert speaker.whose(heard(0.1, 0.9), known, 0.4) is None
-    assert speaker.whose(heard(0.9, 0.1), {}, 3) is None
+async def _two(hass: HomeAssistant) -> speaker.Voices:
+    """Her voices, off any display's web address: she knows Alex and Sam, each exactly one direction."""
+    hub = SimpleNamespace(shared=lambda device_id: True)
+    voices = speaker.Voices(hass, SimpleNamespace(opt=lambda key: True, hub=hub, names=lambda: ["Alex", "Sam", "Kim"]))
+    await voices.async_learn("Alex", MODEL, [_like(1, 0)] * 3)
+    await voices.async_learn("Sam", MODEL, [_like(0, 1)] * 3)
+    return voices
+
+
+def test_closest_voice() -> None:
+    """Sure, probably or neither: how like someone a voice is, and how much more than like anyone else."""
+    known = {"Alex": _like(1, 0), "Sam": _like(0, 1)}
+    for alex, sam, name, sure, maybe in (
+        (0.7, 0.1, "Alex", True, True),
+        (0.1, 0.45, "Sam", True, True),
+        (0.6, 0.55, "Alex", False, False),  # it could be either
+        (0.36, 0.1, "Alex", False, True),
+        (0.25, 0.1, "Alex", False, False),
+    ):
+        match = speaker.closest(_like(alex, sam), known)
+        assert match is not None and (match.name, match.sure, match.maybe) == (name, sure, maybe), (alex, sam)
+    assert speaker.closest(_like(1, 0), {}) is None
+
+
+async def test_one_conversation(hass: HomeAssistant, freezer) -> None:
+    """Turns of one conversation add up; too short to tell carries on with who was talking, someone else doesn't."""
+    voices = await _two(hass)
+
+    def hear(voice: list[float], seconds: float = 3) -> tuple[str | None, str | None]:
+        person = voices.hear("kitchen", MODEL, voice, seconds)
+        turn = voices.turn("kitchen")
+        assert turn is not None and turn.person == person
+        return person, turn.maybe
+
+    # Nearly sure twice, with different noise each time: together that's Alex.
+    assert hear(_like(0.4, 0, own=2)) == (None, "Alex")
+    assert hear([0.4, 0, 0.4, 0.825] + [0.0] * (SIZE - 4)) == ("Alex", None)
+    assert hear(_like(0.31, 0.1, own=4)) == ("Alex", None)  # still Alex
+    assert hear(_like(0.1, 0.9), 0.4) == ("Alex", None)  # "yes"
+    assert hear(_like(0.1, 0.36, own=5)) == (None, "Sam")  # somebody else, probably Sam: Alex's turns don't count
+    turn = voices.turn("kitchen")
+    assert turn is not None and turn.before == "Alex"
+    assert hear(_like(0.31, 0.1, own=4)) == (None, None)  # and now that isn't enough for Alex
+    assert hear(_like(0.9, 0.1)) == ("Alex", None)
+    freezer.tick(timedelta(minutes=2))  # another conversation
+    assert hear(_like(0.1, 0.9), 0.4) == (None, None)
+    assert hear(_like(0.31, 0.1, own=4)) == (None, None)
+
+
+async def test_getting_to_know_a_voice(hass: HomeAssistant, hass_storage, freezer) -> None:
+    """A turn that is very clearly someone's adds to what she knows of their voice, so she knows them from across
+    the room too; what isn't clear doesn't, and it's kept, and deleted, with the rest.
+    """
+    voices = await _two(hass)
+    far = _like(0.35, 0, own=9)
+    assert voices.hear("hall", MODEL, far, 3) is None
+    assert voices.hear("kitchen", MODEL, _like(0.49, 0, own=9), 3) == "Alex"  # sure, but not that clear
+    assert voices.hear("kitchen", MODEL, _like(0.6, 0.55, own=9), 3) == "Alex"  # nor this: it's a lot like Sam
+    assert voices.hear("kitchen", MODEL, _like(0.6, 0, own=9), 1) == "Alex"  # and this is short
+    assert "everyday" not in voices.known["Alex"]
+    for _ in range(3):
+        assert voices.hear("kitchen", MODEL, _like(0.6, 0, own=9), 3) == "Alex"
+    assert voices.known["Alex"]["everyday"]["turns"] == 3
+    freezer.tick(timedelta(minutes=2))
+    assert voices.hear("hall", MODEL, far, 3) == "Alex"
+    # Not saved at once, but always before she stops.
+    assert "everyday" not in hass_storage[f"{DOMAIN}.voices"]["data"]["known"]["Alex"]
+    await voices.async_stop()
+    assert hass_storage[f"{DOMAIN}.voices"]["data"]["known"]["Alex"]["everyday"]["turns"] == 3
+    # Saved after a while too, and back after a restart.
+    voices.hear("kitchen", MODEL, _like(0.6, 0, own=9), 3)
+    freezer.tick(timedelta(seconds=speaker.SAVE_AFTER + 1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass_storage[f"{DOMAIN}.voices"]["data"]["known"]["Alex"]["everyday"]["turns"] == 4
+    again = speaker.Voices(hass, voices.core)
+    await again.async_start()
+    assert again.hear("hall", MODEL, far, 3) == "Alex"
+    # Teaching her again starts over.
+    await voices.async_learn("Alex", MODEL, [_like(1, 0)] * 3)
+    assert "everyday" not in voices.known["Alex"]
 
 
 async def test_learning_and_forgetting(hass: HomeAssistant, hass_client, hass_storage) -> None:
@@ -97,7 +168,7 @@ async def test_learning_and_forgetting(hass: HomeAssistant, hass_client, hass_st
     answer = await (await client.get("/api/lena/voices")).json()
     assert answer == {
         "on": True,
-        "people": [{"name": n, "learned": None} for n in ("Alex", "Sam", "Kim")],
+        "people": [{"name": n, "learned": None, "model": None} for n in ("Alex", "Sam", "Kim")],
         "me": None,
     }
 
@@ -275,6 +346,29 @@ async def test_does_she_know_your_voice(hass: HomeAssistant, hass_client) -> Non
     unsure = await prompt()
     assert "know the voices of Alex and Sam, but this time you couldn't tell whose it is" in unsure
     assert "you were talking with Alex here" in unsure and "You're talking with" not in unsure
+
+    # Nearly sure: she may say who she thinks it is, as a question, and it counts as nobody.
+    nearly = [0.38 * a + 0.92 * b for a, b in zip(voice(1, off=0), voice(7, off=0), strict=True)]
+    response = await client.post(
+        "/api/lena/display/voice", json={"id": "kitchen-tab", "model": MODEL, "print": nearly, "seconds": 3}
+    )
+    answer = await response.json()
+    assert answer["person"] is None and answer["maybe"] == answer["closest"] == "Alex"
+    assert 32 <= answer["alike"] < answer["needed"] == 42 and answer["again"] == []
+    assert core.asker(asking) is None
+    guess = await prompt()
+    assert "this is probably Alex, but you're not sure" in guess and "You're talking with" not in guess
+
+    # The display's app hears voices with a new model: who hasn't taught her again has to.
+    await core.voices.async_learn("Sam", "test-2", sentences(2))
+    core.voices.hear(kitchen, "test-2", voice(1), 3)
+    assert "Since an update you don't know the voice of Alex until they teach you again" in await prompt()
+    response = await client.post(
+        "/api/lena/display/voice", json={"id": "kitchen-tab", "model": "test-3", "print": voice(1), "seconds": 3}
+    )
+    answer = await response.json()
+    assert answer["closest"] is None and answer["again"] == ["Alex", "Sam"]
+    assert "don't recognize the voices of Alex and Sam until they teach you again" in await prompt()
 
     # On someone's own phone she goes by who's signed in, and says so.
     await _sync(client, "kitchen-tab", wall=False)

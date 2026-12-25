@@ -338,7 +338,7 @@ She knows who she's talking with from the Home Assistant user who's asking. A sh
 On a display you share, she can tell people apart by their voice. It's off until you turn it on:
 
 1. **Configure → Privacy and memory → Recognize voices.**
-2. Each person teaches her their own voice in the Lena app, on any phone, tablet or TV: **Settings → Who's talking**, their name, and six sentences to read out. It takes about a minute, somewhere quiet. Teaching her on the display she'll hear you on works best.
+2. Each person teaches her their own voice in the Lena app, on any phone, tablet or TV: **Settings → Who's talking**, their name, and six sentences to read out, the last two with some feeling. It takes about a minute, somewhere quiet. Teaching her on the display she'll hear you on works best.
 
 Then, when you ask her something on a wall display, she knows it's you:
 
@@ -346,11 +346,17 @@ Then, when you ask her something on a wall display, she knows it's you:
 - **"Remind me" means you**: the reminder has your name on it, and "what are my reminders?" says whose is whose.
 - **She's the same Lena with everyone.** Knowing who you are changes what she knows, not who she is. Only with someone she remembers is a child is she a little gentler.
 
+**She gets to know you better.** Whenever it's very clearly you, what she hears adds to what she knows of your voice, so she learns how you sound from across the kitchen. During a conversation she also gets surer with each thing you say.
+
+**When she's nearly sure, she asks.** "I think you're Alex, am I right?" Until you say so, no reminder or memory is put in your name.
+
 **When she isn't sure, she doesn't guess.** A few words ("lights off") are often too short to tell, and so are two people talking at once. Then she talks to the household, as before; if it matters whose reminder it is, she asks. During a conversation a short answer still counts as whoever was just talking. Someone else can join in: she carries on the same conversation, knowing who said what's next.
 
 **Ask her whether she knows your voice.** She says how it stands: that it's switched off, that nobody has taught her theirs yet, whose voices she knows, or that she didn't recognize yours this time. Until she goes by voices, she takes whoever talks to a display to be the person its app is signed in as.
 
-**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. With **Hearing you: On this phone**, it needs Android 13 or later and doesn't work on a TV, because the device's own speech recognition keeps the sound to itself there. **Settings → Who's talking** on a display says how it went the last time someone talked to her there.
+**Which displays.** She goes by the voice on TVs and on tablets where Lena is the home app ([dashboard mode](../app/How-It-Works.md)). Any other phone or tablet counts as someone's own, and there it's whoever is signed in; Home Assistant Voice devices can't do it. With **Hearing you: On this phone**, it needs Android 13 or later and doesn't work on a TV, because the device's own speech recognition keeps the sound to itself there. **Settings → Who's talking** on a display says how it went the last time someone talked to her there: whose voice it was most like, how close that was, and whether it reached the microphone very quietly.
+
+**How often she's right.** On recordings from real rooms, a four-second question was recognized 87% of the time from across a quiet room, 72% with a TV on, and 95% close by; she gets better as she hears you more. Two words are often too little ([the figures](../development/Voices.md#how-well-it-works)).
 
 **A voice proves nothing.** A recording, or a brother or sister, can sound like you. So nothing is allowed because of a voice: the display can do exactly what its Home Assistant user can, for anyone, and she asks before opening the house as she always does. Don't ask her for secrets on a shared display.
 
@@ -763,16 +769,16 @@ Someone cut in on her answer in that conversation, having heard this much of it 
 ## /api/lena/display/voice
 
 ```
-POST /api/lena/display/voice   {"id": "<the app's own id>", "model": "...", "print": [256 numbers], "seconds": 2.4, "spoken": true}
+POST /api/lena/display/voice   {"id": "<the app's own id>", "model": "...", "print": [192 numbers], "seconds": 2.4, "spoken": true}
 ```
 
-Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. Without a `print`, nobody was heard (a typed question), or, with `spoken`, a voice the display couldn't make a voiceprint of. Returns `{"person": "Alex"}`, or null when she isn't sure.
+Sent by a display just before a question, while **Recognize people by their voice** is on: the voiceprint of whoever spoke, and how much speech it's from. Without a `print`, nobody was heard (a typed question), or, with `spoken`, a voice the display couldn't make a voiceprint of. Returns `{"person": "Alex"}`, or null when she isn't sure, and how close it was: `maybe` (who it probably was), `closest` (whom it was most like), `alike` and `needed` in percent, and `again` (who has to teach her again after an update).
 
 ## /api/lena/voices
 
 ```
-GET /api/lena/voices                      {"on": true, "me": "Alex", "people": [{"name": "Alex", "learned": "2026-12-22T..."}, ...]}
-POST /api/lena/voices                     {"person": "Alex", "model": "...", "prints": [[256 numbers], ...]}
+GET /api/lena/voices                      {"on": true, "me": "Alex", "people": [{"name": "Alex", "learned": "2026-12-22T...", "model": "..."}, ...]}
+POST /api/lena/voices                     {"person": "Alex", "model": "...", "prints": [[192 numbers], ...]}
 DELETE /api/lena/voices?person=Alex
 ```
 
