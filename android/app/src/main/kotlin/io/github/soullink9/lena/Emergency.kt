@@ -6,7 +6,6 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -262,8 +261,7 @@ class EmergencyActivity : ComponentActivity() {
     private suspend fun alarm() {
         val ringtone = runCatching {
             RingtoneManager.getRingtone(this, Ringing.sound(this))?.apply {
-                audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                audioAttributes = soundAttributes
                 play()
             }
         }.onFailure { Logs.w("Emergency", "Couldn't play the alarm sound", it) }.getOrNull() ?: return

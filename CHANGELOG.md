@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+On Samsung tablets, her volume does something again
+
+- **Her volume follows the tablet's volume.** Samsung devices have a separate volume for assistants, the one for Bixby, and that's where her voice was played. Everything that changes how loud she is changed the media volume instead, so you heard no difference: "speak louder", the quieter hours early and late, **Tune her to this room**, and an emergency at full volume. Her voice and her other sounds now play at the media volume, the one the volume buttons change. Android 17 has a separate assistant volume on every device, so this would have happened there too.
+- **After the update on a Samsung device,** she may be louder or quieter than before, so set the volume once. If you had tuned her to the room with her voice on the tablet itself, do it again: every volume it tried sounded the same. It hasn't been tried on a real tablet yet.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.25)
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
+
 ## 2026.12.25
 
 Lena is much better at knowing you by your voice. She can also talk with several of you at once, hear how you say something, notice what isn't normal at home, start a conversation and play games. **Update the integration and the app, then teach her your voice again.**

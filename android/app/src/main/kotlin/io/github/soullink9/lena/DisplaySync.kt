@@ -414,8 +414,7 @@ object Sounds {
     fun play(c: Context, url: String) {
         runCatching {
             android.media.MediaPlayer().apply {
-                setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                setAudioAttributes(speechAttributes)
                 setDataSource(url)
                 setOnPreparedListener { it.start() }
                 setOnCompletionListener { it.release() }

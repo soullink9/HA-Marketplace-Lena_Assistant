@@ -51,7 +51,7 @@ object RoomNoise {
  * box that matters most: its volume is the volume of everything on the TV, so she keeps it higher there.
  * On a speaker of Home Assistant she speaks at the volume it has, or at her own once she's tuned to it ([KnownRoom.volumeNow]).
  *
- * Her voice plays as the assistant (USAGE_ASSISTANT), which Android puts on the media volume.
+ * Her voice plays on the media volume ([speechAttributes]), so that's the one this changes.
  */
 object Loudness {
     private const val STREAM = AudioManager.STREAM_MUSIC

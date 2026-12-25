@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.ToneGenerator
@@ -503,8 +502,7 @@ class CallActivity : ComponentActivity() {
             while (true) {
                 val ringtone = runCatching {
                     RingtoneManager.getRingtone(this, uri)?.apply {
-                        audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+                        audioAttributes = soundAttributes
                         volume = if (softly) SOFTLY else 1f
                         play()
                     }

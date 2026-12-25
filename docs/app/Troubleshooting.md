@@ -102,7 +102,7 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 - Check **Lena's voice** in Lena's settings isn't **Off**.
 - She only reads replies aloud when you spoke. Typed questions get text replies.
 - With **Home Assistant's voice** (the default), Home Assistant needs a text-to-speech engine (Piper, say); if it fails, Lena uses the phone's voice.
-- Replies play at media volume. She's quieter before 8 AM and after 10 PM, but never below 20% of the volume (40% on a TV). Turn the device up with its own buttons, or ask her to speak louder.
+- Replies play at the media volume, also on Samsung devices and on Android 17, which have another one for assistants. She's quieter before 8 AM and after 10 PM, but never below 20% of the volume (40% on a TV). Turn the device up with its own buttons, or ask her to speak louder.
 - With **Settings → Where she speaks** on a speaker, she speaks there instead of on the tablet; on **Nowhere**, she only shows it. Check the speaker is on and your Lena assistant's voice works in Home Assistant (Developer tools → Actions → `tts.speak`).
 - **She takes a while to begin on a speaker:** on one from Music Assistant with nothing playing or paused, she starts after her first sentence; on any other she has to write her whole answer first. The rest is the speaker itself: **Settings → Tune her to this room** ends with how long it took.
 - **She doesn't stop at once on a speaker:** Home Assistant has to pass it on, and some speakers finish what they already have. If there was music playing on a speaker from Music Assistant, her next answer waits until the one you cut off would have ended.

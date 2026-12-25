@@ -637,11 +637,19 @@ interface Mouth {
     fun release()
 }
 
-/** Her voice as an assistant's sound, which Android puts on the media volume. */
-val speechAttributes: AudioAttributes = AudioAttributes.Builder()
-    .setUsage(AudioAttributes.USAGE_ASSISTANT)
-    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-    .build()
+/**
+ * Her voice, on the media volume: the one [Loudness] sets and the device's volume buttons change. Not as an assistant's
+ * sound (USAGE_ASSISTANT), though that's what she is: Samsung plays that at Bixby's volume, and Android 17 has a volume
+ * of its own for it on every device, so nothing she did to the media volume could be heard.
+ */
+val speechAttributes: AudioAttributes = onMediaVolume(AudioAttributes.CONTENT_TYPE_SPEECH)
+
+/** Her other sounds, on the same volume as her voice: a chime, a call's ringtone, an emergency's alarm. */
+val soundAttributes: AudioAttributes = onMediaVolume(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+
+/** Other apps can record a device's media sound; hers stays private, as an assistant's is. */
+private fun onMediaVolume(content: Int) = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(content)
+    .setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_SYSTEM).build()
 
 /** Her voice as a phone call's sound: what goes through the car while its voice button has her listening ([CarLink]). */
 val callAttributes: AudioAttributes = AudioAttributes.Builder()

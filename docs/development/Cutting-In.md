@@ -82,7 +82,7 @@ What comes of it (`KnownRoom.kt`):
 
 - **What the filter learned** is what she goes on with.
 - **Another setting or an easier wake word** is used only where it finds the name clearly more often (8 more in 100), or where she would set off her own name the usual way. The easier wake word also needs her own voice to stay below half of its limit, so she can't stop herself. It counts only while she's speaking, and only as long as the wake word and **How sure she must be** stay the same.
-- **Her volume** changes only when someone taps **Use 40%**. The screen says how often she'd catch her name at each volume, and offers the loudest one at which it's 8 times in 10.
+- **Her volume** (the media volume, which her voice plays on: `speechAttributes` in `Voice.kt`) changes only when someone taps **Use 40%**. The screen says how often she'd catch her name at each volume, and offers the loudest one at which it's 8 times in 10.
 - **A volume of her own on a speaker elsewhere,** when someone taps **Use 30% and 18%**: the loudest that works by day, and 60% of that before 8 AM, after 10 PM and in a bedroom at night, as on the display itself. The speaker is set to it as she begins and set back when she's done, unless someone changed it meanwhile (`HaSpeakerMouth`); a Music Assistant announcement is given it instead. "Speak louder" changes this one from then on, not the speaker's. If the app is closed in the middle of an answer, the speaker stays at her volume.
 
 In 11 of 14 simulated rooms the usual way of listening was as good as any; in the other three another one found about 10 more names in 100. What differed a lot from room to room was the volume from which she no longer hears her name. So that's mainly what the screen is for.
