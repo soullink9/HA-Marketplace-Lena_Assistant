@@ -202,7 +202,9 @@ class PhoneEar(private val context: Context) : Ear {
 
     /**
      * Listens once. If the service was still busy (error 10, or "busy"), waits and tries again, up to
-     * twice. If the recognizer broke or never got ready, starts over with a new one once.
+     * twice. If the recognizer broke or never got ready, starts over with a new one once. Each try gets Lena's
+     * microphone again, so she still hears whose voice it is ([VoiceId]). A recognizer that can't take it is an
+     * error here, and Home Assistant hears you instead; only one that hears through a TV's remote opens its own.
      */
     override suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
         var reconnected = false
@@ -213,19 +215,18 @@ class PhoneEar(private val context: Context) : Ear {
                 // The recognizer listens through Lena's microphone: the wake word's, still open after her
                 // name, or else one opened for this question ([MicFeed]); the phone's recognizer doesn't
                 // open its own (a Galaxy Z Fold6's got only silence that way). On a TV it does, since that's
-                // what hears through the remote. If the recognizer can't take the sound, it opens its own, and
-                // before Android 13 it always does: only Android 13 and later can give it Lena's microphone.
+                // what hears through the remote, and before Android 13 it always does: only Android 13 and
+                // later can give it Lena's microphone.
                 val relay = when {
                     relayFailed || !Compat.recognizerTakesAudio -> null.also { MicRelay.drop() }
                     else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(context, onLevel) else null
                 }
-                if (relay == null) VoiceId.notHeard("its own speech recognition kept the sound to itself, so she couldn't tell " +
-                    "whose voice it was. Choose Home Assistant in Settings → Hearing you")
+                if (relay == null) VoiceId.notHeard("its own speech recognition kept the sound to itself, so she couldn't tell whose voice it was")
                 return once(onPartial, onLevel, relay = relay)
             } catch (e: EarError) {
                 when {
-                    // The recognizer couldn't use Lena's microphone: let it open its own.
-                    lastRelayed && !relayFailed -> {
+                    // It couldn't use Lena's microphone, but has one of its own that may hear: a TV's remote.
+                    lastRelayed && !relayFailed && !givesSound(context) -> {
                         Logs.i("Voice", "The recognizer couldn't take Lena's microphone (${e.describe()}); it opens its own")
                         relayFailed = true
                         delay(SETTLE_MS)

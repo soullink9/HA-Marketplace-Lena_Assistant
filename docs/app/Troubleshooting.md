@@ -77,7 +77,7 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 - The warning says what went wrong, for example that the microphone is in use by another app.
 - **"Couldn't hear you (error 10)"** (or "still busy with the last time") means Android's speech service hadn't finished with the previous turn. Lena now waits for the service and tries again by herself, so this should be rare; if it still shows, check that no other app is listening (a voice assistant's wake word, for example).
 - If the mic doesn't open again after Lena replies, check **Keep listening** in Lena's settings.
-- **After the wake word**, she listens through the same microphone that heard her name, so you can go straight on ("Hey Lena, turn off the lights"). If your phone's speech recognizer can't take the sound that way, the log says "couldn't take the wake word's microphone" and it opens its own instead, which takes a second: wait for the bubble before speaking.
+- **After the wake word**, she listens through the same microphone that heard her name, so you can go straight on ("Hey Lena, turn off the lights"). If your device's own speech recognizer can't take the sound that way, Home Assistant's speech-to-text hears you instead, and you may have to say it once more. (On a TV the recognizer opens its own microphone, the remote's, which takes a second.)
 
 ## She stops in the middle of an answer, or won't be interrupted
 

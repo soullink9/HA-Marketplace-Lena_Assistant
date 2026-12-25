@@ -139,7 +139,7 @@ class VoicesActivity : ComponentActivity() {
             !DashboardActivity.isWallDisplay(this) -> "On $device she goes by who's signed in, not by the voice: it counts as " +
                 "someone's own. She goes by the voice on TVs and on tablets where Lena is the home app."
             !PhoneEar.givesSound(this) && Prefs.hearing(this) == Hearing.PHONE -> "On $device she can't go by the voice: its own speech " +
-                "recognition keeps the sound to itself. Choose Home Assistant in Settings → Hearing you."
+                "recognition keeps the sound to itself."
             else -> VoiceId.lastTime?.let { "The last time someone talked to her on $device, ${it.removeSuffix(".")}." }
                 ?: "Nobody has talked to her on $device since Lena started. Ask her something and look here again."
         }
