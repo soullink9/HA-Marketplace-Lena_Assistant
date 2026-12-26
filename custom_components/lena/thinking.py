@@ -20,8 +20,8 @@ most, not something somebody just changed, not the same thing twice, no light of
 dark. An answer that isn't one of the choices does nothing.
 
 It runs on the household's own model, with no tools, and gives way to people: never while someone's talking to her
-or while she's writing what she'll say first, stopped when someone starts (Briefings.hold), and skipped when nothing in
-the house has changed.
+or while she's writing what she'll say first, stopped when either starts (Briefings.hold and _write), and skipped when
+nothing in the house has changed.
 """
 
 import asyncio
@@ -177,7 +177,9 @@ class Thinking:
 
     @callback
     def hold(self) -> None:
-        """Someone started talking to her: her model is theirs. She thinks again a little later."""
+        """Someone started talking to her, or what she'll say first is being written: her model is for that. She
+        thinks again a little later.
+        """
         if self._task and not self._task.done():
             self._task.cancel()
             self._last = None
@@ -200,7 +202,7 @@ class Thinking:
             or not brain.awake_hours(now, wake, bed)
             or not self.core.writes()
             or self.core.briefings.talking(self.core, now)
-            # Both look at the same moment, five minutes after a start too: what somebody will hear goes first.
+            # Both look at the same moment, five minutes after she loads too: what somebody will hear goes first.
             or self.core.briefings.writing
         ):
             return

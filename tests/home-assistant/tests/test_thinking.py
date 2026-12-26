@@ -15,6 +15,7 @@ import pytest
 from pytest_homeassistant.common import async_fire_time_changed, async_mock_service
 
 from custom_components.lena import thinking
+from custom_components.lena.briefing import Plan
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
@@ -366,3 +367,30 @@ async def test_waits_for_what_she_says_first(hass: HomeAssistant, freezer) -> No
     core.thinking._on_time(dt_util.now())
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(asked) == 1
+
+
+async def test_stops_for_what_she_says_first(hass: HomeAssistant, freezer) -> None:
+    """Ideas she's in the middle of stop when a line somebody will hear is written, and come again after it."""
+    core = await _house(hass, freezer)
+    core.writes = lambda: True  # type: ignore[method-assign]
+    asked: list[str] = []
+
+    async def write(prompt: str, **kwargs: Any) -> str | None:
+        asked.append(prompt)
+        await asyncio.Event().wait()
+        return None
+
+    async def line() -> str:
+        return "Good morning."
+
+    core.in_her_words = write  # type: ignore[method-assign]
+    core.thinking._on_time(dt_util.now())
+    thought = core.thinking._task
+    assert thought is not None and len(asked) == 1
+    plan = Plan("morning", "today", line, mark=lambda: None)
+    core.briefings._write(core, plan)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert thought.cancelled()
+    core.thinking._on_time(dt_util.now())
+    assert len(asked) == 2
+    core.thinking.hold()

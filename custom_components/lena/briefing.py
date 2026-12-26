@@ -225,8 +225,8 @@ class Briefings:
 
     @property
     def writing(self) -> bool:
-        """Whether a line is being written ahead right now."""
-        return self._preparing is not None and not self._preparing.done()
+        """Whether a line is being written right now: ahead, or for a display that's waiting for it."""
+        return bool(self._saying) or (self._preparing is not None and not self._preparing.done())
 
     def talking(self, core: LenaCore, now: datetime) -> bool:
         """Whether someone's talking to her: a turn of her agent within TALK_SECONDS, or a display that's
@@ -403,7 +403,8 @@ class Briefings:
         self._save()
 
     def _write(self, core: LenaCore, plan: Plan) -> Ready:
-        """Starts writing a plan's line in the background."""
+        """Starts writing a plan's line in the background. Her own ideas stop for it, as they do for someone talking."""
+        core.thinking.hold()
         task = self.hass.async_create_background_task(plan.write(), f"Lena writing: {plan.kind}")
         ready = Ready(plan.kind, plan.key, dt_util.now(), task, plan.room)
 
