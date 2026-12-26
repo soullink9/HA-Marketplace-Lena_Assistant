@@ -2,10 +2,10 @@
 lamp that shows how she feels.
 """
 
-import asyncio
 from datetime import timedelta
 from pathlib import Path
 import shutil
+import time
 from typing import Any
 
 from homeassistant.components import light
@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import async_fire_time_changed
 
-from .test_lena import _display, setup
+from .test_lena import _display, ordinary_day, setup
 
 BLUEPRINTS = Path(__file__).parents[3] / "blueprints" / "automation" / "lena"
 RED = (0, 100)
@@ -51,8 +51,11 @@ class Lamp(LightEntity):
 
 
 @pytest.fixture
-async def lamps(hass: HomeAssistant) -> dict[str, Lamp]:
-    """Lena, a lamp that's on and one that's off."""
+async def lamps(hass: HomeAssistant, freezer) -> dict[str, Lamp]:
+    """Lena, a lamp that's on and one that's off, at 12:10 PM: her feelings can change by themselves at seven minutes
+    past each hour, and no test here comes near the next one.
+    """
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=12, minutes=10))
     await setup(hass)
     assert await async_setup_component(hass, "light", {})
     made = {"on": Lamp("On", True), "off": Lamp("Off", False)}
@@ -142,12 +145,13 @@ async def test_every_feeling_has_a_color_of_its_own(hass: HomeAssistant, lamps: 
 
 async def settle(hass: HomeAssistant, seconds: int = 0) -> None:
     """Lets everything that can happen now happen, [seconds] later. An automation that's still waiting for something
-    keeps async_block_till_done from returning.
+    keeps async_block_till_done from returning. The short waits are in another thread, as the clock is stopped here: they
+    let work outside the event loop finish too, also on a busy computer.
     """
     if seconds:
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
     for _ in range(100):
-        await asyncio.sleep(0)
+        await hass.async_add_executor_job(time.sleep, 0.001)
 
 
 async def test_feelings_light_waits_while_she_thinks(hass: HomeAssistant, lamps: dict[str, Lamp], hass_client) -> None:
