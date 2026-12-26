@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Improvements for future 3D models.
+- **Ready for Home Assistant 2027.5.** The way Lena opened a conversation of her own would have stopped working there, and Home Assistant wrote a warning about it in its log. Nothing changes in what she does.
 
 ### What to update
 

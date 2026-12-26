@@ -540,7 +540,7 @@ class Chatting:
         """
         core, now = self.core, dt_util.now()
         with (
-            chat_session.async_get_chat_session(self.hass) as session,
+            chat_session.async_get_chat_session(self.hass, context=None) as session,
             conversation.async_get_chat_log(self.hass, session) as log,
         ):
             log.async_add_assistant_content_without_tools(
