@@ -38,7 +38,6 @@ from .const import (
     CONF_CALENDARS,
     CONF_CELEBRATE,
     CONF_CURIOUS,
-    CONF_LOCAL_WEATHER,
     CONF_SHOPS,
     DOMAIN,
     OPEN_LENA,
@@ -274,19 +273,8 @@ class AroundTheHouse:
 
     def _freezing(self) -> bool:
         """Whether it's freezing outside: your own weather station's temperature first, else the weather entity's."""
-        for entity_id in self.core.opt(CONF_LOCAL_WEATHER) or []:
-            state = self.hass.states.get(entity_id)
-            unit = state.attributes.get("unit_of_measurement") if state else None
-            if state is None or not unit or unit not in ("°C", "°F"):
-                continue
-            try:
-                return brain.freezing(float(state.state), unit)
-            except ValueError:
-                continue
-        state = self.hass.states.get(self.core.weather_entity) if self.core.weather_entity else None
-        if state is not None and isinstance(temp := state.attributes.get("temperature"), (int, float)):
-            return brain.freezing(float(temp), state.attributes.get("temperature_unit"))
-        return False
+        outside = self.core.outside_temperature()
+        return outside is not None and brain.freezing(*outside)
 
     # ---- Music ---------------------------------------------------------------------------------
 

@@ -301,7 +301,7 @@ class Thinking:
         if not things or (seen := "\n".join(changes)) == self._seen:
             return
         answer = await self.core.in_her_words(
-            self._prompt(house, now), seconds=THINK_SECONDS, limit=2000, task_name="Lena thinking"
+            self._prompt(house, now), seconds=THINK_SECONDS, limit=2000, task_name="Lena thinking", think=True
         )
         if answer is None:
             return  # no answer: she looks again next time

@@ -542,7 +542,7 @@ class Stories:
         """Her writing agent's answer; [at_once]: the model's own, without thinking first, where it can be asked."""
         if at_once and (text := await self.core.at_once(prompt, seconds)):
             return text
-        return await self.core.in_her_words(prompt, seconds, limit=20_000, task_name="Lena tells a story")
+        return await self.core.in_her_words(prompt, seconds, limit=20_000, task_name="Lena tells a story", think=True)
 
     # ---- Telling -----------------------------------------------------------------------------
 

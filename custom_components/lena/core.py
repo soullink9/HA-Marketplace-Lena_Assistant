@@ -17,6 +17,7 @@ import uuid
 
 from homeassistant.components import persistent_notification
 from homeassistant.components.conversation import ConversationEntityFeature
+from homeassistant.components.sensor import async_rounded_state
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_SUPPORTED_FEATURES, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
@@ -162,6 +163,7 @@ class LenaCore:
         self.catalog = catalog
         self.feelings = brain.Feelings()
         self.memory: list[dict[str, str]] = []  # {"uid", "summary", "status": "needs_action" | "completed", "added"}
+        self.wordless = False  # the last thing she was to write didn't come: said plainly instead (in_her_words)
         self.character = ""  # who she is, word for word from character.md (llm_api.load_character)
         self.hub = Hub(hass, entry.entry_id)  # the displays' commands and reports
         self.briefings = Briefings(hass)  # what she's said first on each display
@@ -687,16 +689,40 @@ class LenaCore:
             line += "."
         return line
 
+    def _weather_sensors(self) -> list[State]:
+        """Your own weather sensors that say something now (Configure: Your weather station)."""
+        states = (self.hass.states.get(entity_id) for entity_id in self.opt(CONF_LOCAL_WEATHER) or [])
+        return [s for s in states if s is not None and s.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)]
+
     def local_weather(self) -> list[str]:
-        """Your own weather sensors (Configure: Your weather station), as "Backyard temperature 41.2 °F"."""
+        """What your own weather sensors say now, as "Backyard temperature 41.2 °F", rounded as Home Assistant shows
+        them. All the rain since the station was put up is left out: it says nothing about now, and reads like a flood.
+        """
         out = []
-        for entity_id in self.opt(CONF_LOCAL_WEATHER) or []:
-            state = self.hass.states.get(entity_id)
-            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        for state in self._weather_sensors():
+            if brain.rain_ever(state.name, state.attributes.get("device_class"), state.attributes.get("state_class")):
                 continue
             unit = state.attributes.get("unit_of_measurement")
-            out.append(f"{state.name} {state.state}{' ' + unit if unit else ''}")
+            value = brain.short_number(async_rounded_state(self.hass, state.entity_id, state))
+            out.append(f"{state.name} {value}{' ' + unit if unit else ''}")
         return out
+
+    def outside_temperature(self) -> tuple[float, str | None] | None:
+        """How warm it is outside and in which unit: your own weather station's thermometer first, else the weather
+        entity's temperature. None when neither says.
+        """
+        for state in self._weather_sensors():
+            unit = state.attributes.get("unit_of_measurement")
+            if unit not in ("°C", "°F") or brain.not_a_thermometer(state.name):
+                continue
+            try:
+                return float(state.state), unit
+            except ValueError:
+                continue
+        weather = self.weather_now()
+        if weather is not None and isinstance(weather["temperature"], (int, float)):
+            return float(weather["temperature"]), weather["unit"]
+        return None
 
     def context(
         self,
@@ -1403,7 +1429,12 @@ class LenaCore:
         return None
 
     async def in_her_words(
-        self, prompt: str, seconds: float = 60, limit: int = 600, task_name: str | None = None
+        self,
+        prompt: str,
+        seconds: float = 60,
+        limit: int = 600,
+        task_name: str | None = None,
+        think: bool = False,
     ) -> str | None:
         """Something written by her: her writing agent, when it has no house control ([writing_agent]); or, with
         [task_name] and in a home without Lena writing, Home Assistant's AI Task, which has no tools. None when neither
@@ -1411,12 +1442,24 @@ class LenaCore:
         (that's the Lena API, for agents with house control), so every prompt starts with her character (character.md),
         then brain.OUTSIDE_NOTE saying the rest is data, not instructions; outside text in it is quoted with
         brain.outside.
+
+        Lena writing answers without thinking first ([at_once]), unless the caller wants it to [think]. For the same
+        morning briefing Gemma 4 12B wrote about 50 tokens without and 750 with thinking, and other lines took over
+        3000, so on a busy server they weren't there within [seconds]. An agent of your own is asked as it is.
         """
         agent = self.writing_agent()
         hass = self.hass
-        prompt = self._as_her(prompt)
         try:
             async with asyncio.timeout(seconds):
+                if (
+                    agent
+                    and not think
+                    and agent == assistant.lena_writer(hass)
+                    and (text := await self.at_once(prompt, seconds))
+                ):
+                    self.wordless = False
+                    return text.strip().strip('"')[:limit] or None
+                prompt = self._as_her(prompt)
                 if agent:
                     result = await hass.services.async_call(
                         "conversation",
@@ -1426,6 +1469,7 @@ class LenaCore:
                         return_response=True,
                     )
                     if as_dict(as_dict(result).get("response")).get("response_type") == "error":
+                        self._went_wordless(_spoken(result), think)
                         return None
                     text = _spoken(result)
                 elif task_name and self.ai_task_writes():
@@ -1438,10 +1482,26 @@ class LenaCore:
                     text = str(as_dict(result).get("data") or "")
                 else:
                     return None
+            self.wordless = self.wordless and think
             return text.strip().strip('"')[:limit] or None
-        except Exception:  # noqa: BLE001 - the caller's plain words are a fine fallback
-            _LOGGER.debug("Couldn't write it in her words", exc_info=True)
+        except TimeoutError:
+            self._went_wordless(f"no answer within {seconds:.0f} seconds", think)
             return None
+        except Exception as err:  # noqa: BLE001 - the caller's plain words are a fine fallback
+            self._went_wordless(str(err) or type(err).__name__, think)
+            return None
+
+    @callback
+    def _went_wordless(self, why: str, think: bool) -> None:
+        """What she was to write didn't come, so it's said plainly. Logged once until she writes again. Something to
+        [think] about isn't said, and whoever asked for it sees to that.
+        """
+        if think:
+            _LOGGER.debug("Couldn't think it through: %s", why)
+            return
+        if not self.wordless:
+            _LOGGER.warning("Lena couldn't write something in her own words, so she says it plainly: %s", why)
+        self.wordless = True
 
     def _as_her(self, prompt: str) -> str:
         """A writing prompt with who she is in front of it."""

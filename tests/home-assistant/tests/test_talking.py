@@ -5,13 +5,14 @@ and put right when someone talks over her.
 import json
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.components import conversation
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, SupportsResponse
 from homeassistant.helpers import entity_registry as er
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_mock_service
 
 from custom_components.lena import assistant
 from custom_components.lena.runtime import loaded_core
@@ -107,6 +108,35 @@ async def test_answers_without_thinking(hass: HomeAssistant) -> None:
     assert prompt.startswith(assistant.INSTRUCTIONS) and "## How you feel right now" in prompt
     assert "remember_fact" in {t["function"]["name"] for t in first["tools"]}
     assert [m["role"] for m in second["messages"]] == ["system", "user", "assistant", "tool"]
+
+
+async def test_her_lines_without_thinking(hass: HomeAssistant, caplog: pytest.LogCaptureFixture) -> None:
+    """What she says or writes by herself is asked of Lena writing without thinking first. What's worth thinking about
+    goes to the agent as it is, and so does a line its server didn't answer; that it failed is logged once.
+    """
+    await setup_with_assist(hass)
+    core = loaded_core(hass)
+    assert core is not None
+    model = Model('"Morning, you."', OSError("gone"), OSError("gone"), "Back again.")
+    server(hass, model, her_agent(assistant.WRITER_UNIQUE_ID))
+    hass.states.async_set("conversation.lena_writing", "unknown")
+    asked = async_mock_service(
+        hass,
+        "conversation",
+        "process",
+        response={"response": {"response_type": "error", "speech": {"plain": {"speech": "Unable to get response"}}}},
+        supports_response=SupportsResponse.ONLY,
+    )
+    with patch.object(assistant, "lena_writer", return_value="conversation.lena_writing"):
+        assert await core.in_her_words("Greet them") == "Morning, you."
+        assert model.asked[0]["reasoning_effort"] == "none" and not asked and not core.wordless
+        for _ in range(2):
+            assert await core.in_her_words("Greet them") is None
+        assert len(asked) == 2 and core.wordless
+        assert caplog.text.count("in her own words, so she says it plainly: Unable to get response") == 1
+        assert await core.in_her_words("Greet them") == "Back again." and not core.wordless
+        assert await core.in_her_words("Have a think", think=True) is None
+        assert len(asked) == 3 and len(model.asked) == 4 and not core.wordless  # nothing of hers to say was lost
 
 
 async def test_writes_at_once(hass: HomeAssistant) -> None:

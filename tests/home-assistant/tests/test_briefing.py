@@ -12,7 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed, async_mock_service
 
-from custom_components.lena import briefing
+from custom_components.lena import brain, briefing
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
@@ -183,6 +183,7 @@ async def test_morning_briefing_facts(hass: HomeAssistant, hass_client, freezer)
         },
         supports_response=SupportsResponse.ONLY,
     )
+    at_six = (dt_util.start_of_local_day() + timedelta(hours=6)).isoformat()
     at_three = (dt_util.start_of_local_day() + timedelta(hours=15)).isoformat()
     async_mock_service(
         hass,
@@ -192,6 +193,7 @@ async def test_morning_briefing_facts(hass: HomeAssistant, hass_client, freezer)
             "calendar.family": {
                 "events": [
                     {"start": at_three, "summary": "Dentist"},
+                    {"start": at_six, "summary": "Night shift"},
                     {"start": dt_util.now().date().isoformat(), "summary": "Bin day"},
                     "junk",
                 ]
@@ -205,12 +207,84 @@ async def test_morning_briefing_facts(hass: HomeAssistant, hass_client, freezer)
     assert "They just came into the Hall." in text
     assert "Forecast service says: partlycloudy, 41°F." in text
     assert "Today's forecast: high 50, low 38, 20% chance of rain, partlycloudy." in text
-    assert "On the calendar today: «all day: Bin day»; «3:00 PM Dentist»." in text
+    assert "On the calendar today: «all day: Bin day»; «since 6:00 AM Night shift»; «3:00 PM Dentist»." in text
     assert "«Recycling: Tonight bins»." in text
     assert "Needs attention: «The garage is open.»." in text
     written = _written(core, "Morning! Dentist at three.")
     assert await briefing.morning_briefing(core, device) == "Morning! Dentist at three."
     assert "Greet them and give a short spoken briefing" in written[0]
+    assert "trash or recycling only if it's due" in written[0]
+    # Said plainly when her model doesn't answer.
+    _written(core, None)
+    assert await briefing.morning_briefing(core, device) == (
+        "Good morning. It's 41 degrees outside. The forecast for today is partly cloudy, with a high of 50 and a low "
+        "of 38. On the calendar today: Bin day, Night shift since 6:00 AM and Dentist at 3:00 PM. Recycling is tonight. Something needs "
+        "attention: The garage is open."
+    )
+
+
+async def test_plain_briefing_weather_station(hass: HomeAssistant, hass_client, freezer) -> None:
+    """A weather station's sensors, as an Ecowitt WS90 gives them: said plainly it's the temperature alone, and her
+    model gets them rounded, without all the rain there ever was. A full calendar is counted, not cut off.
+    """
+    station = {
+        "apparent_temperature": ("Apparent temperature", "30.44", "°F", None, "measurement"),
+        "dew_point": ("Dew point", "20.3", "°F", None, "measurement"),
+        "precipitation": ("Precipitation", "20.8976377952756", "in", "precipitation", "total_increasing"),
+        "pressure": ("Atmospheric pressure", "30.0615230004283", "inHg", "atmospheric_pressure", "measurement"),
+        "temperature": ("Temperature", "33.44", "°F", "temperature", "measurement"),
+    }
+    core, device, _ = await _lena(hass, hass_client, local_weather=[f"sensor.ws90_{key}" for key in station])
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=7))
+    for key, (name, value, unit, kind, counts) in station.items():
+        about = {"unit_of_measurement": unit, "state_class": counts} | ({"device_class": kind} if kind else {})
+        hass.states.async_set(f"sensor.ws90_{key}", value, {"friendly_name": f"Ecowitt WS90 {name}", **about})
+    hass.states.async_set("calendar.family", "off")
+    events = [{"start": dt_util.now().date().isoformat(), "summary": f"Errand {n}"} for n in range(1, 6)]
+    async_mock_service(
+        hass,
+        "calendar",
+        "get_events",
+        response={"calendar.family": {"events": events}},
+        supports_response=SupportsResponse.ONLY,
+    )
+    asked = _written(core, None)
+    assert await briefing.morning_briefing(core, device) == (
+        "Good morning. It's 33 degrees outside. On the calendar today: Errand 1, Errand 2, Errand 3 and 2 more."
+    )
+    assert "Ecowitt WS90 Atmospheric pressure 30.06 inHg" in asked[0]
+    assert "Ecowitt WS90 Temperature 33.44 °F" in asked[0] and "20.89" not in asked[0]
+    # What there's nothing about isn't mentioned, so her model doesn't make it up.
+    assert "recycling" not in asked[0] and "special" not in asked[0]
+
+
+def test_forecast_said_plainly() -> None:
+    """Whatever a weather service leaves out, what's said is still a sentence."""
+    assert brain.forecast_words({}) == ""
+    assert brain.forecast_words({"condition": "sunny"}) == "The forecast for today is sunny."
+    assert brain.forecast_words({"temperature": 42.4}) == "Today has a high of 42."
+    snow = {"condition": "snowy", "templow": 20, "precipitation_probability": 70}
+    assert brain.forecast_words(snow) == (
+        "The forecast for today is snow, with a low of 20. There's a 70% chance of snow."
+    )
+
+
+async def test_plain_line_is_written_again(hass: HomeAssistant, hass_client, freezer) -> None:
+    """A line written ahead while her model didn't answer is there to be said, and written again on the next look."""
+    core, device, _ = await _lena(hass, hass_client)
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=7))
+    core.writing_agent = lambda: "conversation.lena_writing"  # type: ignore[method-assign]
+    core.briefings._said[device.id] = {"asked": dt_util.now().isoformat()}
+    _written(core, None)
+    core.wordless = True
+    await core.briefings._prepare(core)
+    plain = core.briefings._ready[device.id]
+    assert plain.plain and plain.task.result().startswith("Good morning.")
+    asked = _written(core, "Morning, you.")
+    core.wordless = False
+    await core.briefings._prepare(core)
+    await core.briefings._prepare(core)  # hers now: left as it is
+    assert core.briefings._ready[device.id].task.result() == "Morning, you." and len(asked) == 1
 
 
 async def test_briefing_without_calendars_or_forecast(hass: HomeAssistant, hass_client) -> None:

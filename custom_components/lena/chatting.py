@@ -513,9 +513,7 @@ class Chatting:
         if subject is None:
             return None
         prompt = self._prompt(device, subject, now)
-        # Without thinking first when she can: left to think, Gemma 4 12B took over 3000 tokens for two sentences, by
-        # which time they may have left, and it didn't need to for what's asked here.
-        text = await self.core.at_once(prompt, WRITE_SECONDS) or await self.core.in_her_words(
+        text = await self.core.in_her_words(
             prompt, seconds=WRITE_SECONDS, limit=LINE_MAX, task_name="Lena's conversation"
         )
         text = " ".join((text or "").split()).strip('"')[:LINE_MAX]

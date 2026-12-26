@@ -72,7 +72,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 from homeassistant.const import STATE_HOME
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
@@ -137,6 +137,7 @@ class Ready:
     at: datetime
     task: asyncio.Task[str]
     room: str | None = None
+    plain: bool = False  # her model didn't answer: good enough to say, but written again when there's time
 
     def usable(self, plan: Plan, now: datetime) -> bool:
         """Whether this is still the line for [plan]: about the same thing, not failed, not stale."""
@@ -275,7 +276,7 @@ class Briefings:
             return "", False
         ready = self._ready.get(device.id)
         if ready is None or not ready.usable(plan, now):
-            ready = self._write(plan)
+            ready = self._write(core, plan)
             self._ready[device.id] = ready
         self._saying.add(ready.task)  # hold() leaves it be: this display is waiting for it
         try:
@@ -396,10 +397,20 @@ class Briefings:
         self._told[kind] = {"key": key, "home": sorted({*before, *people_home(self.hass)})}
         self._save()
 
-    def _write(self, plan: Plan) -> Ready:
+    def _write(self, core: LenaCore, plan: Plan) -> Ready:
         """Starts writing a plan's line in the background."""
         task = self.hass.async_create_background_task(plan.write(), f"Lena writing: {plan.kind}")
-        return Ready(plan.kind, plan.key, dt_util.now(), task, plan.room)
+        ready = Ready(plan.kind, plan.key, dt_util.now(), task, plan.room)
+
+        @callback
+        def written(done: asyncio.Task[str]) -> None:
+            ready.plain = core.wordless
+
+        if task.done():  # it never had to wait
+            written(task)
+        else:
+            task.add_done_callback(written)
+        return ready
 
     def _plan(
         self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime, busy: bool, ahead: bool = False
@@ -589,17 +600,17 @@ class Briefings:
                 if plan is None:
                     self._ready.pop(device.id, None)
                     continue
-                if ready and ready.usable(plan, dt_util.now()):
+                if ready and ready.usable(plan, dt_util.now()) and not ready.plain:
                     continue
                 # Another display that would say the same thing already has it: one line for both.
                 shared = next(
-                    (r for r in self._ready.values() if r.usable(plan, dt_util.now())),
+                    (r for r in self._ready.values() if r.usable(plan, dt_util.now()) and not r.plain),
                     None,
                 )
                 if shared is not None:
                     self._ready[device.id] = shared
                     continue
-                ready = self._write(plan)
+                ready = self._write(core, plan)
                 self._ready[device.id] = ready
                 await asyncio.wait([ready.task])
             if not self._again:
@@ -930,19 +941,17 @@ async def facts(core: LenaCore, device: dr.BaseDeviceEntry) -> list[str]:
             out.append("Today's forecast: " + ", ".join(b for b in bits if b) + ".")
     events = await todays_events(hass)
     out.append(
-        ("On the calendar today: " + "; ".join(brain.outside(e) for e in events) + ".")
+        (
+            "On the calendar today: "
+            + "; ".join(brain.outside(f"{at.removeprefix('at ') or 'all day:'} {what}") for at, what in events)
+            + "."
+        )
         if events
         else "Nothing on the calendar today."
     )
-    for state in hass.states.async_all():
-        name = state.name.lower()
-        if (
-            state.domain in ("sensor", "binary_sensor", "calendar")
-            and any(w in name + " " for w in TRASH_WORDS)
-            and state.state not in ("unavailable", "unknown")
-        ):
-            unit = f" {state.attributes['unit_of_measurement']}" if state.attributes.get("unit_of_measurement") else ""
-            out.append(brain.outside(f"{state.name}: {state.state}{unit}") + ".")
+    for state in trash_sensors(hass):
+        unit = f" {state.attributes['unit_of_measurement']}" if state.attributes.get("unit_of_measurement") else ""
+        out.append(brain.outside(f"{state.name}: {state.state}{unit}") + ".")
     if special := core.around.special_days():
         out.append(f"Today is special: {', '.join(brain.outside(s) for s in special)}.")
     if season := core.around.season_today(now.date()):
@@ -952,8 +961,19 @@ async def facts(core: LenaCore, device: dr.BaseDeviceEntry) -> list[str]:
     return out
 
 
-async def todays_events(hass: HomeAssistant) -> list[str]:
-    """Every calendar's events for the rest of today, "3:00 PM Dentist", all-day ones first."""
+def trash_sensors(hass: HomeAssistant) -> list[State]:
+    """The sensors and calendars named for trash or recycling."""
+    return [
+        state
+        for state in hass.states.async_all(("sensor", "binary_sensor", "calendar"))
+        if any(w in state.name.lower() + " " for w in TRASH_WORDS) and state.state not in ("unavailable", "unknown")
+    ]
+
+
+async def todays_events(hass: HomeAssistant) -> list[tuple[str, str]]:
+    """Every calendar's events for the rest of today, ("at 3:00 PM", "Dentist"), all-day ones first with no time. One
+    that's going on already is "since 7:00 AM", or her model says that they missed it.
+    """
     calendars = [s.entity_id for s in hass.states.async_all("calendar")]
     if not calendars:
         return []
@@ -975,7 +995,7 @@ async def todays_events(hass: HomeAssistant) -> list[str]:
     except Exception:  # noqa: BLE001 - the briefing goes on without the calendar
         _LOGGER.debug("Couldn't read today's calendar", exc_info=True)
         return []
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, str, str]] = []
     for result in as_dict(reply).values():
         for event in map(as_dict, as_list(as_dict(result).get("events"))):
             start, summary = as_str(event.get("start")), as_str(event.get("summary"))
@@ -983,12 +1003,14 @@ async def todays_events(hass: HomeAssistant) -> list[str]:
                 continue
             if "T" in start:
                 when = dt_util.parse_datetime(start)
-                found.append(
-                    (start, f"{dt_util.as_local(when).strftime('%I:%M %p').lstrip('0')} {summary}" if when else summary)
-                )
+                at = ""
+                if when:
+                    clock = dt_util.as_local(when).strftime("%I:%M %p").lstrip("0")
+                    at = f"since {clock}" if when < now else f"at {clock}"
+                found.append((start, at, summary))
             else:
-                found.append(("", f"all day: {summary}"))
-    return [text for _, text in sorted(found)][:10]
+                found.append(("", "", summary))
+    return [(at, summary) for _, at, summary in sorted(found)][:10]
 
 
 async def morning_briefing(core: LenaCore, device: dr.BaseDeviceEntry) -> str:
@@ -996,20 +1018,46 @@ async def morning_briefing(core: LenaCore, device: dr.BaseDeviceEntry) -> str:
     one, else Home Assistant's AI Task, else plainly from the facts.
     """
     lines = await facts(core, device)
+    # Only what there is gets a word here: told about recycling in a home with no sensor for it, Gemma 4 12B said it was
+    # recycling night.
+    trash = ", and trash or recycling only if it's due today or tonight" if trash_sensors(core.hass) else ""
+    greet = " Today is special: greet them for it first." if core.around.special_days() else ""
     prompt = (
         "It's morning and someone just walked into the room where your wall display is. Greet them and give a short "
         "spoken briefing: two to four natural sentences, no lists, no emoji, nothing made up. Mention the weather (use "
-        "the house's own weather station for what it's like now), anything on the calendar today, and trash or recycling "
-        "only if it's due today or tonight. If today is special (a birthday, a holiday), greet them for it first. Leave out anything unremarkable. Reply with only what you'd say.\n\n"
-        + "\n".join(lines)
+        f"the house's own weather station for what it's like now) and anything on the calendar today{trash}.{greet} "
+        "Leave out anything unremarkable. Reply with only what you'd say.\n\n" + "\n".join(lines)
     )
-    if text := await core.in_her_words(prompt, task_name="Lena's morning briefing"):
-        return text
-    # Said plainly, the quote marks around outside text aren't wanted.
-    plain = (
-        " ".join(line for line in lines[1:] if not line.startswith("They just came")).replace("«", "").replace("»", "")
-    )
-    return "Good morning. " + plain[:600]
+    return await core.in_her_words(prompt, task_name="Lena's morning briefing") or await plain_briefing(core)
+
+
+PLAIN_EVENTS = 3  # the calendar's first few; the rest are counted
+DUE = {"today": "today", "tonight": "tonight", "on": "today"}  # a trash sensor's state -> when; "on" is a calendar's
+
+
+async def plain_briefing(core: LenaCore) -> str:
+    """The morning briefing without her model: the few things anyone would say, in whole sentences. The facts are
+    written for a model to pick from, so they aren't read out.
+    """
+    said = ["Good morning."]
+    if special := core.around.special_days():
+        said.append(f"Today is {brain.joined(special)}.")
+    if outside := core.outside_temperature():
+        said.append(f"It's {round(outside[0])} degrees outside.")
+    if forecast := brain.forecast_words(await todays_forecast(core)):
+        said.append(forecast)
+    if events := await todays_events(core.hass):
+        first = [f"{what} {at}".strip() for at, what in events[:PLAIN_EVENTS]]
+        if len(events) > PLAIN_EVENTS:
+            first.append(f"{len(events) - PLAIN_EVENTS} more")
+        said.append(f"On the calendar today: {brain.joined(first)}.")
+    today = dt_util.now().date().isoformat()
+    for state in trash_sensors(core.hass):
+        if when := "today" if state.state[:10] == today else DUE.get(state.state.lower()):
+            said.append(f"{state.name} is {when}.")
+    if core.feelings.moment == "Worried" and core.feelings.moment_reason:
+        said.append(f"Something needs attention: {core.feelings.moment_reason}")
+    return " ".join(said)
 
 
 class LenaBriefingView(HomeAssistantView):

@@ -76,7 +76,9 @@ class Writer:
         self.go = asyncio.Event()
         self.go.set()
 
-    async def answer(self, prompt: str, seconds: float = 60, limit: int = 600, task_name: str | None = None) -> Any:
+    async def answer(
+        self, prompt: str, seconds: float = 60, limit: int = 600, task_name: str | None = None, think: bool = False
+    ) -> Any:
         """One answer."""
         self.asked.append(prompt)
         await self.go.wait()

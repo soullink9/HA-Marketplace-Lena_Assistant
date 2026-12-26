@@ -51,7 +51,7 @@ Home Assistant's log says "Lena didn't tidy her memory: Her model didn't answer:
 
 - The phone must be chosen under Configure → Worries and alerts → **Phones to tell**; it's in the list once the Home Assistant companion app is signed in on it. Test it from Developer tools → Actions with `notify.mobile_app_…`.
 - The sensor has to stay on for two minutes before she worries, so a quick blip doesn't wake anyone. Smoke, gas, carbon monoxide and water don't wait ([Emergencies](Integration.md#emergencies)).
-- Alerts that arrive with the plain reason instead of her words: check that **Lena writing** answers in Developer tools → Actions → `conversation.process`.
+- Alerts, or what she says when you walk in, in plain words instead of hers: Home Assistant's log says why, once until it works again ("Lena couldn't write something in her own words, so she says it plainly"). Check that **Lena writing** answers in Developer tools → Actions → `conversation.process`.
 
 ## A phone or display stays quiet in an emergency
 

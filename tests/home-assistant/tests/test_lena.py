@@ -1209,9 +1209,8 @@ async def test_speaking_first(hass: HomeAssistant, hass_client, freezer) -> None
     day = ordinary_day(hass)
     freezer.move_to(day + timedelta(hours=7, minutes=15))
     first = await briefing()
-    assert (
-        first.startswith("Good morning.") and "Backyard temperature 41.2 °F" in first and "Trash pickup: Today" in first
-    )
+    # Nothing writes for her here, so it's said plainly: whole sentences, not the facts her model gets.
+    assert first == "Good morning. It's 41 degrees outside. Trash pickup is today."
     assert await briefing() == ""  # once a morning, and not twice in half an hour
     freezer.move_to(day + timedelta(hours=9))
     assert await briefing() == ""  # the morning's briefing was given

@@ -1176,6 +1176,70 @@ def adjustment(domain: str, old: dict[str, Any], new: dict[str, Any]) -> list[st
     return []
 
 
+# A weather station works these out from its thermometer and the rest; what it is outside is the thermometer's own.
+WORKED_OUT = ("apparent", "chill", "dew", "feels", "frost point", "heat index", "humidex", "wet bulb")
+RAIN_LATELY = ("daily", "day", "event", "hour", "today", "24h")  # how a sensor for a stretch of rain is named
+
+
+def not_a_thermometer(name: str) -> bool:
+    """Whether a weather station's sensor in degrees gives something other than the temperature, like the dew point."""
+    return any(word in name.lower() for word in WORKED_OUT)
+
+
+def rain_ever(name: str, device_class: str | None, state_class: str | None) -> bool:
+    """Whether a sensor counts all the rain since the station was put up, which says nothing about now."""
+    counts = device_class == "precipitation" and state_class in ("total", "total_increasing")
+    return counts and not any(word in name.lower() for word in RAIN_LATELY)
+
+
+def short_number(value: str) -> str:
+    """A sensor's state with at most two decimals, for one that Home Assistant has no rounding for; text stays."""
+    _, dot, decimals = value.partition(".")
+    if not dot or len(decimals) <= 2:
+        return value
+    try:
+        return f"{float(value):.2f}"
+    except ValueError:
+        return value
+
+
+# A forecast in words, to say after "The forecast for today is".
+SKY = {
+    "clear-night": "clear",
+    "exceptional": "exceptional weather",
+    "fog": "fog",
+    "lightning": "thunderstorms",
+    "lightning-rainy": "thunderstorms",
+    "partlycloudy": "partly cloudy",
+    "pouring": "heavy rain",
+    "rainy": "rain",
+    "snowy": "snow",
+    "snowy-rainy": "snow and rain",
+    "windy-variant": "windy",
+}
+RAIN_WORTH_SAYING = 30  # percent
+
+
+def forecast_words(day: dict[str, Any]) -> str:
+    """Today's forecast said plainly: "The forecast for today is cloudy, with a high of 42 and a low of 32."."""
+    condition = str(day.get("condition") or "")
+    sky = SKY.get(condition, condition)
+    high, low = day.get("temperature"), day.get("templow")
+    between = [
+        f"a {name} of {round(value)}"
+        for name, value in (("high", high), ("low", low))
+        if isinstance(value, (int, float))
+    ]
+    if sky:
+        line = f"The forecast for today is {sky}" + (f", with {joined(between)}." if between else ".")
+    else:
+        line = f"Today has {joined(between)}." if between else ""
+    chance = day.get("precipitation_probability")
+    if isinstance(chance, (int, float)) and chance >= RAIN_WORTH_SAYING:
+        line += f" There's a {round(chance)}% chance of {'snow' if 'snow' in condition else 'rain'}."
+    return line.strip()
+
+
 def joined(items: list[str]) -> str:
     """ "a, b and c"."""
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]

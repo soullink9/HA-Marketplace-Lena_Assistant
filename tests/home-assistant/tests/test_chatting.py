@@ -87,11 +87,7 @@ async def den(hass: HomeAssistant, hass_client: Any, freezer: Any, model: Model 
         there.asked.append(prompt)
         return there.words.pop(0) if len(there.words) > 1 else there.words[0]
 
-    async def not_at_once(prompt: str, seconds: float) -> str | None:
-        return None
-
     core.in_her_words = write  # type: ignore[method-assign]
-    core.at_once = not_at_once  # type: ignore[method-assign]
     core.writing_agent = lambda: "conversation.lena_writing"  # type: ignore[method-assign]
     await there.sync()
     there.chat.next = dt_util.now()
@@ -282,17 +278,13 @@ async def test_better_left_alone(hass: HomeAssistant, hass_client, freezer) -> N
     assert there.openers() == ["Snow, then. Were you ever snowed in?"]
 
 
-async def test_without_thinking_first(hass: HomeAssistant, hass_client, freezer) -> None:
-    """Her llama.cpp server writes it straight away when it can; the agent that thinks is for when it can't."""
+async def test_one_line(hass: HomeAssistant, hass_client, freezer) -> None:
+    """What her model answers in several lines is said as one."""
     there = await den(hass, hass_client, freezer)
-
-    async def at_once(prompt: str, seconds: float) -> str | None:
-        return '"Fog again.\n\nDo you like it?"'
-
-    there.core.at_once = at_once  # type: ignore[method-assign]
+    there.words = ["Fog again.\n\nDo you like it?"]
     there.someone()
     await there.pass_minutes(5)
-    assert there.openers() == ["Fog again. Do you like it?"] and there.asked == []
+    assert there.openers() == ["Fog again. Do you like it?"]
 
 
 async def test_someone_talking_stops_it(hass: HomeAssistant, hass_client, freezer) -> None:
