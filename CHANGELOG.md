@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.25.4
+
+Lena's own ideas in plain words, and a lamp that shows how she feels
 
 - **A lamp that shows how she feels.** The new blueprint **Lena feelings light** gives any color lamp the color of her mood: golden when she's cheerful, red when she's grumpy, blue when she's wistful, and dim when she's sleepy. It only colors a lamp that's on. [How to add it, and every color](docs/personality/Moods.md#her-feelings-on-a-lamp).
 - **Read her own ideas in plain words.** In Home Assistant, open **To-do lists** → **Lena Ideas**: everything she'd have done, said or asked by herself, with when, why, and what would have held her back. Until now they were hidden in the attributes of the **Lena Thoughts** sensor, which only shows a graph of how many she had today. It keeps the latest 100 ideas, and those she already had are on it after the update. Nothing to set up, and thinking for herself is still a trial until you switch it on.
