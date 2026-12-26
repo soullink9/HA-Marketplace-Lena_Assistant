@@ -59,19 +59,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * A timer or alarm ringing: the alarm sound on a loop (at the alarm volume), a notification with Stop
+ * A timer or alarm ringing: the alarm sound over and over, with pauses (at the alarm volume), a notification with Stop
  * (and Snooze for an alarm) that opens [RingActivity] full screen, and that screen straight away when
  * Lena is on screen (the wall display). Saying "stop" on the ringing screen stops it too ([StopWord]). It
  * gives up by itself after [MAX_RING_MS].
@@ -226,6 +232,18 @@ class RingService : Service() {
     companion object {
         const val ACTION_STOP = "io.github.soullink9.lena.STOP_RINGING"
         const val ACTION_SNOOZE = "io.github.soullink9.lena.SNOOZE"
+        private val ALARM = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+
+        /** Seconds of the alarm sound it goes round in: a whole song would take a while to read before it rings. */
+        private const val MOST_S = 30
+
+        /** After this long, what has been read of it will do. */
+        private const val PATIENCE_MS = 1_500L
+
+        /** Seconds that reading it may take, before Android plays it instead. */
+        private const val READING_S = 5
+        private const val READING_RATE = 16_000
         private const val NOTIFICATION = 7002 // its own: a house alert (Alerts) used the same, and took its place
 
         /** The service while it rings, so [Ringing.stop] can end it. */
@@ -234,7 +252,15 @@ class RingService : Service() {
             private set
     }
 
-    private var player: MediaPlayer? = null
+    /** Rings the alarm sound and knows what comes out of the speaker when, so "stop" can be heard over it ([StopWord]). */
+    @Volatile
+    var player: VoicePlayer? = null
+        private set
+
+    /** Android's own player, for a sound that can't be read here. */
+    private var androids: MediaPlayer? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var ringing: Job? = null
     private val handler = Handler(Looper.getMainLooper())
     private val giveUp = Runnable { Ringing.stop(this) }
 
@@ -292,15 +318,42 @@ class RingService : Service() {
         return START_NOT_STICKY
     }
 
-    /** The alarm sound on a loop, at the alarm volume. */
+    /** The alarm sound over and over, with a pause after every two seconds of it ([RingSound]), at the alarm volume. */
     private fun play() {
-        if (player != null) return
-        player = runCatching {
+        if (ringing != null) return
+        ringing = scope.launch {
+            try {
+                val on = VoicePlayer(ALARM).also { player = it }
+                // A sleeping device goes back to sleep unless something plays, so silence does while the file is read.
+                launch { runCatching { on.play(VoiceSound(READING_RATE, ShortArray(READING_RATE * READING_S))) {} } }
+                val reading = scope.async(Dispatchers.IO) { VoiceSound.of(alarm(), MOST_S, PATIENCE_MS) }
+                val sound = withTimeoutOrNull(READING_S * 1_000L) { reading.await() } ?: throw IOException("Reading the alarm sound took too long")
+                on.stop()
+                val rings = RingSound(sound.rate, sound.samples)
+                while (true) if (!on.play(VoiceSound(sound.rate, rings.next() ?: throw IOException("The alarm sound is silent"))) {}) break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Whatever is wrong with it, it has to ring: a file only Android itself may open, or of a kind it can't take apart.
+                Logs.w("Timers", "Couldn't ring with pauses, so \u201Cstop\u201D is harder to hear", e)
+                player?.stop()
+                player = null
+                playWithoutPauses()
+            }
+        }
+    }
+
+    /** The file of the alarm sound. */
+    private fun alarm(): ByteArray {
+        val uri = checkNotNull(Ringing.sound(this)) { "This device has no sounds" }
+        return contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IOException("Couldn't open the alarm sound")
+    }
+
+    /** The alarm sound on a loop, played by Android. */
+    private fun playWithoutPauses() {
+        androids = runCatching {
             MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                )
+                setAudioAttributes(ALARM)
                 setDataSource(this@RingService, checkNotNull(Ringing.sound(this@RingService)) { "This device has no sounds" })
                 isLooping = true
                 prepare()
@@ -340,8 +393,12 @@ class RingService : Service() {
     fun finishRinging() {
         running = null
         handler.removeCallbacks(giveUp)
-        player?.runCatching { stop(); release() }
+        ringing?.cancel()
+        ringing = null
+        player?.stop()
         player = null
+        androids?.runCatching { stop(); release() }
+        androids = null
         if (Watch.isWatch(this)) runCatching { getSystemService(Vibrator::class.java).cancel() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -444,6 +501,7 @@ class RingActivity : ComponentActivity() {
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@launch
             stopWord = StopWord.listener(
                 this@RingActivity,
+                ringing = { RingService.running?.player },
                 onSilenced = { hearing.value = false },
                 onScore = { hearing.value = stopWord != null },
             ) { Ringing.stop(this@RingActivity) }.also { it.start() }

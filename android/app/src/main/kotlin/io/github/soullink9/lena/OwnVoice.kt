@@ -18,11 +18,12 @@ import kotlin.math.sqrt
  * the room, and no wake word finds her name under that. Android has echo cancelling of its own, but on many tablets it
  * only works in a phone call. So Lena does it herself: she knows exactly what she's playing ([Played], from
  * [VoicePlayer]), learns what this device and room make of it on the way to the microphone ([EchoFilter]), and
- * subtracts that.
+ * subtracts that. A ringing alarm is taken out the same way ([StopWord]); that's a [tune], with long notes and parts that
+ * repeat.
  *
  * Plain Kotlin, checked by tests/app/echo_check; docs/development/Cutting-In.md has the measurements.
  */
-class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
+class OwnVoice(private val filter: EchoFilter = EchoFilter(), private val tune: Boolean = false) {
     companion object {
         /** 16 kHz samples in one piece of microphone sound. */
         const val CHUNK = 1280
@@ -154,7 +155,7 @@ class OwnVoice(private val filter: EchoFilter = EchoFilter()) {
         val about = if (behind == 0) sounding - heard else apart ?: (sounding - heard - tried * Delay.STEP).also {
             tried = (tried + 1) % (behind / Delay.STEP + 1)
         }
-        val found = delay.find(now, about, sure = behind > 0 && apart == null) ?: return
+        val found = delay.find(now, about, sure = behind > 0 && apart == null, tune) ?: return
         val before = apart
         when {
             before == null -> apart = found
@@ -212,6 +213,8 @@ internal class Delay {
         private const val EITHER_WAY = 8_000 // half a second around where Android says it is
         private const val LOUD = 100.0 // she has to be playing something, on the 16-bit scale
         private const val CLEAR = 9.0 // how far the best match has to stand out from the rest
+        private const val NEAR = 2_400 // in a tune: 150 ms, more than Android is usually wrong by
+        private const val FADE = 800f // 50 ms, at each end of a stretch of a tune
         private const val PARTS = 32 // of what she's playing there, about 60 ms each
 
         /** From one place to look in to the next, when it could be anywhere: they overlap a little. */
@@ -235,9 +238,10 @@ internal class Delay {
 
     /**
      * The distance, close to [about]; null while it can't be told for sure. To be [sure] while [about] is only one guess
-     * of many, she has to be speaking most of the time there: a few words at the edge match any noise a little.
+     * of many, she has to be speaking most of the time there: a few words at the edge match any noise a little. A [tune]
+     * fits almost as well one round earlier or later, so there a match close to [about] wins from any further away.
      */
-    fun find(played: Played, about: Long, sure: Boolean = false): Long? {
+    fun find(played: Played, about: Long, sure: Boolean = false, tune: Boolean = false): Long? {
         val start = end - HEARD
         for (i in 0 until HEARD) mic[i] = ring[Math.floorMod(start + i, HEARD.toLong()).toInt()]
         played.copy(start + about - EITHER_WAY, her)
@@ -250,8 +254,8 @@ internal class Delay {
             } < PARTS / 2) return null
         // Both at once: the microphone as the real part and she as the imaginary one.
         for (i in 0 until SIZE) {
-            aRe[i] = if (i < HEARD) mic[i] else 0f
-            aIm[i] = if (i < her.size) her[i] else 0f
+            aRe[i] = if (i < HEARD) mic[i] * (if (tune) fade(i, HEARD) else 1f) else 0f
+            aIm[i] = if (i < her.size) her[i] * (if (tune) fade(i, her.size) else 1f) else 0f
         }
         fft.forward(aRe, aIm)
         val low = SIZE * 300 / 16_000
@@ -274,15 +278,18 @@ internal class Delay {
             im[j] = -im[k]
         }
         fft.back(re, im)
-        var best = 0
         var sum = 0.0
-        for (i in 0..2 * EITHER_WAY) {
-            sum += abs(re[i])
-            if (abs(re[i]) > abs(re[best])) best = i
+        for (i in 0..2 * EITHER_WAY) sum += abs(re[i])
+        val clear = CLEAR * sum / (2 * EITHER_WAY + 1)
+        for (reach in if (tune) listOf(NEAR, EITHER_WAY) else listOf(EITHER_WAY)) {
+            val best = (EITHER_WAY - reach..EITHER_WAY + reach).maxBy { abs(re[it]) }
+            if (abs(re[best]) >= clear) return about - EITHER_WAY + best
         }
-        if (abs(re[best]) < CLEAR * sum / (2 * EITHER_WAY + 1)) return null
-        return about - EITHER_WAY + best
+        return null
     }
+
+    /** A stretch cut out of a long note begins and ends with a click, and those would line up instead of the tune, so its ends fade. */
+    private fun fade(i: Int, size: Int) = min(1f, min(i, size - 1 - i) / FADE)
 }
 
 /** How her voice is taken out. What suits one device and room best isn't best in another ([RoomTuning]). */

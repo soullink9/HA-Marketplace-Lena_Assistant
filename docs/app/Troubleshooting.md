@@ -66,7 +66,10 @@ Check that **Settings → Listen for her name** is on, then do **Settings → Tu
 ## "Stop" doesn't stop a ringing timer or alarm
 
 - The ringing screen says **Or say "stop"** only while she's listening. If it isn't there, allow the microphone in Android's **Settings → Apps → Lena → Permissions**.
-- If it's there and she still doesn't hear you, the ringing is drowning you out. Lower **Settings → Alarm volume**, or say "make the alarms quieter". A continuous tune is harder to hear you over than beeps with pauses; Android's own sound settings choose the alarm sound.
+- If it's there and she still doesn't hear you, say it in one of the pauses: the alarm rings for two seconds and is quiet for two.
+- Still nothing? Lower **Settings → Alarm volume**, or say "make the alarms quieter".
+- A tablet in a frame hears you much worse when the wood covers its microphone holes, and the alarm echoes in the gap. Give each hole a clear way out, and put some soft foam between it and the speakers beside it.
+- An alarm that rings without pauses is one Lena couldn't read; **Settings → Software version → Logs** says so. Choose another alarm sound in Android's own sound settings.
 
 ## Talking to Lena doesn't hear me
 

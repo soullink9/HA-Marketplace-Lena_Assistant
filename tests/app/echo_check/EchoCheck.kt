@@ -1,10 +1,13 @@
 // Checks that her own voice is taken out of the microphone (OwnVoice) and that someone talking over her is noticed
-// (Interrupted), on a made-up voice in a made-up room, away from Android. Run by run.sh next to this file.
+// (Interrupted), and the same for a ringing alarm (RingSound), on a made-up voice in a made-up room, away from Android.
+// Run by run.sh next to this file.
 import io.github.soullink9.lena.EchoFilter
 import io.github.soullink9.lena.Fft
 import io.github.soullink9.lena.Interrupted
 import io.github.soullink9.lena.OwnVoice
 import io.github.soullink9.lena.Played
+import io.github.soullink9.lena.RingPauses
+import io.github.soullink9.lena.RingSound
 import io.github.soullink9.lena.SpeakerElsewhere
 import io.github.soullink9.lena.SpeakerNow
 import io.github.soullink9.lena.To16k
@@ -94,6 +97,66 @@ private fun listen(filter: EchoFilter, her: FloatArray, echo: FloatArray, other:
         lowered += interrupted.lower
     }
     return Heard(out, someone, lowered, cutIn)
+}
+
+/** An alarm tune of long, even notes that comes round every second, the hardest kind to hear someone over. */
+private fun tune(seconds: Int): ShortArray = ShortArray(seconds * RATE) { i ->
+    val note = listOf(523.0, 659.0, 784.0, 659.0)[i / (RATE / 4) % 4]
+    ((sin(2 * PI * note * i / RATE) + 0.4 * sin(4 * PI * note * i / RATE) + 0.2 * sin(6 * PI * note * i / RATE)) * 8_000).toInt().toShort()
+}
+
+/** A ringing alarm: it pauses, it's found and taken out of the microphone, and what's said in a pause is left alone. */
+private fun ringing(noise: FloatArray, other: FloatArray) {
+    val piece = 2 * RATE * RingSound.RING_MS / 1000
+    val sound = tune(3)
+    val padded = ShortArray(RATE) + sound + ShortArray(5 * RATE)
+    val rings = RingSound(RATE, padded)
+    val first = rings.next()!!
+    val second = rings.next()!!
+    check(first.size == piece && (piece / 2 until piece).all { first[it].toInt() == 0 }, "an alarm rings for two seconds and is quiet for two")
+    val begins = sound.indexOfFirst { abs(it.toInt()) > 200 }
+    val whole = sound.copyOfRange(begins, sound.indexOfLast { abs(it.toInt()) > 200 } + 1)
+    check((RATE / 10 until piece / 2 - RATE / 10).all { first[it] == whole[it] && second[it] == whole[(piece / 2 + it) % whole.size] },
+        "goes on with its tune after each pause, and leaves out the silence around it")
+    check(first[0].toInt() == 0 && abs(first[1].toInt()) < 200, "and starts softly enough not to click")
+    check(RingSound(RATE, ShortArray(RATE)).next() == null && RingSound(RATE, ShortArray(0)).next() == null, "a sound with nothing in it can't ring")
+
+    val seconds = 24
+    val again = RingSound(RATE, tune(3))
+    var rung = FloatArray(0)
+    while (rung.size < seconds * RATE) rung += again.next()!!.let { p -> FloatArray(p.size) { p[it].toFloat() } }
+    val echo = room(rung, 0.8f, 0.05f, 8)
+    val off = 4_000
+    val played = Played(all = true).apply { add(FloatArray(off)); add(rung) }
+    val own = OwnVoice(tune = true)
+    val pauses = RingPauses()
+    val left = FloatArray(echo.size)
+    val heard = FloatArray(echo.size)
+    var lost = 0
+    for (c in 0 until seconds * RATE / OwnVoice.CHUNK) {
+        val start = c * OwnVoice.CHUNK
+        val voice = { i: Int -> other[7 * RATE + (start + i) % (4 * RATE)] * 0.05f } // someone talking all the while
+        val chunk = ShortArray(OwnVoice.CHUNK) { (echo[start + it] + noise[(start + it) % noise.size] + voice(it)).toInt().coerceIn(-32_768, 32_767).toShort() }
+        val without = chunk.copyOf()
+        val sounding = off + start + OwnVoice.CHUNK + 500L // Android is a little wrong
+        own.remove(without, played, sounding)
+        val place = own.hearing
+        if (c > 5 && (place == null || abs(place - (off + start + OwnVoice.CHUNK)) > 160)) lost++
+        val quiet = pauses.only(chunk, played, place ?: sounding)
+        for (i in chunk.indices) {
+            left[start + i] = without[i].toFloat()
+            heard[start + i] = quiet[i].toFloat()
+            // A pause as someone in the room has it, a little after the sound has died away and until it starts again.
+            val at = (start + i) % piece
+            if (c > 5 && at in piece / 2 + RATE / 4 until piece - RATE / 20 && quiet[i] != chunk[i]) lost += 1_000
+            if (at in RATE / 20 until piece / 2 && quiet[i].toInt() != 0) lost += 1_000
+        }
+    }
+    check(lost == 0, "the place in a tune that repeats itself is never lost, and only what's heard in its pauses gets through whole ($lost)")
+    val ring = 4 * piece
+    val removed = loud(echo, ring + RATE / 2, ring + piece / 2) - loud(left, ring + RATE / 2, ring + piece / 2)
+    check(removed > 15, "while it rings, it's taken out of the microphone (%.0f dB quieter, with someone talking)".format(removed))
+    check(RingPauses().only(ShortArray(OwnVoice.CHUNK) { 900 }, null, null).all { it.toInt() == 0 }, "without knowing what sounds, nothing counts as a pause")
 }
 
 fun main() {
@@ -223,6 +286,8 @@ fun main() {
     val said = "builtin://sound_effect/http://homeassistant.local:8123/api/tts_proxy/abc.mp3"
     check(SpeakerNow("playing", said, music = true, together = 0, muted = false).stops, "but not what she said there a moment ago")
     check(SpeakerNow("idle", "", music = true, together = 3, muted = false).let { it.announce && !it.stops }, "and she doesn't speak in every room it's joined to")
+
+    ringing(noise, other)
 
     val nothing = Interrupted()
     repeat(3) { nothing.hear(true) }

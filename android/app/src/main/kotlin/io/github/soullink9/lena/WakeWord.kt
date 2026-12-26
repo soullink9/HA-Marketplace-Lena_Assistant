@@ -379,6 +379,8 @@ class WakeListener(
     private val onScore: (Float) -> Unit = {},
     /** Another microWakeWord model to listen for instead of her name ("stop.tflite" for [StopWord]). */
     private val model: String? = null,
+    /** What listens for that [model], when it isn't the model by itself. */
+    private val engine: (Context) -> WakeEngine = { MicroWakeWord(it, checkNotNull(model), WakeSensitivity.BALANCED) },
     /** What it listens for, for the log. */
     private val label: String? = null,
     /**
@@ -395,6 +397,9 @@ class WakeListener(
     companion object {
         /** How much sound from before she wakes has her name in it: 13 pieces of 80 ms, a second. */
         private const val NAME_CHUNKS = 13
+
+        /** Seconds of microphone kept while this is busy: going over what it heard once the alarm is found in it ([StopWhileRinging]). */
+        private const val KEPT_S = 2
 
         /**
          * How many wake listeners ([CutInListener] included) have the microphone open right now. stop() only
@@ -457,7 +462,7 @@ class WakeListener(
         var listensFor = Prefs.wakePhrase(context) to Prefs.wakeSensitivity(context)
         var phrase = label ?: listensFor.first.label
         var model = runCatching {
-            if (this.model != null) MicroWakeWord(context, this.model, WakeSensitivity.BALANCED) else WakeWord.open(context)
+            if (this.model != null) engine(context) else WakeWord.open(context)
         }.getOrElse {
             Logs.e("Wake word", "Couldn't load the $phrase model", it)
             running = false
@@ -466,7 +471,7 @@ class WakeListener(
         val min = AudioRecord.getMinBufferSize(16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val mic = runCatching {
             AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16_000, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, maxOf(min, WakeWord.CHUNK * 2 * 4))
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 16_000 * 2 * KEPT_S))
         }.getOrNull()
         if (mic == null || mic.state != AudioRecord.STATE_INITIALIZED) {
             Logs.w("Wake word", "Couldn't open the microphone")
@@ -672,9 +677,51 @@ object StopWord {
     fun engine(c: Context): WakeEngine = MicroWakeWord(c, MODEL, WakeSensitivity.BALANCED)
 
     /**
-     * A listener for "stop" that calls [onStop] (on the main thread) when it hears it. Call start() on it.
+     * A listener for "stop" while an alarm rings on this device, played by [ringing], that calls [onStop] (on the main thread) when it hears it. Call start() on it.
      * [onScore] and [onSilenced] tell whether it's getting any sound, as for [WakeListener].
      */
-    fun listener(c: Context, onSilenced: () -> Unit = {}, onScore: (Float) -> Unit = {}, onStop: () -> Unit): WakeListener =
-        WakeListener(c, onHeard = onStop, onSilenced = onSilenced, onScore = onScore, model = MODEL, label = "Stop")
+    fun listener(c: Context, ringing: () -> VoicePlayer?, onSilenced: () -> Unit = {}, onScore: (Float) -> Unit = {}, onStop: () -> Unit): WakeListener =
+        WakeListener(c, onHeard = onStop, onSilenced = onSilenced, onScore = onScore, model = MODEL,
+            engine = { StopWhileRinging(engine(it), MicroWakeWord(it, MODEL, WakeSensitivity.STRICT), ringing) }, label = "Stop")
+}
+
+/**
+ * Listens for "stop" while this device rings, in two ways at once, since the alarm is far louder at the microphone than
+ * someone across the room, all the more in a frame:
+ *
+ * - [through] the ringing, with the alarm taken out of what the microphone hears ([OwnVoice]);
+ * - in its [pauses][RingPauses], in the plain microphone. That still works on a device whose own sound processing keeps
+ *   the alarm from being taken out. A word cut off by the ringing can sound like "stop", so it has to be surer there.
+ *
+ * What the filter learns about the room isn't kept: it finds its way within a second, and the next alarm may be louder.
+ * When Android plays the alarm by itself ([Ringing]), so that nobody knows what's sounding, it's the plain microphone.
+ */
+private class StopWhileRinging(private val through: WakeEngine, private val pauses: WakeEngine, private val ringing: () -> VoicePlayer?) : WakeEngine {
+    override val threshold get() = through.threshold
+    private val own = OwnVoice(tune = true)
+    private val pause = RingPauses()
+
+    override fun listen(chunk: ShortArray): WakeResult {
+        val playing = ringing()?.playing
+        val sounding = playing?.sounding()
+        val without = chunk.copyOf()
+        own.remove(without, playing?.played, sounding)
+        // The alarm has just been found in what the microphone heard: "stop" may have been said before that.
+        val before = own.again
+        if (before.isNotEmpty()) through.again()
+        val results = before.map(through::listen) + through.listen(without) +
+            pauses.listen(pause.only(chunk, playing?.played, own.hearing ?: sounding))
+        return WakeResult(results.maxOf { it.score }, results.any { it.heard }, results.any { it.notSpeech } && results.none { it.heard })
+    }
+
+    override fun again() {
+        through.again()
+        pauses.again()
+    }
+
+    /** Frees both models. */
+    override fun close() {
+        through.close()
+        pauses.close()
+    }
 }

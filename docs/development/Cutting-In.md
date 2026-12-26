@@ -103,6 +103,29 @@ On the display's own speaker she also says two sentences with the device's own e
 
 What this leaves out: someone talking over her speaks up a little, which helps, and stands somewhere else tomorrow. About ten names for each volume are also few, so the times in 10 are a rough figure.
 
+## "Stop" while an alarm rings
+
+An alarm is louder than she is, and it doesn't stop to breathe. At the microphone of a tablet on the wall it can be 20 to 30 dB louder than someone at a normal voice across the room, more with a frame around it. The stop word then hears hardly anything, except between the beeps of an alarm that has gaps.
+
+1. **It rings like a phone** (`RingSound.kt`): two seconds of the alarm sound, two seconds of quiet, and on with the tune. It's played by the same `VoicePlayer` as her voice, at the alarm volume, so it's known what sounds when. The volume itself never changes. A device slow at reading the sound rings with as much of it as it has after a second and a half. A sound Lena can't read, or not within five seconds, is played by Android on a loop, as before, and the log says so.
+2. **In the pauses** (`RingPauses`) the stop word listens to the plain microphone, a fifth of a second after the ringing ends, and hears silence in between. So it isn't deafened by the ringing, and it works even where a tablet's own sound processing keeps the alarm from being taken out. A word cut off by the ringing sounds a little like "stop": at the model's own setting, people reading aloud stopped the alarm about once in four minutes. Now it has to be surer there (`WakeSensitivity.STRICT`).
+3. **Through the ringing** a second one listens all the time, with the alarm taken out as her voice is (`OwnVoice`, with `tune`). Finding the alarm in the microphone needed two changes for that, which her voice doesn't use. A stretch cut out of a long note begins and ends with a click, and those clicks lined up instead of the tune, so its ends are faded. And a tune that repeats itself fits as well one round later, so the place closest to where Android says it is wins.
+
+Simulated with the app's own code and stop model, 30 people for each of six of Android's alarm sounds, the alarm at 82 dB at the microphone through a speaker that distorts a little. Each says "stop" at a random moment and again 1.2 to 3 seconds later. First try / by the second:
+
+| How loud a voice is at the tablet | Ringing without pauses, as until 2026.12.26 | Now | Now, if the alarm can't be taken out at all |
+|---|---|---|---|
+| 60 dB, no frame | 20% / 29% | 64% / 93% | 33% / 77% |
+| 65 dB, in a frame | 19% / 29% | 54% / 88% | 28% / 79% |
+| 60 dB, in a frame | 16% / 22% | 38% / 78% | 27% / 73% |
+| 55 dB, in a frame | 7% / 9% | 24% / 60% | 19% / 52% |
+
+60 dB is a normal voice a step away, 65 dB a raised one. Nearly all that was heard before was heard over the one alarm with gaps of its own; over continuous tunes it was close to nothing. Without any alarm the stop word hears about 80% of these recordings, so it can't get much better than that. With a speaker that distorts badly, or a tablet that evens out loud and quiet sounds, it's 80% and 82% by the second try in the third row.
+
+**By mistake:** with someone reading aloud beside the ringing tablet for 20 minutes, it stopped once, as it did before. With a stream of single short words ("up", "go", "no") it was 18 times instead of 8, because she hears more of them now.
+
+**What this doesn't show.** The frame is made up: 4 dB less of the low pitches of a voice, 14 dB less of the high ones, and more of the alarm sent back. Wood right over the microphone hole may well take away more, and no software brings back what doesn't reach the microphone.
+
 ## Checking a change
 
-`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, when she lowers her voice, and that she's found and taken out when a speaker elsewhere starts late, stops early, or is asked while she's still writing. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, that what she learned can be kept, and that it works for a speaker elsewhere, where a name said just as she begins is caught by going back. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.
+`tests/app/echo_check` runs the same Kotlin on a made-up voice in a made-up room: how much of her is taken out, that a person talking over her is left alone, that a gap in the sound is noticed, when she lowers her voice, and that she's found and taken out when a speaker elsewhere starts late, stops early, or is asked while she's still writing. It also rings a made-up alarm: that it pauses, that its place is never lost in a tune that repeats itself, and that only its pauses get through whole. `tests/app/room_check` tunes her to made-up rooms with a pretend wake word: that a quieter volume comes out better when the speaker distorts, that an easier wake word is chosen only when it's safe, that what she learned can be kept, and that it works for a speaker elsewhere, where a name said just as she begins is caught by going back. It also spoils the sound on purpose, by overloading it, losing bits of it or distorting it, and checks that the report names the right reason. A change to the filter also needs a try with real speech and the wake word models, because a filter that removes more of her can remove more of you too.

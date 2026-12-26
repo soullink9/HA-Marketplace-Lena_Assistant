@@ -9,6 +9,7 @@ import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Process
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
@@ -47,9 +48,16 @@ class VoiceSound(val rate: Int, val samples: ShortArray) {
 
     companion object {
         private const val WAIT_US = 10_000L
+        private const val LEAST_S = 2
 
-        /** The sound in a file Home Assistant's text-to-speech made (WAV, MP3, Ogg, FLAC: whatever Android can play). */
-        fun of(file: ByteArray): VoiceSound {
+        /**
+         * The sound in a file Home Assistant's text-to-speech made, or of an alarm (WAV, MP3, Ogg, FLAC: whatever Android can
+         * play); its first [most] seconds, when it's longer. On a device so slow that it's still reading after
+         * [patienceMs], as much as it has read by then will do, from [LEAST_S] seconds.
+         */
+        fun of(file: ByteArray, most: Int = Int.MAX_VALUE, patienceMs: Long = Long.MAX_VALUE): VoiceSound {
+            val began = SystemClock.elapsedRealtime()
+            val enough = { seconds: Int -> seconds >= most || seconds >= LEAST_S && SystemClock.elapsedRealtime() - began > patienceMs }
             val extractor = MediaExtractor()
             try {
                 extractor.setDataSource(object : MediaDataSource() {
@@ -65,21 +73,21 @@ class VoiceSound(val rate: Int, val samples: ShortArray) {
                 })
                 val track = (0 until extractor.trackCount).firstOrNull {
                     extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
-                } ?: throw IOException("Home Assistant's text-to-speech sent something that isn't sound")
+                } ?: throw IOException("The file has no sound in it")
                 extractor.selectTrack(track)
                 val format = extractor.getTrackFormat(track)
-                return if (format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_RAW) plain(extractor, format)
-                else decoded(extractor, format)
+                return if (format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_RAW) plain(extractor, format, enough)
+                else decoded(extractor, format, enough)
             } finally {
                 extractor.release()
             }
         }
 
         /** A WAV's samples, which need no decoding. */
-        private fun plain(extractor: MediaExtractor, format: MediaFormat): VoiceSound {
+        private fun plain(extractor: MediaExtractor, format: MediaFormat, enough: (Int) -> Boolean): VoiceSound {
             val collected = Collected()
             val buffer = ByteBuffer.allocateDirect(1 shl 18).order(ByteOrder.nativeOrder())
-            while (true) {
+            while (!enough(collected.seconds)) {
                 val n = extractor.readSampleData(buffer, 0)
                 if (n < 0) break
                 buffer.position(0).limit(n)
@@ -91,7 +99,7 @@ class VoiceSound(val rate: Int, val samples: ShortArray) {
         }
 
         /** Anything else, through Android's decoder for it. */
-        private fun decoded(extractor: MediaExtractor, format: MediaFormat): VoiceSound {
+        private fun decoded(extractor: MediaExtractor, format: MediaFormat, enough: (Int) -> Boolean): VoiceSound {
             val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
             try {
                 codec.configure(format, null, null, 0)
@@ -118,7 +126,7 @@ class VoiceSound(val rate: Int, val samples: ShortArray) {
                         collected.add(out.order(ByteOrder.nativeOrder()), codec.getOutputFormat(o))
                     }
                     codec.releaseOutputBuffer(o, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return collected.sound()
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 || enough(collected.seconds)) return collected.sound()
                 }
             } finally {
                 codec.release()
@@ -132,26 +140,38 @@ class VoiceSound(val rate: Int, val samples: ShortArray) {
         private var samples = ShortArray(0)
         private var count = 0
 
+        /** How much there is so far. */
+        val seconds get() = if (rate == 0) 0 else count / rate
+
         fun add(buffer: ByteBuffer, format: MediaFormat) {
             rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val kind = format.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-            val value: () -> Float = when (kind) {
-                AudioFormat.ENCODING_PCM_16BIT -> ({ buffer.short.toFloat() })
-                AudioFormat.ENCODING_PCM_FLOAT -> ({ buffer.float * 32_767 })
-                else -> throw IOException("Home Assistant's text-to-speech sent a kind of sound this device can't read ($kind)")
+            // Copied out in one go: asking the buffer for each number is slow while the app has only just started.
+            val sound = when (kind) {
+                AudioFormat.ENCODING_PCM_16BIT -> buffer.asShortBuffer().let { b -> ShortArray(b.remaining()).also { b.get(it) } }
+                AudioFormat.ENCODING_PCM_FLOAT -> {
+                    val floats = buffer.asFloatBuffer().let { b -> FloatArray(b.remaining()).also { b.get(it) } }
+                    ShortArray(floats.size) { (floats[it] * 32_767).toInt().coerceIn(-32_768, 32_767).toShort() }
+                }
+                else -> throw IOException("This device can't read that kind of sound ($kind)")
             }
-            val frames = buffer.remaining() / channels / (if (kind == AudioFormat.ENCODING_PCM_FLOAT) 4 else 2)
+            val frames = sound.size / channels
             if (count + frames > samples.size) samples = samples.copyOf(maxOf(count + frames, 2 * samples.size))
-            repeat(frames) {
-                var sum = 0f
-                repeat(channels) { sum += value() }
-                samples[count++] = (sum / channels).toInt().coerceIn(-32_768, 32_767).toShort()
+            if (channels == 1) {
+                sound.copyInto(samples, count)
+            } else {
+                for (frame in 0 until frames) {
+                    var sum = 0
+                    for (channel in 0 until channels) sum += sound[frame * channels + channel]
+                    samples[count + frame] = (sum / channels).toShort()
+                }
             }
+            count += frames
         }
 
         fun sound(): VoiceSound {
-            if (rate == 0) throw IOException("Home Assistant's text-to-speech sent no sound")
+            if (rate == 0) throw IOException("The file has no sound in it")
             return VoiceSound(rate, samples.copyOf(count))
         }
     }
