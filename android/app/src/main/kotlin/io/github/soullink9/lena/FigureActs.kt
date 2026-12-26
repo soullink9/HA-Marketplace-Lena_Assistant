@@ -67,8 +67,11 @@ object FigureActs {
     /** She couldn't do what was asked, or didn't hear it. */
     val FAILED = Act("ShakeHead", "Uneasy")
 
-    /** A timer rings, or else an alarm or a reminder. */
-    fun forRinging(timer: Boolean): Act = if (timer) Act("Cheer", "Delighted") else Act("Startled", "Surprised")
+    /** A timer or an alarm starts ringing beside her, and what she does then ([fuss]), by turns with pointing at Stop. */
+    val RINGS = Act("Startled", "Surprised")
+
+    /** What she does about the ringing the [turn]th time: she holds her ears or, when it's [near] enough, pushes its button. */
+    fun fuss(turn: Int, near: Boolean): String = if (near && turn % 2 != 0) "push" else "ears"
 
     /** Something small to do while nobody needs her, by her [mood] and [energy]: [turn] picks one. */
     fun idle(mood: String?, energy: String?, turn: Int): Act {

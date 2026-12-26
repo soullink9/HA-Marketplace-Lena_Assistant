@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Paint
 import android.os.Bundle
 import android.service.dreams.DreamService
 import android.text.format.DateFormat
@@ -60,14 +61,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.resolveAsTypeface
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -170,10 +175,11 @@ fun LenaDisplay(
 
             // The clock, smaller on a narrow screen (a foldable's outer screen) so it fits on one line
             val clockSize = (112 * displayScale()).sp
+            var digits by remember { mutableStateOf<TextLayoutResult?>(null) }
             Text(
                 DateFormat.getTimeFormat(context).format(now).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?$"), ""),
                 color = ink, fontSize = clockSize, fontWeight = FontWeight.Light, lineHeight = clockSize, maxLines = 1,
-                modifier = Modifier.written(),
+                onTextLayout = { digits = it }, modifier = Modifier.written().clock { digits },
             )
             // The next timer or alarm, if one is set
             NextCountdown(Modifier.padding(top = 8.dp).written(), color = soft, style = MaterialTheme.typography.titleLarge)
@@ -218,20 +224,55 @@ fun LenaDisplay(
     }
 }
 
-/** Tells her 3D figure where this is, so she keeps off it ([FigureShow.written]). */
+/** Tells her 3D figure where this is on the screen saver, so she keeps off it. */
 @Composable
-internal fun Modifier.written(): Modifier {
+internal fun Modifier.written(): Modifier = places(FigureShow::written)
+
+/** Has [tell] told where this is on the screen, under a key of its own, and once it's gone: null. */
+@Composable
+internal fun Modifier.places(tell: (key: Any, where: Card?) -> Unit): Modifier {
     val key = remember { Any() }
     val view = LocalView.current
-    DisposableEffect(key) { onDispose { FigureShow.written(key, null) } }
+    DisposableEffect(key) { onDispose { tell(key, null) } }
     return onGloballyPositioned {
         val at = it.boundsInWindow()
         val (width, height) = view.rootView.width to view.rootView.height
         // In hundredths of the screen: the clock drifts a little, and that needn't be told dot by dot.
         fun part(px: Float, whole: Int) = (px / whole * 100).roundToInt() / 100f
-        FigureShow.written(key, if (width == 0 || height == 0 || at.isEmpty) null
+        tell(key, if (width == 0 || height == 0 || at.isEmpty) null
             else Card(part(at.left, width), part(at.top, height), part(at.right, width), part(at.bottom, height), emptyList()))
     }
+}
+
+/** Tells her 3D figure where the time's digits are, so she sits right on them ([FigureShow.clock]). */
+@Composable
+private fun Modifier.clock(digits: () -> TextLayoutResult?): Modifier {
+    val key = remember { Any() }
+    val view = LocalView.current
+    DisposableEffect(key) { onDispose { FigureShow.clock(key, null) } }
+    return onGloballyPositioned {
+        val (width, height) = view.rootView.width to view.rootView.height
+        val ink = digits()?.let(::inkOf)
+        val at = it.positionInWindow()
+        FigureShow.clock(key, if (width == 0 || height == 0 || ink == null) null
+            else Card((at.x + ink.left) / width, (at.y + ink.top) / height, (at.x + ink.right) / width, (at.y + ink.bottom) / height, emptyList()))
+    }
+}
+
+/** The edges of what's written, without the room a line of text leaves around it: above digits that's a good part of it. */
+private fun inkOf(text: TextLayoutResult): Rect? {
+    val input = text.layoutInput
+    val words = input.text.text.ifEmpty { return null }
+    val paint = Paint().apply {
+        textSize = with(input.density) { input.style.fontSize.toPx() }
+        typeface = input.fontFamilyResolver.resolveAsTypeface(input.style.fontFamily, input.style.fontWeight ?: FontWeight.Normal).value
+    }
+    fun edges(from: Int, to: Int) = android.graphics.Rect().also { paint.getTextBounds(words, from, to, it) }
+    val all = edges(0, words.length)
+    return Rect(
+        text.getBoundingBox(0).left + edges(0, 1).left, text.firstBaseline + all.top,
+        text.getBoundingBox(words.lastIndex).left + edges(words.lastIndex, words.length).right, text.firstBaseline + all.bottom,
+    )
 }
 
 /** An icon for Home Assistant's weather condition, with night versions after dark. */
@@ -323,7 +364,7 @@ class DisplayActivity : ComponentActivity() {
         setContent {
             LenaTheme {
                 LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk,
-                    onShows = { saver, night -> FigureShow.scene(this, hidden = night, saver = saver) })
+                    onShows = { saver, night -> FigureShow.scene(this, saver = saver, night = night) })
             }
         }
     }
@@ -403,7 +444,7 @@ class LenaDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
             setContent {
                 LenaTheme {
                     LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk,
-                        onShows = { saver, night -> FigureShow.scene(this@LenaDream, hidden = night, saver = saver) })
+                        onShows = { saver, night -> FigureShow.scene(this@LenaDream, saver = saver, night = night) })
                 }
             }
         }

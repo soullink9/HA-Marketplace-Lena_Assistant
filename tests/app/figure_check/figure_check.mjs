@@ -2,7 +2,7 @@
 // that she gives way on a slow display. Run by run.sh, in Node.
 import { readFileSync } from 'node:fs';
 import { AnimationMixer, GLTFLoader, WebGLRenderer } from './figure/engine/three.min.js';
-import { ANIMATIONS, Figure, faceFor, lookFor, plain } from './figure/figure.js';
+import { ANIMATIONS, Figure, along, faceFor, lookFor, perched, plain, watch } from './figure/figure.js';
 
 let failures = 0;
 const check = (ok, what) => {
@@ -32,7 +32,8 @@ check(map.smiling.every((name) => name in map.faces || name in map.moods || name
 
 // What she does next, with a model that has every motion: only their names and lengths matter here.
 const her = Object.assign(Object.create(Figure.prototype), {
-  map, time: 0, state: { doing: 'idle', feelings: null, sits: false }, faces: new Map(), once: null, worn: null, tried: null,
+  map, time: 0, state: { doing: 'idle', feelings: null, shown: true, sits: false }, faces: new Map(), once: null, worn: null, tried: null,
+  canvas: { style: {} }, lean: {}, told: true,
   clips: new Map([...Object.values(ANIMATIONS), 'Nod', 'Sit', 'SitDown', 'StandUp'].map((name) => [plain(name), { name, duration: 2 }])),
   mixer: { clipAction: () => ({ reset() { return this; }, fadeIn() { return this; }, fadeOut() {}, play() {} }) },
   start() {}, stop() {},
@@ -46,6 +47,31 @@ check(doing(() => her.act('Nod')) === 'Sit', 'sitting, she keeps to her seat');
 check(doing(() => her.show({ sits: false, doing: 'listening' })) === 'StandUp' && doing(over) === 'Listening', 'she gets up when someone talks to her');
 check(doing(() => { her.act('Nod'); her.show({ doing: 'flying' }); }) === 'Flying', "a flight doesn't wait for a nod");
 check(doing(() => her.attempt('Nod', 'Proud')) === 'Nod' && doing(() => her.attempt()) === 'Flying', 'a rehearsal goes over everything, and leaves it as it was');
+
+// On the clock: sitting on one of its ends by day, and asleep on it at night.
+for (const [aside, name] of [[-1, 'left'], [1, 'right']]) {
+  const { body, side } = perched(aside);
+  check(Math.sin(body) * aside > 0.8 && Math.cos(body + side) > 0.9, `on the ${name} end of the clock her legs hang beside it, and she looks at the room`);
+}
+her.show({ doing: 'idle', sits: false, feelings: null });
+over();
+check(doing(() => her.show({ sits: true, sleeps: true })) === 'Idle' && her.asleep && her.canvas.style.filter.includes('brightness'), 'at night she lies down there, dim');
+her.show({ shown: false, sits: false, sleeps: false });
+check(doing(() => her.show({ shown: true, sits: true, aside: 1 })) === 'Sit' && her.lean.turn > 1, "when she appears she's sitting there already");
+her.show({ sits: true, aside: 0, sleeps: true });
+check(doing(() => her.show({ doing: 'listening', sits: false, sleeps: false })) === 'StandUp' && !her.asleep && her.canvas.style.filter === '', 'and is awake, in her own colors, when someone talks to her');
+
+// Watching the photos: from the left, from the right, from right under their middle, on a wide screen and a tall one.
+const seconds = Array.from({ length: 400 }, (_, i) => i / 10);
+check(seconds.filter((at) => along(at) === 0).length > 200 && [1, -1].every((way) => seconds.some((at) => along(at) === way)),
+  'she looks at the middle of a photo most of the time, and over to both sides now and then');
+for (const [at, name] of [[{ x: 0.5, y: 0.45, half: 0.8 }, 'left'], [{ x: -0.5, y: 0.45, half: 0.8 }, 'right'], [{ x: 0, y: 0.45, half: 0.9 }, 'middle'], [{ x: -0.3, y: 0.6, half: 0.5 }, 'right of a tall screen']]) {
+  const looks = [0, 1, -1].map((pan) => watch(at, pan));
+  check(looks.every(({ body, side }) => Math.cos(body) < -0.5 && Math.cos(body + side) < -0.25), `from the ${name} she never looks back at the room`);
+  const [middle, far, near] = looks.map(({ body, side }) => Math.sin(body + side));
+  const way = at.x < 0 ? -1 : 1;
+  check(way * far > way * middle && way * middle > way * near && looks.every(({ up }) => up > 0.2), 'she looks up at the photo, and along it');
+}
 
 // Drawn on a display that takes [each] ms for a picture, for a minute.
 const display = (each) => {

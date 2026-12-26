@@ -8,7 +8,7 @@
 
 import {
   AnimationMixer, Box3, DirectionalLight, GLTFLoader, Group, NeutralToneMapping, PerspectiveCamera, PMREMGenerator,
-  RoomEnvironment, Scene, Vector3, WebGLRenderer,
+  Quaternion, RoomEnvironment, Scene, Vector3, WebGLRenderer,
 } from './engine/three.min.js';
 
 // Android 11 came with web view 83, one version before these two, which the engine uses to notice what's no longer
@@ -23,13 +23,54 @@ const AWAKE_MS = 1000 / 30; // between two pictures while she's doing something
 const IDLE_MS = 1000 / 20; // and while she isn't, to spare a display that shows her all day
 const SLOW_MS = 1000 / 12; // slower than this for a while, and she's drawn less sharp, then less often
 const REST_MS = 1000 / 4; // but never less often than this
+const ASLEEP_MS = 1000 / 10; // she only breathes then
 const SHARE = 0.25; // of the time, at most, goes to drawing her (see keepUp)
 const FADE_S = 0.35; // from one animation to the next
 const ROOM = 1.35; // how much bigger the picture is than she is, so there's room to move in it
-const WATCH = 2.4; // how far she's turned away from the room to watch what's on the screen, in radians
-const PEEK_S = 40; // that often she looks around at the room again
+const BEFORE = 0.4; // how far she sits in front of the photos she watches, as a part of the screen's shorter side
+const ASIDE = 0.7; // how far from straight at them she sits, in radians, so there's more of her to see than her wings
+const PAN_S = 20; // that often she looks the whole photo over, from side to side
+const NECK = 1.1; // how far she can turn her head either way, and
+const CHIN = 0.7; // how far she can lift it, in radians
+const TURNING = { chest: 0.35, neck: 0.3, head: 0.35 }; // what turns her head, and how much of the turn each takes
+const PERCHED = 1.2; // how far she's turned to the side on the end of the clock, so her legs hang beside it, in radians
+const LIFT = 0.95; // how far she lifts her lower wings there, off what she sits on, in radians
+const SETTLE = 1.6; // how fast she lies down and gets up again
+const BREATH_S = 4.5; // from one breath to the next while she's asleep
+const NIGHT = 'brightness(0.4) sepia(1) hue-rotate(-35deg) saturate(1.5)'; // asleep she's as dim and warm as the night clock she lies on
 const LOOK_S = 2; // how long she wears an expression that comes without a motion
 const THIGH = 0.02; // half as thick as her leg, as a part of the picture: she sits this far below her knees' middle
+
+// How she lies asleep: on her side with her knees drawn up, facing the room, a hand under her cheek and her wings folded
+// back. No model has to bring a motion for it. Each of these bones points somewhere ([toward]: the bone it's aimed with,
+// and the way to it with her standing: to her left, up, and to the front) or turns by itself ([turn]: about which of
+// those three, and how far, in radians). A bone the model doesn't have stays as it is.
+const ASLEEP = [
+  { bone: 'scapulal', turn: [0, 1, 0], by: 1 }, { bone: 'lowerscapulal', turn: [0, 1, 0], by: 1 },
+  { bone: 'scapular', turn: [0, 1, 0], by: -1.4 }, { bone: 'lowerscapular', turn: [0, 1, 0], by: -1.4 },
+  { bone: 'thigh01l', toward: 'shin01l', way: [0, -0.55, 1.2] }, { bone: 'shin01l', toward: 'footl', way: [-0.05, -0.8, -0.8] },
+  { bone: 'thigh01r', toward: 'shin01r', way: [0, -0.8, 0.96] }, { bone: 'shin01r', toward: 'footr', way: [0, -0.8, -0.64] },
+  { bone: 'upperarm01l', toward: 'forearm01l', way: [-0.2, -0.7, 0.6] }, { bone: 'forearm01l', toward: 'handl', way: [-0.1, 0.5, 0.5] },
+  { bone: 'upperarm01r', toward: 'forearm01r', way: [0.2, -0.3, 0.8] }, { bone: 'forearm01r', toward: 'handr', way: [0.1, 0.9, 0.1] },
+  { bone: 'neck', turn: [1, 0, 0], by: 0.12 }, { bone: 'head', turn: [1, 0, 0], by: 0.12 }, { bone: 'head', turn: [0, 0, 1], by: -0.15 },
+];
+// What she does about a ringing alarm, as [ASLEEP] has it: her hands over her ears, and both of them on the button of the
+// stopwatch, which is beside her, on the viewer's left.
+const FUSSES = {
+  ears: [
+    { bone: 'upperarm01l', toward: 'forearm01l', way: [0.95, 0.3, 0.15] }, { bone: 'forearm01l', toward: 'handl', way: [-0.85, 0.55, 0.05] },
+    { bone: 'upperarm01r', toward: 'forearm01r', way: [-0.95, 0.3, 0.15] }, { bone: 'forearm01r', toward: 'handr', way: [0.85, 0.55, 0.05] },
+  ],
+  push: [
+    { bone: 'spine01', turn: [1, 0, 0], by: 0.35 }, { bone: 'spine02', turn: [1, 0, 0], by: 0.3 }, { bone: 'head', turn: [1, 0, 0], by: -0.25 },
+    { bone: 'upperarm01l', toward: 'forearm01l', way: [0.1, -1, 0.9] }, { bone: 'forearm01l', toward: 'handl', way: [-0.15, -0.8, 1] },
+    { bone: 'upperarm01r', toward: 'forearm01r', way: [-0.1, -1, 0.9] }, { bone: 'forearm01r', toward: 'handr', way: [0.15, -0.8, 1] },
+  ],
+};
+const PUSH_S = 0.9; // from one push to the next; the alarm gives way as often (Ringing.kt)
+const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) };
+// On her right side, and a little forward, so her face shows and her knees come down on what she lies on.
+const LYING = new Quaternion().setFromAxisAngle(AXES.x, 0.45).multiply(new Quaternion().setFromAxisAngle(AXES.z, Math.PI / 2));
 
 /** A name as it's compared: Blender may put the armature's name in front ("Armature|Idle"), and people vary the case. */
 export const plain = (name) => name.split('|').pop().replace(/[\s_.-]/g, '').toLowerCase();
@@ -55,6 +96,41 @@ export function faceFor(feelings, map, has) {
   for (const [name, amount] of Object.entries(of('moods', mood))) face[name] = amount * rest;
   for (const [name, amount] of Object.entries(tired)) face[name] = Math.max(face[name] ?? 0, amount);
   return face;
+}
+
+/**
+ * Where she looks along the photo she watches after [time] seconds: 0 is its middle, where she looks most of the time,
+ * 1 the side that's farther from her, and -1 the nearer one.
+ */
+export function along(time) {
+  const part = (time % PAN_S) / PAN_S;
+  return part < 0.5 || part > 0.95 ? 0 : part < 0.72 ? 1 : -1;
+}
+
+/**
+ * How she's turned to watch a photo: her [body], away from the room, and her head on top of that, to the [side] and
+ * [up], in radians. [x] and [y]: how far the middle of the screen is to the right of her and above her; [half]: how far
+ * it is from there to the screen's sides, all as parts of its shorter side. [pan]: where she looks ([along]).
+ */
+export function watch({ x, y, half }, pan = 0) {
+  const way = x < 0 ? -1 : 1;
+  const off = (to) => Math.atan2(to, BEFORE); // from straight at the screen toward its middle
+  const body = Math.PI - (ASIDE + off(Math.abs(x))) / 2;
+  const to = Math.abs(x) + pan * half * 0.8;
+  const side = Math.PI - off(to) - body;
+  return {
+    body: way * body,
+    side: way * Math.min(NECK, Math.max(-NECK, side)),
+    up: Math.min(CHIN, Math.max(0, Math.atan2(y, Math.hypot(to, BEFORE)))),
+  };
+}
+
+/**
+ * How she's turned on the end of something she sits on, the left (-1) or the right (1) one: her [body] to that side, and
+ * her head back to the room, but for a look at what's over there now and then ([pan], as [along] has it).
+ */
+export function perched(aside, pan = 0) {
+  return { body: aside * PERCHED, side: -aside * (pan > 0 ? 0 : 0.85), up: 0 };
 }
 
 /** Which way [name] looks: its own expression when the model has it, or what stands in for it ("looks" in faces.json). */
@@ -85,7 +161,7 @@ export class Figure {
     this.body = new Group(); // moved here; the model inside it is moved by its own animations
     this.scene.add(this.body);
 
-    this.state = { doing: 'idle', feelings: null, heading: 0, shown: true, sits: false, watching: 0 };
+    this.state = { doing: 'idle', feelings: null, heading: 0, shown: true, sits: false, watching: null, aside: 0, sleeps: false, fuss: null };
     this.once = null; // the animation she's doing once
     this.worn = null; // the expression that goes over how she feels for a moment: { name, until }
     this.tried = null; // what a rehearsal has her do: { clip, look }
@@ -93,6 +169,11 @@ export class Figure {
     this.shape = {}; // of her mouth: { wide, round, press }, each 0 to 1
     this.mouth = 0;
     this.lean = { side: 0, near: 0, turn: 0 };
+    this.head = { side: 0, up: 0 }; // how far she turned her head by herself, on top of the animation
+    this.turned = []; // the bones that are turned on top of the animation, and how they were
+    this.fussing = { ears: 0, push: 0 }; // how far she's in each of [FUSSES], 0 to 1
+    this.tucked = 0; // how far she's pulled in her skirt and lower wings ([tuck]), 0 to 1
+    this.lying = 0; // how far she's lain down to sleep, 0 to 1
     this.time = 0;
     this.blinkAt = 2;
     this.late = 0; // for how long the pictures have come too late, in ms
@@ -157,6 +238,10 @@ export class Figure {
       this.animate();
     });
     this.clips = new Map(gltf.animations.map((clip) => [plain(clip.name), clip]));
+    this.neck = []; // what turns when she turns her head, from the bottom up
+    model.traverse((part) => { if (part.isBone && plain(part.name) in TURNING) this.neck.push(part); });
+    this.bones = new Map(); // each by its name, for [lie]
+    model.traverse((part) => { if (part.isBone) this.bones.set(plain(part.name), part); });
     this.only = gltf.animations.length === 1 ? gltf.animations[0] : null;
     this.winks = new Map(gltf.animations.map((clip) => [clip, this.takeFace(clip)]));
     this.faces = new Map(); // the expressions the model can make, each with its shape keys
@@ -176,7 +261,8 @@ export class Figure {
     this.build = {
       feet: 0.5 + size.y / whole / ROOM / 2,
       wide: size.x / whole / ROOM,
-      seat: this.findSeat(model),
+      ...this.findSeat(model),
+      ...this.findBed(model),
     };
     this.animate();
   }
@@ -196,12 +282,13 @@ export class Figure {
   }
 
   /**
-   * How far down the picture the edge is that she sits on (0 to 1), for putting it on the top of a card: under her
-   * knees while she's sitting. Null when the model can't sit.
+   * Where the edge is that she sits on, for putting it on the top of a card: how far down the picture (0 to 1), under
+   * her knees while she's sitting. And how far to the side of her middle, as a part of the picture, when she's turned
+   * aside ([PERCHED]) and it's the end of something, with her legs hanging beside it. Null when the model can't sit.
    */
   findSeat(model) {
     const clip = this.clips.get('sit');
-    if (!clip) return null;
+    if (!clip) return { seat: null, reach: null };
     const sitting = this.mixer.clipAction(clip).play();
     this.mixer.update(0);
     this.scene.updateMatrixWorld(true);
@@ -209,11 +296,37 @@ export class Figure {
     model.traverse((part) => { if (part.isBone) bones.push(part); });
     const those = (what) => bones.filter((bone) => what.test(plain(bone.name)));
     const knees = [/^(shin|calf|knee|lowerleg|leftleg|rightleg)/, /^(hip|pelvis)/].map(those).find((found) => found.length) ?? [];
+    const at = knees.map((bone) => bone.getWorldPosition(new Vector3()));
+    sitting.stop();
+    if (!at.length) return { seat: 0.62, reach: 0.1 };
+    const mean = (of) => at.reduce((sum, knee) => sum + of(knee), 0) / at.length;
+    return {
+      seat: mean((knee) => this.inPicture(knee).y) + THIGH,
+      reach: Math.max(0, mean((knee) => knee.z)) * 0.7 * Math.sin(PERCHED) / ROOM, // under her thighs, short of the knees
+    };
+  }
+
+  /** Where she lies in the picture, asleep: down to what she lies on ([bed]), and the [middle] of her from the left. */
+  findBed(model) {
+    this.lying = 1;
+    this.mixer.update(0);
+    this.pose(0);
+    this.lie();
+    this.scene.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(model, true);
+    this.lying = 0;
+    this.stay();
+    this.body.quaternion.identity();
+    const low = this.inPicture(new Vector3((box.min.x + box.max.x) / 2, box.min.y, 0));
+    return { bed: low.y, middle: low.x };
+  }
+
+  /** Where [point] is in the picture, from its top left corner, 0 to 1. */
+  inPicture(point) {
     this.camera.updateMatrixWorld(true);
     this.camera.updateProjectionMatrix();
-    const down = knees.map((bone) => (1 - bone.getWorldPosition(new Vector3()).project(this.camera).y) / 2);
-    sitting.stop();
-    return down.length ? down.reduce((a, b) => a + b, 0) / down.length + THIGH : 0.62;
+    const { x, y } = point.clone().project(this.camera);
+    return { x: (1 + x) / 2, y: (1 - y) / 2 };
   }
 
   /** What the model has and what stands in for the rest, for the preview. */
@@ -237,20 +350,40 @@ export class Figure {
   }
 
   /**
-   * What she's doing and how she feels: { doing, feelings: { mood, energy, moment }, heading, shown, sits, watching }.
+   * What she's doing and how she feels: { doing, feelings: { mood, energy, moment }, heading, shown, sits, watching,
+   * aside, sleeps, fuss }.
    * [heading]: which way she flies, -1 (left) to 1; [sits]: she's sitting on something. She sits down and gets up by
-   * herself. [watching]: she watches the photos on the screen, turned to the right (1) or the left (-1); 0 when she isn't.
+   * herself. [watching]: where the middle of the photos is that she watches, for [watch]; null when she doesn't.
+   * [aside]: she sits on the end of something, the left (-1) or the right (1) one, with her legs hanging beside it; 0
+   * when she doesn't. [sleeps]: she lies there asleep, unless someone talks to her. [fuss]: what she
+   * does about a ringing alarm, one of [FUSSES], or null.
    */
   show(state) {
     const was = this.state;
     this.state = { ...was, ...state };
-    const { doing, sits } = this.state;
+    const { doing, sits, watching, aside } = this.state;
+    const appears = !was.shown || !this.told; // she's drawn from the start, before anyone sees her
+    this.told = true;
+    if (appears && doing === 'idle') { // she's there watching, sitting or asleep, instead of only turning to it now
+      const { body, side, up } = watching ? watch(watching) : perched(aside);
+      this.lean.turn = body;
+      this.head = { side, up };
+      this.lying = this.asleep ? 1 : 0;
+      this.tucked = aside && !this.asleep ? 1 : 0;
+    }
+    this.canvas.style.filter = this.asleep ? NIGHT : '';
     if (doing !== was.doing && (doing === 'listening' || doing === 'flying')) this.once = null; // that can't wait
     if (this.mixer) {
-      if (sits !== was.sits && doing !== 'flying' && was.doing !== 'flying') this.begin(sits ? 'SitDown' : 'StandUp');
+      if (appears && doing === 'idle') this.once = null; // sitting already
+      else if (sits !== was.sits && doing !== 'flying' && was.doing !== 'flying' && !this.asleep) this.begin(sits ? 'SitDown' : 'StandUp');
       this.animate();
     }
     if (this.state.shown) this.start(); else this.stop();
+  }
+
+  /** Whether she's lying there asleep. */
+  get asleep() {
+    return this.state.sleeps && this.state.doing === 'idle' && !this.tried;
   }
 
   /**
@@ -300,6 +433,7 @@ export class Figure {
   clip() {
     if (this.tried) return this.tried.clip;
     if (this.once) return this.once;
+    if (this.asleep) return this.clips.get('idle') ?? this.only; // [lie] does the rest
     if (this.state.doing === 'idle' && this.state.sits && this.clips.has('sit')) return this.clips.get('sit');
     const names = [ANIMATIONS[this.state.doing]];
     if (this.state.doing === 'idle') {
@@ -321,6 +455,7 @@ export class Figure {
     const has = (name) => this.faces.has(name);
     if (this.tried) return this.tried.look ? lookFor(this.tried.look, this.map, has) : {};
     if (this.worn && this.time > this.worn.until) this.worn = null;
+    if (this.state.fuss) return { ...lookFor('Annoyed', this.map, has), ...(this.state.fuss === 'ears' ? { Blink: 0.7 } : {}) };
     return this.worn ? lookFor(this.worn.name, this.map, has) : this.feeling();
   }
 
@@ -336,6 +471,7 @@ export class Figure {
       action.fadeIn(this.playing ? FADE_S : 0).play();
     }
     this.playing = clip;
+    this.changed = this.time;
   }
 
   start() {
@@ -353,7 +489,8 @@ export class Figure {
   frame(now) {
     if (!this.running) return;
     this.next = requestAnimationFrame((then) => this.frame(then));
-    const wait = Math.max(this.state.doing === 'idle' && !this.once && !this.tried ? IDLE_MS : AWAKE_MS, this.rest, this.spent / SHARE);
+    const calm = this.lying > 0.99 && this.asleep ? ASLEEP_MS : this.state.doing === 'idle' && !this.once && !this.tried ? IDLE_MS : AWAKE_MS;
+    const wait = Math.max(calm, this.rest, this.spent / SHARE);
     const since = now - this.last;
     if (since < wait - 4) return;
     this.last = now;
@@ -379,27 +516,124 @@ export class Figure {
   /** Moves her on by [dt] seconds. */
   step(dt) {
     this.time += dt;
-    this.mixer.update(dt);
+    this.stay();
+    // Asleep she's still but for her breath, once whatever she did before has faded out.
+    this.mixer.update(this.lying > 0.99 && this.asleep && this.time > this.changed + 2 * FADE_S ? 0 : dt);
     this.pose(dt);
+    this.turnHead();
+    this.tuck();
+    this.stir();
+    this.lie();
     this.express(dt);
+  }
+
+  /** Puts back the bones that were turned on top of an animation: one that's holding still leaves them as they are. */
+  stay() {
+    for (const { part, was } of this.turned) part.quaternion.copy(was);
+    this.turned = [];
   }
 
   /** Hovering, and leaning the way she flies, toward whoever she listens to, and with her own words. */
   pose(dt) {
-    const { doing, heading, watching } = this.state;
+    const { doing, heading, aside } = this.state;
+    const pan = along(this.time);
+    const watching = doing !== 'idle' || this.asleep ? null : this.state.watching ? watch(this.state.watching, pan) : aside ? perched(aside, pan) : null;
     const own = this.playing && plain(this.playing.name) === plain(ANIMATIONS[doing]); // the model's animation says it already
     const goal = { side: 0, near: 0, turn: 0 };
     if (doing === 'flying') Object.assign(goal, { side: -0.35 * heading, turn: 0.5 * heading });
     else if (doing === 'listening' && !own) Object.assign(goal, { near: 0.14, side: 0.08 });
-    else if (watching && doing === 'idle') goal.turn = watching * (this.time % PEEK_S < 4 ? 0.5 : WATCH + 0.12 * Math.sin(this.time * 0.3));
+    else if (this.state.fuss === 'push') Object.assign(goal, { turn: -1.05, near: 0.06 + 0.1 * Math.max(0, Math.sin(this.time * 2 * Math.PI / PUSH_S)) });
+    else if (this.state.fuss === 'ears') goal.side = 0.07 * Math.sin(this.time * 9);
+    else if (watching) goal.turn = watching.body;
     else if (this.glancing?.until > this.time) goal.turn = 0.6 * this.glancing.way;
     else if (doing === 'thinking' && !own) goal.turn = 0.35 * Math.sin(this.time * 0.9);
     for (const key of Object.keys(goal)) this.lean[key] = toward(this.lean[key], goal[key], watching && key === 'turn' ? 2 : 5, dt); // a big turn takes its time
+    // Slowly, the way people look at a picture.
+    this.head.side = toward(this.head.side, watching?.side ?? 0, watching ? 1.6 : 5, dt);
+    this.head.up = toward(this.head.up, watching?.up ?? 0, watching ? 1.6 : 5, dt);
     const talking = doing === 'talking' && !own ? this.mouth : 0;
     this.body.rotation.set(this.lean.near + talking * 0.06, this.lean.turn, this.lean.side);
     this.hover = toward(this.hover ?? 1, this.state.sits ? 0 : 1, 3, dt); // what she sits on doesn't move
     this.body.position.y = Math.sin(this.time * 1.7) * 0.02 * this.hover + talking * 0.03;
     this.body.position.z = this.lean.near;
+    for (const name of Object.keys(FUSSES)) this.fussing[name] = toward(this.fussing[name], this.state.fuss === name ? 1 : 0, 7, dt);
+    this.body.position.x = -0.1 * this.fussing.push; // a step closer to it
+    this.tucked = toward(this.tucked, aside && doing === 'idle' && !this.asleep ? 1 : 0, 3, dt);
+    const goes = this.lying + Math.sign((this.asleep ? 1 : 0) - this.lying) * SETTLE * dt;
+    this.lying = this.asleep ? Math.min(1, Math.max(this.lying, goes)) : Math.max(0, Math.min(this.lying, goes));
+  }
+
+  /**
+   * Turns her head ([head]) on top of what the animation does with it. Her chest takes part of it, and her wings with
+   * it: at her size her head alone wouldn't be seen to move.
+   */
+  turnHead() {
+    const { side, up } = this.head;
+    if (!this.neck.length || Math.abs(side) + up < 0.005) return;
+    const whole = this.neck.reduce((sum, part) => sum + TURNING[plain(part.name)], 0);
+    for (const part of this.neck) {
+      const share = TURNING[plain(part.name)] / whole;
+      const turn = new Quaternion().setFromAxisAngle(AXES.y, side * share);
+      this.turnBone(part, turn.multiply(new Quaternion().setFromAxisAngle(AXES.x, -up * share)));
+    }
+  }
+
+  /** Turns a bone about her body's own axes, on top of how it is, [part] of the way. */
+  turnBone(bone, turn, part = 1) {
+    if (!this.turned.some((it) => it.part === bone)) this.turned.push({ part: bone, was: bone.quaternion.clone() });
+    // The bone itself is turned about its parent's axes.
+    const inside = this.body.getWorldQuaternion(new Quaternion()).invert().multiply(bone.parent.getWorldQuaternion(new Quaternion()));
+    const own = inside.clone().invert().multiply(turn).multiply(inside).multiply(bone.quaternion);
+    bone.quaternion.slerp(own, part);
+  }
+
+  /** Points [bone], up to the next one ([end]), the way that [to] makes of the way it points now: to her left, up, to the front. */
+  aim(bone, end, to, part) {
+    const now = end.getWorldPosition(new Vector3()).sub(bone.getWorldPosition(new Vector3()));
+    now.applyQuaternion(this.body.getWorldQuaternion(new Quaternion()).invert()).normalize();
+    this.turnBone(bone, new Quaternion().setFromUnitVectors(now, to(now.clone()).normalize()), part);
+  }
+
+  /** On the end of the clock her skirt lies on top of it and her lower wings are up, so they don't hang over the digits. */
+  tuck() {
+    if (this.tucked < 0.005) return;
+    for (const [name, bone] of this.bones) {
+      const side = name.endsWith('l') ? 1 : -1;
+      if (name.startsWith('lowerscapula')) this.turnBone(bone, new Quaternion().setFromAxisAngle(AXES.z, side * LIFT), this.tucked);
+      const end = name.startsWith('skirt') && bone.children.find((part) => part.isBone);
+      if (end) this.aim(bone, end, (way) => way.setY(Math.max(way.y, -0.4)), this.tucked);
+    }
+  }
+
+  /** Puts her in a pose ([ASLEEP], [FUSSES]), [part] of the way from how she is. */
+  take(pose, part) {
+    for (const { bone: name, toward: to, way, turn, by } of pose) {
+      const bone = this.bones.get(name);
+      const end = to && this.bones.get(to);
+      if (bone && turn) this.turnBone(bone, new Quaternion().setFromAxisAngle(new Vector3(...turn), by), part);
+      else if (bone && end) this.aim(bone, end, () => new Vector3(...way), part);
+    }
+  }
+
+  /** What she does about a ringing alarm. */
+  stir() {
+    for (const [name, part] of Object.entries(this.fussing)) if (part > 0.005) this.take(FUSSES[name], part);
+  }
+
+  /** Lies her down to sleep, as far as she has ([lying]), and has her breathe there. */
+  lie() {
+    if (!this.lying) return;
+    const part = this.lying * this.lying * (3 - 2 * this.lying); // slow at both ends
+    const breath = Math.sin(this.time * 2 * Math.PI / BREATH_S);
+    this.take(ASLEEP, part);
+    for (const [name, bone] of this.bones) { // her wings rise and fall with it
+      const side = name.endsWith('l') ? 1 : -1;
+      if (/^(lower)?scapula/.test(name)) this.turnBone(bone, new Quaternion().setFromAxisAngle(AXES.y, side * 0.06 * breath), part);
+    }
+    const chest = this.bones.get('chest');
+    if (chest) this.turnBone(chest, new Quaternion().setFromAxisAngle(AXES.x, 0.025 * breath), part);
+    this.body.quaternion.slerp(LYING, part);
+    this.body.position.y *= 1 - part;
   }
 
   /** Her face: how she feels, blinking, her mouth, and what the animation itself does with it. */
@@ -422,7 +656,7 @@ export class Figure {
 
     if (this.time > this.blinkAt + 0.16) this.blinkAt = this.time + 2 + Math.random() * 4;
     const blinking = this.time > this.blinkAt && this.tried?.look !== 'Blink';
-    if (blinking) face.Blink = 1;
+    if (blinking || this.asleep) face.Blink = 1;
 
     for (const name of this.faces.keys()) {
       const speed = name === 'Blink' ? 40 : name === 'MouthOpen' ? 60 : name.startsWith('Mouth') ? 30 : 6;

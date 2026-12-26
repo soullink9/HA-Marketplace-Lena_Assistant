@@ -4,6 +4,7 @@ import io.github.soullink9.lena.Act
 import io.github.soullink9.lena.Build
 import io.github.soullink9.lena.Card
 import io.github.soullink9.lena.DisplayPhase
+import io.github.soullink9.lena.End
 import io.github.soullink9.lena.FigureActs
 import io.github.soullink9.lena.FigureStage
 import io.github.soullink9.lena.FigureStage.Doing
@@ -32,7 +33,7 @@ private fun Stage.holds(s: Spot): Boolean =
 
 private fun voice(loud: Float, hertz: Int = 200) = FloatArray(800) { loud * sin(2 * PI * hertz * it / 16_000).toFloat() }
 
-private val HER = Build(feet = 0.87f, wide = 0.58f, seat = 0.59f)
+private val HER = Build(feet = 0.87f, wide = 0.58f, seat = 0.59f, reach = 0.11f, bed = 0.6f, middle = 0.46f)
 
 /** A screen of [w] x [h] pixels that's so many [inches] from corner to corner, with her on it. */
 private fun stage(w: Int, h: Int, inches: Float, her: Build = HER) = Stage(w, h, hypot(w.toFloat(), h.toFloat()) / inches, her)
@@ -114,6 +115,8 @@ private fun savers() {
         val watching = (0..5).map { FigureStage.beside(stage, Saver.PHOTOS, texts, it, null) }
         check(watching.all { it.sit != null && abs(it.sit!!.y + stage.seat!! - 1) < 0.001f && !over(stage, it, texts) },
             "on a $w x $h screen she watches the photos from the bottom edge, off the time")
+        check(watching.all { at -> FigureStage.middle(stage, at.sit!!).let { (x, y) -> (x > 0) == (at.sit!!.x < 0.5f) && y in 0.3f..0.6f } },
+            "and knows where their middle is from there: to the side and up")
         val clock = listOf(Card(0.03f, 0.03f, 0.97f, 0.1f, emptyList()), Card(0.3f, 0.35f, 0.7f, 0.65f, emptyList()))
         check((0..5).all { !over(stage, FigureStage.beside(stage, Saver.CLOCK, clock, it, null), clock) }, "and stands beside the clock")
         val full = listOf(Card(0f, 0.85f, 1f, 1f, emptyList()))
@@ -123,6 +126,52 @@ private fun savers() {
         check(FigureStage.off(stage, Saver.PHOTOS, texts, 0, there) != there && watching.all { FigureStage.off(stage, Saver.PHOTOS, texts, 0, it) == it },
             "she moves when something's written behind her, and stays when nothing is")
     }
+}
+
+/** The clock: she sits on one of its ends by day and lies on it at night, on the digits and not in front of them. */
+private fun clock() {
+    for ((size, inches) in listOf((1920 to 1200) to 11f, (1920 to 1080) to 55f, (2340 to 1080) to 6.7f, (1080 to 2340) to 6.7f)) {
+        val (w, h) = size
+        val stage = stage(w, h, inches)
+        val across = stage.side / w
+        val time = Card(0.3f, 0.45f, 0.7f, 0.6f, emptyList())
+        val (right, left) = (0..1).map { FigureStage.onClock(stage, time, night = false, it)!! }
+        check(listOf(right, left).all { abs(it.sit!!.y + stage.seat!! - time.top) < 0.001f }, "on a $w x $h screen she sits on top of the time")
+        check(right.onClock == End.RIGHT && abs(right.sit!!.x + HER.reach * across - time.right) < 0.001f &&
+            left.onClock == End.LEFT && abs(left.sit!!.x - HER.reach * across - time.left) < 0.001f, "on one end of it, then the other")
+        val night = FigureStage.onClock(stage, time, night = true, 0)!!
+        check(night.onClock == End.ASLEEP && abs(night.sit!!.y + (HER.bed - 0.5f) * stage.side / h - time.top) < 0.001f &&
+            abs(night.sit!!.x + (HER.middle - 0.5f) * across - 0.5f) < 0.001f, "at night she lies across the middle of it")
+        val moved = time.copy(left = 0.31f, right = 0.71f, top = 0.46f)
+        check(FigureStage.onClock(stage, moved, night = false, 1, right.onClock)!!.sit!!.let { abs(it.x - right.sit!!.x - 0.01f) < 0.001f && abs(it.y - right.sit!!.y - 0.01f) < 0.001f },
+            "she goes along when it moves, and keeps to her end")
+        check(FigureStage.onClock(stage, time.copy(top = 0.02f), night = false, 0) == null, "with no room above it she's somewhere else")
+    }
+    check(FigureStage.onClock(Stage(1920, 1200, 200f), Card(0.3f, 0.45f, 0.7f, 0.6f, emptyList()), night = false, 0) == null, "and so is a model that can't sit")
+}
+
+/** Something rings: she's beside it, off the words and the buttons, on any screen that has the room. */
+private fun ringing() {
+    // The screen in its own units: a stopwatch, two lines of text and a button under one another.
+    fun screen(w: Int, h: Int, dp: Float): Pair<Card, List<Card>> {
+        var y = h / 2f - 142 * dp
+        fun row(wide: Float, tall: Float) = Card(0.5f - wide * dp / 2 / w, y / h, 0.5f + wide * dp / 2 / w, (y + tall * dp) / h, emptyList()).also { y += (tall + 20) * dp }
+        return row(96f, 96f) to listOf(row(170f, 44f), row(180f, 28f), row(240f, 64f))
+    }
+    for ((size, inches, dp) in listOf(
+        Triple(1920 to 1200, 11f, 1.5f), Triple(1200 to 1920, 11f, 1.5f), Triple(1920 to 1080, 55f, 2f), Triple(2340 to 1080, 6.7f, 2.6f), Triple(1080 to 2340, 6.7f, 2.6f),
+    )) {
+        val (w, h) = size
+        val stage = stage(w, h, inches)
+        val (alarm, texts) = screen(w, h, dp)
+        val at = FigureStage.atAlarm(stage, alarm, texts)
+        check(at != null && at.x > alarm.right && at.x + stage.halfWide <= 1 && at.y >= stage.halfTall - 0.001f &&
+            texts.none { it.left < at.x + stage.halfWide && it.right > at.x - stage.halfWide && it.top < at.y + stage.halfTall - 0.001f },
+            "on a $w x $h screen she's beside what rings, off the words and Stop")
+        if (h != 1080) check(FigureStage.reaches(stage, alarm, at!!), "and reaches it")
+    }
+    check(FigureStage.atAlarm(stage(1920, 1200, 11f), Card(0.45f, 0.3f, 0.55f, 0.4f, emptyList()), listOf(Card(0f, 0f, 1f, 1f, emptyList()))) == null, "with no room she isn't there")
+    check(FigureActs.fuss(0, near = true) == "ears" && FigureActs.fuss(1, near = true) == "push" && FigureActs.fuss(1, near = false) == "ears", "she holds her ears, and pushes what she can reach")
 }
 
 /** How big a screen is: what someone chose, what the device says when that can be right, or a guess. */
@@ -172,6 +221,8 @@ fun main() {
         "what the display is doing is what she does")
     places()
     savers()
+    clock()
+    ringing()
     inches()
     acts()
 

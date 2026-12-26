@@ -27,6 +27,11 @@ import android.os.Vibrator
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +66,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.lang.ref.WeakReference
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.sin
 
 /**
  * A timer or alarm ringing: the alarm sound on a loop (at the alarm volume), a notification with Stop
@@ -368,11 +377,8 @@ class RingActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // Her 3D figure celebrates a timer beside the words; on a screen standing up she'd be in front of them.
-        Ringing.now.value?.let { item ->
-            FigureShow.scene(this, hidden = resources.configuration.run { screenWidthDp <= screenHeightDp })
-            window.decorView.postDelayed({ FigureShow.act(FigureActs.forRinging(item.kind == CountdownKind.TIMER)) }, 1_000)
-        }
+        // Her 3D figure is busy with the stopwatch, beside it (FigureStage.atAlarm). A reminder only chimes once.
+        Ringing.now.value?.let { FigureShow.scene(this, rings = it.kind != CountdownKind.REMINDER) }
         setContent {
             LenaTheme {
                 val item by Ringing.now.collectAsState()
@@ -390,17 +396,17 @@ class RingActivity : ComponentActivity() {
                     ) {
                         Icon(
                             countdownIcon(ringing.kind), null,
-                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(96.dp),
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.places { _, at -> FigureShow.rings(at) }.fussed().size(96.dp),
                         )
-                        Text(title(ringing.kind), style = MaterialTheme.typography.displaySmall)
+                        Text(title(ringing.kind), style = MaterialTheme.typography.displaySmall, modifier = Modifier.places(FigureShow::writtenByAlarm))
                         Text(if (ringing.kind == CountdownKind.REMINDER) ringing.label else ringing.name(this@RingActivity),
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { Ringing.stop(this@RingActivity) }, modifier = Modifier.widthIn(min = 240.dp).height(64.dp)) {
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.places(FigureShow::writtenByAlarm))
+                        Button(onClick = { Ringing.stop(this@RingActivity) }, modifier = Modifier.places(FigureShow::writtenByAlarm).widthIn(min = 240.dp).height(64.dp)) {
                             Text(if (ringing.kind == CountdownKind.REMINDER) "Done" else "Stop", style = MaterialTheme.typography.titleLarge)
                         }
                         if (ringing.kind == CountdownKind.ALARM) {
-                            OutlinedButton(onClick = { Ringing.snooze(this@RingActivity) }, modifier = Modifier.widthIn(min = 240.dp)) {
+                            OutlinedButton(onClick = { Ringing.snooze(this@RingActivity) }, modifier = Modifier.places(FigureShow::writtenByAlarm).widthIn(min = 240.dp)) {
                                 Icon(Icons.Outlined.Snooze, null)
                                 Text("  Snooze 10 minutes")
                             }
@@ -450,6 +456,21 @@ class RingActivity : ComponentActivity() {
         stopWord = null
         hearing.value = false
         super.onPause()
+    }
+}
+
+/** With her 3D figure there, what rings shakes while she holds her ears, and gives way as often as she pushes it (PUSH_S in figure.js). */
+@Composable
+private fun Modifier.fussed(): Modifier {
+    val fuss by FigureShow.fuss
+    if (fuss == null) return this
+    val part by rememberInfiniteTransition(label = "ringing").animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "part")
+    return graphicsLayer {
+        val wave = sin(part * 2 * PI.toFloat())
+        if (fuss == "push") {
+            rotationZ = -7 * max(0f, wave)
+            translationX = -4.dp.toPx() * max(0f, wave)
+        } else rotationZ = 9 * sin(part * 16 * PI.toFloat()) * max(0f, wave) // a rattle, and a short rest
     }
 }
 

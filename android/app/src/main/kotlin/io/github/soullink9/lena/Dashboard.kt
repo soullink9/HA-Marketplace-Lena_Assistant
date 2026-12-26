@@ -850,12 +850,12 @@ class DashboardActivity : ComponentActivity() {
         WaitForHomeAssistant()
         SideEffect {
             // Her 3D figure can sit on the dashboard's cards; the screen saver, a TV's own home and Lena's pages there
-            // have none. She stays for the screen saver by day, which is what a wall display shows most of the time, and
-            // leaves the night clock dark.
+            // have none. She stays for the screen saver, which is what a wall display shows most of the time, and sleeps
+            // on the night clock.
             val hour = java.util.Calendar.getInstance().apply { time = clock }.get(java.util.Calendar.HOUR_OF_DAY)
-            FigureShow.scene(this, hidden = (dimmed.value && isNight(hour, now.feelings)) || apps || pageProblem.value != null,
+            FigureShow.scene(this, hidden = apps || pageProblem.value != null,
                 cards = !dimmed.value && (!tv || (tvDashboard.value != null && tvHomePage.value == null)),
-                saver = if (dimmed.value) saver else null)
+                saver = if (dimmed.value) saver else null, night = dimmed.value && isNight(hour, now.feelings))
         }
         // The screen saver after a while without a touch on any Lena screen (in dashboard mode only).
         LaunchedEffect(Unit) {

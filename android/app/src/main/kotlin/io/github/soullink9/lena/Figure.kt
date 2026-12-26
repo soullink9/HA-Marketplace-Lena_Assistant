@@ -16,12 +16,23 @@ data class Card(val left: Float, val top: Float, val right: Float, val bottom: F
 
 /**
  * How much of her (square) picture she takes, as the page found in the model: down to her [feet], how [wide] she is, and
- * down to the edge she sits on ([seat]), or null for a model that can't sit.
+ * down to the edge she sits on ([seat]), or null for a model that can't sit. [reach]: how far to the side of her middle the
+ * end of the clock is when she sits on it, turned aside. Asleep she lies on something [bed] down the picture, with her
+ * [middle] there from the left.
  */
-data class Build(val feet: Float = 0.87f, val wide: Float = 0.6f, val seat: Float? = null)
+data class Build(
+    val feet: Float = 0.87f, val wide: Float = 0.6f, val seat: Float? = null,
+    val reach: Float = 0.1f, val bed: Float = 0.6f, val middle: Float = 0.5f,
+)
 
-/** Somewhere she can be: where she [stand]s, and when it's the top of a [card], where she [sit]s on it. */
-data class Place(val stand: Spot, val sit: Spot? = null, val card: Card? = null)
+/**
+ * Somewhere she can be: where she [stand]s, and when it's the top of a [card] or the clock, where she [sit]s on it or
+ * lies. [onClock]: which [End] of the time that is.
+ */
+data class Place(val stand: Spot, val sit: Spot? = null, val card: Card? = null, val onClock: End? = null)
+
+/** Where she is on the time of the clock: sitting on its left or right end, or lying across it, asleep. */
+enum class End(val aside: Int) { LEFT(-1), RIGHT(1), ASLEEP(0) }
 
 /** What a screen saver shows: the clock, or an album's photos. */
 enum class Saver { CLOCK, PHOTOS }
@@ -75,6 +86,8 @@ object FigureStage {
 
     /** How far she keeps from what's written on a screen saver, as a part of the screen. */
     private const val MARGIN = 0.015f
+    /** From the side of a ringing stopwatch to her middle, as a part of her picture: an arm's length. */
+    private const val BESIDE = 0.18f
     private const val EDGE = 16 // how many steps there are along the bottom of the screen
 
     /** How long she stays in one place before she flies to another. */
@@ -120,11 +133,56 @@ object FigureStage {
         return best[Math.floorMod(turn, best.size)]
     }
 
+    /**
+     * On top of the time ([clock]: the edges of its digits) on the screen saver: by day she sits on one of its ends, by
+     * turns, with her legs hanging beside it, so she covers none of it, and at [night] she lies on it asleep. [was]: the
+     * end she's on, which she keeps while the clock moves or changes. Null when there's no room above it, or she can't sit.
+     */
+    fun onClock(stage: Stage, clock: Card, night: Boolean, turn: Int, was: End? = null): Place? {
+        val across = stage.side / max(stage.width, 1)
+        val down = stage.side / max(stage.height, 1)
+        if (night) {
+            val lies = Spot((clock.left + clock.right) / 2 - (stage.build.middle - 0.5f) * across, clock.top - (stage.build.bed - 0.5f) * down)
+            return Place(Spot(lies.x, clock.top - stage.halfTall), lies, onClock = End.ASLEEP).takeIf { clock.top >= stage.halfTall }
+        }
+        val seat = stage.seat ?: return null
+        val end = was?.takeIf { it != End.ASLEEP } ?: if (Math.floorMod(turn, 2) == 0) End.RIGHT else End.LEFT
+        val x = if (end == End.RIGHT) clock.right - stage.build.reach * across else clock.left + stage.build.reach * across
+        val sit = Spot(x, clock.top - seat)
+        return Place(Spot(x, clock.top - stage.halfTall), sit, onClock = end).takeIf { sit.y >= stage.halfTall }
+    }
+
+    /**
+     * Beside what rings on its screen (the stopwatch, [alarm]), on its right with her feet level with its bottom, or
+     * farther off or higher where she'd be in front of the [texts] or a button. Null when she fits nowhere.
+     */
+    fun atAlarm(stage: Stage, alarm: Card, texts: List<Card>): Spot? {
+        val y = max(alarm.bottom - stage.halfTall, stage.halfTall)
+        val near = texts.map { Card(it.left - MARGIN, it.top, it.right + MARGIN, it.bottom, it.words) }
+        val step = 0.05f * stage.side / max(stage.width, 1)
+        return generateSequence(alarm.right + BESIDE * stage.side / max(stage.width, 1)) { it + step }
+            .takeWhile { it <= 1 - stage.halfWide }.map { Spot(it, y) }.firstOrNull { covers(stage, it, near) == 0f }
+    }
+
+    /** Whether she can reach the [alarm] from [spot]. */
+    fun reaches(stage: Stage, alarm: Card, spot: Spot): Boolean =
+        spot.x - alarm.right < (BESIDE + 0.06f) * stage.side / max(stage.width, 1) && spot.y - stage.halfTall < alarm.top
+
     /** [place], or a better one when she'd be in front of the [texts] there: they change, and come after she does. */
     fun off(stage: Stage, saver: Saver, texts: List<Card>, turn: Int, place: Place): Place {
         fun over(it: Place) = covers(stage, it.sit ?: it.stand, texts)
         if (over(place) == 0f) return place
         return beside(stage, saver, texts, turn, null).takeIf { over(it) < over(place) } ?: place
+    }
+
+    /**
+     * How far the middle of the screen is to the right of her eyes and above them when she's at [spot], as parts of the
+     * screen's shorter side.
+     */
+    fun middle(stage: Stage, spot: Spot): Pair<Float, Float> {
+        val short = max(min(stage.width, stage.height), 1)
+        val eyes = spot.y - 0.75f * stage.halfTall // three quarters of the way up from her middle
+        return (0.5f - spot.x) * stage.width / short to (eyes - 0.5f) * stage.height / short
     }
 
     /** Places along the bottom of the screen, where she sits on its edge. */

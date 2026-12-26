@@ -86,14 +86,20 @@ object FigureShow {
     private const val STILL_MS = 1_500L
     /** Between two gestures that go with her words; more would be fidgeting. */
     private const val GESTURE_MS = 5_000L
+    /** How long she holds her ears or pushes the button of something that rings, before she points at Stop. */
+    private const val FUSS_MS = 3_600L
     /** Away for this long, she waves when she's back. */
     private const val LONG_MS = 30 * 60_000L
 
     /**
      * What a screen says about itself: whether she's in the way there, whether her words are at its top, whether it's a
-     * dashboard with cards, which screen saver it shows, and what plays her voice.
+     * dashboard with cards, which screen saver it shows and whether that's the night's, whether something keeps ringing, and
+     * what plays her voice.
      */
-    private data class Scene(val hidden: Boolean, val low: Boolean, val cards: Boolean, val saver: Saver?, val voice: VoicePlayer?)
+    private data class Scene(
+        val hidden: Boolean, val low: Boolean, val cards: Boolean, val saver: Saver?, val night: Boolean, val rings: Boolean,
+        val voice: VoicePlayer?,
+    )
 
     /** What the model can do, as her page found: how long each motion takes in seconds, by its name, and her expressions. */
     private class Model(val motions: Map<String, Float>, val looks: List<String>, val build: Build) {
@@ -125,6 +131,17 @@ object FigureShow {
 
     /** What's written on the screen saver, each piece by a key of its own. */
     private val texts = HashMap<Any, Card>()
+    /** And the time on it, down to its digits' edges, for her to sit on. */
+    private val clocks = LinkedHashMap<Any, Card>()
+
+    /** What rings on its screen, and the texts and buttons there. */
+    private var alarm: Card? = null
+    private val alarmTexts = HashMap<Any, Card>()
+    private var fussing: Job? = null
+
+    /** What she's doing about the ringing just now ([FigureActs.fuss]): the stopwatch shakes, or gives way as she pushes it. */
+    val fuss: State<String?> get() = fusses
+    private val fusses = mutableStateOf<String?>(null)
 
     /** Where she belongs while nobody talks to her; null until she's been on a screen that's laid out. */
     private var place: Place? = null
@@ -189,14 +206,16 @@ object FigureShow {
     private fun talks(screen: Context?) = screen is AskActivity || screen is RingActivity
 
     /**
-     * What [screen] shows now: [hidden] when she'd be in the way (the night clock, a story, typing), [low] when her words
+     * What [screen] shows now: [hidden] when she'd be in the way (a story, typing), [low] when her words
      * are at its top, [cards] when it's a dashboard ([cards][onCards] come from it), the [saver] when it's a screen
-     * saver, and the [voice] her mouth follows.
+     * saver, which is as dark as it goes at [night], [rings] when a timer or an alarm does, and the [voice] her mouth follows.
      */
     fun scene(
-        screen: Context, hidden: Boolean, low: Boolean = false, cards: Boolean = false, saver: Saver? = null, voice: VoicePlayer? = null,
+        screen: Context, hidden: Boolean = false, low: Boolean = false, cards: Boolean = false, saver: Saver? = null, night: Boolean = false,
+        rings: Boolean = false, voice: VoicePlayer? = null,
     ) {
-        val scene = Scene(hidden, low, cards, saver, voice)
+        // At night she sleeps on the clock; photos have nothing for her to lie on, and she'd be a light in the dark.
+        val scene = Scene(hidden || (night && saver == Saver.PHOTOS), low, cards, saver, night, rings, voice)
         if (scenes.put(screen, scene) != scene && host === screen) soon()
     }
 
@@ -204,6 +223,74 @@ object FigureShow {
     fun written(key: Any, where: Card?) {
         val was = if (where == null) texts.remove(key) else texts.put(key, where)
         if (was != where && scenes[host]?.saver != null) soon()
+    }
+
+    /**
+     * The time on the clock is at [where], as exactly as can be; null when it's gone. The clock drifts a little every
+     * minute, and she goes along with it, dot by dot.
+     */
+    fun clock(key: Any, where: Card?) {
+        val was = if (where == null) clocks.remove(key) else clocks.put(key, where)
+        if (was == where || scenes[host]?.saver != Saver.CLOCK) return
+        val home = place?.takeIf { shown && going == null && it.onClock != null && it.sit == at }
+        val now = if (home == null) null else stage()?.let { onClock(it, home.onClock) }
+        if (now?.sit == null || FigureStage.flies(at, now.sit)) return soon()
+        place = now
+        at = now.sit
+        put()
+    }
+
+    /** Her place on the clock, if there's one: at the [end][was] where she is, or the one for this [turn]. */
+    private fun onClock(stage: Stage, was: End? = null): Place? {
+        val scene = scenes[host]?.takeIf { it.saver == Saver.CLOCK } ?: return null
+        return clocks.values.lastOrNull()?.let { FigureStage.onClock(stage, it, scene.night, turn, was) }
+    }
+
+    /** Whether she's lying on the clock, asleep. */
+    private val asleep: Boolean get() = sits && place?.onClock == End.ASLEEP && !talks(host)
+
+    /** What rings is at [where] on its screen; null when it's gone. */
+    fun rings(where: Card?) {
+        if (alarm == where) return
+        alarm = where
+        if (host is RingActivity) soon()
+    }
+
+    /** Something is written at [where] there, or a button, which she keeps off; null when it's gone. */
+    fun writtenByAlarm(key: Any, where: Card?) {
+        val was = if (where == null) alarmTexts.remove(key) else alarmTexts.put(key, where)
+        if (was != where && host is RingActivity) soon()
+    }
+
+    /** Her place beside what rings; null when there's no room, or nothing rings. */
+    private fun atAlarm(): Spot? {
+        val stage = stage() ?: return null
+        return alarm?.takeIf { host is RingActivity }?.let { FigureStage.atAlarm(stage, it, alarmTexts.values.toList()) }
+    }
+
+    /** She's beside what rings: startled, and while it [keepsOn] ringing by turns busy with it and pointing at Stop. */
+    private fun fuss(keepsOn: Boolean) {
+        if (fussing != null) return
+        fussing = scope.launch {
+            while (going != null) delay(100)
+            act(FigureActs.RINGS)
+            delay(model?.msOf("Startled") ?: FUSS_MS / 2)
+            var turn = 0
+            while (keepsOn) {
+                val at = atAlarm()
+                val stage = stage()
+                val ringing = alarm
+                fusses.value = FigureActs.fuss(turn++, near = at != null && stage != null && ringing != null && FigureStage.reaches(stage, ringing, at))
+                tell()
+                delay(FUSS_MS)
+                fusses.value = null
+                tell()
+                delay(FADE_MS)
+                val point = FigureActs.pointing(this@FigureShow.at, 0.5f, 0.7f) // about where Stop is
+                act(Act(point, "Curious"))
+                delay(model?.msOf(point) ?: 0)
+            }
+        }
     }
 
     /** What Home Assistant just said ([HomeAssistant.now]): how she feels, and which model there is, or null for none. */
@@ -434,7 +521,7 @@ object FigureShow {
             val page = web ?: open(app) ?: return
             if (page.parent == null) on.addView(page)
         }
-        val appears = here && model != null
+        val appears = here && model != null && (screen !is RingActivity || atAlarm() != null)
         if (appears != shown) {
             if (appears) shown = true else gone()
             web?.animate()?.alpha(if (appears) 1f else 0f)?.setDuration(FADE_MS)
@@ -448,6 +535,7 @@ object FigureShow {
         rehearsing?.let { if (!it.started) it.start() }
         settle(scene)
         tell()
+        if (screen is RingActivity) fuss(scene.rings)
         main.removeCallbacks(mouth)
         if (FigureStage.doing(DisplayPhase.now) == FigureStage.Doing.TALKING) main.post(mouth)
         if (rehearsing == null && !talks(screen) && !lively) {
@@ -463,6 +551,9 @@ object FigureShow {
     private fun stopMoving() {
         trip?.cancel()
         trip = null
+        fussing?.cancel()
+        fussing = null
+        fusses.value = null
         going = null
         heading = null
         lively = false
@@ -473,7 +564,12 @@ object FigureShow {
     }
 
     /** She's been in this place for a while. */
-    private val restless = Runnable { elsewhere() }
+    private val restless = object : Runnable {
+        override fun run() {
+            // Watching the photos she stays in her seat: on the way to another she'd face the room. And she isn't woken.
+            if ((saver == Saver.PHOTOS && sits) || asleep) main.postDelayed(this, FigureStage.PERCH_MS) else elsewhere()
+        }
+    }
 
     /** Nobody has needed her for a bit. */
     private val idling = object : Runnable {
@@ -537,8 +633,8 @@ object FigureShow {
     }
 
     /** The place for this [turn], somewhere else than [now]. */
-    private fun choose(stage: Stage, now: Spot?): Place =
-        saver?.let { FigureStage.beside(stage, it, texts.values.toList(), turn, now) } ?: FigureStage.next(stage, cards, turn, now)
+    private fun choose(stage: Stage, now: Spot?): Place = onClock(stage)
+        ?: saver?.let { FigureStage.beside(stage, it, texts.values.toList(), turn, now) } ?: FigureStage.next(stage, cards, turn, now)
 
     /** The cards are still again after she had to get up: she sits down on one, when there's one to sit on. */
     private val sitting = Runnable {
@@ -556,6 +652,7 @@ object FigureShow {
     private fun checked(stage: Stage): Place {
         val home = place ?: return choose(stage, null)
         val saver = saver
+        if (saver == Saver.CLOCK) onClock(stage, home.onClock)?.let { return it }
         if (saver != null) return FigureStage.off(stage, saver, texts.values.toList(), turn, home)
         if (home.card == null || !known) return home
         FigureStage.follow(stage, home, cards)?.let { return it }
@@ -576,7 +673,7 @@ object FigureShow {
         val atHome = !talks(host)
         if (place == null || (atHome && rehearsing == null)) place = checked(stage)
         val home = place ?: return
-        val stand = if (atHome) home.stand else FigureStage.talking(stage, home.stand, scene.low)
+        val stand = if (atHome) home.stand else atAlarm() ?: FigureStage.talking(stage, home.stand, scene.low)
         val sit = home.sit?.takeIf { atHome }
         val to = sit ?: stand
         taken.value = FigureStage.room(stage, stand)
@@ -597,6 +694,7 @@ object FigureShow {
             travel(stand, sit, quick)
             going = null
             tell()
+            if (home.onClock != null) soon() // the clock may have moved on meanwhile
         }
     }
 
@@ -699,7 +797,10 @@ object FigureShow {
             .put("doing", doing.word)
             .put("heading", heading ?: 0f)
             .put("sits", sits)
-            .put("watching", if (sits && saver == Saver.PHOTOS && !talks(host)) (if (at.x < 0.5f) 1 else -1) else 0)
+            .put("watching", watched() ?: JSONObject.NULL)
+            .put("aside", place?.onClock?.aside?.takeIf { sits && !talks(host) } ?: 0)
+            .put("sleeps", asleep)
+            .put("fuss", fusses.value ?: JSONObject.NULL)
             .put("feelings", feelings?.let { f -> JSONObject().put("mood", f.mood).put("energy", f.energy).put("moment", f.moment) } ?: JSONObject.NULL)
             .toString()
         if (state == told) return
@@ -707,9 +808,18 @@ object FigureShow {
         call("show($state)")
     }
 
-    /** Has her do something once, unless she's flying or rehearsing. */
+    /** Where the photos she watches are, seen from her; null when she doesn't watch any. */
+    private fun watched(): JSONObject? {
+        val seat = place?.sit ?: return null
+        val stage = stage()?.takeIf { sits && saver == Saver.PHOTOS && !talks(host) } ?: return null
+        return FigureStage.middle(stage, seat).let { (x, y) ->
+            JSONObject().put("x", x).put("y", y).put("half", stage.width / 2f / minOf(stage.width, stage.height))
+        }
+    }
+
+    /** Has her do something once, unless she's flying, asleep or rehearsing. */
     fun act(what: Act) {
-        if (!shown || heading != null || rehearsing != null) return
+        if (!shown || asleep || heading != null || rehearsing != null) return
         call("act(${what.motion?.let(JSONObject::quote)}, ${what.look?.let(JSONObject::quote)})")
     }
 
@@ -954,6 +1064,9 @@ object FigureShow {
                 feet = said.getDouble("feet").toFloat(),
                 wide = said.getDouble("wide").toFloat(),
                 seat = if (said.isNull("seat")) null else said.getDouble("seat").toFloat(),
+                reach = said.optDouble("reach", 0.0).toFloat(),
+                bed = said.getDouble("bed").toFloat(),
+                middle = said.getDouble("middle").toFloat(),
             ),
         )
     }
