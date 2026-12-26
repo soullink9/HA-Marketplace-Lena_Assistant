@@ -10,9 +10,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.service.dreams.DreamService
+import android.util.DisplayMetrics
+import android.view.Display
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +48,7 @@ import java.io.File
 import java.io.IOException
 import java.util.WeakHashMap
 import kotlin.coroutines.resume
+import kotlin.math.hypot
 import kotlin.random.Random
 
 /**
@@ -77,6 +82,8 @@ object FigureShow {
     /** Between two things she does while nobody needs her. */
     private const val IDLE_FROM_MS = 20_000L
     private const val IDLE_TO_MS = 60_000L
+    /** The cards have been still for this long: she can sit down on one again. */
+    private const val STILL_MS = 1_500L
     /** Between two gestures that go with her words; more would be fidgeting. */
     private const val GESTURE_MS = 5_000L
     /** Away for this long, she waves when she's back. */
@@ -84,9 +91,9 @@ object FigureShow {
 
     /**
      * What a screen says about itself: whether she's in the way there, whether her words are at its top, whether it's a
-     * dashboard with cards, and what plays her voice.
+     * dashboard with cards, which screen saver it shows, and what plays her voice.
      */
-    private data class Scene(val hidden: Boolean, val low: Boolean, val cards: Boolean, val voice: VoicePlayer?)
+    private data class Scene(val hidden: Boolean, val low: Boolean, val cards: Boolean, val saver: Saver?, val voice: VoicePlayer?)
 
     /** What the model can do, as her page found: how long each motion takes in seconds, by its name, and her expressions. */
     private class Model(val motions: Map<String, Float>, val looks: List<String>, val build: Build) {
@@ -97,9 +104,11 @@ object FigureShow {
 
     private val main = Handler(Looper.getMainLooper())
     private val scope: CoroutineScope = MainScope()
-    private val scenes = WeakHashMap<Activity, Scene>()
+    private val scenes = WeakHashMap<Context, Scene>()
 
-    private var host: Activity? = null
+    /** The screen she's on: one of Lena's, or Android's screen saver ([LenaDream]), which is no activity. */
+    private var host: Context? = null
+    private var front: Activity? = null // Lena's screen in front, which the screen saver can be over
     private var layer: Layer? = null
     private var web: WebView? = null
     private var model: Model? = null // once her page is ready
@@ -111,9 +120,15 @@ object FigureShow {
 
     /** The cards on the dashboard, while there's one behind her. */
     private var cards = emptyList<Card>()
+    private var known = false // whether the page has told where they are since the dashboard is there
+    private var sitsSoon = false // she had to get up, and sits down again once they're still
+
+    /** What's written on the screen saver, each piece by a key of its own. */
+    private val texts = HashMap<Any, Card>()
 
     /** Where she belongs while nobody talks to her; null until she's been on a screen that's laid out. */
     private var place: Place? = null
+    private var saver: Saver? = null // the screen saver her [place] is for
     private var turn = 0
     private var at = Spot(1f, 1f)
     private var sits = false
@@ -132,9 +147,12 @@ object FigureShow {
     fun followScreens(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
-                if (activity is DashboardActivity || activity is AskActivity || activity is RingActivity) arrive(activity)
+                if (activity !is DashboardActivity && activity !is DisplayActivity && !talks(activity)) return
+                front = activity
+                arrive(activity)
             }
             override fun onActivityPaused(activity: Activity) {
+                if (front === activity) front = null
                 if (host === activity) leave()
             }
             override fun onActivityDestroyed(activity: Activity) {
@@ -147,6 +165,7 @@ object FigureShow {
                 // Asked again when it's back, its page tells where the cards are, also when none of them moved.
                 if (activity is DashboardActivity) {
                     cards = emptyList()
+                    known = false
                     activity.watchCards(false)
                 }
             }
@@ -155,13 +174,36 @@ object FigureShow {
         DisplayPhase.listen { soon() }
     }
 
+    /** Android's screen saver is on the screen now. Being no activity, it says so itself. */
+    fun dreams(dream: DreamService) = arrive(dream)
+
+    /** It's gone; the screen under it may never have been paused. */
+    fun wakes(dream: DreamService) {
+        scenes.remove(dream)
+        if (host !== dream) return
+        leave()
+        front?.let(::arrive)
+    }
+
+    /** Whether [screen] is one where she talks, with her words on it, rather than one where she's at home. */
+    private fun talks(screen: Context?) = screen is AskActivity || screen is RingActivity
+
     /**
      * What [screen] shows now: [hidden] when she'd be in the way (the night clock, a story, typing), [low] when her words
-     * are at its top, [cards] when it's a dashboard ([cards][onCards] come from it), and the [voice] her mouth follows.
+     * are at its top, [cards] when it's a dashboard ([cards][onCards] come from it), the [saver] when it's a screen
+     * saver, and the [voice] her mouth follows.
      */
-    fun scene(screen: Activity, hidden: Boolean, low: Boolean = false, cards: Boolean = false, voice: VoicePlayer? = null) {
-        val scene = Scene(hidden, low, cards, voice)
+    fun scene(
+        screen: Context, hidden: Boolean, low: Boolean = false, cards: Boolean = false, saver: Saver? = null, voice: VoicePlayer? = null,
+    ) {
+        val scene = Scene(hidden, low, cards, saver, voice)
         if (scenes.put(screen, scene) != scene && host === screen) soon()
+    }
+
+    /** Something is written at [where] on the screen saver, which she keeps off; null when it's gone. */
+    fun written(key: Any, where: Card?) {
+        val was = if (where == null) texts.remove(key) else texts.put(key, where)
+        if (was != where && scenes[host]?.saver != null) soon()
     }
 
     /** What Home Assistant just said ([HomeAssistant.now]): how she feels, and which model there is, or null for none. */
@@ -212,10 +254,17 @@ object FigureShow {
         if (!on) close()
     }
 
-    /** Another model, or none any more: the old one goes. */
+    /**
+     * Another model, or none any more. While she's on, the old one stays until the new one is here ([fetch]): an update of
+     * Lena in Home Assistant writes the file again, mostly the same one, and she'd be gone for as long as the download takes.
+     */
     private fun newModel(c: Context, version: String?) {
         fetching?.cancel()
         fetching = null
+        if (version != null && Prefs.figure(c)) {
+            kept(c).edit().putString(VERSION, version).apply()
+            return
+        }
         close()
         folder(c).deleteRecursively()
         kept(c).edit().clear().putString(VERSION, version).apply()
@@ -228,7 +277,7 @@ object FigureShow {
         fetching = scope.launch {
             val part = File(folder(c), "lena.part")
             try {
-                withContext(Dispatchers.IO) {
+                val same = withContext(Dispatchers.IO) {
                     folder(c).mkdirs()
                     val conn = house.openStream("/api/lena/figure")
                     try {
@@ -238,6 +287,11 @@ object FigureShow {
                     } finally {
                         conn.disconnect()
                     }
+                    file(c).sameAs(part)
+                }
+                if (same) part.delete() else {
+                    close() // she comes back as the new one
+                    tries(c).fine()
                     if (!part.renameTo(file(c))) throw IOException("the model couldn't be stored")
                 }
                 kept(c).edit().putString(FETCHED, version).apply()
@@ -248,6 +302,20 @@ object FigureShow {
                 part.delete()
                 if (rehearsing != null) endRehearsal("Couldn't get her from Home Assistant. Logs says why.")
                 if (!Outage.failed(e)) Logs.w(TAG, "Couldn't get her 3D model", e)
+            }
+        }
+    }
+
+    /** Whether both files hold the same bytes. */
+    private fun File.sameAs(other: File): Boolean {
+        if (length() != other.length()) return false
+        inputStream().buffered().use { a ->
+            other.inputStream().buffered().use { b ->
+                while (true) {
+                    val byte = a.read()
+                    if (byte != b.read()) return false
+                    if (byte < 0) return true
+                }
             }
         }
     }
@@ -271,7 +339,7 @@ object FigureShow {
         override fun dispatchGenericMotionEvent(event: MotionEvent) = false
     }
 
-    private fun arrive(screen: Activity) {
+    private fun arrive(screen: Context) {
         if (host !== screen) leave()
         host = screen
         main.removeCallbacks(closing)
@@ -344,17 +412,23 @@ object FigureShow {
             screen.watchCards(here && scene.cards)
             if (scene?.cards != true) {
                 cards = emptyList()
+                known = false
                 if (place?.card != null) place = null // no card to sit on any more: somewhere else
             }
         }
-        rehearsing?.show(screen)
+        if (!talks(screen) && scene != null && scene.saver != saver) {
+            saver = scene.saver
+            place = null
+        }
+        if (screen is Activity) rehearsing?.show(screen)
         if (here) {
             val on = layer ?: Layer(screen).also {
                 layer = it
                 it.addOnLayoutChangeListener { _, left, top, right, bottom, wasLeft, wasTop, wasRight, wasBottom ->
                     if (right - left != wasRight - wasLeft || bottom - top != wasBottom - wasTop) main.post { laidOut(right - left to bottom - top) }
                 }
-                screen.addContentView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                val whole = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                if (screen is DreamService) screen.addContentView(it, whole) else (screen as Activity).addContentView(it, whole)
                 rehearsing?.toFront()
             }
             val page = web ?: open(app) ?: return
@@ -376,7 +450,7 @@ object FigureShow {
         tell()
         main.removeCallbacks(mouth)
         if (FigureStage.doing(DisplayPhase.now) == FigureStage.Doing.TALKING) main.post(mouth)
-        if (rehearsing == null && screen is DashboardActivity && !lively) {
+        if (rehearsing == null && !talks(screen) && !lively) {
             lively = true
             main.postDelayed(restless, FigureStage.PERCH_MS)
             main.postDelayed(idling, Random.nextLong(IDLE_FROM_MS, IDLE_TO_MS))
@@ -395,15 +469,11 @@ object FigureShow {
         main.removeCallbacks(mouth)
         main.removeCallbacks(restless)
         main.removeCallbacks(idling)
+        main.removeCallbacks(sitting)
     }
 
     /** She's been in this place for a while. */
-    private val restless = object : Runnable {
-        override fun run() {
-            main.postDelayed(this, FigureStage.PERCH_MS)
-            elsewhere()
-        }
-    }
+    private val restless = Runnable { elsewhere() }
 
     /** Nobody has needed her for a bit. */
     private val idling = object : Runnable {
@@ -423,17 +493,78 @@ object FigureShow {
     /** The screen she's on and how she's built; null until both are known. */
     private fun stage(): Stage? {
         val on = layer?.takeIf { it.width > 0 && it.height > 0 } ?: return null
-        return Stage(on.width, on.height, model?.build ?: return null)
+        return Stage(on.width, on.height, inch, model?.build ?: return null)
+    }
+
+    /** How many of the screen's pixels make an inch, looked up when her layer gets its size. */
+    private var inch = 160f
+
+    private fun display(c: Context): Display? = c.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+
+    /** How big the screen says it is, corner to corner in inches; null when it doesn't know. */
+    fun screenSays(c: Context): Float? {
+        val screen = display(c) ?: return null
+        val now = metrics(screen)
+        // The screen's own pixels: a TV box may draw at 1080p on a 4K TV, and the pixels per inch are the TV's.
+        return ScreenInches.said(Tv.isTv(c), screen.mode.physicalWidth, screen.mode.physicalHeight, now.xdpi, now.ydpi)
+    }
+
+    @Suppress("DEPRECATION") // what replaced it leaves out the pixels per inch
+    private fun metrics(screen: Display) = DisplayMetrics().also(screen::getRealMetrics)
+
+    private fun measure(c: Context) {
+        val now = metrics(display(c) ?: return)
+        val inches = ScreenInches.of(Prefs.screenInches(c), screenSays(c), Tv.isTv(c), now.widthPixels, now.heightPixels, now.densityDpi)
+        inch = hypot(now.widthPixels.toFloat(), now.heightPixels.toFloat()) / inches
+    }
+
+    /** Someone said how big this screen is ([Prefs.screenInches]): she has another size, so she finds a place again. */
+    fun resized() {
+        size = null
+        layer?.takeIf { it.width > 0 }?.let { laidOut(it.width to it.height) }
     }
 
     /** Flies somewhere else on the wall display, unless someone is talking to her. */
     private fun elsewhere(hurried: Boolean = false) {
         val stage = stage() ?: return
         if (rehearsing != null) return
+        main.removeCallbacks(restless)
+        if (lively) main.postDelayed(restless, FigureStage.PERCH_MS)
         turn++
-        place = FigureStage.next(stage, cards, turn, at)
+        place = choose(stage, at)
         this.hurried = hurried
         update()
+    }
+
+    /** The place for this [turn], somewhere else than [now]. */
+    private fun choose(stage: Stage, now: Spot?): Place =
+        saver?.let { FigureStage.beside(stage, it, texts.values.toList(), turn, now) } ?: FigureStage.next(stage, cards, turn, now)
+
+    /** The cards are still again after she had to get up: she sits down on one, when there's one to sit on. */
+    private val sitting = Runnable {
+        sitsSoon = false
+        val stage = stage() ?: return@Runnable
+        if (host !is DashboardActivity || saver != null || FigureStage.seats(stage, cards).isEmpty()) return@Runnable
+        if (turn % 2 != 0) turn++ // the next turn is one for a card
+        elsewhere()
+    }
+
+    /**
+     * Her place as things are now. The card she sits on can be somewhere else by now, or gone, whatever happened in
+     * between (another screen, a rehearsal), and then she gets up at once: she never sits on nothing.
+     */
+    private fun checked(stage: Stage): Place {
+        val home = place ?: return choose(stage, null)
+        val saver = saver
+        if (saver != null) return FigureStage.off(stage, saver, texts.values.toList(), turn, home)
+        if (home.card == null || !known) return home
+        FigureStage.follow(stage, home, cards)?.let { return it }
+        turn += if (turn % 2 == 0) 2 else 1 // to a perch, off the cards that are moving
+        hurried = true
+        sitsSoon = true
+        main.removeCallbacks(sitting)
+        main.postDelayed(sitting, STILL_MS)
+        return choose(stage, at)
     }
 
     /** Off at once, without the taking off and landing. */
@@ -442,10 +573,11 @@ object FigureShow {
     /** Goes to where she should be, unless she's there or on her way. */
     private fun settle(scene: Scene) {
         val stage = stage() ?: return // once it's laid out, again
-        val home = place ?: FigureStage.next(stage, cards, turn, null).also { place = it }
-        val dashboard = host is DashboardActivity
-        val stand = if (dashboard) home.stand else FigureStage.talking(stage, home.stand, scene.low)
-        val sit = home.sit?.takeIf { dashboard }
+        val atHome = !talks(host)
+        if (place == null || (atHome && rehearsing == null)) place = checked(stage)
+        val home = place ?: return
+        val stand = if (atHome) home.stand else FigureStage.talking(stage, home.stand, scene.low)
+        val sit = home.sit?.takeIf { atHome }
         val to = sit ?: stand
         taken.value = FigureStage.room(stage, stand)
         if (!placed) { // she appears where she belongs
@@ -459,7 +591,7 @@ object FigureShow {
         trip?.cancel()
         heading = null
         going = to
-        val quick = hurried || !dashboard
+        val quick = hurried || !atHome
         hurried = false
         trip = scope.launch {
             travel(stand, sit, quick)
@@ -475,6 +607,7 @@ object FigureShow {
     private fun laidOut(now: Pair<Int, Int>) {
         if (now != size) place = null
         size = now
+        layer?.let { measure(it.context) }
         put()
         update()
     }
@@ -545,7 +678,7 @@ object FigureShow {
         val on = layer ?: return
         val page = web ?: return
         if (on.width == 0 || on.height == 0) return
-        val side = (FigureStage.SIZE * minOf(on.width, on.height)).toInt()
+        val side = (stage() ?: return).side.toInt()
         if (page.layoutParams?.width != side) page.post { page.layoutParams = FrameLayout.LayoutParams(side, side) }
         page.translationX = at.x * on.width - side / 2f
         page.translationY = at.y * on.height - side / 2f
@@ -566,6 +699,7 @@ object FigureShow {
             .put("doing", doing.word)
             .put("heading", heading ?: 0f)
             .put("sits", sits)
+            .put("watching", if (sits && saver == Saver.PHOTOS && !talks(host)) (if (at.x < 0.5f) 1 else -1) else 0)
             .put("feelings", feelings?.let { f -> JSONObject().put("mood", f.mood).put("energy", f.energy).put("moment", f.moment) } ?: JSONObject.NULL)
             .toString()
         if (state == told) return
@@ -601,21 +735,22 @@ object FigureShow {
     private fun touched(x: Float, y: Float) {
         val stage = stage() ?: return
         if (!shown || rehearsing != null || going != null) return
-        if (host is DashboardActivity && FigureStage.behind(stage, at, x, y)) elsewhere(hurried = true)
+        if (!talks(host) && FigureStage.behind(stage, at, x, y)) elsewhere(hurried = true)
         else call("glance(${FigureActs.glance(at, x)})")
     }
 
     /** Where the dashboard's cards are now. When the one she sits on is gone or somewhere else, she gets up. */
     fun onCards(now: List<Card>) {
         cards = now
-        val home = place ?: return
-        if (host !is DashboardActivity) return
-        val after = FigureStage.follow(stage() ?: return, home, now)
-        if (after == null) elsewhere(hurried = true)
-        else if (after != home) {
-            place = after
-            update()
+        known = true
+        if (host !is DashboardActivity) return // looked at when it's back ([checked])
+        if (sitsSoon) {
+            main.removeCallbacks(sitting)
+            main.postDelayed(sitting, STILL_MS)
         }
+        val rehearsal = rehearsing
+        if (rehearsal != null) rehearsal.cardsMoved()
+        else if (place?.card != null) update()
     }
 
     // ---- A rehearsal ----------------------------------------------------------------------------
@@ -657,6 +792,10 @@ object FigureShow {
         private var job: Job? = null
         val started: Boolean get() = job != null
 
+        /** Whether she's sitting, and whether she's just on her way down or up. */
+        private var sat = false
+        private var moving = false
+
         fun show(screen: Activity) = caption.show(screen)
         fun toFront() = caption.toFront()
 
@@ -673,6 +812,18 @@ object FigureShow {
                 }
                 endRehearsal()
             }
+        }
+
+        /** The card she sits on moved: she goes along, or to another one. */
+        fun cardsMoved() {
+            val stage = stage() ?: return
+            val home = place?.takeIf { sat || it.card != null } ?: return
+            val now = home.takeIf { it.card != null }?.let { FigureStage.follow(stage, it, cards) } ?: FigureStage.next(stage, cards, 1, null)
+            if (now == home) return
+            place = now
+            if (!sat || moving) return
+            trip?.cancel()
+            trip = scope.launch { glide(now.sit ?: now.stand, FADE_MS) }
         }
 
         private suspend fun run(step: Try, can: Model) {
@@ -695,8 +846,13 @@ object FigureShow {
                 }
                 "SitDown", "StandUp" -> {
                     call("attempt(${JSONObject.quote(step.motion)})")
-                    val to = place?.let { if (step.motion == "SitDown") it.sit else it.stand }
-                    if (to != null) glide(to, ms) else delay(ms)
+                    sat = step.motion == "SitDown"
+                    fun goal() = place?.let { if (sat) it.sit else it.stand }
+                    moving = true
+                    cardsMoved() // they may have, while she flew
+                    goal()?.let { glide(it, ms) } ?: delay(ms)
+                    goal()?.let { if (it != at) glide(it, FADE_MS) } // the card moved meanwhile
+                    moving = false
                 }
                 else -> {
                     call("attempt(${step.motion?.let(JSONObject::quote)}, ${step.look?.let(JSONObject::quote)})")

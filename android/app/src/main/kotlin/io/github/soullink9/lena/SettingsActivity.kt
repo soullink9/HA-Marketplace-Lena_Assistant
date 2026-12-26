@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.collectAsState
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material.icons.outlined.Place
@@ -796,6 +798,18 @@ class SettingsActivity : ComponentActivity() {
             SwitchItem(Icons.Outlined.Face, "Lena in 3D", state, on) {
                 on = it
                 FigureShow.switch(c, it)
+            }
+            // She's as tall on every screen, which takes knowing how big this one is. Not every device does.
+            var inches by remember { mutableStateOf(Prefs.screenInches(c)) }
+            val own = remember {
+                FigureShow.screenSays(c)?.let { "What ${Tv.thisDevice(c)} says: ${it.roundToInt()} inches" }
+                    ?: if (Tv.isTv(c)) "This TV doesn't say: about ${ScreenInches.TV.roundToInt()} inches" else "${Tv.thisDevice(c).replaceFirstChar(Char::uppercase)} doesn't say: a guess"
+            }
+            val sizes = if (Tv.isTv(c)) ScreenInches.ON_TV else ScreenInches.ON_OTHERS
+            PickItem(Icons.Outlined.AspectRatio, "Screen size, corner to corner", listOf<Pair<Float?, String>>(null to own) + sizes.map { it.toFloat() to "$it inches" }, inches) {
+                inches = it
+                Prefs.setScreenInches(c, it)
+                FigureShow.resized()
             }
             Item(Icons.Outlined.PlayArrow, "Test her", "Opens the home screen with every motion and expression, one after another. The switch stays as it is.") {
                 if (FigureShow.offered(c)) FigureShow.rehearse(c)

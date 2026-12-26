@@ -9,10 +9,13 @@ import io.github.soullink9.lena.FigureStage
 import io.github.soullink9.lena.FigureStage.Doing
 import io.github.soullink9.lena.FigureTries
 import io.github.soullink9.lena.Place
+import io.github.soullink9.lena.Saver
+import io.github.soullink9.lena.ScreenInches
 import io.github.soullink9.lena.Spot
 import io.github.soullink9.lena.Stage
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.system.exitProcess
 
@@ -31,26 +34,31 @@ private fun voice(loud: Float, hertz: Int = 200) = FloatArray(800) { loud * sin(
 
 private val HER = Build(feet = 0.87f, wide = 0.58f, seat = 0.59f)
 
+/** A screen of [w] x [h] pixels that's so many [inches] from corner to corner, with her on it. */
+private fun stage(w: Int, h: Int, inches: Float, her: Build = HER) = Stage(w, h, hypot(w.toFloat(), h.toFloat()) / inches, her)
+
 private fun places() {
     // A phone, a phone held sideways, a tablet, a TV, and a small kitchen display.
-    for ((w, h) in listOf(1080 to 2400, 2400 to 1080, 2560 to 1600, 1920 to 1080, 1024 to 600)) {
-        val stage = Stage(w, h, HER)
+    for ((size, inches) in listOf((1080 to 2400) to 6.5f, (2400 to 1080) to 6.5f, (2560 to 1600) to 10.1f, (1920 to 1080) to 55f, (1024 to 600) to 7f)) {
+        val (w, h) = size
+        val stage = stage(w, h, inches)
+        val tall = stage.halfTall * 2 * h / hypot(w.toFloat(), h.toFloat()) * inches
+        check(tall in 1f..1.25f, "she's 1 to 1.25 inches tall on a $inches inch screen")
         val perches = FigureStage.perches(stage).map { it.stand }
         check(perches.all(stage::holds), "all of her is on a $w x $h screen wherever she is")
         val low = perches.map { FigureStage.talking(stage, it, low = true) }
         val high = perches.map { FigureStage.talking(stage, it, low = false) }
         if (w > h) {
             check(low == perches && high == perches, "someone talks to her on a $w x $h screen: she stays where she is")
-            check(perches.all { FigureStage.room(stage, it).let { (left, right) -> left + right in 0.05f..0.5f } }, "and her words keep off her, at the side")
+            check(perches.all { FigureStage.room(stage, it).let { (left, right) -> left + right in 0.01f..0.5f } }, "and her words keep off her, at the side")
         } else {
             check(high.all { it.y < 0.5f } && low.all { it.y > 0.5f }, "on a $w x $h screen she goes above or below her words")
             check(perches.all { FigureStage.room(stage, it) == 0f to 0f }, "which have the whole width there")
         }
     }
-    val tablet = Stage(2560, 1600, HER) // 10.1 inches: 5.35 inches high
-    val larger = Stage(1920, 1200, HER) // 11 inches: 5.83 inches high
-    check(tablet.halfTall * 2 * 5.35f in 1f..1.25f && larger.halfTall * 2 * 5.83f in 1f..1.25f, "she's 1 to 1.25 inches tall on a 10 or 11 inch tablet")
-    check(Stage(0, 0, HER).fitted(Spot(1f, 1f)) == Spot(1f, 1f), "a screen that isn't laid out yet breaks nothing")
+    val tablet = stage(2560, 1600, 10.1f)
+    check(stage(300, 300, 1.2f).let { it.side < 200 && it.holds(it.fitted(Spot(0f, 0f))) }, "and she fits on a screen that's hardly bigger")
+    check(Stage(0, 0, 160f, HER).fitted(Spot(1f, 1f)) == Spot(1f, 1f), "a screen that isn't laid out yet breaks nothing")
 
     val lamp = Card(0.01f, 0.7f, 0.25f, 0.9f, listOf("Lamp", "On"))
     val wide = Card(0f, 0.8f, 1f, 0.95f, listOf("Weather"))
@@ -63,7 +71,7 @@ private fun places() {
     check(seats.all { abs(it.sit!!.y + tablet.seat!! - it.card!!.top) < 0.001f && abs(it.stand.y + tablet.halfTall - it.card!!.top) < 0.001f },
         "with its edge under her knees, and then under her feet")
     check(FigureStage.seats(tablet, listOf(lamp.copy(right = lamp.left + 1.5f * tablet.halfWide))).isEmpty(), "she doesn't sit on something narrower than she is")
-    check(FigureStage.seats(Stage(2560, 1600, HER.copy(seat = null)), listOf(lamp)).isEmpty(), "a model that can't sit doesn't")
+    check(FigureStage.seats(stage(2560, 1600, 10.1f, HER.copy(seat = null)), listOf(lamp)).isEmpty(), "a model that can't sit doesn't")
 
     var now: Place? = null
     val been = (0..7).map { turn -> FigureStage.next(tablet, listOf(lamp, wide), turn, now?.let { it.sit ?: it.stand }).also { now = it } }
@@ -90,6 +98,43 @@ private fun places() {
     check(!FigureStage.flies(seats[0].stand, seats[0].sit!!) && FigureStage.flies(right, left), "sitting down isn't a flight")
     check(FigureStage.flies(right, right.copy(y = right.y - 2.5f * tablet.halfTall)), "going up by more than her own height is one")
     check(FigureStage.flightMs(right, left) in 1_000..1_500 && FigureStage.flightMs(right, right) == 400L, "far takes longer, within bounds")
+}
+
+/** The screen saver: she keeps off what's written there, and watches the photos from the bottom edge. */
+private fun savers() {
+    val time = listOf(Card(0.03f, 0.8f, 0.2f, 0.9f, emptyList()), Card(0.03f, 0.9f, 0.32f, 0.96f, emptyList()))
+    val mood = Card(0.75f, 0.9f, 0.97f, 0.96f, emptyList())
+    fun over(stage: Stage, place: Place, texts: List<Card>) = (place.sit ?: place.stand).let { at ->
+        texts.any { it.left < at.x + stage.halfWide && it.right > at.x - stage.halfWide && it.top < at.y + stage.halfTall && it.bottom > at.y - stage.halfTall }
+    }
+    for ((size, inches) in listOf((1920 to 1200) to 11f, (1920 to 1080) to 55f, (1856 to 2160) to 7.6f)) {
+        val (w, h) = size
+        val stage = stage(w, h, inches)
+        val texts = time + mood
+        val watching = (0..5).map { FigureStage.beside(stage, Saver.PHOTOS, texts, it, null) }
+        check(watching.all { it.sit != null && abs(it.sit!!.y + stage.seat!! - 1) < 0.001f && !over(stage, it, texts) },
+            "on a $w x $h screen she watches the photos from the bottom edge, off the time")
+        val clock = listOf(Card(0.03f, 0.03f, 0.97f, 0.1f, emptyList()), Card(0.3f, 0.35f, 0.7f, 0.65f, emptyList()))
+        check((0..5).all { !over(stage, FigureStage.beside(stage, Saver.CLOCK, clock, it, null), clock) }, "and stands beside the clock")
+        val full = listOf(Card(0f, 0.85f, 1f, 1f, emptyList()))
+        check((0..5).all { FigureStage.beside(stage, Saver.PHOTOS, full, it, null).let { at -> at.sit == null && !over(stage, at, full) } },
+            "with no room at the bottom she's at the side")
+        val there = Place(Spot(0.1f, 0.8f))
+        check(FigureStage.off(stage, Saver.PHOTOS, texts, 0, there) != there && watching.all { FigureStage.off(stage, Saver.PHOTOS, texts, 0, it) == it },
+            "she moves when something's written behind her, and stays when nothing is")
+    }
+}
+
+/** How big a screen is: what someone chose, what the device says when that can be right, or a guess. */
+private fun inches() {
+    val tablet = ScreenInches.said(tv = false, 1200, 1920, 205.8f, 206.1f)
+    check(tablet != null && tablet in 10.9f..11.1f, "a tablet that knows its screen is believed")
+    check(ScreenInches.said(tv = true, 3840, 2160, 80.6f, 80.1f)!! in 54f..56f, "and so is a TV")
+    check(ScreenInches.said(tv = true, 1920, 1080, 320f, 320f) == null && ScreenInches.said(tv = true, 3840, 2160, 160f, 160f) == null, "a TV box that made it up isn't")
+    check(ScreenInches.said(tv = false, 1920, 1200, 0f, 0f) == null, "nor one that says nothing")
+    check(ScreenInches.of(65f, 54f, tv = true, 1920, 1080, 320) == 65f && ScreenInches.of(null, 43f, tv = true, 1920, 1080, 320) == 43f, "what someone chose counts first, then what it says")
+    check(ScreenInches.of(null, null, tv = true, 1920, 1080, 320) == 55f, "a TV that doesn't say counts as 55 inches")
+    check(ScreenInches.of(null, null, tv = false, 1200, 1920, 240) in 9f..10f, "and anything else as what Android's own density comes to")
 }
 
 private fun acts() {
@@ -126,6 +171,8 @@ fun main() {
     check(DisplayPhase.Phase.entries.map { FigureStage.doing(it) } == listOf(Doing.IDLE, Doing.LISTENING, Doing.THINKING, Doing.TALKING),
         "what the display is doing is what she does")
     places()
+    savers()
+    inches()
     acts()
 
     check(FigureStage.mouth(FloatArray(800)) == 0f && FigureStage.mouth(FloatArray(0)) == 0f, "her mouth is shut in a pause")

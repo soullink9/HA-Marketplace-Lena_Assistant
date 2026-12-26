@@ -826,6 +826,7 @@ class DashboardActivity : ComponentActivity() {
         var now by remember { mutableStateOf(HouseNow(null, null)) }
         var clock by remember { mutableStateOf(Date()) }
         var apps by showApps
+        var saver by remember { mutableStateOf(Saver.CLOCK) }
         val f = now.feelings
         val worried = f?.moment == "Worried"
 
@@ -853,7 +854,8 @@ class DashboardActivity : ComponentActivity() {
             // leaves the night clock dark.
             val hour = java.util.Calendar.getInstance().apply { time = clock }.get(java.util.Calendar.HOUR_OF_DAY)
             FigureShow.scene(this, hidden = (dimmed.value && isNight(hour, now.feelings)) || apps || pageProblem.value != null,
-                cards = !dimmed.value && (!tv || (tvDashboard.value != null && tvHomePage.value == null)))
+                cards = !dimmed.value && (!tv || (tvDashboard.value != null && tvHomePage.value == null)),
+                saver = if (dimmed.value) saver else null)
         }
         // The screen saver after a while without a touch on any Lena screen (in dashboard mode only).
         LaunchedEffect(Unit) {
@@ -931,7 +933,7 @@ class DashboardActivity : ComponentActivity() {
             }
             // Dimmed: Lena's night clock over everything, at the lowest brightness.
             AnimatedVisibility(visible = dimmed.value, enter = fadeIn(), exit = fadeOut()) {
-                LenaDisplay(locked = false, listening = listening.value, onTalk = ::wakeUp)
+                LenaDisplay(locked = false, listening = listening.value, onTalk = ::wakeUp, onShows = { shows, _ -> saver = shows })
             }
             if (apps) AppsDrawer(onClose = { apps = false })
         }

@@ -23,13 +23,16 @@ data class Build(val feet: Float = 0.87f, val wide: Float = 0.6f, val seat: Floa
 /** Somewhere she can be: where she [stand]s, and when it's the top of a [card], where she [sit]s on it. */
 data class Place(val stand: Spot, val sit: Spot? = null, val card: Card? = null)
 
+/** What a screen saver shows: the clock, or an album's photos. */
+enum class Saver { CLOCK, PHOTOS }
+
 /** How her mouth is formed at a moment, each from 0 to 1: stretched ("ee"), [round] ("oo"), or lips together ("mm"). */
 data class MouthShape(val wide: Float = 0f, val round: Float = 0f, val press: Float = 0f)
 
-/** The screen she's on, in pixels, and how she's built. */
-data class Stage(val width: Int, val height: Int, val build: Build = Build()) {
-    /** Her picture's side. */
-    private val side = FigureStage.SIZE * min(width, height)
+/** The screen she's on, in pixels, how many of them make an [inch], and how she's built. */
+data class Stage(val width: Int, val height: Int, val inch: Float, val build: Build = Build()) {
+    /** Her picture's side, in pixels. */
+    val side: Float = min(FigureStage.TALL * inch / max(2 * (build.feet - 0.5f), 0.1f), FigureStage.MOST * min(width, height))
 
     /** Lying down: there's room for her words beside her, instead of above or below. */
     val lying: Boolean get() = width > height
@@ -56,16 +59,23 @@ object FigureStage {
     enum class Doing(val word: String) { IDLE("idle"), LISTENING("listening"), THINKING("thinking"), TALKING("talking"), FLYING("flying") }
 
     /**
-     * How big her picture is, as a part of the screen's shorter side. She's always the same size: 1 to 1.25 inches tall
-     * on a 10 or 11 inch tablet, since she takes three quarters of her picture. At 2.75 she was far too big on a real one.
+     * How tall she is, in inches: the same on every device, a TV included. At 2.75 she was far too big on a real tablet,
+     * and as a part of the screen, right on a tablet, she was 5 inches tall on a TV.
      */
-    const val SIZE = 0.28f
+    const val TALL = 1.1f
+
+    /** The most her picture takes of the screen's shorter side, however small the screen is. */
+    const val MOST = 0.6f
 
     /** Where she stands or hovers on the wall display: at the sides, out of the way of what's in the middle. */
     private val PERCHES = listOf(Spot(1f, 1f), Spot(0f, 1f), Spot(1f, 0.38f), Spot(0f, 0.38f))
 
     /** How far from the edge she may reach on a screen lying down, so her words always have room beside her. */
     private const val SIDEWAYS = 0.45f
+
+    /** How far she keeps from what's written on a screen saver, as a part of the screen. */
+    private const val MARGIN = 0.015f
+    private const val EDGE = 16 // how many steps there are along the bottom of the screen
 
     /** How long she stays in one place before she flies to another. */
     const val PERCH_MS = 4 * 60_000L
@@ -92,6 +102,35 @@ object FigureStage {
             val x = end.coerceIn(half, max(half, 1 - half))
             if (x in card.left..card.right) Place(Spot(x, card.top - stage.halfTall), Spot(x, card.top - seat), card) else null
         }.filter { (it.card!!.right - it.card.left) >= 2 * half && it.stand.y >= stage.halfTall && aside(stage, it.stand) }
+    }
+
+    /**
+     * Her place on a screen saver, off what's written there ([texts]): with photos she sits on the bottom edge of the
+     * screen and watches along, as far to the side as there's room. Where there's none, and next to the clock, it's one
+     * of her perches. The [turn]th place, somewhere else than [now].
+     */
+    fun beside(stage: Stage, saver: Saver, texts: List<Card>, turn: Int, now: Spot?): Place {
+        val near = texts.map { Card(it.left - MARGIN, it.top - MARGIN, it.right + MARGIN, it.bottom + MARGIN, it.words) }
+        fun over(place: Place) = covers(stage, place.sit ?: place.stand, near)
+        val edge = if (saver == Saver.PHOTOS) edge(stage) else emptyList()
+        val free = edge.filter { over(it) == 0f }.ifEmpty { perches(stage).filter { over(it) == 0f } }
+        if (free.isEmpty()) return (edge + perches(stage)).minBy(::over)
+        val elsewhere = free.filter { now == null || flies(now, it.sit ?: it.stand) }.ifEmpty { free }
+        val best = elsewhere.sortedByDescending { abs(it.stand.x - 0.5f) }.take(3)
+        return best[Math.floorMod(turn, best.size)]
+    }
+
+    /** [place], or a better one when she'd be in front of the [texts] there: they change, and come after she does. */
+    fun off(stage: Stage, saver: Saver, texts: List<Card>, turn: Int, place: Place): Place {
+        fun over(it: Place) = covers(stage, it.sit ?: it.stand, texts)
+        if (over(place) == 0f) return place
+        return beside(stage, saver, texts, turn, null).takeIf { over(it) < over(place) } ?: place
+    }
+
+    /** Places along the bottom of the screen, where she sits on its edge. */
+    private fun edge(stage: Stage): List<Place> = (0..EDGE).map { i ->
+        val x = stage.halfWide + (1 - 2 * stage.halfWide) * i / EDGE
+        Place(Spot(x, 1 - stage.halfTall), stage.seat?.let { Spot(x, 1 - it) })
     }
 
     private fun aside(stage: Stage, spot: Spot) =
@@ -216,6 +255,32 @@ object FigureStage {
     private val LOW = listOf(200, 260, 320, 400, 480, 560)
     private val MIDDLE = listOf(700, 850, 1_000, 1_200, 1_400)
     private val HIGH = listOf(1_800, 2_100, 2_400, 2_800, 3_300, 4_200)
+}
+
+/** How big the screen is, corner to corner in inches: Android says it, but not every device knows ([FigureStage.TALL]). */
+object ScreenInches {
+    /** What a TV counts as when nobody has said how big it is, about the middle of what people have. */
+    const val TV = 55f
+
+    /** The sizes to choose from. */
+    val ON_TV = listOf(24, 27, 32, 40, 43, 48, 50, 55, 58, 60, 65, 70, 75, 77, 83, 85, 98, 100)
+    val ON_OTHERS = listOf(5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 21, 24, 27, 32)
+
+    /** Densities that are Android's own steps: a device that gives one of them for its pixels per inch made it up. */
+    private val STEPS = setOf(120f, 160f, 213f, 240f, 320f, 480f, 640f)
+
+    /**
+     * What the device says, from its screen's own [width] and [height] in pixels and its pixels per inch in both
+     * directions. Null when it can't be right: a TV box learns the TV's size over the cable, or fills something in.
+     */
+    fun said(tv: Boolean, width: Int, height: Int, across: Float, down: Float): Float? {
+        if (across <= 0f || down <= 0f || (tv && across == down && across in STEPS)) return null
+        return hypot(width / across, height / down).takeIf { it in if (tv) 19f..120f else 3f..45f }
+    }
+
+    /** The screen's size: what someone [chose], else what the device [said][said], else a guess. [steps]: its density. */
+    fun of(chosen: Float?, said: Float?, tv: Boolean, width: Int, height: Int, steps: Int): Float =
+        chosen ?: said ?: if (tv) TV else hypot(width.toFloat(), height.toFloat()) / max(steps, 1)
 }
 
 /**

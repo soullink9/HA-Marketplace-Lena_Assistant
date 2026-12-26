@@ -48,7 +48,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,8 +62,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +85,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /** Whether her display is the night's, as dark as it goes: also when somebody just fell asleep here over a story, however early. */
@@ -92,10 +98,13 @@ enum class Listening { OFF, ON, BLOCKED }
 /**
  * Lena's display: the clock, the weather, how she feels and the last thing she said, on black,
  * for a docked phone or a tablet on the wall. Used by [DisplayActivity] and the [LenaDream]
- * screen saver. [locked]: shown over the lock screen, so no reasons and nothing she said.
+ * screen saver. [locked]: shown over the lock screen, so no reasons and nothing she said. [onShows] is told whether it's
+ * the clock or photos, and whether it's as dark as at night.
  */
 @Composable
-fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
+fun LenaDisplay(
+    locked: Boolean, listening: Listening, onTalk: () -> Unit, onShows: (saver: Saver, night: Boolean) -> Unit = { _, _ -> },
+) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(Date()) }
     var house by remember { mutableStateOf<HouseNow?>(null) }
@@ -127,7 +136,9 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
     // The photo slideshow instead of the clock, when it's on (by default, not at night).
     val shared = SharedSettings.changes.collectAsState().value
     val slides = remember(shared) { Prefs.slides(context) }
-    if (slides.on && slides.album.isNotBlank() && !(night && Defaults.SLIDE_CLOCK_AT_NIGHT)) {
+    val photos = slides.on && slides.album.isNotBlank() && !(night && Defaults.SLIDE_CLOCK_AT_NIGHT)
+    SideEffect { onShows(if (photos) Saver.PHOTOS else Saver.CLOCK, night) }
+    if (photos) {
         PhotoFrame(slides, now, house, locked, listening, onTalk)
         return
     }
@@ -143,7 +154,7 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Date and weather
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().written(), verticalAlignment = Alignment.CenterVertically) {
                 Text(DateFormat.format("EEEE, MMMM d", now).toString(), color = soft, style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f))
                 house?.weather?.let { w ->
@@ -162,13 +173,14 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
             Text(
                 DateFormat.getTimeFormat(context).format(now).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?$"), ""),
                 color = ink, fontSize = clockSize, fontWeight = FontWeight.Light, lineHeight = clockSize, maxLines = 1,
+                modifier = Modifier.written(),
             )
             // The next timer or alarm, if one is set
-            NextCountdown(Modifier.padding(top = 8.dp), color = soft, style = MaterialTheme.typography.titleLarge)
+            NextCountdown(Modifier.padding(top = 8.dp).written(), color = soft, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(20.dp))
 
             // How she feels
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.clip(CircleShape)) { LenaAvatar(40.dp) }
                 val f = house?.feelings
                 Column {
@@ -188,10 +200,10 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
                 Text(
                     "“${Markdown.plain(said ?: "")}”",
                     color = soft, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp).padding(bottom = 16.dp),
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp).padding(bottom = 16.dp).written(),
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (listening == Listening.ON) Icon(Icons.Rounded.Mic, null, tint = soft, modifier = Modifier.size(16.dp))
                 Text(
                     when (listening) {
@@ -203,6 +215,22 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** Tells her 3D figure where this is, so she keeps off it ([FigureShow.written]). */
+@Composable
+internal fun Modifier.written(): Modifier {
+    val key = remember { Any() }
+    val view = LocalView.current
+    DisposableEffect(key) { onDispose { FigureShow.written(key, null) } }
+    return onGloballyPositioned {
+        val at = it.boundsInWindow()
+        val (width, height) = view.rootView.width to view.rootView.height
+        // In hundredths of the screen: the clock drifts a little, and that needn't be told dot by dot.
+        fun part(px: Float, whole: Int) = (px / whole * 100).roundToInt() / 100f
+        FigureShow.written(key, if (width == 0 || height == 0 || at.isEmpty) null
+            else Card(part(at.left, width), part(at.top, height), part(at.right, width), part(at.bottom, height), emptyList()))
     }
 }
 
@@ -292,7 +320,12 @@ class DisplayActivity : ComponentActivity() {
         if (Prefs.wakeWord(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
         }
-        setContent { LenaTheme { LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk) } }
+        setContent {
+            LenaTheme {
+                LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk,
+                    onShows = { saver, night -> FigureShow.scene(this, hidden = night, saver = saver) })
+            }
+        }
     }
 
     /** Stops watching for the unplug. */
@@ -367,7 +400,12 @@ class LenaDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         isFullscreen = true
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val view = ComposeView(this).apply {
-            setContent { LenaTheme { LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk) } }
+            setContent {
+                LenaTheme {
+                    LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk,
+                        onShows = { saver, night -> FigureShow.scene(this@LenaDream, hidden = night, saver = saver) })
+                }
+            }
         }
         window.decorView.setViewTreeLifecycleOwner(this)
         window.decorView.setViewTreeSavedStateRegistryOwner(this)
@@ -375,6 +413,7 @@ class LenaDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
         view.setViewTreeSavedStateRegistryOwner(this)
         setContentView(view)
         registry.currentState = Lifecycle.State.RESUMED
+        FigureShow.dreams(this)
     }
 
     /** Listens for the wake word while the screen saver shows, if it's on. */
@@ -407,6 +446,7 @@ class LenaDream : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
     /** Gone from the screen: stop listening and end the Compose lifecycle. */
     override fun onDetachedFromWindow() {
         wake?.stop()
+        FigureShow.wakes(this)
         registry.currentState = Lifecycle.State.DESTROYED
         super.onDetachedFromWindow()
     }

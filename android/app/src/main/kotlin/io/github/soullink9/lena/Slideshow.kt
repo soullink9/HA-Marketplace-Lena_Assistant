@@ -269,7 +269,7 @@ private fun Overlay(now: Date, house: HouseNow?, locked: Boolean, listening: Lis
                 Text(
                     DateFormat.getTimeFormat(context).format(now).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?$"), ""),
                     color = Color.White, fontSize = (64 * displayScale()).sp, fontWeight = FontWeight.Light,
-                    lineHeight = (64 * displayScale()).sp, maxLines = 1,
+                    lineHeight = (64 * displayScale()).sp, maxLines = 1, modifier = Modifier.written(),
                 )
                 val w = house?.weather
                 Text(
@@ -277,10 +277,10 @@ private fun Overlay(now: Date, house: HouseNow?, locked: Boolean, listening: Lis
                         DateFormat.format("EEEE, MMMM d", now).toString(),
                         w?.temperature?.let { "%.0f%s".format(it, w.unit.ifBlank { "°" }) },
                     ).joinToString("  ·  "),
-                    color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.titleMedium,
+                    color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.titleMedium, modifier = Modifier.written(),
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (listening == Listening.ON) Icon(Icons.Rounded.Mic, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                 LenaAvatar(36.dp)
                 val f = house?.feelings

@@ -26,6 +26,8 @@ const REST_MS = 1000 / 4; // but never less often than this
 const SHARE = 0.25; // of the time, at most, goes to drawing her (see keepUp)
 const FADE_S = 0.35; // from one animation to the next
 const ROOM = 1.35; // how much bigger the picture is than she is, so there's room to move in it
+const WATCH = 2.4; // how far she's turned away from the room to watch what's on the screen, in radians
+const PEEK_S = 40; // that often she looks around at the room again
 const LOOK_S = 2; // how long she wears an expression that comes without a motion
 const THIGH = 0.02; // half as thick as her leg, as a part of the picture: she sits this far below her knees' middle
 
@@ -83,7 +85,7 @@ export class Figure {
     this.body = new Group(); // moved here; the model inside it is moved by its own animations
     this.scene.add(this.body);
 
-    this.state = { doing: 'idle', feelings: null, heading: 0, shown: true, sits: false };
+    this.state = { doing: 'idle', feelings: null, heading: 0, shown: true, sits: false, watching: 0 };
     this.once = null; // the animation she's doing once
     this.worn = null; // the expression that goes over how she feels for a moment: { name, until }
     this.tried = null; // what a rehearsal has her do: { clip, look }
@@ -235,9 +237,9 @@ export class Figure {
   }
 
   /**
-   * What she's doing and how she feels: { doing, feelings: { mood, energy, moment }, heading, shown, sits }.
+   * What she's doing and how she feels: { doing, feelings: { mood, energy, moment }, heading, shown, sits, watching }.
    * [heading]: which way she flies, -1 (left) to 1; [sits]: she's sitting on something. She sits down and gets up by
-   * herself.
+   * herself. [watching]: she watches the photos on the screen, turned to the right (1) or the left (-1); 0 when she isn't.
    */
   show(state) {
     const was = this.state;
@@ -384,14 +386,15 @@ export class Figure {
 
   /** Hovering, and leaning the way she flies, toward whoever she listens to, and with her own words. */
   pose(dt) {
-    const { doing, heading } = this.state;
+    const { doing, heading, watching } = this.state;
     const own = this.playing && plain(this.playing.name) === plain(ANIMATIONS[doing]); // the model's animation says it already
     const goal = { side: 0, near: 0, turn: 0 };
     if (doing === 'flying') Object.assign(goal, { side: -0.35 * heading, turn: 0.5 * heading });
     else if (doing === 'listening' && !own) Object.assign(goal, { near: 0.14, side: 0.08 });
+    else if (watching && doing === 'idle') goal.turn = watching * (this.time % PEEK_S < 4 ? 0.5 : WATCH + 0.12 * Math.sin(this.time * 0.3));
     else if (this.glancing?.until > this.time) goal.turn = 0.6 * this.glancing.way;
     else if (doing === 'thinking' && !own) goal.turn = 0.35 * Math.sin(this.time * 0.9);
-    for (const key of Object.keys(goal)) this.lean[key] = toward(this.lean[key], goal[key], 5, dt);
+    for (const key of Object.keys(goal)) this.lean[key] = toward(this.lean[key], goal[key], watching && key === 'turn' ? 2 : 5, dt); // a big turn takes its time
     const talking = doing === 'talking' && !own ? this.mouth : 0;
     this.body.rotation.set(this.lean.near + talking * 0.06, this.lean.turn, this.lean.side);
     this.hover = toward(this.hover ?? 1, this.state.sits ? 0 : 1, 3, dt); // what she sits on doesn't move

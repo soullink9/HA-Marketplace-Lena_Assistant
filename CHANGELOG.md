@@ -7,6 +7,13 @@
 - **Birthdays from a calendar that comes late.** When none of the special days calendars could be read as Lena loaded, she wrote a long error in Home Assistant's log and went without them until her next morning or midnight. Now each is read as soon as it's there. One that was removed or renamed is named in the log, once.
 - **If her model doesn't answer, it still sounds like a sentence:** "Good morning. It's 33 degrees outside. The forecast for today is cloudy, with a high of 42 and a low of 32. On the calendar today: Dentist at 3:00 PM." Until somebody comes in she tries every five minutes to write it in her own words, instead of keeping the plain one for half an hour, and Home Assistant's log says once why it didn't work.
 - **What she's told about your weather station is tidier.** Figures are rounded the way Home Assistant shows them, and all the rain since the station was put up is left out, so she can't take it for today's. She no longer hears about recycling in a home with no sensor for it, and she knows when something on the calendar is already going on. For the first frost of the winter she goes by the thermometer, no longer by the wind chill or the dew point.
+- Adjustments for future 3D models.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.25.4
 

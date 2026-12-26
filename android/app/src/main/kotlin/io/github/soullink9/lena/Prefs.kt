@@ -105,6 +105,10 @@ object Prefs {
     fun figure(c: Context): Boolean = p(c).getBoolean("figure", false)
     fun setFigure(c: Context, on: Boolean) = p(c).edit().putBoolean("figure", on).apply()
 
+    /** How big this device's screen is, corner to corner, as someone said; null for what it says itself ([ScreenInches]). */
+    fun screenInches(c: Context): Float? = p(c).getFloat("screen_inches", 0f).takeIf { it > 0f }
+    fun setScreenInches(c: Context, inches: Float?) = p(c).edit().putFloat("screen_inches", inches ?: 0f).apply()
+
     /**
      * Which camera showing her something starts with: the last one you switched to; at first the one that faces you
      * on a tablet (it's on a wall or a counter), and the one on the back on a phone.
