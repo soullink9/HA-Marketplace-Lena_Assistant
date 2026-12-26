@@ -41,14 +41,15 @@ private fun places() {
         val high = perches.map { FigureStage.talking(stage, it, low = false) }
         if (w > h) {
             check(low == perches && high == perches, "someone talks to her on a $w x $h screen: she stays where she is")
-            check(perches.all { FigureStage.room(stage, it).let { (left, right) -> left + right in 0.1f..0.5f } }, "and her words keep off her, at the side")
+            check(perches.all { FigureStage.room(stage, it).let { (left, right) -> left + right in 0.05f..0.5f } }, "and her words keep off her, at the side")
         } else {
             check(high.all { it.y < 0.5f } && low.all { it.y > 0.5f }, "on a $w x $h screen she goes above or below her words")
             check(perches.all { FigureStage.room(stage, it) == 0f to 0f }, "which have the whole width there")
         }
     }
     val tablet = Stage(2560, 1600, HER) // 10.1 inches: 5.35 inches high
-    check(tablet.halfTall * 2 * 5.35f in 2.5f..3f, "she's 2.5 to 3 inches tall on a 10 inch tablet")
+    val larger = Stage(1920, 1200, HER) // 11 inches: 5.83 inches high
+    check(tablet.halfTall * 2 * 5.35f in 1f..1.25f && larger.halfTall * 2 * 5.83f in 1f..1.25f, "she's 1 to 1.25 inches tall on a 10 or 11 inch tablet")
     check(Stage(0, 0, HER).fitted(Spot(1f, 1f)) == Spot(1f, 1f), "a screen that isn't laid out yet breaks nothing")
 
     val lamp = Card(0.01f, 0.7f, 0.25f, 0.9f, listOf("Lamp", "On"))
@@ -56,10 +57,12 @@ private fun places() {
     val high = Card(0.7f, 0.1f, 0.95f, 0.3f, listOf("Clock"))
     val middle = Card(0.4f, 0.7f, 0.6f, 0.9f, listOf("Door"))
     val seats = FigureStage.seats(tablet, listOf(lamp, wide, high, middle))
-    check(seats.map { it.card } == listOf(lamp, wide, wide), "she sits on a card with room above it, and not in the middle of the screen")
+    check(seats.map { it.card } == listOf(lamp, wide), "she sits on a card with room above it, and not in the middle of the screen")
+    check(seats.all { abs(it.stand.x + tablet.halfWide - it.card!!.right) < 0.001f }, "at its right end, off its name")
     check(seats.all { it.sit!!.y > it.stand.y && tablet.holds(it.stand) }, "standing on it she's higher than sitting on it")
     check(seats.all { abs(it.sit!!.y + tablet.seat!! - it.card!!.top) < 0.001f && abs(it.stand.y + tablet.halfTall - it.card!!.top) < 0.001f },
         "with its edge under her knees, and then under her feet")
+    check(FigureStage.seats(tablet, listOf(lamp.copy(right = lamp.left + 1.5f * tablet.halfWide))).isEmpty(), "she doesn't sit on something narrower than she is")
     check(FigureStage.seats(Stage(2560, 1600, HER.copy(seat = null)), listOf(lamp)).isEmpty(), "a model that can't sit doesn't")
 
     var now: Place? = null
@@ -76,7 +79,7 @@ private fun places() {
     check(after(lower).let { it?.card == lower && abs(it.sit!!.y - seats[0].sit!!.y - 0.04f) < 0.001f && !FigureStage.flies(seats[0].sit!!, it.sit!!) },
         "she goes along with a card that shifts a little, without a flight")
     check(FigureStage.follow(tablet, Place(Spot(0.9f, 0.5f)), emptyList()) == Place(Spot(0.9f, 0.5f)), "on no card, she stays")
-    check(FigureStage.behind(tablet, Spot(0.2f, 0.7f), 0.25f, 0.6f) && !FigureStage.behind(tablet, Spot(0.2f, 0.7f), 0.6f, 0.6f), "she knows when a touch is behind her")
+    check(FigureStage.behind(tablet, Spot(0.2f, 0.7f), 0.22f, 0.65f) && !FigureStage.behind(tablet, Spot(0.2f, 0.7f), 0.6f, 0.6f), "she knows when a touch is behind her")
 
     val right = Spot(0.9f, 0.8f)
     val left = Spot(0.1f, 0.3f)
@@ -85,6 +88,7 @@ private fun places() {
     check((1..9).all { FigureStage.along(right, left, it / 10f).y < right.y }, "and goes through the air")
     check(FigureStage.heading(right, left) == -1f && FigureStage.heading(left, right) == 1f, "she faces the way she flies")
     check(!FigureStage.flies(seats[0].stand, seats[0].sit!!) && FigureStage.flies(right, left), "sitting down isn't a flight")
+    check(FigureStage.flies(right, right.copy(y = right.y - 2.5f * tablet.halfTall)), "going up by more than her own height is one")
     check(FigureStage.flightMs(right, left) in 1_000..1_500 && FigureStage.flightMs(right, right) == 400L, "far takes longer, within bounds")
 }
 

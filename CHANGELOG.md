@@ -7,11 +7,12 @@
 - **Her ideas to switch something count.** When she wanted to turn a light off, her model often named the light where its number was expected, and the idea was thrown away. So only remarks were left, such as one about the light in an empty bathroom. Now those are ideas to turn it off. She's also told more clearly that small talk about the weather isn't an idea, and a remark that claims she did something she didn't is held back.
 - **Her blueprints have pictures,** for installers that show them, such as Gitea Marketplace.
 - **Fewer failed app builds on GitHub.** The build no longer downloads all its libraries again every time, which Maven Central sometimes refused. Nothing changes in the app.
+- Adjustments for future 3D models.
 
 ### What to update
 
 - Lena HA Integration: Need to update
-- Lena Android App: No update needed (oldest working v2026.12.25.3)
+- Lena Android App: Need to update
 - Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.25.3

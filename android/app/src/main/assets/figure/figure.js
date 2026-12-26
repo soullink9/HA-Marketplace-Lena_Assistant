@@ -67,7 +67,8 @@ export class Figure {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
     this.renderer.toneMapping = NeutralToneMapping; // keeps the model's own colors
     this.renderer.setClearAlpha(0);
-    this.sharpness = Math.min(window.devicePixelRatio || 1, 2);
+    // She's small, so on a coarse screen she's drawn with twice its dots: her face would be a blur otherwise.
+    this.sharpness = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
     canvas.addEventListener('webglcontextlost', () => { this.stop(); onLost(); });
 
     this.scene = new Scene();

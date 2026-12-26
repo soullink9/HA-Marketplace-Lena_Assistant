@@ -56,10 +56,10 @@ object FigureStage {
     enum class Doing(val word: String) { IDLE("idle"), LISTENING("listening"), THINKING("thinking"), TALKING("talking"), FLYING("flying") }
 
     /**
-     * How big her picture is, as a part of the screen's shorter side. She's always the same size: about 2.75 inches tall
-     * on a 10 inch tablet, since she takes three quarters of her picture.
+     * How big her picture is, as a part of the screen's shorter side. She's always the same size: 1 to 1.25 inches tall
+     * on a 10 or 11 inch tablet, since she takes three quarters of her picture. At 2.75 she was far too big on a real one.
      */
-    const val SIZE = 0.7f
+    const val SIZE = 0.28f
 
     /** Where she stands or hovers on the wall display: at the sides, out of the way of what's in the middle. */
     private val PERCHES = listOf(Spot(1f, 1f), Spot(0f, 1f), Spot(1f, 0.38f), Spot(0f, 0.38f))
@@ -80,16 +80,18 @@ object FigureStage {
     /** The perches on this [stage]. */
     fun perches(stage: Stage): List<Place> = PERCHES.map { Place(stage.fitted(it)) }.distinct()
 
-    /** The cards she can sit on: all of her fits above their top edge, and she leaves the middle of the screen free. */
+    /**
+     * The cards she can sit on: they're at least as wide as she is, all of her fits above their top edge, and she leaves
+     * the middle of the screen free. With room to choose she takes the right end: a card's name starts at its left.
+     */
     fun seats(stage: Stage, cards: List<Card>): List<Place> {
         val seat = stage.seat ?: return emptyList()
-        return cards.flatMap { card ->
-            val half = stage.halfWide
-            val ends = if (card.right - card.left > 4 * half) listOf(card.left + half, card.right - half) else listOf((card.left + card.right) / 2)
-            ends.map { it.coerceIn(half, max(half, 1 - half)) }.filter { it in card.left..card.right }.map { x ->
-                Place(Spot(x, card.top - stage.halfTall), Spot(x, card.top - seat), card)
-            }
-        }.filter { (it.card!!.right - it.card.left) > stage.halfWide && it.stand.y >= stage.halfTall && aside(stage, it.stand) }
+        val half = stage.halfWide
+        return cards.mapNotNull { card ->
+            val end = if (card.right - card.left > 4 * half) card.right - half else (card.left + card.right) / 2
+            val x = end.coerceIn(half, max(half, 1 - half))
+            if (x in card.left..card.right) Place(Spot(x, card.top - stage.halfTall), Spot(x, card.top - seat), card) else null
+        }.filter { (it.card!!.right - it.card.left) >= 2 * half && it.stand.y >= stage.halfTall && aside(stage, it.stand) }
     }
 
     private fun aside(stage: Stage, spot: Spot) =
@@ -156,7 +158,7 @@ object FigureStage {
     fun heading(a: Spot, b: Spot): Float = ((b.x - a.x) * 2).coerceIn(-1f, 1f)
 
     /** Whether it's a flight, rather than sitting down or a shift too small to look like one. */
-    fun flies(a: Spot, b: Spot): Boolean = abs(b.x - a.x) > 0.05f || abs(b.y - a.y) > 0.25f
+    fun flies(a: Spot, b: Spot): Boolean = abs(b.x - a.x) > 0.05f || abs(b.y - a.y) > 0.12f
 
     /** [part] of the way (0 to 1) from [a] to [b]: slow at both ends, and in a bow instead of a straight line. */
     fun along(a: Spot, b: Spot, part: Float): Spot {

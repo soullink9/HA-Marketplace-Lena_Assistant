@@ -142,8 +142,7 @@ class SettingsActivity : ComponentActivity() {
     }
 
     companion object {
-        /** How long Software version is held to open the page for her 3D figure. */
-        private const val HOLD_MS = 10_000L
+        private const val HOLD_MS = 5_000L
 
         /** Opens Settings straight on Alarms and timers (from Android's alarm icon and the clock). */
         const val ACTION_ALARMS = "io.github.soullink9.lena.ALARMS"
@@ -168,7 +167,6 @@ class SettingsActivity : ComponentActivity() {
         CAR("Your car", Area.PHONE), NOTIFICATIONS("Notifications", Area.PHONE),
         LICENSES("Licenses", Area.ABOUT), DEVELOPMENT("Development", Area.ABOUT), UPDATES("Updates", Area.ABOUT),
 
-        /** Opens only when Software version is held ([HOLD_MS]): it isn't in the list, the search or the user guides. */
         FIGURE("Lena in 3D", Area.ABOUT);
 
         /**
@@ -418,8 +416,7 @@ class SettingsActivity : ComponentActivity() {
                 trailing = { OpenInAndroid() }) { openAssistantSettings() }
         }
         Section(title(Area.ABOUT)) {
-            // Opens the Development page (Updates, Logs, Return to defaults), which has no row of its own. Held for ten
-            // seconds, by finger or with the remote's OK, it opens the page for her 3D figure instead.
+            // Opens the Development page (Updates, Logs, Return to defaults), which has no row of its own.
             val press = remember { MutableInteractionSource() }
             val held = remember { mutableStateOf(false) }
             LaunchedEffect(press) {

@@ -101,7 +101,7 @@ object Prefs {
     fun showThings(c: Context): Boolean = p(c).getBoolean("show_things", Defaults.SHOW_THINGS)
     fun roomCalls(c: Context): Boolean = p(c).getBoolean("room_calls", Defaults.ROOM_CALLS)
 
-    /** Her 3D figure is on this device's screens ([FigureShow]). Not among the [Settings]: its switch is on a hidden page. */
+    /** Her 3D figure is on this device's screens ([FigureShow]). */
     fun figure(c: Context): Boolean = p(c).getBoolean("figure", false)
     fun setFigure(c: Context, on: Boolean) = p(c).edit().putBoolean("figure", on).apply()
 

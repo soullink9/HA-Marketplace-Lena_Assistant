@@ -51,7 +51,7 @@ import kotlin.random.Random
  * place, and there while you talk to her.
  *
  * The model comes from Home Assistant (custom_components/lena/figure.py). She's off at first, and switched on for one
- * device at a time on a page of Settings that's only found by holding Software version (docs/development/Figure.md).
+ * device at a time (docs/development/Figure.md).
  *
  * She's a see-through web page ([assets/figure][PAGE], drawn with three.js) in a layer over Lena's screens. The page is
  * made once and handed from screen to screen, so she stays where she is when you start talking to her. Touches and the
