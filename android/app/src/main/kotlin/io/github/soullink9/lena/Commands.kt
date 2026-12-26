@@ -130,6 +130,15 @@ object Commands {
 
     // ---- Timers --------------------------------------------------------------------------------
 
+    /**
+     * What a timer is called: "pasta timer", or how long it was set for when it has no name. Home Assistant's own voice
+     * commands and her model sometimes name one "five second timer", so "timer" isn't put behind that again.
+     */
+    fun timerName(label: String, durationMs: Long): String =
+        label.trim().replace(ENDS_IN_TIMER, "").ifEmpty { Timers.spoken(durationMs) } + " timer"
+
+    private val ENDS_IN_TIMER = Regex("(^|\\s+)timer$", RegexOption.IGNORE_CASE)
+
     /** "set a 10 minute pasta timer", "timer for an hour and a half", "5 min timer". */
     private fun setTimer(c: Context, words: List<String>): String? {
         val (ms, used) = duration(words) ?: return if (words.size <= 4) "For how long? Say, for example, “set a 10 minute timer”." else null
@@ -137,7 +146,8 @@ object Commands {
         if (!Timers.allowed(c)) return NOT_ALLOWED
         val label = words.filterIndexed { i, w -> i !in used && w !in FILLER && w !in UNITS }.joinToString(" ")
         Timers.addTimer(c, ms, label)
-        val said = if (label.isNotBlank()) "$label timer, ${Timers.spoken(ms)}, starting now." else "${Timers.spoken(ms)} timer, starting now."
+        val name = timerName(label, ms)
+        val said = if (label.isNotBlank()) "$name, ${Timers.spoken(ms)}, starting now." else "$name, starting now."
         return said.replaceFirstChar { it.uppercase() }
     }
 

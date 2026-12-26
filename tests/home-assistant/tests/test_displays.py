@@ -116,6 +116,21 @@ async def test_which_display(hass: HomeAssistant, hass_client) -> None:
         abilities.set_volume(core, level=10, room="garage")
 
 
+@pytest.mark.parametrize(
+    ("label", "name"),
+    [
+        ("pasta", "pasta timer"),
+        ("Five second timer", "Five second timer"),
+        ("timer", "timer"),
+        ("", "timer"),
+        (None, "timer"),
+    ],
+)
+def test_timer_name(label: str | None, name: str) -> None:
+    """A timer's name says it's one, once: Assist and the model name some "five second timer" themselves."""
+    assert abilities._timer_name(label) == name
+
+
 async def test_pause_and_resume_a_timer(hass: HomeAssistant, hass_client) -> None:
     """A timer paused and resumed by its id: its display is told each time, with the name, to keep its copy."""
     from homeassistant.components.intent.const import TIMER_DATA

@@ -70,7 +70,7 @@ data class Countdown(
 
     /** "10 minute timer", "pasta timer", "7:30 AM alarm": how she speaks of it. */
     fun name(c: Context): String = when (kind) {
-        CountdownKind.TIMER -> if (label.isNotBlank()) "$label timer" else "${Timers.spoken(durationMs)} timer"
+        CountdownKind.TIMER -> Commands.timerName(label, durationMs)
         CountdownKind.ALARM -> "${Timers.clock(c, at)} alarm" + if (label.isNotBlank()) " ($label)" else ""
         CountdownKind.REMINDER -> "Reminder: $label"
     }

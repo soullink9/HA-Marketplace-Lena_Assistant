@@ -10,7 +10,7 @@ data class Countdown(val id: String, val kind: CountdownKind, val at: Long, val 
     val paused get() = pausedLeft > 0
     fun left(now: Long) = if (paused) pausedLeft else at - now
     fun name(c: Context) = when (kind) {
-        CountdownKind.TIMER -> if (label.isNotBlank()) "$label timer" else "${Timers.spoken(durationMs)} timer"
+        CountdownKind.TIMER -> Commands.timerName(label, durationMs)
         CountdownKind.ALARM -> "${Timers.clock(c, at)} alarm"
         CountdownKind.REMINDER -> "Reminder: $label"
     }

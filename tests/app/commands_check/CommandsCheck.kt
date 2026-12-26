@@ -56,6 +56,14 @@ fun main() {
     val timers = Timers.all(c).filter { it.kind == CountdownKind.TIMER }.joinToString(", ") { "cancel ${it.id}" }
     expect("cancel all timers", timers)
 
+    // What a timer is called, also when its name already says it's one.
+    for ((label, name) in listOf("pasta" to "pasta timer", "five second timer" to "five second timer", "Egg Timer" to "Egg timer",
+        "timer" to "5 s timer", "" to "5 s timer")) {
+        val got = Commands.timerName(label, 5_000)
+        if (got != name) failed++
+        println((if (got == name) "ok    " else "FAIL  ") + "a timer named \"$label\" is the \"$got\"")
+    }
+
     // On a satellite display Home Assistant keeps timers: they go on to Assist; alarms are still hers.
     did.clear()
     if (Commands.handle(c, "Set a 10 minute timer", timersHere = false) != null || did.isNotEmpty()) {

@@ -86,6 +86,12 @@ def _label(text: str | None) -> str:
     return (text or "").strip()[:MAX_TEXT]
 
 
+def _timer_name(text: str | None) -> str:
+    """ "pasta timer", or "timer" for one without a name. A name may already end in it ("five second timer")."""
+    name = re.sub(r"(^|\s+)timer$", "", _label(text), flags=re.IGNORECASE)
+    return f"{name} timer" if name else "timer"
+
+
 async def _timer_intent(core: LenaCore, device: dr.BaseDeviceEntry, intent_type: str, slots: dict[str, Any]) -> str:
     """Runs one of Home Assistant's timer intents for a display, and returns what Home Assistant says."""
     try:
@@ -106,7 +112,7 @@ async def _timer_intent(core: LenaCore, device: dr.BaseDeviceEntry, intent_type:
         if not timers:
             return "no timers"
         return "; ".join(
-            f"{t.get('name') + ' timer' if t.get('name') else 'timer'}, {_spoken(int(t.get('total_seconds_left', 0)))} left"
+            f"{_timer_name(t.get('name'))}, {_spoken(int(t.get('total_seconds_left', 0)))} left"
             + ("" if t.get("is_active", True) else " (paused)")
             for t in timers
         )
@@ -136,7 +142,7 @@ async def set_timer(
             "HassStartTimer",
             {"hours": hours or None, "minutes": minutes or None, "seconds": secs or None, "name": _label(label)},
         )
-    return {"set": f"{_label(label) + ' timer' if label else 'Timer'} for {_spoken(seconds)}", "on": _names(devices)}
+    return {"set": f"{_timer_name(label)} for {_spoken(seconds)}", "on": _names(devices)}
 
 
 def _clock(text: str) -> tuple[int, int]:
@@ -303,7 +309,7 @@ def _describe(item: dict[str, Any]) -> str:
     left = max(0, int((at - dt_util.now()).total_seconds()))
     label = item.get("label") or ""
     if item["kind"] == "timer":
-        return f"{label + ' timer' if label else 'timer'}, {_spoken(left)} left"
+        return f"{_timer_name(label)}, {_spoken(left)} left"
     clock = at.strftime("%I:%M %p").lstrip("0")
     if item["kind"] == "alarm":
         return f"alarm at {clock} {_day(at)}" + (f" ({label})" if label else "")
