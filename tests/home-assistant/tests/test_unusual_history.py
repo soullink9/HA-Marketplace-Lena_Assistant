@@ -1,9 +1,11 @@
 """Learning what's normal from Home Assistant's real recorder, its statistics and the energy dashboard (unusual.py)."""
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
-from homeassistant.components.energy.data import async_get_manager
+from homeassistant.components.energy.data import EnergyPreferencesUpdate, async_get_manager
 from homeassistant.components.recorder import Recorder
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import async_import_statistics
@@ -21,6 +23,16 @@ from .test_lena import OPTIONS, setup
 from .test_unusual import BACK, DOOR, FREEZER, FREEZER_POWER, HALL, _in_room
 
 GRID, SOLAR, WATER = "sensor.grid", "sensor.solar", "sensor.water"
+# What the energy dashboard's older kinds of source became in Home Assistant 2027.1.
+RESOURCES = {
+    "grid": {"resource": "electricity", "type": "meter"},
+    "solar": {"resource": "electricity", "type": "production"},
+    "battery": {"resource": "electricity", "type": "storage"},
+    "home": {"resource": "electricity", "type": "home"},
+    "gas": {"resource": "gas", "type": "meter"},
+    "water": {"resource": "water", "type": "meter"},
+    "heat": {"resource": "heat", "type": "meter"},
+}
 
 
 @pytest.fixture(autouse=True)
@@ -125,16 +137,16 @@ async def _measured(hass: HomeAssistant, freezer, today: dict[str, list[float]])
     for entity_id, (hours, unit) in usual.items():
         _statistics(hass, entity_id, start, hours * days + today.get(entity_id, []), unit)
     manager = await async_get_manager(hass)
-    await manager.async_update(
-        {
-            "energy_sources": [
-                {"type": "solar", "stat_energy_from": SOLAR, "config_entry_solar_forecast": None},
-                {"type": "water", "stat_energy_from": WATER, "stat_cost": None},
-                {"type": "home", "stat_energy_to": "sensor.other"},
-                {"type": "grid", "stat_energy_from": GRID, "stat_energy_to": None, "cost_adjustment_day": 0.0},
-            ]
-        }
-    )
+    sources = [
+        {"type": "solar", "stat_energy_from": SOLAR, "config_entry_solar_forecast": None},
+        {"type": "water", "stat_energy_from": WATER, "stat_cost": None},
+        {"type": "home", "stat_energy_to": "sensor.other"},
+        {"type": "grid", "stat_energy_from": GRID, "stat_energy_to": None, "cost_adjustment_day": 0.0},
+    ]
+    if "sources" in EnergyPreferencesUpdate.__annotations__:  # Home Assistant 2027.1 and later
+        await manager.async_update({"sources": [{**s, **RESOURCES[s["type"]]} for s in sources]})
+    else:
+        await manager.async_update({"energy_sources": sources})
     await setup(hass, dict(OPTIONS, alert_phones=["notify.mobile_app_house"]))
     phone = async_mock_service(hass, "notify", "mobile_app_house")
     await async_wait_recording_done(hass)
@@ -143,6 +155,31 @@ async def _measured(hass: HomeAssistant, freezer, today: dict[str, list[float]])
     core.unusual._started -= timedelta(hours=1)
     await core.unusual.async_learn()
     return core, phone
+
+
+@pytest.mark.parametrize("new", [False, True])
+async def test_meters_before_and_after_2027(hass: HomeAssistant, new: bool) -> None:
+    """The energy dashboard's settings as Home Assistant 2026.12 keeps them and as 2027.1 does: the same meters."""
+    sources: list[dict[str, Any]] = [
+        {"type": "grid", "stat_energy_from": GRID, "stat_energy_to": "sensor.sold"},
+        {"type": "solar", "stat_energy_from": SOLAR},
+        {"type": "battery", "stat_energy_from": "sensor.out", "stat_energy_to": "sensor.in"},
+        {"type": "home", "stat_energy_to": "sensor.other"},
+        {"type": "gas", "stat_energy_from": "sensor.gas"},
+        {"type": "water", "stat_energy_from": WATER},
+        {"type": "heat", "stat_energy_from": "sensor.heat"},
+    ]
+    data = {"sources": [{**s, **RESOURCES[s["type"]]} for s in sources]} if new else {"energy_sources": sources}
+    await setup(hass)
+    core = loaded_core(hass)
+    assert core is not None
+    hass.config.components.add("energy")
+    with patch("homeassistant.components.energy.data.async_get_manager", return_value=SimpleNamespace(data=data)):
+        assert await core.unusual._meters() == {
+            "electricity": {GRID: 1, "sensor.sold": -1, SOLAR: 1, "sensor.out": 1, "sensor.in": -1},
+            "gas": {"sensor.gas": 1},
+            "water": {WATER: 1},
+        }
 
 
 async def test_knows_the_meters_at_once(hass: HomeAssistant, freezer) -> None:

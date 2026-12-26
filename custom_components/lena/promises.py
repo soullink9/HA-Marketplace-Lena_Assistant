@@ -122,7 +122,7 @@ DONE_STATES = [
 DONE_STATES += ["ready", "not running", "inactive", "unemptied", "program ended"]
 # States a domain has that people name as they are ("playing", "docked").
 KNOWN = {
-    "media_player": ["playing", "paused", "idle", "off", "standby", "buffering"],
+    "media_player": ["playing", "paused", "idle", "off", "buffering"],
     "lock": ["locked", "unlocked", "jammed"],
     "vacuum": ["cleaning", "docked", "returning", "idle", "paused", "error"],
     "lawn_mower": ["mowing", "docked", "returning", "paused", "error"],
@@ -253,9 +253,9 @@ def condition(state: State, becomes: str) -> Watched:
         return is_now(text, [text])  # it says what it likes: compared as it is
     if domain == "media_player":
         if words & DONE:
-            return is_now("finished", ["idle", "off", "standby"])
+            return is_now("finished", ["idle", "off"])
         if words & ON or words & {"plays", "starts"}:
-            return Watched(entity_id, f"{name} is on", other_than=["off", "standby"])
+            return Watched(entity_id, f"{name} is on", other_than=["off"])
     if domain == "climate" and "on" in words:
         return Watched(entity_id, f"{name} is on", other_than=["off"])
     opening = state.attributes.get("device_class") in ("door", "garage_door", "window", "opening")

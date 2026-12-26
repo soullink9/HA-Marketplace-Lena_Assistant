@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Improvements for future 3D models.
-- **Ready for Home Assistant 2027.5.** The way Lena opened a conversation of her own would have stopped working there, and Home Assistant wrote a warning about it in its log. Nothing changes in what she does.
+- **Ready for the next versions of Home Assistant.** Two things in Lena would have stopped working, and both now use what replaces them. In 2027.1, still in development, the energy dashboard keeps its settings in a new form, so she'd no longer have noticed far more electricity, gas or water than usual. In 2027.5 the way she opens a conversation of her own goes away, which Home Assistant warned about in its log. She also no longer looks for a media player that's on standby, a state Home Assistant dropped in 2026.8.
 
 ### What to update
 

@@ -31,7 +31,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 import logging
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 import uuid
 
 from homeassistant.const import STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfTemperature
@@ -292,12 +292,15 @@ class Unusual:
             return {}
         from homeassistant.components.energy.data import async_get_manager
 
-        prefs = (await async_get_manager(self.hass)).data
+        # From Home Assistant 2027.1 on it's "sources", and each says what it measures; 2026.12 has "energy_sources",
+        # with that in the type. Once 2027.1 is the oldest Lena supports, only the new one stays.
+        prefs = cast(dict[str, Any], (await async_get_manager(self.hass)).data or {})
         out: dict[str, dict[str, int]] = {}
-        for source in (dict(s) for s in prefs["energy_sources"]) if prefs else ():
+        for source in prefs.get("sources", prefs.get("energy_sources", [])):
             kind = str(source["type"])
-            meter = "electricity" if kind in ("grid", "solar", "battery") else kind
-            if meter in METERS:
+            meter = source.get("resource") or ("electricity" if kind in ("grid", "solar", "battery") else kind)
+            # "home" is the house's total, which the others already add up to.
+            if meter in METERS and kind != "home":
                 for key, sign in (("stat_energy_from", 1), ("stat_energy_to", -1)):
                     if statistic := source.get(key):
                         out.setdefault(meter, {})[str(statistic)] = sign
