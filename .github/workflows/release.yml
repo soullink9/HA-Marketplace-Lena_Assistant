@@ -29,6 +29,10 @@ on:
 permissions:
   contents: read
 
+# What GitHub keeps between runs: nothing for these jobs. Only the release job reads it (the app build's downloads,
+# which build.yml keeps), and none may write there. Checked by tools/check.py.
+cache-mode: none
+
 env:
   # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
   GH_TELEMETRY: "false"
@@ -137,6 +141,7 @@ jobs:
   release:
     needs: [version, checks, home-assistant, startup]
     runs-on: ubuntu-24.04
+    cache-mode: read # the app build's downloads
     permissions:
       contents: write # to create the tag and the release
     outputs:
@@ -255,6 +260,19 @@ jobs:
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lena.jks"
           echo "LENA_KEYSTORE=$RUNNER_TEMP/lena.jks" >> "$GITHUB_ENV"
+
+      # Gradle's plugins and the app's libraries, as build.yml downloaded them on main, so Maven Central can't refuse a
+      # release for asking too often. Only build.yml can change them (cache-mode, at the top of each workflow), and
+      # GitHub keeps what a pull request's run leaves behind apart from main's. Without them the build fetches everything.
+      - name: Name the build's downloads
+        id: downloads-key
+        run: echo "key=$(.release-tools/scripts/app_downloads_key.sh android)" >> "$GITHUB_OUTPUT"
+      - name: Get the build's downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.downloads-key.outputs.key }}
+          restore-keys: app-downloads-
 
       # Uses the JDK and Android SDK already on GitHub's Ubuntu runner.
       - name: Build the app

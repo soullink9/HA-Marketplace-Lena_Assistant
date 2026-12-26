@@ -1021,6 +1021,29 @@ for workflow in WORKFLOWS:
             f"{rel(workflow)} pins every action by commit SHA" + (f" ({', '.join(unpinned)})" if unpinned else ""),
         )
 
+# GitHub keeps the app build's downloads between runs, and releases build with them. So only build.yml may write there,
+# never for a pull request, and every other workflow says it doesn't. Both name the same folder, or nothing is found.
+GITHUB_WORKFLOWS = {path.name: yaml.safe_load(path.read_text()) for path in WORKFLOWS if ".github" in path.parts}
+for name, loaded in GITHUB_WORKFLOWS.items():
+    modes = [loaded.get("cache-mode")] + [job.get("cache-mode") for job in loaded["jobs"].values()]
+    if name == "build.yml":
+        check(modes[0] == "write", "build.yml keeps the app build's downloads (cache-mode: write)")
+        # (YAML reads the key `on` as true.)
+        check(set(loaded[True]) == {"push", "workflow_dispatch"}, "build.yml never runs for a pull request")
+    else:
+        check(
+            modes[0] == "none" and set(modes[1:]) <= {None, "none", "read"},
+            f"{name} can't change what GitHub keeps between runs (cache-mode)",
+        )
+kept_folders = {
+    step["with"]["path"]
+    for loaded in GITHUB_WORKFLOWS.values()
+    for job in loaded["jobs"].values()
+    for step in job["steps"]
+    if step.get("uses", "").startswith("actions/cache/")
+}
+check(len(kept_folders) == 1, "build.yml and release.yml name the same folder for the build's downloads")
+
 # ---- 13aa. The voice server: pinned, from the image the releases publish ----------------------------
 # Its Dockerfile's image by digest, every package by hash and Chatterbox by commit, and the example pulls the image
 # scripts/publish_voice_image.sh publishes, so nobody has to build it.

@@ -7,11 +7,16 @@ on:
   push:
     branches: [main]
     # Only the app needs building; docs and Home Assistant files don't.
-    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/games_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/tone_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
+    paths: ["android/**", "tests/app/frontend_check/**", "tests/app/commands_check/**", "tests/app/pairing_check/**", "tests/app/camera_check/**", "tests/app/call_check/**", "tests/app/home_check/**", "tests/app/connection_check/**", "tests/app/presence_check/**", "tests/app/story_check/**", "tests/app/games_check/**", "tests/app/onthego_check/**", "tests/app/voice_check/**", "tests/app/tone_check/**", "tests/app/echo_check/**", "tests/app/room_check/**", "tests/app/figure_check/**", "scripts/build_apk.sh", "scripts/app_downloads_key.sh", "scripts/check_bundle.py", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# The one workflow that may change what GitHub keeps between runs (the app build's downloads), because releases build
+# with it. It never runs for a pull request, and must not: a stranger's code could then change what a release is
+# built from. Checked by tools/check.py.
+cache-mode: write
 
 env:
   # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
@@ -137,6 +142,21 @@ jobs:
       - name: Check her 3D figure
         run: tests/app/figure_check/run.sh
 
+      # Gradle's plugins and the app's libraries, as an earlier build on main downloaded them. Every GitHub runner starts
+      # empty and shares its internet address with many others, so Maven Central regularly refused a build that fetched
+      # them all again ("429 Too Many Requests", which Gradle may show as "Plugin ... was not found"). After an update
+      # of a library the newest downloads kept before it are used, and only what's new is fetched.
+      - name: Name the build's downloads
+        id: downloads-key
+        run: echo "key=$(scripts/app_downloads_key.sh android)" >> "$GITHUB_OUTPUT"
+      - name: Get the build's downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.downloads-key.outputs.key }}
+          restore-keys: app-downloads-
+
       # Uses the JDK and Android SDK already on GitHub's Ubuntu runner. A test build is named after its commit.
       - name: Build
         env:
@@ -144,6 +164,15 @@ jobs:
         run: |
           export JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME_17_X64}"
           scripts/build_apk.sh "${GITHUB_SHA::7}"
+
+      # Only after a build that worked, so they're complete, and only on main, whose downloads releases can use. GitHub
+      # deletes them after 7 days without a build; the next one then fetches everything again.
+      - name: Keep the build's downloads
+        if: github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.downloads-key.outputs.key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

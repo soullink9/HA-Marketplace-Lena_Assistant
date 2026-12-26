@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+# What GitHub keeps between runs: nothing for this workflow. Releases build with what build.yml keeps, so no other
+# workflow may write there. Checked by tools/check.py.
+cache-mode: none
+
 env:
   # No telemetry from any tool a job runs (gh's opt-out, and DO_NOT_TRACK for the rest). Checked by tools/check.py.
   GH_TELEMETRY: "false"

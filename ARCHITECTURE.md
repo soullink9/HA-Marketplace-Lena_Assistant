@@ -202,7 +202,7 @@ The project lives on Gitea, which push-mirrors to GitHub, the public copy people
 | `.gitea/workflows/release.yml` | Run workflow (a version) or a pushed `v*.*.*` tag on Gitea: the same tests, then the signed APK checked and published as the Gitea release |
 | `.github/workflows/release.yml` | The same release on GitHub, started by the tag Gitea's mirror pushes (or its own Run workflow) |
 | `.github/workflows/catch-up-releases.yml` | After each mirror push and every 6 hours: starts `release.yml` on each version's tag that has no GitHub release yet (GitHub starts nothing for a push of more than three tags) |
-| `.github/workflows/build.yml` | A test build of the app on GitHub for each change to it, kept as the run's artifact |
+| `.github/workflows/build.yml` | A test build of the app on GitHub for each change to it, kept as the run's artifact. Also keeps the build's downloads for the next build and for releases |
 | `.github/workflows/ci.yml` | On GitHub (push, pull request, weekly): ruff, the integration's zip, its tests, a start-up on the newest Home Assistant, and Home Assistant's hassfest, which only exists as a GitHub action |
 | `.github/workflows/validate.yml` | The Marketplace's own check (push, pull request, daily) |
 | `scripts/release_notes.py` | Checks the tag against every part's version and the changelog; writes the notes (install steps, then the changelog section, linking to GitHub) |
@@ -213,6 +213,7 @@ The project lives on Gitea, which push-mirrors to GitHub, the public copy people
 | `scripts/build_package.py`, `scripts/check_package.py` | Build `lena.zip` (the integration for installing by hand, attached to each release), byte for byte the same each time, and check it as it's installed |
 | `scripts/check_python.sh` | ruff, pinned by hash in `requirements-ci.txt`: lint and format check |
 | `scripts/build_apk.sh` | Builds and names the APK, writes `SHA256SUMS`, builds and checks the app bundle for Google Play, and runs Android's lint |
+| `scripts/app_downloads_key.sh` | Names the Gradle downloads GitHub keeps between app builds, after what the build asks for |
 | `scripts/android_sdk.sh` | The Android SDK from Google, for the Gitea runner's Gradle image |
 | `scripts/test_home_assistant.sh`, `scripts/start_home_assistant.sh` | The Home Assistant tests, from PyPI |
 | `tests/release/test_release.py` | Tests for the release scripts, including publishing to a fake Gitea |

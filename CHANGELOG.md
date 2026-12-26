@@ -4,6 +4,7 @@
 
 - **A lamp that shows how she feels.** The new blueprint **Lena feelings light** gives any color lamp the color of her mood: golden when she's cheerful, red when she's grumpy, blue when she's wistful, and dim when she's sleepy. It only colors a lamp that's on. [How to add it, and every color](docs/personality/Moods.md#her-feelings-on-a-lamp).
 - **Her blueprints have pictures,** for installers that show them, such as Gitea Marketplace.
+- **Fewer failed app builds on GitHub.** The build no longer downloads all its libraries again every time, which Maven Central sometimes refused. Nothing changes in the app.
 
 ### What to update
 
