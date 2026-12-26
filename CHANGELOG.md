@@ -3,12 +3,14 @@
 ## [Unreleased]
 
 - **A lamp that shows how she feels.** The new blueprint **Lena feelings light** gives any color lamp the color of her mood: golden when she's cheerful, red when she's grumpy, blue when she's wistful, and dim when she's sleepy. It only colors a lamp that's on. [How to add it, and every color](docs/personality/Moods.md#her-feelings-on-a-lamp).
+- **Read her own ideas in plain words.** In Home Assistant, open **To-do lists** → **Lena Ideas**: everything she'd have done, said or asked by herself, with when, why, and what would have held her back. Until now they were hidden in the attributes of the **Lena Thoughts** sensor, which only shows a graph of how many she had today. It keeps the latest 100 ideas, and those she already had are on it after the update. Nothing to set up, and thinking for herself is still a trial until you switch it on.
+- **Her ideas to switch something count.** When she wanted to turn a light off, her model often named the light where its number was expected, and the idea was thrown away. So only remarks were left, such as one about the light in an empty bathroom. Now those are ideas to turn it off. She's also told more clearly that small talk about the weather isn't an idea, and a remark that claims she did something she didn't is held back.
 - **Her blueprints have pictures,** for installers that show them, such as Gitea Marketplace.
 - **Fewer failed app builds on GitHub.** The build no longer downloads all its libraries again every time, which Maven Central sometimes refused. Nothing changes in the app.
 
 ### What to update
 
-- Lena HA Integration: No update needed (oldest working v2026.12.25.3)
+- Lena HA Integration: Need to update
 - Lena Android App: No update needed (oldest working v2026.12.25.3)
 - Lena Voice Server: No update needed (oldest working v2026.12.24)
 

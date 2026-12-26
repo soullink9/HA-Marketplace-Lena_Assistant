@@ -39,6 +39,9 @@
       }
     },
     "todo": {
+      "ideas": {
+        "default": "mdi:thought-bubble-outline"
+      },
       "memory": {
         "default": "mdi:head-heart-outline"
       }

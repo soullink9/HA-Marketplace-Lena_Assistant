@@ -7,6 +7,7 @@ from datetime import timedelta
 import json
 from typing import Any
 
+from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -63,13 +64,35 @@ async def _house(hass: HomeAssistant, freezer, **options: Any) -> LenaCore:
         '{"decision": "unlock", "device": 1}',
         '{"decision": "do", "device": 3, "action": "turn_off"}',
         '{"decision": "do", "device": true, "action": "turn_off"}',
+        '{"decision": "do", "device": 0, "action": "turn_off"}',
+        '{"decision": "do", "device": null, "action": "turn_off"}',
+        '{"decision": "do", "device": "Front door", "action": "turn_off"}',
+        '{"decision": "do", "device": "Lamp", "action": "turn_off"}',
         '{"decision": "do", "device": 1, "action": "unlock"}',
+        '{"decision": "turn_on", "device": 1, "action": "turn_off"}',
+        '{"decision": ["do"], "device": 1, "action": "turn_off"}',
         '{"decision": "say", "words": " "}',
     ],
 )
 def test_not_one_of_the_choices(answer: str | None) -> None:
     """Anything but a choice she was given is no decision."""
-    assert thinking.decided(answer, 2) is None
+    assert thinking.decided(answer, ["Lamp", "Lamp"]) is None
+
+
+@pytest.mark.parametrize("device", [2, "2", "Porch light", "«porch light»"])
+def test_the_thing_by_number_or_name(device: int | str) -> None:
+    """Her model often gives the thing's name where its number was asked for: that's clear enough, when only one thing
+    has it. Until December 2026 those were thrown away, so only what she'd say was left.
+    """
+    idea = thinking.decided(_idea(device=device), ["Bathroom light", "Porch light"])
+    assert idea is not None and idea["device"] == 2
+
+
+@pytest.mark.parametrize("action", ["turn_off", None])
+def test_the_action_as_the_decision(action: str | None) -> None:
+    """ "turn_off" as the decision means do, as long as the action doesn't say something else."""
+    idea = thinking.decided(_idea(decision="turn_off", action=action), ["Porch light"])
+    assert idea == {"decision": "do", "why": "it's daylight", "device": 1, "action": "turn_off"}
 
 
 async def test_trial_only_notes(hass: HomeAssistant, freezer) -> None:
@@ -101,6 +124,76 @@ async def test_trial_only_notes(hass: HomeAssistant, freezer) -> None:
     await core.thinking.think()  # no answer from the model
     assert core.thinking.describe()["looked_today"] == 3
     assert lights == [] and core.duties.did == []
+
+
+@pytest.mark.parametrize(
+    ("decision", "what", "done", "title", "outcome"),
+    [
+        ("do", "turn off Porch light", "trial", "Turn off Porch light", "She'd have done it, and told you after."),
+        ("ask", "open Blinds", "trial", "Ask first: open Blinds?", "She'd have asked on your phone."),
+        ("say", "Lovely day.", "trial", "Say: “Lovely day.”", "She'd have said it to whoever came in."),
+        ("do", "open Blinds", "held back: it already is", "Open Blinds", "Held back: it already is."),
+        ("do", "open Blinds", "done", "Open Blinds", "She did it."),
+        ("do", "open Blinds", "something new", "Open Blinds", "something new"),
+    ],
+)
+async def test_an_idea_in_words(
+    hass: HomeAssistant, decision: str, what: str, done: str, title: str, outcome: str
+) -> None:
+    """What came of it comes first, since Home Assistant cuts a long description off on a phone."""
+    at = dt_util.now().replace(year=2026, month=12, day=24, hour=16, minute=5).isoformat()
+    idea = {"at": at, "decision": decision, "what": what, "why": "it's bright out", "done": done}
+    words = thinking.Thinking.in_words(idea)
+    assert words == (title, f"{outcome}\n\nThu, Dec 24, 4:05 PM. Why: it's bright out")
+
+
+async def test_ideas_list(hass: HomeAssistant, freezer) -> None:
+    """Every idea is on the Lena Ideas to-do list, newest first, also when the sensor's count starts again the next
+    day. It's only for reading.
+    """
+    core = await _house(hass, freezer)
+    _model(core, _idea(), _idea(decision="say", words="Lovely day."))
+    await core.thinking.think()
+    freezer.tick(timedelta(days=1))
+    hass.states.async_set("person.sam", "not_home", {"friendly_name": "Sam"})
+    await core.thinking.think()
+    freezer.tick(timedelta(days=1))
+    core.thinking._save()
+    await hass.async_block_till_done()
+    count = hass.states.get("sensor.lena_thoughts")
+    assert count is not None and count.state == "0"
+    ideas = hass.states.get("todo.lena_ideas")
+    assert ideas is not None and ideas.state == "2" and not ideas.attributes.get("supported_features")
+    found = await hass.services.async_call(
+        "todo", "get_items", {"entity_id": "todo.lena_ideas"}, blocking=True, return_response=True
+    )
+    assert found is not None
+    assert [i["summary"] for i in found["todo.lena_ideas"]["items"]] == ["Say: “Lovely day.”", "Turn off Porch light"]
+    assert not async_should_expose(hass, "conversation", "todo.lena_ideas")
+
+
+@pytest.mark.parametrize(
+    ("words", "claims"),
+    [
+        ("I'm turning the Christmas tree off since the living room is empty.", True),
+        ("It's pouring outside, so I've kept things as they are for now.", True),
+        ("I’ll just close the blinds.", True),
+        ("Turning off the porch light!", True),
+        ("Nobody's there. I turned it off.", True),
+        ("The garage window's open and it's starting to rain.", False),
+        ("I'd close the window before the rain gets in.", False),
+        ("I think somebody left the kettle on.", False),
+    ],
+)
+async def test_never_says_she_did_something(hass: HomeAssistant, freezer, words: str, claims: bool) -> None:
+    """Saying it does nothing, so a remark that claims she did is held back, and doesn't use up one of the day's."""
+    core = await _house(hass, freezer, thinking="on")
+    _model(core, _idea(decision="say", words=words))
+    await core.thinking.think()
+    held = core.thinking.ideas[0]["done"].startswith("held back: she'd be saying she did something")
+    assert held is claims
+    assert (core.thinking.say is None) is claims
+    assert core.thinking.today["says"] == (0 if claims else 1)
 
 
 async def test_on_does_it_and_learns(hass: HomeAssistant, freezer) -> None:

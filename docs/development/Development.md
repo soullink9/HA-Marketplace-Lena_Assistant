@@ -63,7 +63,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── saying.py                  POST /api/lena/say: her answer on a speaker while she's still writing it
 │   ├── view.py                    GET /api/lena/context and /api/lena/media, for the app
 │   ├── access.py                  who may use /api/lena/...: admins and the users chosen under Who may use Lena
-│   ├── select.py, todo.py         her dropdowns and her memory list
+│   ├── select.py, todo.py         her dropdowns, and her memory and ideas lists
 │   ├── config_flow.py             adding and configuring her in the UI
 │   ├── choices.py                 what fits each option, so its list shows only that
 │   ├── migration.py               moving what an older version saved to the options there are now

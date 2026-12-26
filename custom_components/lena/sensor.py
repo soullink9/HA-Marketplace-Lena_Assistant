@@ -9,7 +9,8 @@
   with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), paused ones and
   (when she asks first) ones she's offered marked.
 - Lena Thoughts (sensor.lena_thoughts): how many ideas of her own she had about the house today (thinking.py), with
-  the latest ones as attributes: what, why, and what came of it. In the trial it's where to see what she'd do.
+  the latest ones as attributes: what, why, and what came of it. They're easier to read on the Lena Ideas to-do
+  list (todo.py).
 - Lena Unusual (sensor.lena_unusual): how many things in the house aren't like usual now (unusual.py), with how far
   she's got learning what's normal, how much she watches, and what she noticed lately.
 """

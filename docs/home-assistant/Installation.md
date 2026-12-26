@@ -60,6 +60,7 @@ It also creates a **Lena** device with:
 | `select.lena_energy` | Her energy through the day. |
 | `select.lena_moment` | A reaction to something that just happened, or **Nothing**. Also has a `reason`. |
 | `todo.lena_memory` | Her memory, shared by everywhere she talks: your house, the app and your phone. |
+| `todo.lena_ideas` | What she'd do around the house by herself, to read before you let her (**Thinking for herself** in Configure). |
 
 You can change any of the three dropdowns by hand, use them in automations, or put them on a dashboard. Details: [the integration](Integration.md).
 

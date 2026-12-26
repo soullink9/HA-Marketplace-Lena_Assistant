@@ -47,7 +47,7 @@ flowchart TB
     Core["core.py — LenaCore<br/>listens, timers, saves, alerts"] -- "Feelings + event" --> Brain["brain.py<br/>pure functions"]
     Brain -- "Change" --> Core
     Core --> Store[(".storage<br/>feelings + memory, presence, routines")]
-    Core --> Entities["select.py, todo.py, sensor.py, switch.py<br/>Mood, Energy, Moment, Memory,<br/>Spoke first, Routines, Taken over,<br/>Thoughts, Unusual, Do not disturb"]
+    Core --> Entities["select.py, todo.py, sensor.py, switch.py<br/>Mood, Energy, Moment, Memory, Ideas,<br/>Spoke first, Routines, Taken over,<br/>Thoughts, Unusual, Do not disturb"]
     Core --> Briefing["briefing.py<br/>speaking first, gated by brain.may_speak"]
     Core --> Chatting["chatting.py<br/>conversations she starts,<br/>through the same gate"]
     Routines["routines.py<br/>habits from the recorder"] --> Core

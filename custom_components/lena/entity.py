@@ -1,7 +1,7 @@
 """What all of Lena's own entities share: her device, and updating whenever the core changes something.
 
-Her Mood, Energy and Moment (select.py), her sensors (sensor.py), Do not disturb (switch.py) and her memory
-(todo.py) are built on LenaEntity. The displays' Assist satellites (assist_satellite.py) are on each display's
+Her Mood, Energy and Moment (select.py), her sensors (sensor.py), Do not disturb (switch.py), her memory
+and her ideas (todo.py) are built on LenaEntity. The displays' Assist satellites (assist_satellite.py) are on each display's
 own device instead.
 """
 

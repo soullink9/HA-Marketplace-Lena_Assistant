@@ -1,14 +1,20 @@
-"""Her memory, as a to-do list (todo.lena_memory) you can read and edit like any other.
+"""Her memory and her own ideas, as to-do lists.
 
-Ticking an item off retires it: she only uses the open ones. A memory's due date is the day she comes back
-to it ("ask how the vet went"), and its description says who it's about, who told her, and whether it's
-one of her own opinions. Changing the due date in Home Assistant changes when she asks.
+Lena Memory (todo.lena_memory) you can read and edit like any other. Ticking an item off retires it: she only uses
+the open ones. A memory's due date is the day she comes back to it ("ask how the vet went"), and its description says
+who it's about, who told her, and whether it's one of her own opinions. Changing the due date in Home Assistant
+changes when she asks.
+
+Lena Ideas (todo.lena_ideas) is only for reading: what she'd do around the house by herself (thinking.py), newest
+first, for deciding whether she may. A list is where Home Assistant shows several lines of text without a card or a
+dashboard to set up; a sensor's page only shows a graph of how many there are.
 """
 
 from datetime import date
 from typing import Any
 
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntity, TodoListEntityFeature
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -16,15 +22,15 @@ from .core import LenaCore
 from .entity import LenaEntity
 from .runtime import LenaConfigEntry
 
-# Editing the list only changes the core's memory: nothing to queue.
+# Editing her memory only changes the core's memory: nothing to queue.
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: LenaConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    """Her memory as a to-do list."""
-    async_add_entities([LenaMemory(entry.runtime_data)])
+    """Her memory and her ideas as to-do lists."""
+    async_add_entities([LenaMemory(entry.runtime_data), LenaIdeas(entry.runtime_data)])
 
 
 class LenaMemory(LenaEntity, TodoListEntity):
@@ -103,6 +109,37 @@ class LenaMemory(LenaEntity, TodoListEntity):
     @callback
     def _updated(self) -> None:
         """The memory changed (she remembered or forgot something): refresh and write the state."""
+        self._refresh()
+        self.async_write_ha_state()
+
+
+class LenaIdeas(LenaEntity, TodoListEntity):
+    """Lena Ideas: what she'd have done, said or asked by herself, one item each, with when, why and what came of it.
+    Diagnostic, like the sensor that counts them, so it isn't exposed to Assist or put on generated dashboards.
+    """
+
+    _attr_translation_key = "ideas"
+    _attr_unique_id = "lena_ideas"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, core: LenaCore) -> None:
+        """Reads the ideas from the core, which keeps them."""
+        super().__init__(core)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        """Her ideas as items, newest first."""
+        items = []
+        for idea in self._core.thinking.ideas:
+            summary, description = self._core.thinking.in_words(idea)
+            items.append(
+                TodoItem(summary=summary, uid=idea["at"], status=TodoItemStatus.NEEDS_ACTION, description=description)
+            )
+        self._attr_todo_items = items
+
+    @callback
+    def _updated(self) -> None:
+        """She had an idea, or something came of one: refresh and write the state."""
         self._refresh()
         self.async_write_ha_state()
 

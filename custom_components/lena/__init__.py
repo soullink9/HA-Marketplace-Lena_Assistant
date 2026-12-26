@@ -13,9 +13,11 @@ to her is answered by conversation.lena_talking, without thinking first (convers
 /api/lena/cut_in is where a display says she was talked over. Her Spoke
 first, Routines (routines.py) and Taken over (takeover.py: what she does herself now) sensors and her Do not
 disturb switch come with her, and so do the promises she keeps (promises.py), whose turn the chores are
-(chores.py), taking charge in an emergency (emergency.py), what she asks on your phone (asks.py), her own ideas about the house and the Thoughts sensor they're on
-(thinking.py), noticing what isn't like usual and the Unusual sensor it's on (unusual.py), being gentler on a bad day (rough_days.py), and what she knows around the house (around.py: goodnight,
-celebrations, the seasons, the shopping list, upkeep, the photo on the wall, nicknames).
+(chores.py), taking charge in an emergency (emergency.py), what she asks on your phone (asks.py), her own ideas about
+the house, the Ideas to-do list they're on and the Thoughts sensor that counts them (thinking.py), noticing what isn't
+like usual and the Unusual sensor it's on (unusual.py), being gentler on a bad day (rough_days.py), and what she knows
+around the house (around.py: goodnight, celebrations, the seasons, the shopping list, upkeep, the photo on the wall,
+nicknames).
 """
 
 from typing import Any

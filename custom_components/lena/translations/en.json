@@ -209,7 +209,7 @@
         },
         "data_description": {
           "take_over": "Locks, alarms, valves, cameras, doors and gates are never hers. What she does is on the Lena Taken over sensor.",
-          "thinking": "Every half hour in the daytime and evening she looks at the lights, fans and blinds and decides whether anything's worth doing, saying or asking. As a trial she only notes her ideas on the Lena Thoughts sensor, so you can see what she'd do first. Never in bedrooms, and never locks, doors or the garage. Not when How is Off.",
+          "thinking": "Every half hour in the daytime and evening she looks at the lights, fans and blinds and decides whether anything's worth doing, saying or asking. As a trial she only notes her ideas, so you can see what she'd do first: under To-do lists, in Lena Ideas. Never in bedrooms, and never locks, doors or the garage. Not when How is Off.",
           "never_touch": "She leaves these to you, whatever you do with them every day.",
           "never_ask": "When everyone's out and something's still on, she asks on your phone whether to turn it off. Not about these. Stop asking on the notification adds one here too.",
           "comfort_covers": "Closed by 11 AM when today's forecast is hot (29 °C / 84 °F or more), and at sunset before a freezing night.",
@@ -308,6 +308,9 @@
       }
     },
     "todo": {
+      "ideas": {
+        "name": "Ideas"
+      },
       "memory": {
         "name": "Memory"
       }

@@ -5,10 +5,12 @@ Unlike what she looks after by rule (duties.py), nobody wrote down what she migh
 noon, the blinds shut on the first sunny day in a week. So it starts as a trial (Configure > What she does on her
 own > Thinking for herself):
 
-- Trial (the default): she thinks and decides, and does nothing. Each idea goes on the Lena Thoughts sensor
-  (sensor.lena_thoughts) with why, and what would have held it back, so the household can see what she'd be like.
+- Trial (the default): she thinks and decides, and does nothing. Each idea goes on the Lena Ideas to-do list
+  (todo.lena_ideas) in plain words ([Thinking.in_words]), with when, why, and whether she'd have done it or what
+  would have held it back, so the household can see what she'd be like. How many she had today is on the Lena
+  Thoughts sensor (sensor.lena_thoughts).
 - On: she does it as herself, and tells someone after; or says it, the next time someone comes into a room with a
-  display (briefing.py, kind thought); or asks on the phones, with Yes, Leave it and Stop asking (asks.py).
+  display (briefing.py, kind thought), unless it claims she did something ([CLAIMS_A_DEED]); or asks on the phones, with Yes, Leave it and Stop asking (asks.py).
 - Off.
 
 Her model only picks from a numbered list of lights, fans and covers made here: no locks, doors, garage, alarms,
@@ -25,6 +27,7 @@ import asyncio
 from datetime import datetime, timedelta
 import json
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
@@ -56,13 +59,48 @@ LEFT_ALONE_MINUTES = 60  # something that changed this lately is how somebody wa
 AGAIN_HOURS = 12  # not the same thing again within this
 UNDONE_DAYS = 14  # she did it and somebody changed it back: not again for this long
 SAY_MINUTES = 60  # what she'd say is about now: forgotten after this
-KEEP = 20  # ideas on the sensor
+KEEP = 100  # ideas on the to-do list: enough to look back over a week or more of the trial
+ON_SENSOR = 20  # the latest of them, as the sensor's attributes: Home Assistant doesn't record more than 16 KB
 WORDS_MAX = 200
+HELD_BACK = "held back: "  # and what held it back, as what came of an idea
+# What came of an idea, in words for the to-do list: in the trial, by what she decided; else by its "done".
+WOULD_HAVE = {
+    "do": "She'd have done it, and told you after.",
+    "ask": "She'd have asked on your phone.",
+    "say": "She'd have said it to whoever came in.",
+}
+OUTCOMES = {
+    "done": "She did it.",
+    "asked": "She asked on your phone.",
+    "to say": "She says it to whoever comes in within the hour.",
+    "said": "She said it.",
+    "it didn't work": "She tried, and it didn't work.",
+}
+# Saying something changes nothing in the house, so this is never true when she says it: "I'm turning the tree off",
+# "I've kept things as they are", "Turning off the lights".
+DEED = r"(?:turn|switch|shut|clos|open|dimm|lower|rais|start|stopp|sett|putt|adjust|leav|keep)"
+CLAIMS_A_DEED = re.compile(
+    rf"\bI\s*(?:['’](?:m|ve|ll)|am|have|will)?\s+(?:(?:just|already|now|also|going to|gonna)\s+)*"
+    rf"(?:{DEED}(?:e|ed|ing|s)?|dim|stop|set|put|left|kept)\b|(?:^|[.!?]\s+){DEED}ing\b",
+    re.IGNORECASE,
+)
 
 
-def decided(answer: str | None, things: int) -> dict[str, Any] | None:
-    """What her model decided: {"decision", "why"} and, for do and ask, "device" (its number, from 1) and "action";
-    for say and ask, "words". None when it isn't one of the choices she was given, whatever else it says.
+def _number(device: Any, things: list[str]) -> int | None:
+    """Which of [things] her model means, from 1: by its number, or by its name, which it often gives instead. None
+    when it's neither, or when several have that name.
+    """
+    named = str(device).strip(" «»").casefold()
+    number = int(named) if named.isdecimal() else None
+    if number is None:
+        found = [n for n, name in enumerate(things, 1) if name.strip().casefold() == named]
+        number = found[0] if len(found) == 1 else None
+    return number if number is not None and 1 <= number <= len(things) else None
+
+
+def decided(answer: str | None, things: list[str]) -> dict[str, Any] | None:
+    """What her model decided: {"decision", "why"} and, for do and ask, "device" (its number in [things], from 1) and
+    "action"; for say and ask, "words". None when it isn't one of the choices she was given, whatever else it says.
     """
     start = (answer or "").find("{")
     if not answer or start < 0:
@@ -71,17 +109,22 @@ def decided(answer: str | None, things: int) -> dict[str, Any] | None:
         found, _ = json.JSONDecoder().raw_decode(answer[start:])
     except ValueError:
         return None
-    if not isinstance(found, dict) or found.get("decision") not in ("nothing", "say", "do", "ask"):
+    if not isinstance(found, dict):
         return None
-    decision = found["decision"]
+    decision = found.get("decision")
+    if decision in list(ACTIONS) and found.get("action") in (decision, None):
+        # "turn_off" where "do" was asked for: her model does that now and then, and it's as clear.
+        decision, found["action"] = "do", decision
+    if decision not in ("nothing", "say", "do", "ask"):
+        return None
     out: dict[str, Any] = {"decision": decision, "why": " ".join(str(found.get("why") or "").split())[:WORDS_MAX]}
     if decision in ("say", "ask"):
         out["words"] = " ".join(str(found.get("words") or "").split())[:WORDS_MAX]
         if not out["words"]:
             return None
     if decision in ("do", "ask"):
-        device = found.get("device")
-        if type(device) is not int or not 1 <= device <= things or found.get("action") not in ACTIONS:
+        device = _number(found.get("device"), things)
+        if device is None or found.get("action") not in ACTIONS:
             return None
         out.update(device=device, action=found["action"])
     return out
@@ -225,19 +268,24 @@ class Thinking:
         ]
         return (
             "You're looking over the house on your own; nobody asked you anything. Decide whether one small thing is "
-            "worth doing, saying or asking now. Nearly always the right answer is nothing: people like their house how "
+            "worth doing, asking or saying now. Nearly always the right answer is nothing: people like their house how "
             "they left it. Only act on something they'd clearly thank you for, that you can see from the lines below.\n"
             f"It's {now.strftime('%A')} {brain.clock_words(now.hour * 60 + now.minute)}.\n"
             + "\n".join(house)
             + (("\nYour ideas earlier today (don't repeat them):\n" + "\n".join(earlier)) if earlier else "")
             + "\n\nEmpty rooms in the evening, closing up when everyone leaves and dimming before bed are already seen "
             "to: leave those. Don't change what's in use, or what changed in the last hour.\n"
-            "- nothing: the usual.\n"
-            "- do: change one numbered thing (turn_on or turn_off a light or fan, open or close a cover).\n"
+            "- nothing: the usual. Also when all you have is a remark: about the weather, how someone's day is going, or "
+            "that everything's fine.\n"
+            "- do: change one numbered thing (turn_on or turn_off a light or fan, open or close a cover). A light left on "
+            "for hours where nobody is, or one outside in daylight, is this: turn it off, don't mention it.\n"
             "- ask: the same, when you're not sure they'd want it. words: the question, answered with yes or no.\n"
-            "- say: something worth telling whoever comes in next. words: one short sentence, in your own voice.\n"
+            "- say: rarely, for what they'd want to know and see to themselves, and no numbered thing can fix. words: one "
+            "short sentence, in your own voice. Saying it changes nothing in the house, so never say that you did, are "
+            "doing or will do something.\n"
             'Reply with only JSON: {"decision": "nothing", "device": null, "action": null, "words": null, '
-            '"why": "a few words"}'
+            '"why": "a few words"}. decision is nothing, do, ask or say. For do and ask, device is the '
+            "thing's number in the list above, such as 2."
         )
 
     # ---- Thinking ----------------------------------------------------------------------------------
@@ -259,7 +307,7 @@ class Thinking:
             return  # no answer: she looks again next time
         self._seen = seen
         self.today["thoughts"] += 1
-        idea = decided(answer, len(things))
+        idea = decided(answer, [state.name for state, _ in things])
         if idea is None:
             _LOGGER.debug("Her thought wasn't one of the choices: %s", answer)
         elif idea["decision"] != "nothing":
@@ -274,7 +322,11 @@ class Thinking:
         self.today["ideas"] += 1
         if decision == "say":
             what = idea["words"]
-            held = f"held back: she says at most {MAX_SAYS} a day" if self.today["says"] >= MAX_SAYS else None
+            held = None
+            if CLAIMS_A_DEED.search(what):
+                held = f"{HELD_BACK}she'd be saying she did something she didn't"
+            elif self.today["says"] >= MAX_SAYS:
+                held = f"{HELD_BACK}she says at most {MAX_SAYS} a day"
             if held is None:
                 self.today["says"] += 1
         else:
@@ -282,7 +334,7 @@ class Thinking:
             what = f"{idea['action'].replace('_', ' ')} {thing.name}"
             held = self.held(thing.entity_id, area, idea["action"], now)
             if held is None and decision == "ask" and not self.core.asks.may_ask_about(thing.entity_id):
-                held = "held back: you'd rather not be asked about it"
+                held = f"{HELD_BACK}you'd rather not be asked about it"
             if held is None:
                 self.today["deeds"] += 1
                 self.did[f"{thing.entity_id}|{idea['action']}"] = now.isoformat()
@@ -297,7 +349,7 @@ class Thinking:
         elif decision == "ask":
             question = idea.get("words") or f"Shall I {what}? {why[0].upper() + why[1:]}."
             asked = await self.core.asks.ask("thought", question, [(thing.entity_id, idea["action"])])
-            done = "asked" if asked else "held back: she couldn't ask on a phone"
+            done = "asked" if asked else f"{HELD_BACK}she couldn't ask on a phone"
         else:
             did, _ = await self.core.takeover.do_all([(thing.entity_id, idea["action"])], f"her own idea: {why}")
             done = "done" if did else "it didn't work"
@@ -336,7 +388,7 @@ class Thinking:
                 reason = "it's dark and someone's home"
             elif action == "open":
                 reason = "it's dark out and someone's home"
-        return f"held back: {reason}" if reason else None
+        return f"{HELD_BACK}{reason}" if reason else None
 
     def _look_back(self, now: datetime) -> None:
         """What she did lately that somebody changed back: not again for a while. Forgets what no longer counts."""
@@ -379,7 +431,25 @@ class Thinking:
                 idea["done"] = "said"
         self._save()
 
-    # ---- Lena Thoughts -----------------------------------------------------------------------------
+    # ---- Lena Ideas and Lena Thoughts --------------------------------------------------------------
+
+    @staticmethod
+    def in_words(idea: dict[str, str]) -> tuple[str, str]:
+        """An idea as an item of the to-do list: what, and under it what came of it, then when and why. In that order,
+        since Home Assistant shows only three lines of it on a phone. It's Markdown there, where only an empty line
+        starts a new one.
+        """
+        at = dt_util.as_local(dt_util.parse_datetime(idea["at"]) or dt_util.now())
+        what, decision, done = idea["what"], idea["decision"], idea["done"]
+        title = {"say": f"Say: “{what}”", "ask": f"Ask first: {what}?"}.get(decision, what[:1].upper() + what[1:])
+        when = f"{at.strftime('%a, %b')} {at.day}, {brain.clock_words(at.hour * 60 + at.minute)}"
+        if done.startswith(HELD_BACK):
+            outcome = f"Held back: {done.removeprefix(HELD_BACK)}."
+        elif done == "trial":
+            outcome = WOULD_HAVE[decision]
+        else:
+            outcome = OUTCOMES.get(done, done)
+        return title, f"{outcome}\n\n{when}. Why: {idea['why']}"
 
     def ideas_today(self) -> int:
         """How many ideas she's had today."""
@@ -388,4 +458,4 @@ class Thinking:
     def describe(self) -> dict[str, Any]:
         """For the sensor: the mode, how often she looked today, and her latest ideas."""
         looked = self.today["thoughts"] if self.today["date"] == dt_util.now().date().isoformat() else 0
-        return {"mode": self.mode, "looked_today": looked, "recent": list(self.ideas)}
+        return {"mode": self.mode, "looked_today": looked, "recent": self.ideas[:ON_SENSOR]}
