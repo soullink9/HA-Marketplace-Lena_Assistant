@@ -54,6 +54,35 @@ How she acts on it is part of her character (`character.md`): show it, don't ann
 
 You can set any of her dropdowns by hand at any time. Setting her mood by hand clears its old reason.
 
+## Her feelings on a lamp
+
+The **Lena feelings light** blueprint shows how she feels on any color lamp. In Home Assistant, go to **Settings → Automations & scenes → Blueprints → Import blueprint**, paste this link, then make an automation from it and pick the lamp:
+
+```text
+https://github.com/soullink9/HA-Marketplace-Lena_Assistant/blob/main/blueprints/automation/lena/feelings_light.yaml
+```
+
+| Mood | Color | Moments that show the same |
+|---|---|---|
+| **Content**, and any mood you added yourself | Warm white | Relieved |
+| **Cheerful** | Golden | Pleased, Delighted |
+| **Playful** | Pink | Amused |
+| **Smug** | Purple | Proud |
+| **Curious** | Turquoise | |
+| **Focused** | Cool white | |
+| **Restless** | Green | |
+| **Wistful** | Blue | |
+| **Grumpy** | Red | Exasperated, Offended |
+| **Uneasy** | Orange | Worried |
+| **Fond** | Rose | Touched |
+
+- **A moment** shows for the few minutes it lasts, then her mood's color comes back.
+- **When she's Groggy or Drained** the lamp is dim, and when she's Wired it's a little brighter.
+- **It never turns a lamp on or off.** It colors one that's on, and one you switch on takes her color right away.
+- **A color or brightness you set yourself** stays until she next changes.
+- **Pick a lamp that nothing else colors.** With the [Mood Lamp](https://github.com/soullink9/HA-Marketplace-Blueprints/blob/main/docs/Mood-Lamp.md) blueprint on the same lamp, the one that changed it last wins, so you'd see a bit of both. The two never answer each other back and forth, but it looks best with a lamp of its own.
+- **With the Lena thinking light on the same lamp,** a new feeling shows once she's done thinking.
+
 ## Changing her feelings
 
 ### How one sounds

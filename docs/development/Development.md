@@ -71,7 +71,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── translations/en.json, strings.json   every name, form text and error message (the two are the same file)
 │   ├── icons.json                 her entities' and actions' icons
 │   └── brand/                     her icon and logo in Home Assistant (made by make_images.py)
-├── blueprints/automation/lena/     Home Assistant blueprints (a light that pulses while she's thinking)
+├── blueprints/automation/lena/     Home Assistant blueprints (a light that pulses while she's thinking, a lamp that shows how she feels), each with its picture
 ├── hacs.json                      for Home Assistant's Marketplace: her name and the Home Assistant she needs
 ├── pyproject.toml                 ruff's, mypy's and coverage's settings (nothing needed to run Lena)
 ├── requirements-ci.txt            ruff for CI, pinned by version and hashes
@@ -132,7 +132,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's
 │   └── release/test_release.py    the release scripts in scripts/, against a fake Gitea
 ├── docs/                          everything in detail
-│   ├── images/                    the logo, avatar and GitHub social preview
+│   ├── images/                    the logo, avatar and GitHub social preview; blueprints/ holds the drawings of the blueprints' pictures
 │   ├── Getting-Started.md, Overview.md
 │   ├── development/               for contributors: the repository (Development.md), the app (App.md), Settings text (Settings-Text.md), her 3D figure (Figure.md)
 │   └── personality/, home-assistant/, app/, voice/   for people setting Lena up
@@ -238,6 +238,10 @@ Everything shares one version and one changelog.
 | `custom_components/lena/brand/` | The integration's icon and logo in Home Assistant and its Marketplace: `icon.png` and `@2x` (the logo on its rounded dark tile), `logo.png` with her name in dark text, `dark_logo.png` in white for dark themes |
 
 To change the logo, run it with the new file (`python3 tools/make_images.py new-logo.png`), then check the icon in a circle and a rounded square, the notification icon at small size, and the integration's logo on a light and a dark Home Assistant theme.
+
+## The blueprints' pictures
+
+Each blueprint in `blueprints/automation/lena/` has a picture beside it with the same name (`thinking_light.png` for `thinking_light.yaml`), 256×256 with see-through corners. An installer such as [Gitea Marketplace](https://github.com/soullink9/HA-Marketplace-Gitea_Marketplace) shows it; Home Assistant's own blueprint page has no pictures. It's drawn from the SVG of the same name in `docs/images/blueprints/`, on the same blueprint paper as [HA-Marketplace-Blueprints](https://github.com/soullink9/HA-Marketplace-Blueprints)' pictures. After changing an SVG, export it again. `tools/check.py` fails when a blueprint lacks its picture or its drawing, or the picture has another size.
 
 ## Conventions
 

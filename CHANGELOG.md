@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+- **A lamp that shows how she feels.** The new blueprint **Lena feelings light** gives any color lamp the color of her mood: golden when she's cheerful, red when she's grumpy, blue when she's wistful, and dim when she's sleepy. It only colors a lamp that's on. [How to add it, and every color](docs/personality/Moods.md#her-feelings-on-a-lamp).
+- **Her blueprints have pictures,** for installers that show them, such as Gitea Marketplace.
+
+### What to update
+
+- Lena HA Integration: No update needed (oldest working v2026.12.25.3)
+- Lena Android App: No update needed (oldest working v2026.12.25.3)
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
+
 ## 2026.12.25.3
 
 Lena keeps working on the next versions of Home Assistant

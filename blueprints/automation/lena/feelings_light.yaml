@@ -1,0 +1,133 @@
+# A color lamp that shows how Lena feels: red when she's grumpy, golden when she's cheerful, dim when she's sleepy.
+#
+# Import it in Home Assistant: Settings > Automations & scenes > Blueprints > Import blueprint, with this
+# file's address on GitHub. Then make an automation from it and pick the lamp.
+#
+# Lena's mood, energy and moment are dropdowns in Home Assistant (docs/personality/Moods.md), so this is an ordinary
+# automation. It sends the lamp one color when she changes or the lamp comes on, never a stream of them, and nothing
+# in it reacts to the lamp's color. So it can't get into a tug-of-war with another automation over the same lamp.
+blueprint:
+  name: Lena feelings light
+  description: >-
+    Shows how Lena feels on a color lamp: golden when she's cheerful, red when she's grumpy, blue when she's wistful,
+    and dim when she's sleepy. It only colors a lamp that's on. Turning it on and off stays up to you.
+  domain: automation
+  source_url: https://github.com/soullink9/HA-Marketplace-Lena_Assistant/blob/main/blueprints/automation/lena/feelings_light.yaml
+  homeassistant:
+    min_version: "2026.12.2"
+  input:
+    lamps:
+      name: Lamps
+      description: One or more color lamps. Pick ones that no other automation colors, such as the Mood Lamp blueprint.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+              capabilities:
+                supported_color_modes: [hs, xy, rgb, rgbw, rgbww]
+    brightness:
+      name: Brightness
+      description: When she's wide awake. It's dimmer when she's sleepy.
+      default: 60
+      selector:
+        number:
+          min: 5
+          max: 100
+          unit_of_measurement: "%"
+    renamed:
+      name: If you renamed her entities
+      icon: mdi:form-textbox
+      collapsed: true
+      input:
+        mood:
+          name: Her mood
+          default: select.lena_mood
+          selector:
+            entity:
+              filter:
+                - domain: select
+                  integration: lena
+        energy:
+          name: Her energy
+          default: select.lena_energy
+          selector:
+            entity:
+              filter:
+                - domain: select
+                  integration: lena
+        moment:
+          name: Her moment
+          default: select.lena_moment
+          selector:
+            entity:
+              filter:
+                - domain: select
+                  integration: lena
+
+# When she changes again before the lamp has followed, only the newest feeling counts.
+mode: restart
+
+triggers:
+  - trigger: state
+    entity_id:
+      - !input mood
+      - !input energy
+      - !input moment
+    not_to:
+      - unavailable
+      - unknown
+  # Switched on, or back after its power was off.
+  - trigger: state
+    entity_id: !input lamps
+    from:
+      - "off"
+      - unavailable
+    to: "on"
+  - trigger: homeassistant
+    event: start
+  # Saving the automation shows it right away.
+  - trigger: event
+    event_type: automation_reloaded
+
+actions:
+  # While she's thinking, the Lena thinking light may be pulsing this lamp, and it puts the old color back when it's
+  # done. So wait for her to finish, and then for the lamp to be put back.
+  - variables:
+      displays: "{{ integration_entities('lena') | select('match', 'assist_satellite\\.') | list }}"
+  - if: "{{ displays | select('is_state', 'processing') | list | count > 0 }}"
+    then:
+      - wait_template: "{{ displays | select('is_state', 'processing') | list | count == 0 }}"
+        timeout:
+          minutes: 2
+      - delay: 4
+  - variables:
+      lamps: !input lamps
+      brightness: !input brightness
+      mood_entity: !input mood
+      energy_entity: !input energy
+      moment_entity: !input moment
+      # The lamps that are on. A light group is taken apart, so its lamps that are off stay off.
+      lit: "{{ expand(lamps) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+      # What just happened shows in the color of the mood it's closest to, for the few minutes it lasts.
+      feeling: >-
+        {{ {
+          'Pleased': 'Cheerful', 'Delighted': 'Cheerful', 'Amused': 'Playful', 'Proud': 'Smug', 'Touched': 'Fond',
+          'Relieved': 'Content', 'Worried': 'Uneasy', 'Exasperated': 'Grumpy', 'Offended': 'Grumpy',
+        }.get(states(moment_entity), states(mood_entity)) }}
+      # Hue (0 to 360) and saturation (0 to 100). Content, and any feeling of your own, is the warm white below.
+      color: >-
+        {{ {
+          'Cheerful': [45, 90], 'Playful': [310, 80], 'Smug': [275, 85], 'Curious': [175, 85], 'Focused': [205, 30],
+          'Restless': [100, 80], 'Wistful': [225, 85], 'Grumpy': [0, 100], 'Uneasy': [22, 100], 'Fond': [345, 55],
+        }.get(feeling, [30, 55]) }}
+      awake: "{{ {'Wired': 1.3, 'Groggy': 0.35, 'Drained': 0.35}.get(states(energy_entity), 1) }}"
+  - condition: template
+    value_template: "{{ lit | count > 0 }}"
+  - action: light.turn_on
+    target:
+      entity_id: "{{ lit }}"
+    data:
+      hs_color: "{{ color }}"
+      brightness_pct: "{{ [[brightness * awake, 1] | max, 100] | min | round }}"
+      transition: 2

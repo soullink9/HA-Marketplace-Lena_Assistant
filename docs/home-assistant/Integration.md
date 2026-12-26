@@ -44,6 +44,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Address | `POST /api/lena/say` | Where a display that speaks through one of your speakers gives her answer sentence by sentence, so she starts speaking there before she has written all of it. |
 | Address | `POST /api/lena/cut_in` | Where the Lena app says that someone cut in on her answer, and how much of it they'd heard. |
 | Blueprint | `blueprints/automation/lena/thinking_light.yaml` | A light that pulses while a display is thinking, then goes back as it was. Import it from the repository's blueprints folder. |
+| Blueprint | `blueprints/automation/lena/feelings_light.yaml` | A color lamp that [shows how she feels](../personality/Moods.md#her-feelings-on-a-lamp). Import it from the repository's blueprints folder. |
 
 When an action can't do what was asked (a room without a display, a time it can't read, Lena not loaded), it fails with a message that says why, in Home Assistant's own error popup, rather than a log line.
 
@@ -209,7 +210,7 @@ Her dropdowns are ordinary entities. Some ideas:
 
 - Show her mood on a dashboard, with the `reason` attribute underneath.
 - `lena.feel` with moment **Proud** and a reason when a long backup finishes.
-- Turn a light warmer when she's **Fond**.
+- Let a color lamp show how she feels, with the [Lena feelings light](../personality/Moods.md#her-feelings-on-a-lamp) blueprint.
 
 ## Displays and rooms
 

@@ -33,6 +33,7 @@ from pathlib import Path
 import py_compile
 import random
 import re
+import struct
 import sys
 
 import yaml
@@ -827,6 +828,16 @@ for blueprint in sorted((ROOT / "blueprints").rglob("*.yaml")):
         found is not None and found.group(1) == minimum,
         f"{rel(blueprint)} needs Home Assistant {minimum} (min_version), as hacs.json does",
     )
+    check(
+        f"/blob/main/{rel(blueprint)}\n" in blueprint_text,
+        f"{rel(blueprint)}'s source_url is its own address (Home Assistant updates it from there)",
+    )
+    # Its picture, shown by installers that look for a PNG of the same name beside it, and the drawing it's made from.
+    picture = blueprint.with_suffix(".png")
+    size = struct.unpack(">II", picture.read_bytes()[16:24]) if picture.is_file() else None
+    check(size == (256, 256), f"{rel(picture)} is there, 256x256 (got {size})")
+    drawing = ROOT / "docs" / "images" / "blueprints" / f"{blueprint.stem}.svg"
+    check(drawing.is_file(), f"{rel(blueprint)} has the drawing of its picture ({rel(drawing)})")
 
 # Translations: hassfest fails on a URL in any string; every Configure and setup field is explained.
 translations = json.loads((LENA / "translations" / "en.json").read_text())

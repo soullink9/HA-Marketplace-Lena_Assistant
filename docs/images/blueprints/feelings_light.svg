@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lena feelings light blueprint picture: a lamp in Lena's colors with a smiling face, and two hearts. Same
+     blueprint-paper tile as the pictures in the HA-Marketplace-Blueprints repository.
+     Source for blueprints/automation/lena/feelings_light.png (256). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2468b4"/>
+      <stop offset="1" stop-color="#123f78"/>
+    </linearGradient>
+    <pattern id="minor" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2"/>
+    </pattern>
+    <pattern id="major" width="128" height="128" patternUnits="userSpaceOnUse">
+      <path d="M128 0H0V128" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3"/>
+    </pattern>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#paper)"/>
+    <rect width="512" height="512" fill="url(#minor)"/>
+    <rect width="512" height="512" fill="url(#major)"/>
+  </g>
+
+  <defs>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5ee0ff"/>
+      <stop offset="0.5" stop-color="#b48cff"/>
+      <stop offset="1" stop-color="#ff7ac8"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <!-- lamp -->
+    <path d="M196 112 H316 L364 288 H148 Z" fill="url(#glow)"/>
+    <path d="M256 288 V396"/>
+    <path d="M190 402 H322"/>
+  </g>
+  <!-- her face on the shade -->
+  <g fill="#123f78"><circle cx="222" cy="188" r="14"/><circle cx="290" cy="188" r="14"/></g>
+  <path d="M218 228 Q256 262 294 228" fill="none" stroke="#123f78" stroke-width="14" stroke-linecap="round"/>
+  <!-- hearts -->
+  <g fill="#ffffff">
+    <path transform="translate(406 120) scale(0.85)" d="M0 12 C-6 -8 -34 -6 -34 18 C-34 38 -10 50 0 62 C10 50 34 38 34 18 C34 -6 6 -8 0 12 Z"/>
+    <path transform="translate(108 196) scale(0.6)" d="M0 12 C-6 -8 -34 -6 -34 18 C-34 38 -10 50 0 62 C10 50 34 38 34 18 C34 -6 6 -8 0 12 Z"/>
+  </g>
+</svg>
