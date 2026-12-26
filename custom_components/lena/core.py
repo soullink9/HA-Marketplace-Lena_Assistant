@@ -215,6 +215,7 @@ class LenaCore:
         self._presence_store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.presence")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._timers: dict[str, CALLBACK_TYPE] = {}
+        self._house_empty = False  # everyone's out, and the timers for that have been started (_check_empty_house)
 
     # ---- Settings ----------------------------------------------------------------------------
 
@@ -338,6 +339,7 @@ class LenaCore:
         for entity_id in list(self.presence["snoozed"]):
             self._schedule_snooze_end(entity_id)
         self._schedule_fade()
+        self._check_home_reason()  # someone may have come home while Home Assistant was off
         self._check_empty_house()
         self._on_properly_awake(dt_util.now())  # Home Assistant may have been off since she was groggy
 
@@ -948,6 +950,18 @@ class LenaCore:
         states = [self.hass.states.get(p) for p in self.people]
         return sum(1 for s in states if s and s.state == STATE_HOME), len(self.people)
 
+    @callback
+    def _check_home_reason(self) -> None:
+        """Drops her mood's reason once it's no longer true of who's home ("The house is empty"): as they come and
+        go, not at the hourly check after it. Someone Home Assistant doesn't know about yet (it's starting) counts
+        neither as home nor as out.
+        """
+        states = [s.state for p in self.people if (s := self.hass.states.get(p)) is not None]
+        home = states.count(STATE_HOME)
+        out = sum(1 for state in states if state not in (STATE_HOME, STATE_UNKNOWN, STATE_UNAVAILABLE))
+        if brain.home_reason_over(self.feelings.mood_reason, home, out):
+            self.apply(brain.Change(reason=""), "who's home")
+
     def _worries_on(self) -> int:
         """How many worry sensors are on right now, leaving out the snoozed ones."""
         return len(self._worrying())
@@ -1113,8 +1127,8 @@ class LenaCore:
 
     @callback
     def _on_person(self, event: Event[EventStateChangedData]) -> None:
-        """Someone's presence changed: a welcome back after a long time away, and the empty-house timer
-        started or stopped.
+        """Someone's presence changed: a welcome back after a long time away, her mood's reason kept true, and the
+        empty-house timer started or stopped.
         """
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None:
@@ -1130,20 +1144,25 @@ class LenaCore:
                 self.welcomes[new.name] = dt_util.now()  # said by the first display that sees them (briefing.py)
                 self.away_since[new.name] = old.last_changed  # what happened since, for the welcome
                 self._write_ahead()
+        self._check_home_reason()
         self._check_empty_house()
 
     @callback
     def _check_empty_house(self) -> None:
-        """Start the lonely timer when everyone's out; stop it when someone's back."""
+        """Start the lonely timer and the one for what's left open when everyone's out; stop them when someone's back.
+        Once for each time out: people who are out move about, which changes them in Home Assistant too.
+        """
         home, total = self._home_counts()
         if total and home == 0:
-            if "empty" not in self._timers:
+            if not self._house_empty:
+                self._house_empty = True
                 self._timers["empty"] = async_call_later(self.hass, timedelta(hours=brain.EMPTY_HOURS), self._on_empty)
-                if self.opt(CONF_LEAVE_CHECKS) and "left" not in self._timers:
+                if self.opt(CONF_LEAVE_CHECKS):
                     self._timers["left"] = async_call_later(
                         self.hass, timedelta(minutes=LEFT_OPEN_MINUTES), self._on_left
                     )
         else:
+            self._house_empty = False
             for key in ("empty", "left"):
                 if cancel := self._timers.pop(key, None):
                     cancel()
@@ -1182,7 +1201,8 @@ class LenaCore:
     @callback
     def _on_weather(self, event: Event[EventStateChangedData]) -> None:
         """The weather changed. She waits a quarter of an hour before reacting, so a passing shower or
-        a flickering weather service doesn't jerk her mood around.
+        a flickering weather service doesn't jerk her mood around. If she doesn't react, a reason about the weather
+        before it goes all the same.
         """
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None or old is None or old.state == new.state or new.entity_id != self.weather_entity:
@@ -1206,6 +1226,12 @@ class LenaCore:
                     self._rng,
                     self._daylight(),
                 )
+                if not change:
+                    home, total = self._home_counts()
+                    f = self.feelings
+                    fresh = brain.still_true(f, dt_util.now(), after, self._daylight(), home, total, f.energy)
+                    if fresh != f.mood_reason:
+                        change = brain.Change(reason=fresh)
                 self.apply(change, "weather")
 
         self._timers["weather"] = async_call_later(self.hass, timedelta(minutes=15), settled)

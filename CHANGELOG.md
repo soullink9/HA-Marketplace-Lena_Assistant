@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- **"The house is empty" goes as soon as you're home.** Why she's in her mood was only checked once an hour, so her displays could still say "Lena feels restless: The house is empty." up to an hour after someone came home, and she could bring it up when you talked to her. Now it goes the moment Home Assistant has someone home, and "Everyone's home" the moment someone leaves. A reason about the weather goes once it's been different for a quarter of an hour. The mood itself still lingers, as before.
+- **Closing up happens ten minutes after the last one leaves.** Every time a phone on its way reported where it was, the ten minutes started again, so the lights and fans left on could stay on for the whole drive, and closing up could run again later while everyone was still out. The alert about a door left open or unlocked could come again every few hours for the same reason; it now comes once each time everyone leaves.
+
 ## 2026.12.26
 
 Her morning message in her own words again

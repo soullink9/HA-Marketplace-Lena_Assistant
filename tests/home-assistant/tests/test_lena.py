@@ -330,6 +330,75 @@ async def test_mood_reason_stays_true(hass: HomeAssistant, monkeypatch, sun, wea
     assert mood.attributes.get("reason") == expected
 
 
+@pytest.mark.parametrize(
+    ("before", "reason", "after"),
+    [
+        (("not_home", "not_home"), brain.HOUSE_EMPTY_WHY, ("home", "not_home")),
+        (("not_home", "not_home"), brain.HOUSE_EMPTY_LONG_WHY, ("home", "not_home")),
+        (("home", "home"), brain.EVERYONE_HOME_WHY, ("home", "not_home")),
+    ],
+)
+async def test_reason_ends_as_people_come_and_go(hass: HomeAssistant, before, reason, after) -> None:
+    """ "The house is empty" is gone the moment someone's home, not at the hourly check after it, and so is
+    "Everyone's home" once someone leaves. The mood stays.
+    """
+    await setup(hass)
+    core = loaded_core(hass)
+
+    async def people(states: tuple[str, str], **attributes: float) -> None:
+        for person, state in zip(("alex", "sam"), states, strict=True):
+            hass.states.async_set(f"person.{person}", state, {"friendly_name": person.capitalize(), **attributes})
+        await hass.async_block_till_done()
+
+    await people(before)
+    core.apply(brain.Change(mood="Restless", mood_reason=reason), "test")
+    await people(before, latitude=1.5)  # moving about, none of them coming or going
+    assert hass.states.get("select.lena_mood").attributes["reason"] == reason
+    await people(after)
+    mood = hass.states.get("select.lena_mood")
+    assert mood.state == "Restless"
+    assert mood.attributes["reason"] is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "alex", "sam", "expected"),
+    [
+        (brain.HOUSE_EMPTY_WHY, "home", "not_home", ""),
+        (brain.HOUSE_EMPTY_WHY, "not_home", "not_home", brain.HOUSE_EMPTY_WHY),
+        (brain.EVERYONE_HOME_WHY, "home", "unknown", brain.EVERYONE_HOME_WHY),  # not known yet: not gone
+    ],
+)
+async def test_reason_after_a_restart(hass: HomeAssistant, hass_storage, reason, alex, sam, expected) -> None:
+    """Someone came home while Home Assistant was off: the reason saved before it isn't shown again."""
+    hass_storage["lena.feelings"] = {"version": 1, "data": {"mood": "Restless", "mood_reason": reason}}
+    entry = await setup(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass_storage["lena.feelings"] = {"version": 1, "data": {"mood": "Restless", "mood_reason": reason}}
+    hass.states.async_set("person.alex", alex)
+    hass.states.async_set("person.sam", sam)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert loaded_core(hass).feelings.mood_reason == expected
+
+
+async def test_reason_ends_as_the_weather_turns(hass: HomeAssistant, monkeypatch, freezer) -> None:
+    """ "It's raining" is gone once the rain has been over for a quarter of an hour, also when she doesn't react."""
+    monkeypatch.setattr(brain, "WEATHER_CHANCE", 0)
+    freezer.move_to(ordinary_day(hass).replace(hour=14, minute=10))  # just after her hourly look (at :07)
+    await setup(hass)
+    core = loaded_core(hass)
+    hass.states.async_set("weather.home", "rainy")
+    await hass.async_block_till_done()
+    core.apply(brain.Change(mood="Wistful", mood_reason=brain.WEATHER_WHY["rain"]), "test")
+    hass.states.async_set("weather.home", "cloudy")
+    await hass.async_block_till_done()
+    assert core.feelings.mood_reason == brain.WEATHER_WHY["rain"]
+    freezer.tick(timedelta(minutes=16))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert (core.feelings.mood, core.feelings.mood_reason) == ("Wistful", "")
+
+
 async def test_context_view(hass: HomeAssistant, hass_client) -> None:
     """The context view returns her context text and the parts the app reads, weather included."""
     await setup(hass)

@@ -10,7 +10,7 @@ Lena's feelings change for real reasons: the time of day, the weather, people co
 | **Energy** | Follows her day | Waking up, the day, bedtime |
 | **Moment** | A few minutes | Something that just happened: someone came home, a leak, a thank-you, an insult |
 
-Mood and Moment come with a **reason**, so she knows *why* she feels that way and can mention it naturally ("this rain has me in a mood"). A mood's reason is checked every hour: "It just started raining" becomes "It's raining." after an hour, and a reason that's stopped being true is dropped, while the mood itself lingers.
+Mood and Moment come with a **reason**, so she knows *why* she feels that way and can mention it naturally ("this rain has me in a mood"). A mood's reason is kept true: "It just started raining" becomes "It's raining." after an hour, and one that's stopped being true is dropped, while the mood itself lingers. "The house is empty" goes the moment someone's home, a reason about the weather once it's been different for a quarter of an hour, and the rest are checked every hour.
 
 ## Only the current feeling reaches her
 

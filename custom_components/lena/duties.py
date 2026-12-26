@@ -120,6 +120,7 @@ class Duties:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.duties")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._close_up: CALLBACK_TYPE | None = None
+        self._everyone_out = False  # and closing up has been set for it
 
     # ---- Settings ----------------------------------------------------------------------------
 
@@ -302,13 +303,17 @@ class Duties:
 
     @callback
     def _on_person(self, event: Event[EventStateChangedData]) -> None:
-        """Everyone out: closing up in ten minutes, unless someone's back first."""
-        if self._close_up:
-            self._close_up()
-            self._close_up = None
+        """Everyone out: closing up in ten minutes, unless someone's back first. Ten minutes from when the last one
+        left, and once: a phone on its way reports where it is every few minutes, which changes its person too.
+        """
         if self.core._home_counts()[0] != 0:
+            self._everyone_out = False
+            if self._close_up:
+                self._close_up()
+                self._close_up = None
             self.hass.async_create_task(self.core.asks.withdraw("left_on"))  # they can see for themselves
-        else:
+        elif not self._everyone_out:
+            self._everyone_out = True
             self._close_up = async_call_later(self.hass, timedelta(minutes=CLOSE_UP_MINUTES), self._on_everyone_out)
 
     async def _on_everyone_out(self, now: datetime) -> None:

@@ -56,6 +56,14 @@ async def test_everyone_out(hass: HomeAssistant, freezer) -> None:
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert core.feelings.mood in ("Restless", "Wistful")
+    # Still out, somewhere else: the phones have heard it for this time out.
+    hass.states.async_set("person.alex", "not_home", {"friendly_name": "Alex", "latitude": 1.5})
+    hass.states.async_set("person.sam", "Work", {"friendly_name": "Sam"})
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=core_module.LEFT_OPEN_MINUTES, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(sent) == 1
 
     # Back, out again, and back before the timers: nothing more is said.
     hass.states.async_set("person.alex", "home", {"friendly_name": "Alex"})

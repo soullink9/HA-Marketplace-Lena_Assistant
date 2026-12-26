@@ -81,6 +81,32 @@ async def test_close_up(hass: HomeAssistant, freezer) -> None:
     assert await core.duties.close_up() == []
 
 
+async def test_close_up_while_they_travel(hass: HomeAssistant, freezer) -> None:
+    """Ten minutes from when the last one left: a phone on its way reports where it is every few minutes, which
+    neither puts closing up off nor starts it again.
+    """
+    await _lena(hass, freezer)
+    _place(hass, "light.hall", "Hall", "on", friendly_name="Hall light")
+    lights_off = async_mock_service(hass, "light", "turn_off")
+    hass.states.async_set("person.alex", "not_home")
+    hass.states.async_set("person.sam", "not_home")
+    await hass.async_block_till_done()
+
+    async def travel(minutes: int, state: str = "not_home") -> None:
+        for _ in range(minutes // 4):
+            freezer.tick(timedelta(minutes=4))
+            async_fire_time_changed(hass)
+            hass.states.async_set("person.sam", state, {"latitude": freezer().minute})
+            await hass.async_block_till_done()
+
+    await travel(8)
+    assert not lights_off
+    await travel(4, "Work")
+    assert len(lights_off) == 1
+    await travel(40)
+    assert len(lights_off) == 1
+
+
 async def test_comfort(hass: HomeAssistant, freezer) -> None:
     """The chosen blinds close on a hot day and before a freezing night, and stay open otherwise."""
     core = await _lena(hass, freezer, comfort_covers=["cover.blinds", "cover.gone"])

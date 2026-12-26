@@ -255,6 +255,15 @@ def _same_weather(a: str | None, b: str | None) -> bool:
     return a == b or (a in CLEAR_SKIES and b in CLEAR_SKIES)
 
 
+def home_reason_over(reason: str, people_home: int, people_out: int) -> bool:
+    """Whether a reason about who's home has stopped being true: someone's in the empty house, or someone left when
+    everyone was home.
+    """
+    if reason in (HOUSE_EMPTY_WHY, HOUSE_EMPTY_LONG_WHY):
+        return people_home > 0
+    return reason == EVERYONE_HOME_WHY and people_out > 0
+
+
 def still_true(
     f: Feelings,
     now: datetime,
@@ -276,9 +285,7 @@ def still_true(
         if reason == WEATHER_STARTS.get(was) and age < 1:
             return reason
         return WEATHER_WHY[group] if group else ""
-    if reason in (HOUSE_EMPTY_WHY, HOUSE_EMPTY_LONG_WHY) and people_home > 0:
-        return ""
-    if reason == EVERYONE_HOME_WHY and not (people_total > 1 and people_home == people_total):
+    if home_reason_over(reason, people_home, people_total - people_home):
         return ""
     if reason in ENERGY_WHY.values() and reason != ENERGY_WHY.get(energy):
         return ""
