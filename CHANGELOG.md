@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## 2026.12.26
+
+Her morning message in her own words again
 
 - **Her morning message is in her own words again.** Some mornings she read out every sensor of the weather station by name, with figures like "30.0615230004283 inHg", and stopped in the middle of the calendar. Those are the facts her model writes from, said as they are when it fails or takes longer than a minute. Everything she says or sends by herself (the morning, a welcome home, alerts, chores, reminders to follow up) is now written without her model thinking first, as her answers to you already are: for the same morning message that's about a fifteenth of the work. Your llama.cpp server's own settings stay as they are.
 - **What you'll hear goes first.** Five minutes after Lena loads, and every half hour from then on, she asked her model for her message and for [ideas of her own](docs/home-assistant/Integration.md#taking-over) at the same moment, so both took longer. Her own ideas wait now, or stop and come back later when they were first.
