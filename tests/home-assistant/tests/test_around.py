@@ -9,7 +9,7 @@ from unittest.mock import patch
 from aiohttp import ClientConnectionError
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.core import CoreState, HomeAssistant, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -102,10 +102,46 @@ async def test_celebration_problem_is_logged(hass: HomeAssistant, caplog) -> Non
 
 async def test_special_days_calendar_problem(hass: HomeAssistant, caplog) -> None:
     """A calendar that fails leaves her own holidays, and a warning."""
+    hass.states.async_set("calendar.broken", "off")
     core = await _core(hass, special_days=["calendar.broken"])
     names = await core.around.async_refresh_special()
     assert isinstance(names, list)
     assert "Couldn't read the special days calendars" in caplog.text
+
+
+async def test_special_days_calendar_comes_later(hass: HomeAssistant, caplog) -> None:
+    """A calendar that isn't there yet as Home Assistant starts is read once it is, with nothing in the log."""
+    today = dt_util.now().date()
+    party = {"start": today.isoformat(), "end": (today + timedelta(days=1)).isoformat(), "summary": "Mia's birthday"}
+    asked = async_mock_service(
+        hass,
+        "calendar",
+        "get_events",
+        response={"calendar.birthdays": {"events": [party]}},
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.set_state(CoreState.starting)
+    core = await _core(hass, special_days=["calendar.birthdays"])
+    await hass.async_block_till_done()
+    assert not asked and "Mia's birthday" not in core.around.special_days()
+    hass.states.async_set("calendar.birthdays", "unavailable")
+    hass.set_state(CoreState.running)
+    await core.around.async_refresh_special()  # its service is away: nothing to ask, nothing to report
+    assert not asked
+    hass.states.async_set("calendar.birthdays", "off")
+    await hass.async_block_till_done()
+    assert len(asked) == 1 and "Mia's birthday" in core.around.special_days()
+    hass.states.async_set("calendar.birthdays", "on")  # an event starting isn't a calendar coming
+    await hass.async_block_till_done()
+    assert len(asked) == 1 and "special days calendar" not in caplog.text.lower()
+
+
+async def test_special_days_calendar_gone(hass: HomeAssistant, caplog) -> None:
+    """A chosen calendar that doesn't exist any more is named in the log, once."""
+    core = await _core(hass, special_days=["calendar.old_name"])
+    await hass.async_block_till_done()
+    await core.around.async_refresh_special()
+    assert caplog.text.count("Special days calendar not found: calendar.old_name") == 1
 
 
 async def test_first_frost_and_snow(hass: HomeAssistant, freezer) -> None:

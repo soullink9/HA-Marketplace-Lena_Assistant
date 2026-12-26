@@ -223,6 +223,11 @@ class Briefings:
 
         self._after_talk = async_call_later(self.hass, TALK_SECONDS, again)
 
+    @property
+    def writing(self) -> bool:
+        """Whether a line is being written ahead right now."""
+        return self._preparing is not None and not self._preparing.done()
+
     def talking(self, core: LenaCore, now: datetime) -> bool:
         """Whether someone's talking to her: a turn of her agent within TALK_SECONDS, or a display that's
         listening, thinking or answering.

@@ -19,8 +19,9 @@ her to stop doing. Whatever it answers, plain rules decide whether it happens ([
 most, not something somebody just changed, not the same thing twice, no light off or blind open around people after
 dark. An answer that isn't one of the choices does nothing.
 
-It runs on the household's own model, with no tools, and gives way to people: never while someone's talking to her,
-stopped when someone starts (Briefings.hold), and skipped when nothing in the house has changed.
+It runs on the household's own model, with no tools, and gives way to people: never while someone's talking to her
+or while she's writing what she'll say first, stopped when someone starts (Briefings.hold), and skipped when nothing in
+the house has changed.
 """
 
 import asyncio
@@ -199,6 +200,8 @@ class Thinking:
             or not brain.awake_hours(now, wake, bed)
             or not self.core.writes()
             or self.core.briefings.talking(self.core, now)
+            # Both look at the same moment, five minutes after a start too: what somebody will hear goes first.
+            or self.core.briefings.writing
         ):
             return
         self._last = now

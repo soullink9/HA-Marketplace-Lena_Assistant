@@ -26,7 +26,15 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    CoreState,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
@@ -70,6 +78,7 @@ class AroundTheHouse:
         self._shown: dict[str, str] = {}  # display device id -> the photo's address
         self._photo_info: dict[str, dict[str, Any] | None] = {}  # address -> details, newest last
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.around")
+        self._gone: set[str] = set()  # special days calendars that don't exist, once that's in the log
         self._unsubs: list[CALLBACK_TYPE] = []
 
     # ---- Starting and stopping -------------------------------------------------------------
@@ -89,6 +98,9 @@ class AroundTheHouse:
             people = [s.entity_id for s in hass.states.async_all("person")]
             if people:
                 self._unsubs.append(async_track_state_change_event(hass, people, self._on_person))
+        # A calendar can come after her (Home Assistant starting, its service away): it's read once it's there.
+        if calendars := self.core.opt(CONF_CALENDARS):
+            self._unsubs.append(async_track_state_change_event(hass, calendars, self._on_calendar))
         hass.async_create_task(self.async_refresh_special())
 
     @callback
@@ -201,9 +213,13 @@ class AroundTheHouse:
         return brain.holidays(today, self.hass.config.country)
 
     async def async_refresh_special(self) -> list[str]:
-        """Reads today's events from the special days calendars (Configure) and adds the holidays she knows."""
+        """Reads today's events from the special days calendars (Configure) and adds the holidays she knows. A
+        calendar that isn't there now is left out, and read when it comes (_on_calendar).
+        """
         found: list[str] = []
-        calendars = list(self.core.opt(CONF_CALENDARS) or [])
+        chosen = self.core.opt(CONF_CALENDARS) or []
+        calendars = [c for c in chosen if _there(self.hass.states.get(c))]
+        self._say_gone({c for c in chosen if self.hass.states.get(c) is None})
         start = dt_util.start_of_local_day()
         if calendars:
             try:
@@ -228,6 +244,24 @@ class AroundTheHouse:
         names = brain.merge_special(found, brain.holidays(start.date(), self.hass.config.country))
         self.special = (start.date().isoformat(), names)
         return names
+
+    def _say_gone(self, missing: set[str]) -> None:
+        """Logs once that a chosen calendar was removed or renamed: that one won't come back by itself. While Home
+        Assistant starts it may only be late.
+        """
+        if self.hass.state is not CoreState.running:
+            return
+        if new := missing - self._gone:
+            _LOGGER.warning(
+                "Special days calendar not found: %s. Choose it again in Lena's settings if it was renamed",
+                ", ".join(sorted(new)),
+            )
+        self._gone = missing
+
+    async def _on_calendar(self, event: Event[EventStateChangedData]) -> None:
+        """One of the special days calendars came: Home Assistant was starting, or its service was away."""
+        if _there(event.data["new_state"]) and not _there(event.data["old_state"]):
+            await self.async_refresh_special()
 
     async def _on_midnight(self, now: datetime) -> None:
         await self.async_refresh_special()
@@ -560,6 +594,11 @@ class AroundTheHouse:
             translation_key="nickname_not_found",
             translation_placeholders={"thing": thing},
         )
+
+
+def _there(calendar: State | None) -> bool:
+    """Whether a calendar can be read now."""
+    return calendar is not None and calendar.state != STATE_UNAVAILABLE
 
 
 def _plain(text: str) -> str:

@@ -350,3 +350,19 @@ async def test_not_to_be_asked_about(hass: HomeAssistant, freezer) -> None:
     core.thinking._seen = ""
     await core.thinking.think()
     assert core.thinking.ideas[0]["done"] == "done" and len(lights) == 1
+
+
+async def test_waits_for_what_she_says_first(hass: HomeAssistant, freezer) -> None:
+    """She doesn't ask her model for ideas while it's writing a line somebody will hear."""
+    core = await _house(hass, freezer)
+    asked = _model(core, '{"decision": "nothing"}')
+    core.writes = lambda: True  # type: ignore[method-assign]
+    go = asyncio.Event()
+    core.briefings._preparing = hass.async_create_background_task(go.wait(), "writing ahead")  # type: ignore[assignment]
+    core.thinking._on_time(dt_util.now())
+    assert core.briefings.writing and not asked
+    go.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    core.thinking._on_time(dt_util.now())
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(asked) == 1
