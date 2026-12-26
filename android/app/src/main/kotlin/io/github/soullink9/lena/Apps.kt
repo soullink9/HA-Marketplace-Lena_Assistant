@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -123,7 +124,7 @@ fun AppsDrawer(onClose: () -> Unit) {
                 Text("Every app is hidden. Tap the pencil to show some.", Modifier.padding(24.dp), color = Color.White)
                 return@Column
             }
-            LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize().padding(12.dp)) {
+            LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
                 items(shown, key = { it.packageName }) { a ->
                     val isHidden = a.packageName in hidden
                     Column(

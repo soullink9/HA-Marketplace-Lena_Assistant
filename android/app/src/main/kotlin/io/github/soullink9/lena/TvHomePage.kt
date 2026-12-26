@@ -175,11 +175,11 @@ internal fun HomePageScreen(
     val grid = rememberLazyGridState()
     var lastRoom by remember { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize().background(Color(0xFF101014))) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(room?.area?.name ?: "Home", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-            if (problem != null) Text("$problem Trying again…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        Column(Modifier.fillMaxSize().padding(top = TV_ENDS), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(room?.area?.name ?: "Home", Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            if (problem != null) Text("$problem Trying again…", Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             when {
-                page == null -> if (problem == null) Text("Loading…", color = Color.White)
+                page == null -> if (problem == null) Text("Loading…", Modifier.padding(horizontal = TV_SIDES), color = Color.White)
                 room != null -> RoomGrid(room, states, onPress)
                 else -> PageGrid(page, states, grid, lastRoom, onPress) {
                     lastRoom = it.area.id
@@ -206,7 +206,7 @@ private fun PageGrid(
     val start = rooms.firstOrNull { it.area.id == lastRoom }?.area?.id ?: favorites.firstOrNull() ?: rooms.firstOrNull()?.area?.id
     if (start == null) {
         Text("No favorites or rooms yet. Add them in Home Assistant and they show here.",
-            style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.75f))
+            Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.75f))
         return
     }
     val focus = remember { FocusRequester() }
@@ -236,7 +236,7 @@ private fun RoomGrid(room: HomeRoom, states: Map<String, HomeState>, onPress: (S
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.focusWhenShown() }
     if (devices.isEmpty()) {
-        Text("There's nothing to switch in this room.", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.75f))
+        Text("There's nothing to switch in this room.", Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.75f))
         return
     }
     CardGrid(rememberLazyGridState()) {
@@ -246,15 +246,15 @@ private fun RoomGrid(room: HomeRoom, states: Map<String, HomeState>, onPress: (S
     }
 }
 
-/** Cards in rows as wide as the screen, that the remote moves between in every direction. */
+/** Cards in rows between the safe area's sides, that the remote moves between in every direction; they scroll on to the bottom of the screen. */
 @Composable
-private fun CardGrid(state: LazyGridState, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
+internal fun CardGrid(state: LazyGridState, content: LazyGridScope.() -> Unit) = LazyVerticalGrid(
     GridCells.Adaptive(CARD_WIDTH),
     state = state,
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp),
-    // Room for a chosen card to grow without being cut off.
-    contentPadding = PaddingValues(8.dp),
+    // At the top, room for a chosen card to grow without being cut off.
+    contentPadding = PaddingValues(start = TV_SIDES, top = 8.dp, end = TV_SIDES, bottom = TV_ENDS),
     content = content,
 )
 

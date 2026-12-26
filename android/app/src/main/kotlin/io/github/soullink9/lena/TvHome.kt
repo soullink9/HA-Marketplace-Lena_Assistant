@@ -17,8 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
@@ -72,7 +71,8 @@ import java.util.Date
 /**
  * Lena's home screen on a TV ([Tv]): rows you move through with the remote, as on any TV, instead of the
  * tablet's bar and dashboard. Over your photo slideshow (dimmed), with the time, the weather and how she
- * feels at the top, inside the TV's safe area (TVs crop the picture's edges):
+ * feels at the top. Everything to read or choose keeps inside the TV's safe area ([TV_SIDES], [TV_ENDS]),
+ * while the cards of a row longer than the screen go on to its edges:
  *
  * - **Lena**: Talk to Lena (chosen when the screen opens, so OK talks straight away), every timer, alarm
  *   and reminder that's running, Home Assistant's dashboard (it opens full screen, Back returns
@@ -122,10 +122,10 @@ fun TvHome(
         )
         // Choose apps takes the screen on its own, so the remote can't wander to the rows behind it.
         if (choosing) ChooseApps(onDone = { choosing = false })
-        // Android TV's safe area: 48dp at the sides, 27dp top and bottom.
+        // The rows are as wide as the screen; each keeps its own cards inside the safe area (TvRow).
         else Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 48.dp, vertical = 27.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = TV_ENDS),
         ) {
             Header(now, clock)
             TvRow("Lena") {
@@ -181,6 +181,14 @@ internal suspend fun FocusRequester.focusWhenShown() {
     }
 }
 
+/**
+ * Android TV's safe area: how far text and the chosen card keep from the screen's sides, and from its top and
+ * bottom, since some TVs crop the picture's edges. What scrolls has it as room inside (contentPadding),
+ * never around it: with a margin around it, cards are cut off in a hard line short of the screen's edge.
+ */
+internal val TV_SIDES = 48.dp
+internal val TV_ENDS = 27.dp
+
 /** Cards are 16:9 like the TV's own; Talk to Lena a little bigger. Sized for a TV seen from the sofa. */
 private val TALK_WIDTH = 208.dp
 internal val CARD_WIDTH = 176.dp
@@ -212,16 +220,15 @@ private fun ChooseApps(onDone: () -> Unit) {
     LaunchedEffect(Unit) { all = withContext(Dispatchers.IO) { TvApps.list(context, withHidden = true) } }
     BackHandler { onDone() }
     Box(Modifier.fillMaxSize().background(Color(0xF2101014))) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("Choose apps", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Column(Modifier.fillMaxSize().padding(top = TV_ENDS), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Choose apps", Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.headlineSmall, color = Color.White)
             Text("Press OK on an app to show or hide it on the home screen. It stays installed. Back when you're done.",
-                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
+                Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f))
             val list = all
             if (list == null) {
-                Text("Loading…", color = Color.White)
+                Text("Loading…", Modifier.padding(horizontal = TV_SIDES), color = Color.White)
             } else {
-                LazyVerticalGrid(GridCells.Adaptive(CARD_WIDTH + 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-                    contentPadding = PaddingValues(10.dp)) {
+                CardGrid(rememberLazyGridState()) {
                     items(list.size, key = { list[it].packageName }) { i ->
                         val a = list[i]
                         val isHidden = a.packageName in hidden
@@ -245,7 +252,7 @@ private fun ChooseApps(onDone: () -> Unit) {
 @Composable
 private fun Header(now: HouseNow, clock: Date) {
     val context = LocalContext.current
-    Column {
+    Column(Modifier.padding(horizontal = TV_SIDES)) {
         Text(android.text.format.DateFormat.getTimeFormat(context).format(clock), style = MaterialTheme.typography.displaySmall, color = Color.White)
         val weather = now.weather?.let { w ->
             listOfNotNull(w.temperature?.let { "%.0f%s".format(it, w.unit.ifBlank { "°" }) },
@@ -260,15 +267,18 @@ private fun Header(now: HouseNow, clock: Date) {
     }
 }
 
-/** A row's title and its cards, side by side; the remote moves along it with left and right. */
+/**
+ * A row's title and its cards, side by side; the remote moves along it with left and right. The first card
+ * starts under the title, and a row with more cards than fit goes on to the screen's edges.
+ */
 @Composable
 private fun TvRow(title: String, cards: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+        Text(title, Modifier.padding(horizontal = TV_SIDES), style = MaterialTheme.typography.titleMedium, color = Color.White)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            // Room for a chosen card to grow without being cut off.
-            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 8.dp),
+            // Above and below, room for a chosen card to grow without being cut off.
+            contentPadding = PaddingValues(vertical = 8.dp, horizontal = TV_SIDES),
             content = cards,
         )
     }
