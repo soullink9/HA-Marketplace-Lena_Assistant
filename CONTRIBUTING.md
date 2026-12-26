@@ -69,7 +69,7 @@ tests/app/story_check/run.sh               # telling a story, stopping in it and
 tests/app/games_check/run.sh               # a game on the display (needs kotlinc or Gradle)
 tests/app/echo_check/run.sh                # hearing you while she speaks (needs kotlinc or Gradle)
 tests/app/room_check/run.sh                # tuning her to a room (needs kotlinc or Gradle)
-tests/app/figure_check/run.sh              # her 3D figure: where she flies, her faces (kotlinc or Gradle; Node for the faces)
+tests/app/figure_check/run.sh              # her 3D figure: where she is, what she does, her faces (kotlinc or Gradle; Node for the faces)
 tests/app/voice_check/run.sh               # what the voice model hears, against Kaldi (needs kotlinc or Gradle)
 tests/app/tone_check/run.sh                # how something was said, as nine numbers (needs kotlinc or Gradle)
 tests/app/pairing_check/run.sh             # Set up from your phone: QR codes, the page, its cipher (kotlinc or Gradle; Node for the cipher)

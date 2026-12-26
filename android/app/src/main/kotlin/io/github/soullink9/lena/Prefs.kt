@@ -82,8 +82,6 @@ data class Settings(
     val followUp: FollowUp = Defaults.FOLLOW_UP,
     val lockScreen: Boolean = Defaults.LOCK_SCREEN,
     val alerts: Boolean = Defaults.ALERTS,
-    /** Her 3D figure is on this device's screens; there's only something to switch on once there's a model ([FigureShow]). */
-    val figure: Boolean = false,
 )
 
 /** Lena's settings, stored privately on the phone (and kept out of backups). */
@@ -103,8 +101,9 @@ object Prefs {
     fun showThings(c: Context): Boolean = p(c).getBoolean("show_things", Defaults.SHOW_THINGS)
     fun roomCalls(c: Context): Boolean = p(c).getBoolean("room_calls", Defaults.ROOM_CALLS)
 
-    /** Her 3D figure flies around on this device, once there's a model of her ([FigureShow]). */
+    /** Her 3D figure is on this device's screens ([FigureShow]). Not among the [Settings]: its switch is on a hidden page. */
     fun figure(c: Context): Boolean = p(c).getBoolean("figure", false)
+    fun setFigure(c: Context, on: Boolean) = p(c).edit().putBoolean("figure", on).apply()
 
     /**
      * Which camera showing her something starts with: the last one you switched to; at first the one that faces you
@@ -163,7 +162,6 @@ object Prefs {
         followUp = followUp(c),
         lockScreen = lockScreen(c),
         alerts = alerts(c),
-        figure = figure(c),
     )
 
     /**
@@ -182,7 +180,6 @@ object Prefs {
             .apply { if (Watch.isWatch(c)) putString("follow_up", s.followUp.name) }
             .putBoolean("lock_screen", s.lockScreen)
             .putBoolean("alerts", s.alerts)
-            .putBoolean("figure", s.figure)
             .apply()
     }
 

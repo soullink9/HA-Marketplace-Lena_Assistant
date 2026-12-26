@@ -368,6 +368,11 @@ class RingActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Her 3D figure celebrates a timer beside the words; on a screen standing up she'd be in front of them.
+        Ringing.now.value?.let { item ->
+            FigureShow.scene(this, hidden = resources.configuration.run { screenWidthDp <= screenHeightDp })
+            window.decorView.postDelayed({ FigureShow.act(FigureActs.forRinging(item.kind == CountdownKind.TIMER)) }, 1_000)
+        }
         setContent {
             LenaTheme {
                 val item by Ringing.now.collectAsState()

@@ -29,7 +29,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +60,7 @@ import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Speaker
 import androidx.compose.material.icons.outlined.Add
@@ -138,6 +142,9 @@ class SettingsActivity : ComponentActivity() {
     }
 
     companion object {
+        /** How long Software version is held to open the page for her 3D figure. */
+        private const val HOLD_MS = 10_000L
+
         /** Opens Settings straight on Alarms and timers (from Android's alarm icon and the clock). */
         const val ACTION_ALARMS = "io.github.soullink9.lena.ALARMS"
 
@@ -159,7 +166,10 @@ class SettingsActivity : ComponentActivity() {
         ALARMS("Alarms and timers", Area.HERE),
         SHARED("Set in Home Assistant", Area.HOME),
         CAR("Your car", Area.PHONE), NOTIFICATIONS("Notifications", Area.PHONE),
-        LICENSES("Licenses", Area.ABOUT), DEVELOPMENT("Development", Area.ABOUT), UPDATES("Updates", Area.ABOUT);
+        LICENSES("Licenses", Area.ABOUT), DEVELOPMENT("Development", Area.ABOUT), UPDATES("Updates", Area.ABOUT),
+
+        /** Opens only when Software version is held ([HOLD_MS]): it isn't in the list, the search or the user guides. */
+        FIGURE("Lena in 3D", Area.ABOUT);
 
         /**
          * Where back goes: Updates to Development (the hidden page behind Software version), everything else to the main
@@ -317,6 +327,7 @@ class SettingsActivity : ComponentActivity() {
                             Page.LICENSES -> LicensesPage()
                             Page.DEVELOPMENT -> DevelopmentPage(s, ::set) { page = it }
                             Page.UPDATES -> UpdatesPage()
+                            Page.FIGURE -> FigurePage()
                         }
                     }
                 }
@@ -407,10 +418,22 @@ class SettingsActivity : ComponentActivity() {
                 trailing = { OpenInAndroid() }) { openAssistantSettings() }
         }
         Section(title(Area.ABOUT)) {
-            // Opens the Development page (Updates, Logs, Return to defaults), which has no row of its own.
+            // Opens the Development page (Updates, Logs, Return to defaults), which has no row of its own. Held for ten
+            // seconds, by finger or with the remote's OK, it opens the page for her 3D figure instead.
+            val press = remember { MutableInteractionSource() }
+            val held = remember { mutableStateOf(false) }
+            LaunchedEffect(press) {
+                press.interactions.collectLatest {
+                    if (it !is PressInteraction.Press) return@collectLatest
+                    held.value = false
+                    delay(HOLD_MS)
+                    held.value = true
+                    open(Page.FIGURE)
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = rowModifier().clickable { open(Page.DEVELOPMENT) }.padding(horizontal = 20.dp, vertical = 16.dp),
+                modifier = rowModifier().clickable(press, LocalIndication.current) { if (!held.value) open(Page.DEVELOPMENT) }.padding(horizontal = 20.dp, vertical = 16.dp),
             ) {
                 LenaAvatar(32.dp)
                 Spacer(Modifier.width(18.dp))
@@ -475,15 +498,6 @@ class SettingsActivity : ComponentActivity() {
             }
             if (s.cameraMode && hasHouse()) Item(Icons.Outlined.PlayArrow, "Open the cameras", "Or say \u201Cshow the cameras\u201D") {
                 Cameras.open(this@SettingsActivity)
-            }
-            // Only once there's a model of her: until then nothing in Lena speaks of it (docs/development/Figure.md).
-            if (FigureShow.offered(this@SettingsActivity)) {
-                val detail = if (s.figure && FigureShow.gaveUp(this@SettingsActivity)) "Couldn't be shown on ${Tv.thisDevice(this@SettingsActivity)}. Logs says why."
-                    else "Flies around the screen, and shows when she listens, thinks and talks"
-                SwitchItem(Icons.Outlined.Face, "Lena in 3D", detail, s.figure) {
-                    set(s.copy(figure = it))
-                    FigureShow.switched(this@SettingsActivity, it)
-                }
             }
             AlarmVolumeItem()
             val countdowns by Timers.items(this@SettingsActivity).collectAsState()
@@ -764,6 +778,35 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    /** Her 3D figure on this device: the switch, off at first, and seeing everything she can do without it. */
+    @Composable
+    private fun FigurePage() {
+        val c = this
+        var on by remember { mutableStateOf(Prefs.figure(c)) }
+        // Downloading takes a moment, and giving up happens on another screen: look again while the page is open.
+        val state by produceState("", on) {
+            while (true) {
+                value = when {
+                    !FigureShow.offered(c) -> "Update the Lena integration in Home Assistant first: it brings her 3D model"
+                    FigureShow.gaveUp(c) -> "Couldn't be shown on ${Tv.thisDevice(c)}. Logs says why."
+                    on && !FigureShow.fetched(c) -> "Getting her from Home Assistant…"
+                    else -> "Always there on ${Tv.thisDevice(c)}, and she talks from there"
+                }
+                delay(1_000)
+            }
+        }
+        Group {
+            SwitchItem(Icons.Outlined.Face, "Lena in 3D", state, on) {
+                on = it
+                FigureShow.switch(c, it)
+            }
+            Item(Icons.Outlined.PlayArrow, "Test her", "Opens the home screen with every motion and expression, one after another. The switch stays as it is.") {
+                if (FigureShow.offered(c)) FigureShow.rehearse(c)
+                else Toast.makeText(c, "There's no 3D model in your Home Assistant yet", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     /**
      * Development: the page behind Software version, for keeping the app itself in order rather than for
      * everyday settings. Updates, Logs and Return to defaults.
@@ -776,6 +819,7 @@ class SettingsActivity : ComponentActivity() {
                 resetting = false
                 Room.chooseVoiceSpeaker(this, HERE)
                 set(Prefs.defaultsKeeping(s))
+                FigureShow.switch(this, false)
                 Toast.makeText(this, "Back to defaults", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { resetting = false },
@@ -966,7 +1010,6 @@ class SettingsActivity : ComponentActivity() {
             Findable("Make Lena your digital assistant", "default assistant power button corner swipe gesture", null, Area.ANDROID, ::openAssistantSettings).takeIf { !Tv.isTv(this) },
             Findable("Wake word", "hey lena jarvis name hotword sensitivity how sure false starts", Page.SHARED),
             Findable("Her look", "orb sheet glow bar island subtitles style appearance how she looks", Page.SHARED),
-            Findable("Lena in 3D", "figure character model avatar animated fly", Page.MAIN, Area.HERE).takeIf { FigureShow.offered(this) },
             Findable("Cutting in", "interrupt barge in talk over stop her", Page.SHARED),
             Findable("Tune her to this room", "calibrate acoustics echo frame loud microphone hear measure adjust", null, Area.HERE) { RoomActivity.open(this) },
             Findable("Keep listening", "follow-up continue conversation follow up again mic", Page.SHARED),

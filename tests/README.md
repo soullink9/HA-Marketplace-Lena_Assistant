@@ -16,7 +16,7 @@ from the repository root. Each suite prints `PASS` or `FAIL` per check and exits
 | `tests/app/call_check/run.sh` | Calls between rooms: the connection against a pretend Home Assistant (what goes first, what's left out, coming back with its key), the other side's voice when the network comes in fits and starts, and what counts as "answer" or "not now" |
 | `tests/app/home_check/run.sh` | The TV's Home page: the favorites and rooms it makes of Home Assistant's floors, areas and entities, what each card says, and what OK does (never unlocking or opening a way in) |
 | `tests/app/connection_check/run.sh` | Connections: which failed requests are tried again (never a POST that may have reached the server), when a question that got no reply is looked for instead of failing, how an answer being written is followed, and how her answer is cut into sentences to speak while it's still being written; and that the slideshow logs photos it can't show once for each reason |
-| `tests/app/figure_check/run.sh` | Her 3D figure ([docs/development/Figure.md](../docs/development/Figure.md)): where she is and flies on every size of screen, her mouth, giving up on a model that crashes the app; and in Node, when it's installed, which expressions go with each feeling |
+| `tests/app/figure_check/run.sh` | Her 3D figure ([docs/development/Figure.md](../docs/development/Figure.md)): where she is, sits and flies on every size of screen, what she does with her words, her mouth, giving up on a model that crashes the app; and in Node, when it's installed, which expressions go with each feeling and which motion comes next |
 | `tests/app/frontend_check/run.sh` | The app's wake word front end against the original C, bit for bit |
 
 `test_release.py` covers:

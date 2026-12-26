@@ -1,34 +1,73 @@
 package io.github.soullink9.lena
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
+/** Where the middle of her 3D figure's picture is, as parts of the screen's width and height. */
+data class Spot(val x: Float, val y: Float)
+
+/** A card on the dashboard: its edges, as parts of the screen, and what's written on it. */
+data class Card(val left: Float, val top: Float, val right: Float, val bottom: Float, val words: List<String>)
+
 /**
- * Where her 3D figure is on the screen: her middle, as parts of the screen's width and height, and how big the square
- * she's drawn in is, as a part of the screen's shorter side.
+ * How much of her (square) picture she takes, as the page found in the model: down to her [feet], how [wide] she is, and
+ * down to the edge she sits on ([seat]), or null for a model that can't sit.
  */
-data class Spot(val x: Float, val y: Float, val size: Float)
+data class Build(val feet: Float = 0.87f, val wide: Float = 0.6f, val seat: Float? = null)
+
+/** Somewhere she can be: where she [stand]s, and when it's the top of a [card], where she [sit]s on it. */
+data class Place(val stand: Spot, val sit: Spot? = null, val card: Card? = null)
+
+/** How her mouth is formed at a moment, each from 0 to 1: stretched ("ee"), [round] ("oo"), or lips together ("mm"). */
+data class MouthShape(val wide: Float = 0f, val round: Float = 0f, val press: Float = 0f)
+
+/** The screen she's on, in pixels, and how she's built. */
+data class Stage(val width: Int, val height: Int, val build: Build = Build()) {
+    /** Her picture's side. */
+    private val side = FigureStage.SIZE * min(width, height)
+
+    /** Lying down: there's room for her words beside her, instead of above or below. */
+    val lying: Boolean get() = width > height
+
+    /** From her middle to her side, and from her middle to her feet (or to the top of her head). */
+    val halfWide: Float get() = min(build.wide * side / 2 / max(width, 1), 0.5f)
+    val halfTall: Float get() = min((build.feet - 0.5f) * side / max(height, 1), 0.5f)
+
+    /** From her middle down to the edge she sits on. */
+    val seat: Float? get() = build.seat?.let { (it - 0.5f) * side / max(height, 1) }
+
+    /** [spot] moved in from the edges, so all of her is on the screen. */
+    fun fitted(spot: Spot): Spot =
+        Spot(spot.x.coerceIn(halfWide, 1 - halfWide), spot.y.coerceIn(halfTall, 1 - halfTall))
+}
 
 /**
  * What her 3D figure does and where she flies, away from Android ([FigureShow] puts it on the screen, and
- * docs/development/Figure.md tells the whole story). Plain Kotlin, checked by tests/app/figure_check.
+ * docs/development/Figure.md tells the whole story). What she does with her hands and face is in [FigureActs]. Plain
+ * Kotlin, checked by tests/app/figure_check.
  */
 object FigureStage {
     /** What she's doing, in the words of assets/figure/figure.js. */
     enum class Doing(val word: String) { IDLE("idle"), LISTENING("listening"), THINKING("thinking"), TALKING("talking"), FLYING("flying") }
 
-    /** The biggest square she's ever drawn in; elsewhere the same picture is shown smaller. */
-    const val BIGGEST = 0.5f
+    /**
+     * How big her picture is, as a part of the screen's shorter side. She's always the same size: about 2.75 inches tall
+     * on a 10 inch tablet, since she takes three quarters of her picture.
+     */
+    const val SIZE = 0.7f
 
-    private const val RESTING = 0.24f
+    /** Where she stands or hovers on the wall display: at the sides, out of the way of what's in the middle. */
+    private val PERCHES = listOf(Spot(1f, 1f), Spot(0f, 1f), Spot(1f, 0.38f), Spot(0f, 0.38f))
 
-    /** Where she rests over the wall display: along the edges, out of the way of what's in the middle. */
-    private val PERCHES = listOf(Spot(0.92f, 0.84f, RESTING), Spot(0.08f, 0.84f, RESTING), Spot(0.92f, 0.45f, RESTING), Spot(0.08f, 0.45f, RESTING))
+    /** How far from the edge she may reach on a screen lying down, so her words always have room beside her. */
+    private const val SIDEWAYS = 0.45f
 
-    /** How long she stays on one perch before she flies to another. */
+    /** How long she stays in one place before she flies to another. */
     const val PERCH_MS = 4 * 60_000L
 
     fun doing(phase: DisplayPhase.Phase): Doing = when (phase) {
@@ -38,26 +77,77 @@ object FigureStage {
         DisplayPhase.Phase.RESPONDING -> Doing.TALKING
     }
 
-    /** Where she rests, for the [turn]th perch she's been on. */
-    fun perch(turn: Int): Spot = PERCHES[Math.floorMod(turn, PERCHES.size)]
+    /** The perches on this [stage]. */
+    fun perches(stage: Stage): List<Place> = PERCHES.map { Place(stage.fitted(it)) }.distinct()
+
+    /** The cards she can sit on: all of her fits above their top edge, and she leaves the middle of the screen free. */
+    fun seats(stage: Stage, cards: List<Card>): List<Place> {
+        val seat = stage.seat ?: return emptyList()
+        return cards.flatMap { card ->
+            val half = stage.halfWide
+            val ends = if (card.right - card.left > 4 * half) listOf(card.left + half, card.right - half) else listOf((card.left + card.right) / 2)
+            ends.map { it.coerceIn(half, max(half, 1 - half)) }.filter { it in card.left..card.right }.map { x ->
+                Place(Spot(x, card.top - stage.halfTall), Spot(x, card.top - seat), card)
+            }
+        }.filter { (it.card!!.right - it.card.left) > stage.halfWide && it.stand.y >= stage.halfTall && aside(stage, it.stand) }
+    }
+
+    private fun aside(stage: Stage, spot: Spot) =
+        !stage.lying || min(spot.x, 1 - spot.x) + stage.halfWide <= max(SIDEWAYS, 2 * stage.halfWide + 0.001f)
+
+    /** How much of the [cards] she'd be in front of at [spot]. */
+    private fun covers(stage: Stage, spot: Spot, cards: List<Card>): Float = cards.sumOf { card ->
+        val across = min(spot.x + stage.halfWide, card.right) - max(spot.x - stage.halfWide, card.left)
+        val down = min(spot.y + stage.halfTall, card.bottom) - max(spot.y - stage.halfTall, card.top)
+        (max(0f, across) * max(0f, down)).toDouble()
+    }.toFloat()
 
     /**
-     * Where she is while someone talks to her, on a screen [width] by [height]: beside the orb and above her words, or
-     * below them when [low] (a look with its words at the top).
+     * The [turn]th place she goes to, somewhere else than [now]: a card to sit on and a perch by turns, choosing among
+     * the ones where she's least in front of things.
      */
-    fun beside(width: Int, height: Int, low: Boolean): Spot {
-        val wide = width > height
-        return Spot(if (wide) 0.82f else 0.74f, if (low) 0.7f else if (wide) 0.34f else 0.2f, if (wide) BIGGEST else 0.42f)
+    fun next(stage: Stage, cards: List<Card>, turn: Int, now: Spot?): Place {
+        val seats = seats(stage, cards)
+        val from = if (turn % 2 != 0 && seats.isNotEmpty()) seats else perches(stage)
+        val elsewhere = from.filter { now == null || flies(now, it.sit ?: it.stand) }.ifEmpty { from }
+        val best = elsewhere.sortedBy { covers(stage, it.sit ?: it.stand, cards) }.take(3)
+        return best[Math.floorMod(turn / 2, best.size)]
     }
 
-    /** [spot] moved in from the edges, so all of her is on a screen [width] by [height]. */
-    fun fitted(spot: Spot, width: Int, height: Int): Spot {
-        if (width <= 0 || height <= 0) return spot
-        val half = spot.size * min(width, height) / 2
-        val sideways = min(half / width, 0.5f)
-        val upright = min(half / height, 0.5f)
-        return spot.copy(x = spot.x.coerceIn(sideways, 1 - sideways), y = spot.y.coerceIn(upright, 1 - upright))
+    /**
+     * Her [place] with the [cards] where they are now, or null when the card she sits on is gone or somewhere else.
+     * Something written on it is the same then: the rest can change with the house, and after scrolling there's another
+     * card in its place. She goes along with a small shift, as when a bar comes or goes at the top of the screen.
+     */
+    fun follow(stage: Stage, place: Place, cards: List<Card>): Place? {
+        val card = place.card ?: return place
+        val now = cards.filter { (card.words.isEmpty() || it.words.any(card.words::contains)) && abs(it.left - card.left) < 0.01f }
+            .minByOrNull { abs(it.top - card.top) } ?: return null
+        val shift = abs(now.top - card.top)
+        return when {
+            shift < 0.01f -> place
+            shift < 0.06f -> seats(stage, listOf(now)).minByOrNull { abs(it.stand.x - place.stand.x) }
+            else -> null
+        }
     }
+
+    /**
+     * Where she is while someone talks to her: where she was. Only on a screen standing up, where there's no room beside
+     * her, does she go up or (when [low]: a look with its words at the top) down, off her words.
+     */
+    fun talking(stage: Stage, at: Spot, low: Boolean): Spot =
+        stage.fitted(if (stage.lying) at else at.copy(y = if (low) 1f else 0f))
+
+    /** How much room her words leave for her, from the left and from the right, as parts of the screen's width. */
+    fun room(stage: Stage, at: Spot): Pair<Float, Float> = when {
+        !stage.lying -> 0f to 0f
+        at.x < 0.5f -> min(at.x + stage.halfWide, 0.5f) to 0f
+        else -> 0f to min(1 - at.x + stage.halfWide, 0.5f)
+    }
+
+    /** Whether [x], [y] on the screen is behind her when she's at [spot]. */
+    fun behind(stage: Stage, spot: Spot, x: Float, y: Float): Boolean =
+        abs(x - spot.x) < stage.halfWide && abs(y - spot.y) < stage.halfTall
 
     /** How long flying from [a] to [b] takes: farther is longer, but never so long that she arrives after her answer. */
     fun flightMs(a: Spot, b: Spot): Long = (400 + 1100 * hypot(b.x - a.x, b.y - a.y)).toLong().coerceIn(400, 1_500)
@@ -65,15 +155,15 @@ object FigureStage {
     /** Which way she leans on the way: -1 to the left, 1 to the right, and in between when it's mostly up or down. */
     fun heading(a: Spot, b: Spot): Float = ((b.x - a.x) * 2).coerceIn(-1f, 1f)
 
-    /** Whether it's a flight, rather than a shift too small to look like one. */
-    fun flies(a: Spot, b: Spot): Boolean = max(abs(b.x - a.x), abs(b.y - a.y)) > 0.05f
+    /** Whether it's a flight, rather than sitting down or a shift too small to look like one. */
+    fun flies(a: Spot, b: Spot): Boolean = abs(b.x - a.x) > 0.05f || abs(b.y - a.y) > 0.25f
 
     /** [part] of the way (0 to 1) from [a] to [b]: slow at both ends, and in a bow instead of a straight line. */
     fun along(a: Spot, b: Spot, part: Float): Spot {
         val t = part.coerceIn(0f, 1f)
         val eased = t * t * (3 - 2 * t)
-        val bow = 4 * t * (1 - t) * 0.08f * min(1f, 2 * hypot(b.x - a.x, b.y - a.y))
-        return Spot(a.x + (b.x - a.x) * eased, a.y + (b.y - a.y) * eased - bow, a.size + (b.size - a.size) * eased)
+        val bow = 4 * t * (1 - t) * 0.08f * min(1f, 2 * abs(b.x - a.x))
+        return Spot(a.x + (b.x - a.x) * eased, a.y + (b.y - a.y) * eased - bow)
     }
 
     /** How far her mouth opens for a moment of her voice ([sound], on the 16-bit scale): 0 to 1. */
@@ -85,8 +175,45 @@ object FigureStage {
         return ((loud - QUIET) / (LOUD - QUIET)).coerceIn(0f, 1f)
     }
 
+    /**
+     * How her mouth is formed for that moment (at 16 kHz). An "ee" or "s" is bright and an "oo" or "oh" dark, so how the
+     * sound is spread over low and high tones tells them apart well enough for a face this size; a hum is dark and quiet.
+     */
+    fun shape(sound: FloatArray): MouthShape {
+        val open = mouth(sound)
+        if (open <= 0f) return MouthShape()
+        val low = LOW.sumOf { strength(sound, it) }
+        val middle = MIDDLE.sumOf { strength(sound, it) }
+        val high = HIGH.sumOf { strength(sound, it) }
+        val all = low + middle + high
+        if (all <= 0.0) return MouthShape()
+        val bright = (high / all).toFloat()
+        val dark = 1 - ((middle + high) / all).toFloat()
+        return MouthShape(
+            wide = ((bright - 0.06f) / 0.3f).coerceIn(0f, 1f) * 0.8f,
+            round = if (open < 0.1f) 0f else ((dark - 0.75f) / 0.2f).coerceIn(0f, 1f) * 0.8f,
+            press = if (open < 0.1f && dark > 0.9f) 0.6f else 0f,
+        )
+    }
+
+    /** How much of the tone [hertz] is in [sound] (Goertzel's method). */
+    private fun strength(sound: FloatArray, hertz: Int): Double {
+        val turn = 2 * cos(2 * PI * hertz / 16_000)
+        var one = 0.0
+        var two = 0.0
+        for (s in sound) {
+            val next = s + turn * one - two
+            two = one
+            one = next
+        }
+        return one * one + two * two - turn * one * two
+    }
+
     private const val QUIET = 250f // breath and hiss
     private const val LOUD = 5_000f // a stressed vowel
+    private val LOW = listOf(200, 260, 320, 400, 480, 560)
+    private val MIDDLE = listOf(700, 850, 1_000, 1_200, 1_400)
+    private val HIGH = listOf(1_800, 2_100, 2_400, 2_800, 3_300, 4_200)
 }
 
 /**

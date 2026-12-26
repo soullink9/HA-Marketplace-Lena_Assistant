@@ -369,6 +369,8 @@ class AskActivity : ComponentActivity() {
         Games.update(null)
 
         style = Prefs.askStyle(this)
+        // The orb is her logo on a dark screen. With her there in person it would only hide the dashboard she's on.
+        if (style == AskStyle.ORB && FigureShow.lives(this)) style = AskStyle.SUBTITLES
         // The orb blurs whatever's behind it, where the phone supports it (Android 12; otherwise it just darkens).
         if (style == AskStyle.ORB && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
@@ -1304,6 +1306,9 @@ class AskActivity : ComponentActivity() {
                 low = style == AskStyle.ISLAND, voice = mouth?.player)
         }
 
+        // Something went wrong, or she didn't hear you: she shows it too.
+        LaunchedEffect(note) { if (note != null) FigureShow.act(FigureActs.FAILED) }
+
         // Check Home Assistant while you talk, and find out whom to ask, so asking doesn't wait for it.
         LaunchedEffect(Unit) {
             Connections.ensure(this@AskActivity)
@@ -1455,6 +1460,14 @@ class AskActivity : ComponentActivity() {
             onStop = { if (story != null) stopStory() else goBack() },
         )
         showing?.let { wanted -> key(wanted) { Viewfinder { wanted.complete(it) } } } // over any look
+    }
+
+    /** Leaves her 3D figure her place at the side of the screen, when she's there and there's room beside her. */
+    @Composable
+    private fun Modifier.besideHer(): Modifier {
+        val (left, right) = FigureShow.room.value
+        val width = LocalConfiguration.current.screenWidthDp
+        return padding(start = (left * width).dp, end = (right * width).dp)
     }
 
     /** Everything a look needs: what's happening, and what it can do. All six looks share it. */
@@ -1703,7 +1716,7 @@ class AskActivity : ComponentActivity() {
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 tonalElevation = 3.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().fillMaxWidth().keepsTaps(),
+                modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().besideHer().fillMaxWidth().keepsTaps(),
             ) {
                 Column(
                     Modifier.navigationBarsPadding().imePadding().heightIn(max = maxHeight)
@@ -1879,7 +1892,7 @@ class AskActivity : ComponentActivity() {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().besideHer()
                     .navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 20.dp),
             ) {
                 val showCard = a.turns.isNotEmpty() || a.phase == Phase.LISTENING || a.note != null || a.lockedHint
@@ -1951,7 +1964,7 @@ class AskActivity : ComponentActivity() {
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 tonalElevation = 2.dp,
                 shadowElevation = 8.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().besideHer()
                     .navigationBarsPadding().imePadding().padding(12.dp).keepsTaps(),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2116,7 +2129,7 @@ class AskActivity : ComponentActivity() {
                 shape = RoundedCornerShape(if (expanded) 32.dp else 28.dp),
                 color = Color.Black,
                 shadowElevation = 12.dp,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().besideHer()
                     // Never down to the text box, which is at the bottom, or above the keyboard.
                     .navigationBarsPadding().imePadding().padding(top = 8.dp, start = 12.dp, end = 12.dp, bottom = if (a.typing) 80.dp else 8.dp)
                     .animateContentSize().then(if (expanded) Modifier.fillMaxWidth() else Modifier.widthIn(min = 220.dp)).keepsTaps(),
@@ -2173,7 +2186,7 @@ class AskActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(if (cramped) Color.Black.copy(alpha = 0.5f) else Color.Transparent, Color.Black.copy(alpha = 0.6f), Color.Black.copy(alpha = 0.88f))))
-                    .navigationBarsPadding().imePadding().padding(start = 24.dp, end = 24.dp, top = if (cramped) 24.dp else 96.dp, bottom = 12.dp),
+                    .besideHer().navigationBarsPadding().imePadding().padding(start = 24.dp, end = 24.dp, top = if (cramped) 24.dp else 96.dp, bottom = 12.dp),
             ) {
                 Text("LENA", style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 3.sp, shadow = shadow), color = glowColors[0])
                 FollowingScroll(a, Modifier.weight(1f, fill = false).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.4f).dp).fillMaxWidth()) {

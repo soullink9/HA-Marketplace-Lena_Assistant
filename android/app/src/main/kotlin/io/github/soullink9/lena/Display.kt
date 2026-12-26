@@ -82,6 +82,10 @@ import java.util.Calendar
 import java.util.Date
 import kotlin.random.Random
 
+/** Whether her display is the night's, as dark as it goes: also when somebody just fell asleep here over a story, however early. */
+internal fun isNight(hour: Int, feelings: Feelings?): Boolean =
+    hour >= 22 || hour < 6 || Loudness.roomWantsQuiet || feelings?.energy == "Drained"
+
 /** Whether the wake word is listening, for the hint at the bottom of the display. */
 enum class Listening { OFF, ON, BLOCKED }
 
@@ -116,8 +120,7 @@ fun LenaDisplay(locked: Boolean, listening: Listening, onTalk: () -> Unit) {
         }
     }
     val hour = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
-    // Also when somebody just fell asleep here over a story, however early it is.
-    val night = hour >= 22 || hour < 6 || Loudness.roomWantsQuiet || house?.feelings?.energy == "Drained"
+    val night = isNight(hour, house?.feelings)
     // At night: dim, warm and quiet, so it doesn't light up a bedroom.
     val ink = if (night) Color(0xFF9E5A4A) else Color.White
     val soft = ink.copy(alpha = if (night) 0.6f else 0.65f)

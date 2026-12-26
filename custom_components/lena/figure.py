@@ -1,7 +1,7 @@
 """Her 3D figure: one model of her (lena.glb) that every display running the Lena app can show.
 
-There's none yet, and until there is nothing in Lena says so: the context has no figure, so the app shows no
-setting for it. Dropping the file in is all it takes, here and in the app (docs/development/Figure.md):
+She's off on every display until someone turns her on there, and only then is the model downloaded. Another model
+only has to be dropped in, here and in the app (docs/development/Figure.md):
 
 - <configuration folder>/lena/lena.glb: your own. It stays when Lena is updated, and wins over the other.
 - custom_components/lena/lena.glb: one that comes with Lena, for everybody.

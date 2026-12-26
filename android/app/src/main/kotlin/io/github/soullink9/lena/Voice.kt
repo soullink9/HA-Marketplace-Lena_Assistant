@@ -754,7 +754,7 @@ class HaMouth(
         val sound = withContext(Dispatchers.Default) { VoiceSound.of(audio).at(speed) }
         player.volume = volume()
         val main = Handler(Looper.getMainLooper())
-        return player.play(sound) { main.post { onPiece?.invoke(VoiceSounds.without(piece)) } }
+        return player.play(sound) { main.post { FigureShow.says(piece); onPiece?.invoke(VoiceSounds.without(piece)) } }
     }
 
     /**
@@ -843,6 +843,7 @@ class PhoneMouth(context: Context, attributes: AudioAttributes = speechAttribute
                 }
             })
             tts.speak(part, TextToSpeech.QUEUE_FLUSH, volume, id)
+            FigureShow.says(part)
             onPiece?.invoke(part)
             cont.invokeOnCancellation { tts.stop() }
         }
@@ -1072,6 +1073,7 @@ class HaSpeakerMouth(private val ha: HomeAssistant, private val speaker: String,
         var told = 0
         fun tell(until: Long) = parts().let { all ->
             while (told < all.size && all[told].at <= until) {
+                FigureShow.says(all[told].words)
                 onPiece?.invoke(all[told].words)
                 told++
             }

@@ -90,6 +90,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
 
@@ -515,7 +516,9 @@ class DashboardActivity : ComponentActivity() {
                     subview = h.optBoolean("subview"),
                     menuItems = h.optBoolean("menuItems"),
                 )
+                if (cardsWatched) callPage("cards", "on") // a page that loaded again starts without
             }
+            "cards" -> FigureShow.onCards(cardsOnScreen(m.optString("payload")))
             // Lena's rows at the bottom of Home Assistant's menu.
             "apps" -> { showApps.value = true }
             "settings" -> { startActivity(Intent(this, SettingsActivity::class.java)) }
@@ -541,6 +544,34 @@ class DashboardActivity : ComponentActivity() {
     private fun callPage(function: String, argument: String? = null) {
         val arg = argument?.let { JSONObject.quote(it) } ?: ""
         web.evaluateJavascript("window.lena && window.lena.$function($arg);", null)
+    }
+
+    /** Whether the page tells where its cards are, for her 3D figure ([FigureShow]). */
+    private var cardsWatched = false
+
+    /** Has the page tell where its cards are, or stop doing so. */
+    fun watchCards(on: Boolean) {
+        if (on == cardsWatched || !::web.isInitialized) return
+        cardsWatched = on
+        callPage("cards", if (on) "on" else "off")
+    }
+
+    /** The cards the page told of, as parts of the whole screen: the page is below Lena's bar. */
+    private fun cardsOnScreen(told: String): List<Card> {
+        val all = runCatching { JSONArray(told) }.getOrNull() ?: return emptyList()
+        val whole = web.rootView
+        if (!web.isShown || whole.width == 0 || whole.height == 0) return emptyList()
+        val at = IntArray(2).also(web::getLocationInWindow)
+        fun across(part: Double) = ((at[0] + part * web.width) / whole.width).toFloat()
+        fun down(part: Double) = ((at[1] + part * web.height) / whole.height).toFloat()
+        return List(all.length()) { i ->
+            val card = all.getJSONObject(i)
+            val words = card.getJSONArray("words")
+            Card(
+                across(card.getDouble("l")), down(card.getDouble("t")), across(card.getDouble("r")), down(card.getDouble("b")),
+                List(words.length(), words::getString),
+            )
+        }
     }
 
     /** The back gesture: up out of a subview the way Home Assistant does, otherwise back through what you opened. */
@@ -816,7 +847,14 @@ class DashboardActivity : ComponentActivity() {
             }
         }
         WaitForHomeAssistant()
-        SideEffect { FigureShow.scene(this, hidden = dimmed.value || apps || pageProblem.value != null) }
+        SideEffect {
+            // Her 3D figure can sit on the dashboard's cards; the screen saver, a TV's own home and Lena's pages there
+            // have none. She stays for the screen saver by day, which is what a wall display shows most of the time, and
+            // leaves the night clock dark.
+            val hour = java.util.Calendar.getInstance().apply { time = clock }.get(java.util.Calendar.HOUR_OF_DAY)
+            FigureShow.scene(this, hidden = (dimmed.value && isNight(hour, now.feelings)) || apps || pageProblem.value != null,
+                cards = !dimmed.value && (!tv || (tvDashboard.value != null && tvHomePage.value == null)))
+        }
         // The screen saver after a while without a touch on any Lena screen (in dashboard mode only).
         LaunchedEffect(Unit) {
             while (true) {

@@ -1,5 +1,5 @@
 {
-  "": "What her face does for each of her feelings (custom_components/lena/feelings.yaml; tools/check.py compares them).",
+  "": "What her face does for each of her feelings (custom_components/lena/feelings.yaml; tools/check.py compares them), for the looks that come and go with what she says or does (FigureActs.kt), and which of them she talks through with a smile.",
   "faces": {
     "Happy": [["Happy"], ["Smile"], ["mouthSmileLeft", "mouthSmileRight", "cheekSquintLeft", "cheekSquintRight"]],
     "Sad": [["Sad"], ["mouthFrownLeft", "mouthFrownRight", "browInnerUp"]],
@@ -9,7 +9,13 @@
     "Smug": [["Smug"], ["mouthSmileLeft", "browOuterUpRight"]],
     "Curious": [["Curious"], ["browInnerUp", "browOuterUpLeft", "browOuterUpRight"]],
     "Blink": [["Blink"], ["eyeBlinkLeft", "eyeBlinkRight"], ["eyesClosed"]],
-    "MouthOpen": [["MouthOpen"], ["jawOpen"], ["viseme_aa"]]
+    "MouthOpen": [["MouthOpen"], ["jawOpen"], ["viseme_aa"]],
+    "MouthSmile": [["MouthSmile"], ["mouthSmileLeft", "mouthSmileRight"]],
+    "MouthWide": [["MouthWide"], ["mouthStretchLeft", "mouthStretchRight"], ["viseme_E"]],
+    "MouthRound": [["MouthRound"], ["mouthFunnel"], ["viseme_O"]],
+    "MouthPress": [["MouthPress"], ["mouthPressLeft", "mouthPressRight"], ["viseme_PP"]],
+    "WinkLeft": [["WinkLeft"], ["eyeBlinkLeft"]],
+    "WinkRight": [["WinkRight"], ["eyeBlinkRight"]]
   },
   "moods": {
     "Content": {"Happy": 0.3},
@@ -40,5 +46,16 @@
     "Offended": {"Annoyed": 1},
     "Worried": {"Worried": 1},
     "Relieved": {"Happy": 0.4}
-  }
+  },
+  "looks": {
+    "Surprised": {"Curious": 1, "MouthOpen": 0.3},
+    "Afraid": {"Worried": 1},
+    "Disgusted": {"Annoyed": 0.8},
+    "Contemptuous": {"Smug": 0.7, "Annoyed": 0.4},
+    "Shy": {"Happy": 0.4, "Worried": 0.2},
+    "Tender": {"Happy": 0.5},
+    "Determined": {"Annoyed": 0.3},
+    "Angry": {"Annoyed": 1}
+  },
+  "smiling": ["Happy", "Cheerful", "Playful", "Fond", "Pleased", "Amused", "Proud", "Touched", "Delighted"]
 }

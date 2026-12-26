@@ -11,7 +11,7 @@
  * get nothing of Lena's: the script stops in any frame, and on any page that isn't Home
  * Assistant's frontend. (The app checks the same before answering.)
  *
- * It does three things:
+ * It does four things:
  *
  *  1. Signs the page in. Opened with `?external_auth=1`, Home Assistant's frontend asks
  *     `window.externalApp` for a token instead of showing its login page; that's how the official
@@ -27,6 +27,9 @@
  *
  *  3. Tells the app the dashboard's views as they change, so its bar can show them as tabs, and
  *     gives it `window.lena` to call back with: back, menu, show a view, open a path.
+ *
+ *  4. While her 3D figure is over the dashboard, tells the app where the cards are and what's
+ *     written on them, so she can sit on one or point at it (FigureShow.kt). It stays in the app.
  *
  * Home Assistant's frontend isn't an API: the element names and private fields used here
  * (hui-root, _curView, _goBack, _navigateToView) come from its source and can change in an
@@ -303,6 +306,90 @@
     setTimeout(loop, Date.now() < busyUntil ? FAST_MS : SLOW_MS);
   })();
 
+  // ---- 4. Where the cards are, for her 3D figure -------------------------------------------------
+  // Finding the cards means going through the whole page, so that's done every 3 s and a moment
+  // after a tap or a scroll; where the known ones are is asked twice a second, which costs little.
+
+  var CARDS_MS = 500;
+  var FIND_MS = 3000;
+  var watching = false;
+  var reporting = 0;
+  var cards = [];
+  var foundAt = 0;
+  var lastCards = '';
+  var SKIP = {STYLE: 1, SCRIPT: 1, TEMPLATE: 1, SVG: 1, svg: 1};
+
+  function findAgain() { foundAt = Math.min(foundAt, Date.now() - FIND_MS + 400); }
+  document.addEventListener('click', findAgain, true);
+  document.addEventListener('scroll', findAgain, true);
+
+  // Every element below this one, through the shadow roots; [each] returns true to not go into it.
+  function walk(top, each) {
+    var todo = [top];
+    for (var seen = 0; todo.length && seen < 6000; seen++) {
+      var el = todo.pop();
+      if (SKIP[el.tagName] || (el !== top && each(el))) continue;
+      var inside = el.shadowRoot ? [].slice.call(el.shadowRoot.children) : [];
+      todo.push.apply(todo, inside.concat([].slice.call(el.children)).reverse());
+    }
+  }
+
+  // What's written on a card, piece by piece: its title and the names on it, mostly.
+  function wordsOn(card) {
+    var words = [];
+    function read(el) {
+      var nodes = [].slice.call(el.childNodes).concat(el.shadowRoot ? [].slice.call(el.shadowRoot.childNodes) : []);
+      nodes.forEach(function (node) {
+        var text = node.nodeType === 3 ? node.textContent.trim().replace(/\s+/g, ' ') : '';
+        if (text.length > 2 && text.length <= 40 && words.length < 12 && words.indexOf(text) < 0) words.push(text);
+      });
+    }
+    read(card);
+    walk(card, function (el) { read(el); return words.length >= 12; });
+    return words;
+  }
+
+  function findCards() {
+    var list = [];
+    var top = panel();
+    if (top) walk(top, function (el) {
+      if (el.tagName !== 'HA-CARD') return false;
+      var box = el.getBoundingClientRect();
+      if (box.width * box.height > innerWidth * innerHeight * 0.6) return false; // one that only holds others
+      list.push({el: el, words: wordsOn(el)});
+      return true;
+    });
+    return list;
+  }
+
+  // Where a card is, as parts of the page showing now; null when it's off it or something (a dialog) covers it.
+  function whereIs(card) {
+    var box = card.el.getBoundingClientRect();
+    if (!box.width || !box.height || box.top < 0 || box.top > innerHeight - 20 || box.right < 0 || box.left > innerWidth) return null;
+    var hit = card.el.getRootNode().elementFromPoint(box.left + box.width / 2, box.top + Math.min(12, box.height / 2));
+    if (!hit || !(hit === card.el || card.el.contains(hit))) return null;
+    var part = function (px, whole) { return Math.round(px / whole * 1000) / 1000; };
+    return {l: part(box.left, innerWidth), t: part(box.top, innerHeight), r: part(box.right, innerWidth), b: part(box.bottom, innerHeight), words: card.words};
+  }
+
+  function reportCards() {
+    clearTimeout(reporting);
+    if (!watching) return;
+    reporting = setTimeout(reportCards, CARDS_MS);
+    if (document.hidden) return;
+    try {
+      if (Date.now() - foundAt > FIND_MS) {
+        cards = findCards();
+        foundAt = Date.now();
+      }
+      var report = JSON.stringify(cards.map(whereIs).filter(Boolean).slice(0, 60));
+      if (report !== lastCards) {
+        lastCards = report;
+        post('cards', report);
+      }
+    } catch (e) {}
+  }
+
   // ---- What the app can ask the page to do ---------------------------------------------------
 
   // Moves to a path inside the running frontend, the way its own links do, without reloading.
@@ -327,6 +414,16 @@
     report: function () {
       lastReport = '';
       look();
+    },
+
+    // Tells the app where the cards are ("on") for as long as her 3D figure is there.
+    cards: function (state) {
+      var wanted = state === 'on';
+      lastCards = '';
+      if (wanted === watching) return;
+      watching = wanted;
+      foundAt = 0;
+      reportCards();
     },
 
     // Up out of a subview, as Home Assistant's own back arrow does.

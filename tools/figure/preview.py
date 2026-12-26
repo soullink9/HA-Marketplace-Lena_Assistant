@@ -30,6 +30,12 @@ GOOD_TRIANGLES = 60_000
 GOOD_TEXTURE = 2048
 
 ANIMATIONS = ("Idle", "Listening", "Thinking", "Talking", "Flying")
+# Done once, between those (FigureActs.kt and FigureShow.kt in the app).
+ONCE = (
+    *("TakeOff", "Land", "SitDown", "Sit", "StandUp", "PointLeft", "PointRight", "PointUp", "PointDown", "LookLeft"),
+    *("LookRight", "Greeting", "Curtsy", "Nod", "ShakeHead", "Shrug", "Laugh", "Cheer", "Startled", "Wink", "Twirl"),
+    "Yawn",
+)
 
 
 def contents(file: Path) -> dict:
@@ -110,7 +116,7 @@ def check(file: Path) -> tuple[list[str], list[str]]:
             )
 
     animations = {plain(one.get("name", "")) for one in model.get("animations", [])}
-    notes += [f'no "{name}" animation' for name in ANIMATIONS if plain(name) not in animations]
+    notes += [f'no "{name}" animation' for name in ANIMATIONS + ONCE if plain(name) not in animations]
 
     shapes = set()
     for mesh in model.get("meshes", []):

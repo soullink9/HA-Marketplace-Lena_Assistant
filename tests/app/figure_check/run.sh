@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks her 3D figure away from Android and without a model: where she is and flies on every screen, how her mouth
-# follows her voice, and when a device gives up on a model (Figure.kt); and, in Node when it's installed, which
+# Checks her 3D figure away from Android and without a model: where she is and flies on every screen, what she
+# does with her words, how her mouth follows her voice, and when a device gives up on a model (Figure.kt, FigureActs.kt); and, in Node when it's installed, which
 # expressions go with how she feels (assets/figure/figure.js) and that the bundled engine is whole.
 #
 #   tests/app/figure_check/run.sh        (nothing is downloaded; needs kotlinc or Gradle)
@@ -10,7 +10,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/Figure.kt" "$src/Presence.kt" "$here/FigureCheck.kt")
+sources=("$src/Figure.kt" "$src/FigureActs.kt" "$src/Presence.kt" "$here/FigureCheck.kt")
 
 if command -v node >/dev/null; then
   # As the page loads them: modules, whatever Node makes of a folder without a package.json.

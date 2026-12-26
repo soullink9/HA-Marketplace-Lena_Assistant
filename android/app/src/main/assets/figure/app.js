@@ -1,5 +1,5 @@
-// Her figure inside the app: FigureShow.kt calls window.figure.show and .level, and is told here when she's ready
-// or why she can't be shown.
+// Her figure inside the app: FigureShow.kt calls window.figure.show, .act, .glance, .level and .attempt, and is told here when
+// she's ready and what she can do, or why she can't be shown.
 
 const tell = (message) => window.lenaFigure?.postMessage(JSON.stringify(message));
 const why = (error) => String(error?.message ?? error).slice(0, 200);
@@ -11,7 +11,7 @@ const why = (error) => String(error?.message ?? error).slice(0, 200);
     const figure = new Figure(document.getElementById('figure'), { onLost: () => tell({ lost: true }) });
     await figure.load('/model/lena.glb');
     window.figure = figure;
-    tell({ ready: true });
+    tell({ ready: true, ...figure.abilities() });
   } catch (error) {
     tell({ failed: why(error) });
   }

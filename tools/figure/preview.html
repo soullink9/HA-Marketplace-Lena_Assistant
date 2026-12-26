@@ -31,6 +31,7 @@
   <h1 id="file">Loading…</h1>
   <div id="problem" class="wrong"></div>
   <h2>What she's doing</h2><div class="row" id="doing"></div>
+  <h2>Every motion and expression</h2><div class="row" id="all"></div>
   <h2>Mood</h2><div class="row" id="mood"></div>
   <h2>Energy</h2><div class="row" id="energy"></div>
   <h2>Something just happened</h2><div class="row" id="moment"></div>
@@ -76,6 +77,9 @@ try {
   choices('mood', same(Object.keys(map.moods)), 'Content', (mood) => { feelings.mood = mood; show(); });
   choices('energy', same(Object.keys(map.energy)), 'Steady', (energy) => { feelings.energy = energy; show(); });
   choices('moment', [[null, 'Nothing'], ...same(Object.keys(map.moments))], null, (moment) => { feelings.moment = moment; show(); });
+  const { motions, looks } = figure.abilities();
+  choices('all', [[null, 'None'], ...motions.map(({ name }) => [{ motion: name }, name]), ...looks.map((look) => [{ look }, `${look} (face)`])], null,
+    (one) => figure.attempt(one?.motion, one?.look));
   const report = figure.report();
   line(`${report.triangles.toLocaleString()} triangles`, '');
   for (const { name, there } of report.animations) line(there ? `${name} animation` : `No ${name} animation`, there ? 'good' : '');
