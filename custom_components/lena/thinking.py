@@ -14,8 +14,8 @@ own > Thinking for herself):
 - Off.
 
 Her model only picks from a numbered list of lights, fans and covers made here: no locks, doors, garage, alarms,
-valves, cameras, plugs or thermostats, nothing in a bedroom, nothing on the never-touch list and nothing somebody told
-her to stop doing. Whatever it answers, plain rules decide whether it happens ([Thinking.held]): a few times a day at
+valves, cameras, plugs or thermostats, nothing in a bedroom, nothing on the never-touch list, nothing that's as an
+automation set it (automations.py) and nothing somebody told her to stop doing. Whatever it answers, plain rules decide whether it happens ([Thinking.held]): a few times a day at
 most, not something somebody just changed, not the same thing twice, no light off or blind open around people after
 dark. An answer that isn't one of the choices does nothing.
 
@@ -224,6 +224,7 @@ class Thinking:
                 and state.entity_id not in stopped
                 and area not in bedrooms
                 and takeover.may_touch(state.entity_id)
+                and not takeover.automations.has(state.entity_id)
             ):
                 things.append((state, area))
         return things[:MOST_THINGS]
@@ -375,6 +376,8 @@ class Thinking:
         reason = None
         if state is None or service is None:
             reason = "she can't, or may not"
+        elif self.core.takeover.automations.has(entity_id):
+            reason = "an automation set it that way"
         elif state.state == ACTIONS[action]:
             reason = "it already is"
         elif self.today["deeds"] >= MAX_DEEDS:

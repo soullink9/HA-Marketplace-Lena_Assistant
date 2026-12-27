@@ -53,6 +53,7 @@ flowchart TB
     Routines["routines.py<br/>habits from the recorder"] --> Core
     Unusual["unusual.py + normal.py<br/>what's normal here,<br/>and what isn't"] --> Core
     TakeOver["takeover.py + duties.py<br/>habits she takes over,<br/>what she looks after"] --> Core
+    Automations["automations.py<br/>what your automations set,<br/>which comes first"] --> TakeOver
     Promises["promises.py<br/>tell me when,<br/>if it rains"] --> Core
     Chores["chores.py<br/>whose turn is it"] --> Core
     Thinking["thinking.py<br/>her own ideas,<br/>a trial at first"] --> TakeOver

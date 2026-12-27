@@ -42,6 +42,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── normal.py                  the rules behind it, as plain functions: what's normal over four weeks, and what's far from it
 │   ├── takeover.py                taking over: what people do by hand every day, done by her (taken_over_tasks)
 │   ├── duties.py                  what she looks after: closing up, comfort, winding down, empty rooms, the pet's lamp, gentle mornings, the heat, lights for a film, pausing for a call
+│   ├── automations.py             what the household's automations set, which comes before what she does on her own
 │   ├── asks.py                    asking on the phones, with Yes and Leave it
 │   ├── thinking.py                her own ideas about the house: a trial that only notes them, until switched on
 │   ├── promises.py                promises: "tell me when...", "if it rains, close the blinds" (make_promise)

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Your automations come first.** Lena no longer switches off what an automation turned on. A lamp that an automation turned on in an empty room was dimmed within the minute and off two minutes later, because she only looked at how long nobody had been there, not at when the lamp came on or why. What an automation turns on now stays on, in empty rooms and when everyone's out, until someone switches it. What one set within the hour she doesn't dim or close either, and when one puts back what she did, she leaves that thing alone for two weeks. [How it works](docs/home-assistant/Integration.md#taking-over).
+- **An automation that runs at a set time is no longer taken for one of you.** Home Assistant marks those differently from ones set off by a sensor, so Lena counted what they did as done by hand: toward the habits she takes over, your bedtime and when a bedroom wakes up. What she's counted wrong so far doesn't become a habit of hers.
+- **Switching a light on counts as being there.** Someone who switched a light on in a room whose motion sensor hadn't seen them had it dimmed within the minute. Now the half hour starts from the switch.
 - Adjustments for future 3D models.
 
 ## 2026.12.26.2

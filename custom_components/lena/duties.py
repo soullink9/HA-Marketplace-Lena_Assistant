@@ -11,13 +11,14 @@
 - Tidying empty rooms (tidy_rooms): a room with a motion, occupancy or presence sensor (a camera's Person
   detected included) where none has seen anyone for half an hour, nothing's playing and it isn't a bedroom at
   night. She dims its lights first, as a warning, and two minutes later turns them (and its fans) off only if
-  nothing moved; anything that does puts the lights back as they were.
+  nothing moved; anything that does puts the lights back as they were. Someone switching a light there counts
+  as somebody there.
 - A lamp for the pet (pet_lamp): at dusk, with everyone out and a pet at home (a household member who isn't a
   person; cameras can tell better), she turns on the lamp chosen in Configure.
 - Gentle mornings (gentle_mornings): she learns when each bedroom usually wakes up (its first light switched
   on in the morning) and brightens its lights a little each minute over the fifteen minutes before. It's
-  someone's bedroom, so she always asks first, whatever Configure says. Anyone switching a light there
-  stops her for the morning.
+  someone's bedroom, so she always asks first, whatever Configure says. Anyone switching a light there, or an
+  automation changing one, stops her for the morning.
 - Minding the heat (mind_heat): a window or door left open for five minutes while its room's heating runs
   pauses that heating; it goes back as it was once the room's windows and doors are all closed.
 - Lights for a film (movie_lights): a film starts playing on a media player (brain.is_movie), so the lights on
@@ -32,6 +33,10 @@ each once, and only starts after a yes) or Off. What she did goes into her conte
 closing up" (her taken_over_tasks tool) hands one back, until someone asks her to do it again. She only touches what she
 may take over (takeover.TakeOver.may_touch): lights, fans, switches, covers, exposed to Assist and not on the
 never-touch list; for a call, media players (pause and play only), exposed and not on the never-touch list (may_pause).
+
+The household's automations come first (automations.py). She doesn't switch off what one turned on, or play or heat
+again what one stopped; doesn't dim or close what one set within the hour; leaves a film's lights to an automation that
+names both that player and the light; and leaves alone for two weeks what an automation put back after her.
 """
 
 from datetime import datetime, timedelta
@@ -117,6 +122,7 @@ class Duties:
         self.movie: dict[str, dict[str, Any]] = {}  # area -> {"player", "lights": {light: brightness before}}
         self.paused_for_call: dict[str, list[str]] = {}  # phone state sensor -> the players she paused
         self._open: dict[str, CALLBACK_TYPE] = {}  # window or door -> its "still open" timer
+        self.automations = core.takeover.automations  # which come before all of this
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.duties")
         self._unsubs: list[CALLBACK_TYPE] = []
         self._close_up: CALLBACK_TYPE | None = None
@@ -297,7 +303,14 @@ class Duties:
 
     def lights_on(self, area: str) -> list[str]:
         """The lights that are on in a room and that she may touch."""
-        return self._on_now(self._rooms().get(area, {}).get("lights", []), ("light",))
+        lights = self._on_now(self._rooms().get(area, {}).get("lights", []), ("light",))
+        return [e for e in lights if not self.automations.was_put_back(e)]
+
+    def _left_on(self, entity_ids: list[str] | None = None) -> list[str]:
+        """The lights and fans that are on because someone left them on (among [entity_ids], or all): what an
+        automation turned on is on because the household wants it on.
+        """
+        return [e for e in self._on_now(entity_ids) if not self.automations.has(e)]
 
     # ---- Closing up --------------------------------------------------------------------------
 
@@ -326,7 +339,7 @@ class Duties:
         if not self.allowed("close_up") or self.core._home_counts()[0] != 0:
             return []
         # Not where a child is asleep, whom Home Assistant can't see come and go (stories.py).
-        left_on = [e for e in self._on_now() if not self.core.stories.asleep_in(self._area(e))]
+        left_on = [e for e in self._left_on() if not self.core.stories.asleep_in(self._area(e))]
         names = await self._turn_off(left_on, "closing up: everyone's out")
         if names:
             self._did(f"everyone was out, so you turned off {brain.joined(names)}")
@@ -336,7 +349,7 @@ class Duties:
         """Everyone's out: asks on the phones about what's still on that closing up left alone. Whether she asked."""
         if not self.chosen("close_up") or self.core._home_counts()[0] != 0:
             return False
-        left = [] if self.allowed("close_up") else self._on_now()
+        left = [] if self.allowed("close_up") else self._left_on()
         left += [
             s.entity_id
             for s in self.hass.states.async_all("media_player")
@@ -396,6 +409,8 @@ class Duties:
             state = self.hass.states.get(entity_id)
             if state is None or state.state != "open" or entity_id in self.core.takeover.never_touch():
                 continue
+            if self.automations.busy_with(entity_id):
+                continue
             try:
                 await deed.act("cover", "close_cover", {"entity_id": entity_id})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
@@ -411,20 +426,26 @@ class Duties:
     @callback
     def _on_change(self, event: Event[EventStateChangedData]) -> None:
         """A light someone switched on or off (bedtime and bedrooms waking up, learned), a window or door
-        opening or closing (minding the heat), presence in a room she's dimmed (the lights go back).
+        opening or closing (minding the heat), presence in a room she's dimmed (the lights go back), an automation
+        changing a light she dimmed (it's that automation's).
         """
         new, old = event.data["new_state"], event.data["old_state"]
         if new is None or old is None:
             return
-        theirs = not self.core.takeover.mine(new.context)
+        theirs = self.core.takeover.by_someone(new)
         if new.domain == "media_player":
             self._player_changed(new, old)
             return
         if new.domain == "sensor" and new.entity_id.endswith("_phone_state"):
             self._phone_changed(new, old)
             return
+        if new.domain == "light" and not self.core.takeover.mine(new.context):
+            self._light_not_hers(new.entity_id)
+            if not theirs and (area := self._area(new.entity_id)):
+                self.brightening.pop(area, None)  # an automation is waking that bedroom up, or keeps it dark
+        if new.domain in ("light", "fan") and not self.core.takeover.mine(new.context):
+            self._changed_while_dimmed(new, old, theirs)
         if new.domain == "light" and theirs:
-            self._light_changed_by_hand(new.entity_id)
             at = dt_util.as_local(new.last_updated)
             self._light_by_hand(new.entity_id, old.state, new.state, at)
             if old.state == "on" and new.state == "off" and (at.hour >= 20 or at.hour < 3):
@@ -474,6 +495,8 @@ class Duties:
                 continue
             if self.core.stories.asleep_in(self._area(entity_id)):
                 continue  # a story is taking them down, or left them as they are
+            if self.automations.busy_with(entity_id):
+                continue
             try:
                 await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": 50})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
@@ -541,11 +564,13 @@ class Duties:
         wake, bed = self.core._wake_bed()
         dimmed = []
         for area, room in self._rooms().items():
-            on = self._on_now(room["lights"])
+            on = self._left_on(room["lights"])
             if area in self.dimmed or not on or not room["presence"]:
                 continue
             since = self._empty_since(room["presence"])
-            if since is None or now - since < timedelta(minutes=EMPTY_MINUTES):
+            # Someone switched a light on there later than any sensor saw them: they were there then.
+            switched_on = [s.last_changed for e in on if (s := self.hass.states.get(e)) is not None]
+            if since is None or now - max(since, *switched_on) < timedelta(minutes=EMPTY_MINUTES):
                 continue
             if any((s := self.hass.states.get(m)) is not None and s.state in BUSY_MEDIA for m in room["media"]):
                 continue
@@ -591,8 +616,12 @@ class Duties:
         if room is None:
             return
         room["cancel"]()
-        deed = self.core.takeover.deed(f"putting the lights in {self._room(area)} back: someone's there")
-        for entity_id, brightness in room["lights"].items():
+        await self._put_back(room["lights"], f"putting the lights in {self._room(area)} back: someone's there")
+
+    async def _put_back(self, lights: dict[str, Any], why: str) -> None:
+        """The lights she dimmed as a warning go back to their brightness."""
+        deed = self.core.takeover.deed(why)
+        for entity_id, brightness in lights.items():
             if not entity_id.startswith("light.") or not isinstance(brightness, (int, float)):
                 continue
             try:
@@ -600,13 +629,35 @@ class Duties:
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
                 _LOGGER.debug("Couldn't put %s back: %s", entity_id, err)
 
+    @callback
+    def _changed_while_dimmed(self, new: State, old: State, theirs: bool) -> None:
+        """A light or fan in a room she's dimmed changed, and not by her. An automation's doing: that one's no
+        longer hers to switch off or put back. Someone switching it, or changing it with their account: they're
+        there, so the rest goes back. Any other change may be the light itself, reporting how far it's dimmed.
+        """
+        area = self._area(new.entity_id)
+        if area not in self.dimmed:
+            return
+        switched = new.state != old.state
+        lights = self.dimmed[area]["lights"]
+        if theirs:
+            if switched or new.context.user_id is not None:
+                lights.pop(new.entity_id, None)
+                self.hass.async_create_task(self._restore(area))
+        elif switched or new.attributes.get("brightness") != old.attributes.get("brightness"):
+            lights.pop(new.entity_id, None)
+
     async def _switch_off(self, area: str) -> list[str]:
-        """Two minutes dimmed and nothing moved: off."""
+        """Two minutes dimmed and nothing moved: off. What an automation turned on meanwhile (it was on already, so
+        nothing changed) goes back to its brightness instead.
+        """
         room = self.dimmed.pop(area, None)
         if room is None:
             return []
         where = self._room(area)
-        names = await self._turn_off(self._on_now(list(room["lights"])), f"turning off {where}: it's still empty")
+        automated = {e: level for e, level in room["lights"].items() if self.automations.has(e)}
+        await self._put_back(automated, f"putting the lights in {where} back: an automation turned them on")
+        names = await self._turn_off(self._left_on(list(room["lights"])), f"turning off {where}: it's still empty")
         if names:
             self._did(f"{where} had been empty for half an hour, so you turned off {brain.joined(names)}")
         return names
@@ -636,6 +687,8 @@ class Duties:
         lamp = self.core.opt(CONF_PET_LAMP)
         state = self.hass.states.get(lamp) if lamp else None
         if state is None or state.state != "off" or not self.allowed("pet_lamp"):
+            return []
+        if self.automations.was_put_back(lamp):
             return []
         if not self.core.people or self.core._home_counts()[0] != 0 or not await self._pet_home_alone():
             return []
@@ -705,7 +758,9 @@ class Duties:
             lights = [
                 s.entity_id
                 for s in self.hass.states.async_all("light")
-                if self._area(s.entity_id) == area and self.core.takeover.may_touch(s.entity_id)
+                if self._area(s.entity_id) == area
+                and self.core.takeover.may_touch(s.entity_id)
+                and not self.automations.was_put_back(s.entity_id)
             ]
             if self.brightening.get(area) != today:
                 # Only from the start, in a dark room: a light already on means someone's up.
@@ -763,6 +818,8 @@ class Duties:
             climate = self.hass.states.get(entity_id)
             if climate is None or climate.state not in HEATING or not self.core.takeover.may_touch(entity_id):
                 continue
+            if self.automations.was_put_back(entity_id):
+                continue
             try:
                 await deed.act("climate", "set_hvac_mode", {"entity_id": entity_id, "hvac_mode": "off"})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest
@@ -777,7 +834,9 @@ class Duties:
         return names
 
     async def resume_heat(self, area: str | None) -> list[str]:
-        """All of a room's windows and doors are closed again: its heating goes back as it was."""
+        """All of a room's windows and doors are closed again: its heating goes back as it was, unless someone
+        switched it on meanwhile, or an automation set it.
+        """
         openings = [
             s
             for s in self.hass.states.async_all("binary_sensor")
@@ -789,6 +848,9 @@ class Duties:
         resumed = []
         for entity_id in self._climates(area):
             if (mode := self.paused_heat.pop(entity_id, None)) is None:
+                continue
+            climate = self.hass.states.get(entity_id)
+            if climate is None or climate.state != "off" or self.automations.has(entity_id):
                 continue
             try:
                 await deed.act("climate", "set_hvac_mode", {"entity_id": entity_id, "hvac_mode": mode})
@@ -822,12 +884,15 @@ class Duties:
         deed = self.core.takeover.deed(f"dimming the lights: a film started on {state.name}")
         lights: dict[str, int] = {}
         names = []
+        seen_to = self.automations.seen_to(player)
         for entity_id in self._on_now(self._rooms().get(area, {}).get("lights", []), ("light",)):
             light = self.hass.states.get(entity_id)
             brightness = light.attributes.get("brightness") if light else None
             if light is None or not isinstance(brightness, (int, float)):
                 continue
             if brain.brightness_step(brightness) <= MOVIE_PERCENT:
+                continue
+            if entity_id in seen_to or self.automations.was_put_back(entity_id):
                 continue
             try:
                 await deed.act("light", "turn_on", {"entity_id": entity_id, "brightness_pct": MOVIE_PERCENT})
@@ -868,8 +933,10 @@ class Duties:
             restored.append(entity_id)
         return restored
 
-    def _light_changed_by_hand(self, entity_id: str) -> None:
-        """Someone changed a light she dimmed for a film: it's theirs again, and stays as they left it."""
+    def _light_not_hers(self, entity_id: str) -> None:
+        """Someone, or an automation, changed a light she dimmed for a film: it's theirs again, and stays as they
+        left it.
+        """
         for room in self.movie.values():
             if room["lights"].pop(entity_id, None) is not None:
                 self._save()
@@ -946,6 +1013,8 @@ class Duties:
         for state in self.hass.states.async_all("media_player"):
             if state.state != "playing" or not self.may_pause(state.entity_id):
                 continue
+            if self.automations.was_put_back(state.entity_id):
+                continue
             if self.core.seeing.someone_in(self._area(state.entity_id)) is False:
                 continue
             try:
@@ -979,6 +1048,8 @@ class Duties:
             state = self.hass.states.get(entity_id)
             if state is None or state.state != "paused" or not self.core.takeover.mine(state.context):
                 continue
+            if self.automations.has(entity_id):
+                continue  # one that pauses it too, and plays it again itself or doesn't
             try:
                 await deed.act("media_player", "media_play", {"entity_id": entity_id})
             except Exception as err:  # noqa: BLE001 - one that refuses doesn't stop the rest

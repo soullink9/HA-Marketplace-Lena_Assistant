@@ -12,8 +12,8 @@ only starts when someone says yes) or Off; and lists what she must never touch.
 
 What she watches: lights, switches, fans, covers (not doors or gates), thermostats, humidifiers and helper
 toggles that are exposed to Assist. Locks, alarms, valves, cameras and everything else stay with the
-household. Only what a person does counts: a change made by an automation or a script started by one (its
-context has a parent) is left out, and so is what she does herself.
+household. Only what a person does counts: a change made by an automation, or by a script or scene it started, is
+left out (automations.py), and so is what she does herself.
 
 Home Assistant's recorder doesn't keep who made a change, so she keeps her own short log of what people did
 (the first time each adjustment was made each day, for four weeks) in her store, and learns from it every
@@ -21,7 +21,9 @@ night (brain.learn_habit). She only takes over what's steady: done on most days,
 
 When she does it: at the usual time (up to half an hour late, after a restart), only when someone's home,
 and not when it's already that way or someone already did it today. If someone undoes it soon after, two
-days running, she pauses it and asks whether to keep doing it.
+days running, she pauses it and asks whether to keep doing it. The household's automations come first: she leaves what
+one set within the hour, and takes over nothing around the time an automation usually sees to that thing (and gives
+back what she had).
 """
 
 from collections import deque
@@ -40,6 +42,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import brain, history
+from .automations import Automations
 from .const import CONF_NEVER_TOUCH, CONF_TAKE_OVER, DOMAIN, EVENT_ACTED, SIGNAL_UPDATED
 
 if TYPE_CHECKING:
@@ -89,6 +92,7 @@ class Deed:
             self._context = Context()
             self._takeover.remember_mine(self._context)
             hass.bus.async_fire(EVENT_ACTED, {"message": self._message}, context=self._context)
+        self._takeover.automations.she_does(data.get(ATTR_ENTITY_ID) or [], self._context)
         await hass.services.async_call(domain, service, data, blocking=blocking, context=self._context)
 
 
@@ -108,6 +112,7 @@ class TakeOver:
         self.done: dict[str, str] = {}  # task -> the last time she did it (ISO)
         self.looked: dict[str, str] = {}  # task -> the last day she looked whether to do it (once a day)
         self.undone: dict[str, list[str]] = {}  # task -> the days someone undid it
+        self.automations = Automations(hass)  # what the household's automations did, which comes first
         self._mine: deque[str] = deque(maxlen=50)  # the contexts of what she did, so it isn't counted as theirs
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.takeover")
         self._unsubs: list[CALLBACK_TYPE] = []
@@ -147,8 +152,10 @@ class TakeOver:
         self.looked = saved.get("looked") or {}
         self.undone = saved.get("undone") or {}
         self._save()
+        await self.automations.async_load()
         if not self.on:
             return
+        self.automations.async_start()
         self._unsubs += [
             self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._on_change),
             async_track_time_change(self.hass, self._on_minute, second=5),
@@ -158,6 +165,7 @@ class TakeOver:
     @callback
     def async_stop(self) -> None:
         """Stops watching."""
+        self.automations.async_stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -247,7 +255,7 @@ class TakeOver:
         old, new = event.data["old_state"], event.data["new_state"]
         if old is None or new is None or old.state in ("unavailable", "unknown"):
             return
-        if self.mine(new.context) or not self.may_touch(entity_id):
+        if not self.by_someone(new) or not self.may_touch(entity_id):
             return
         domain = entity_id.split(".", 1)[0]
         actions = brain.adjustment(domain, _snapshot(old), _snapshot(new))
@@ -286,10 +294,14 @@ class TakeOver:
         self.learn(now)
 
     def learn(self, now: datetime | None = None) -> list[str]:
-        """Forgets what's older than four weeks, and takes over what's become steady. Returns the new
-        tasks.
+        """Forgets what's older than four weeks, gives back what an automation sees to by now, and takes over
+        what's become steady. Returns the new tasks.
         """
         now = now or dt_util.now()
+        self.automations.forget_old(now)
+        automated = [k for k, t in self.tasks.items() if self._automated(t["entity_id"], t["groups"])]
+        for key in automated:
+            del self.tasks[key]
         today = now.date()
         start = today - timedelta(days=brain.TAKE_OVER_LEARN_DAYS)
         for key in list(self.log):
@@ -313,7 +325,7 @@ class TakeOver:
                 while day < today:
                     firsts[day] = days.get(day.isoformat())
                     day += timedelta(days=1)
-                if groups := brain.learn_habit(firsts):
+                if (groups := brain.learn_habit(firsts)) and not self._automated(entity_id, groups):
                     self.tasks[key] = {
                         "entity_id": entity_id,
                         "action": action,
@@ -326,8 +338,13 @@ class TakeOver:
         self._save()
         if new:
             self._notify(new)
+        if new or automated:
             async_dispatcher_send(self.hass, SIGNAL_UPDATED)
         return new
+
+    def _automated(self, entity_id: str, groups: dict[str, int]) -> bool:
+        """Whether an automation usually sees to this thing around then: it's no habit of someone's."""
+        return any(self.automations.usual_at(entity_id, minute) for minute in groups.values())
 
     def _clashes(self, entity_id: str, action: str) -> bool:
         """Whether she already does something else to it in the same kind of way (a light at 30% and at 40%):
@@ -419,7 +436,7 @@ class TakeOver:
                 continue
             self.looked[key] = today  # once a day, whatever happens
             looked = True
-            if self._already(key):
+            if self._already(key) or self.automations.busy_with(task["entity_id"]):
                 continue
             try:
                 await self._do(key)
@@ -464,10 +481,12 @@ class TakeOver:
         self._mine.append(context.id)
 
     def mine(self, context: Context) -> bool:
-        """Whether a change came from her, or from an automation or script (anything with a parent): not
-        someone in the house.
-        """
-        return context.parent_id is not None or context.id in self._mine
+        """Whether what has this context is her doing."""
+        return context.id in self._mine
+
+    def by_someone(self, new: State) -> bool:
+        """Whether someone in the house made this change: not her, nor an automation."""
+        return not (self.mine(new.context) or self.automations.did(new.context) or self.automations.follows(new))
 
     # ---- What she says about it ----------------------------------------------------------------
 

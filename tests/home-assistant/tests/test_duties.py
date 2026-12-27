@@ -265,6 +265,7 @@ async def test_mind_the_heat(hass: HomeAssistant, freezer) -> None:
     assert modes[-1].data == {"entity_id": "climate.kitchen", "hvac_mode": "off"}
     assert core.duties.paused_heat == {"climate.kitchen": "heat"}
     assert "Kitchen window was left open with the heating on, so you paused Kitchen heat" in core.context()
+    hass.states.async_set("climate.kitchen", "off", {"friendly_name": "Kitchen heat"}, context=modes[-1].context)
     hass.states.async_set("binary_sensor.window", "off", {"device_class": "window"})
     await hass.async_block_till_done()
     assert modes[-1].data == {"entity_id": "climate.kitchen", "hvac_mode": "heat"}

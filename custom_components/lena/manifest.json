@@ -4,6 +4,7 @@
   "after_dependencies": [
     "ai_task",
     "assist_pipeline",
+    "automation",
     "calendar",
     "camera",
     "conversation",
