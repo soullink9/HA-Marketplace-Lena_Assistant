@@ -8,6 +8,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -100,9 +102,7 @@ object FigureWhere {
                 answer.here -> {
                     val had = stay.has // her time here may have run out while this was on its way
                     hiding = answer.hiding
-                    stay.granted(asked, answer.ms)
-                    main.removeCallbacks(over)
-                    main.postDelayed(over, stay.left(SystemClock.elapsedRealtime()))
+                    granted(asked, answer.ms)
                     if (!had) {
                         hurried = answer.hurry
                         woken = answer.woken
@@ -111,13 +111,58 @@ object FigureWhere {
                 }
                 stay.has -> {
                     hiding = false
-                    FigureShow.goes(answer.hurry)
-                    stay.gone()
-                    main.removeCallbacks(over)
+                    if (answer.hurry) goes(hurry = true) else if (!leaves(c, now)) continue
                 }
                 SystemClock.elapsedRealtime() - asked < AGAIN_MS -> delay(AGAIN_MS) // Lena is stopping there
             }
         }
+    }
+
+    /** She may be here for [ms] from when that was [asked]. */
+    private fun granted(asked: Long, ms: Long) {
+        stay.granted(asked, ms)
+        main.removeCallbacks(over)
+        main.postDelayed(over, stay.left(SystemClock.elapsedRealtime()))
+    }
+
+    /** She leaves, and in the same breath she isn't here any more, or [FigureShow] would have her come right back in. */
+    private suspend fun goes(hurry: Boolean) {
+        FigureShow.goes(hurry)
+        stay.gone()
+        main.removeCallbacks(over)
+    }
+
+    /**
+     * She leaves in her own time, with a show, and Home Assistant is asked all the while: whether she's needed somewhere
+     * else by now, and then she's gone at once, and to have her here until she's out. Returns whether she has left; she
+     * stays when she's wanted here after all.
+     */
+    private suspend fun leaves(c: Context, now: Scene): Boolean = coroutineScope {
+        val show = launch { goes(hurry = false) }
+        var stays = false
+        val asks = launch {
+            while (true) {
+                val asked = SystemClock.elapsedRealtime()
+                val answer = try {
+                    request(c, now, leaving = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null // without an answer her time here runs out ([over]), and that ends it
+                }
+                if (!stay.has) return@launch // she got out while this was on its way, and it mustn't bring her back
+                if (answer != null && (answer.here || answer.hurry)) {
+                    stays = answer.here
+                    show.cancel()
+                    return@launch
+                }
+                if (answer?.leaving == true) granted(asked, answer.ms) else delay(AGAIN_MS)
+            }
+        }
+        show.join()
+        asks.cancelAndJoin()
+        if (show.isCancelled && !stays) goes(hurry = true)
+        !stays
     }
 
     /** Nothing of Lena's is on this screen any more, so neither is she. */
@@ -135,13 +180,13 @@ object FigureWhere {
         }
     }
 
-    private suspend fun request(c: Context, now: Scene?): HomeAssistant.Whereabouts? {
+    private suspend fun request(c: Context, now: Scene?, leaving: Boolean = false): HomeAssistant.Whereabouts? {
         val house = HomeAssistant.from(c) ?: return null
         if (Room.info(c).value == null) return null // not registered yet
         if (stay.over(SystemClock.elapsedRealtime())) FigureShow.lost() // the device slept, say
         val body = JSONObject().put("id", Room.id(c)).put("run", run).put("number", ++number).put("kind", kind(c))
         if (now == null) body.put("gone", true)
-        else body.put("shows", now.could).put("busy", now.happening).put("has", stay.has)
+        else body.put("shows", now.could).put("busy", now.happening).put("has", stay.has).put("leaving", leaving)
         return house.whereIsShe(body)
     }
 

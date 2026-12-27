@@ -48,6 +48,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.time.LocalTime
 import java.util.WeakHashMap
 import kotlin.coroutines.resume
 import kotlin.math.hypot
@@ -84,8 +85,8 @@ object FigureShow {
     /** Between two things she does while nobody needs her. */
     private const val IDLE_FROM_MS = 20_000L
     private const val IDLE_TO_MS = 60_000L
-    /** She's off the screen by then, however far she had to fly. */
-    private const val LEAVE_MS = 4_000L
+    /** She's off the screen by then, however long her show on the way out takes with this model. */
+    private const val LEAVE_MS = 10_000L
     /** The cards have been still for this long: she can sit down on one again. */
     private const val STILL_MS = 1_500L
     /** Between two gestures that go with her words; more would be fidgeting. */
@@ -454,7 +455,7 @@ object FigureShow {
 
     private val absent = Runnable { if (host == null && calling == null) lena?.let { FigureWhere.says(it, null) } }
 
-    /** She's here now: something's happening, and she's there at once, or she flies in from the side. */
+    /** She's here now: something's happening, and she's there at once, or she comes in by herself, with a show. */
     fun comes() {
         woken = FigureWhere.woken
         place = null
@@ -479,9 +480,52 @@ object FigureShow {
     /** She's on her way out. */
     private var leaving = false
 
+    /** She's in the middle of a show on her way in or out ([FigureTravel]), and how many there have been. */
+    private var showing = false
+    private var shows = 0
+    private var cameIn: FigureTravel.Entrance? = null
+    private var wentOut: FigureTravel.Exit? = null
+
+    /** She has just come in and is still in the air, so she doesn't take off for the rest of the way. */
+    private var aloft = false
+
+    /** No acrobatics then: she's tired, or people are going to bed. */
+    private val calm: Boolean get() = feelings?.energy == "Groggy" || isNight(LocalTime.now().hour, feelings)
+
+    /** Goes through a show, beat by beat. */
+    private suspend fun play(beats: List<Beat>) {
+        val mine = ++shows
+        showing = true
+        try {
+            for (beat in beats) {
+                if (mine != shows) break // cut short, and about to be cancelled
+                heading = beat.heading
+                tell()
+                call("strike(${beat.pose.run { "{roll: $roll, turn: $turn, side: $side, up: $up}" }}, ${beat.ms})")
+                val motion = beat.motions.firstOrNull { model?.msOf(it) != null }
+                if (motion != null || beat.look != null) call("act(${motion?.let(JSONObject::quote)}, ${beat.look?.let(JSONObject::quote)})")
+                if (beat.ms > 0) glide(beat.ms) { from, part -> FigureTravel.along(from, beat, part) }
+                at = beat.to
+                put()
+                delay(FigureTravel.stays(beat) { model?.msOf(it) })
+            }
+        } finally {
+            if (mine == shows) endShow() // one that was cut short gets here late, when there may be another
+        }
+    }
+
+    /** The show is over, or somebody needs her: she's upright again. */
+    private fun endShow() {
+        if (!showing) return
+        showing = false
+        shows++
+        heading = null
+        call("strike({}, $FADE_MS)")
+    }
+
     /**
-     * She goes to another display: out over the side of the screen, or, in a [hurry] and when she's asleep, she fades.
-     * Returns once nothing of her is left here.
+     * She goes to another display: with a show, or, in a [hurry] and when she's asleep, she fades. Returns once nothing of
+     * her is left here.
      */
     suspend fun goes(hurry: Boolean) {
         if (!shown) return
@@ -491,7 +535,10 @@ object FigureShow {
         try {
             val stage = stage()
             if (!hurry && !asleep && stage != null && !talks(host)) withTimeoutOrNull(LEAVE_MS) {
-                travel(FigureStage.outside(stage, at), null, quick = false)
+                if (sits) getUp()
+                val show = FigureTravel.exit(saver != null, calm, wentOut, Random::nextInt)
+                wentOut = show
+                play(FigureTravel.beats(show, stage, at))
             }
             vanish()
             delay(FADE_MS)
@@ -679,8 +726,10 @@ object FigureShow {
         fussing?.cancel()
         fussing = null
         fusses.value = null
+        endShow()
         going = null
         heading = null
+        aloft = false
         lively = false
         main.removeCallbacks(mouth)
         main.removeCallbacks(restless)
@@ -804,12 +853,23 @@ object FigureShow {
         taken.value = FigureStage.room(stage, stand)
         if (!placed) { // she appears where she belongs
             placed = true
-            // By herself she comes in from the side; to someone talking to her, or asleep, she's just there.
-            val flies = atHome && !FigureWhere.hurried && !second(host ?: return) && rehearsing == null && home.onClock != End.ASLEEP
-            at = if (flies) FigureStage.outside(stage, to) else to
-            sits = sit != null && !flies
+            // By herself she comes in with a show; to someone talking to her, or asleep, she's just there. Hiding, she'd
+            // rather not be noticed.
+            val comes = atHome && !FigureWhere.hurried && !second(host ?: return) && rehearsing == null && home.onClock != End.ASLEEP
+            val show = if (comes && !FigureWhere.hiding) FigureTravel.entrance(saver != null, calm, cameIn, Random::nextInt) else null
+            val beats = show?.let { FigureTravel.beats(it, stage, stand) }
+            at = beats?.first()?.to ?: if (comes) FigureStage.outside(stage, to) else to
+            sits = sit != null && !comes
             gotDown = stand
             put()
+            if (beats != null) return comeIn(show, beats)
+        }
+        if (showing && rehearsing == null) {
+            if (atHome && DisplayPhase.now == DisplayPhase.Phase.IDLE) return // her place is looked up again when she's done
+            trip?.cancel() // somebody needs her, and that doesn't wait
+            endShow()
+            going = null
+            hurried = true
         }
         if (rehearsing != null || to == going || (going == null && to == at)) return
         trip?.cancel()
@@ -822,6 +882,19 @@ object FigureShow {
             going = null
             tell()
             if (home.onClock != null) soon() // the clock may have moved on meanwhile
+        }
+    }
+
+    /** Comes in with a [show], and then goes to her place, wherever that is by then. */
+    private fun comeIn(show: FigureTravel.Entrance, beats: List<Beat>) {
+        cameIn = show
+        trip?.cancel()
+        going = beats.last().to
+        trip = scope.launch {
+            play(beats)
+            aloft = true
+            going = null
+            soon()
         }
     }
 
@@ -845,15 +918,11 @@ object FigureShow {
      * unless she has to be [quick].
      */
     private suspend fun travel(stand: Spot, sit: Spot?, quick: Boolean) {
+        val flying = aloft
+        aloft = false
         if (FigureStage.flies(at, sit ?: stand)) {
-            if (sits) {
-                sits = false
-                if (!quick) {
-                    tell()
-                    glide(gotDown ?: at, model?.msOf("StandUp") ?: 0)
-                }
-            }
-            if (!quick) perform("TakeOff")
+            if (sits && quick) sits = false else if (sits) getUp()
+            if (!quick && !flying) perform("TakeOff")
             heading = FigureStage.heading(at, stand)
             tell()
             glide(stand, FigureStage.flightMs(at, stand))
@@ -869,6 +938,13 @@ object FigureShow {
         glide(sit ?: stand, ms)
     }
 
+    /** Gets up from what she sits on. */
+    private suspend fun getUp() {
+        sits = false
+        tell()
+        glide(gotDown ?: at, model?.msOf("StandUp") ?: 0)
+    }
+
     /** Does [motion] and waits until it's nearly over, so the next one runs into it. */
     private suspend fun perform(motion: String) {
         val ms = model?.msOf(motion) ?: return
@@ -877,21 +953,25 @@ object FigureShow {
     }
 
     /** Moves her picture to [to] in [ms]. */
-    private suspend fun glide(to: Spot, ms: Long) = suspendCancellableCoroutine { done ->
+    private suspend fun glide(to: Spot, ms: Long) {
+        glide(ms) { from, part -> FigureStage.along(from, to, part) }
+        at = to
+        put()
+    }
+
+    /** Moves her picture for [ms] along a [way]: where she is part of the way (0 to 1) from where she was. */
+    private suspend fun glide(ms: Long, way: (Spot, Float) -> Spot) = suspendCancellableCoroutine { done ->
         val from = at
         val move = ValueAnimator.ofFloat(0f, 1f)
         move.duration = ms
-        move.interpolator = LinearInterpolator() // FigureStage.along slows down at the ends
+        move.interpolator = LinearInterpolator() // the way itself slows down and speeds up
         move.addUpdateListener {
-            at = FigureStage.along(from, to, it.animatedValue as Float)
+            at = way(from, it.animatedValue as Float)
             put()
         }
         move.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
-                if (!done.isActive) return
-                at = to
-                put()
-                done.resume(Unit)
+                if (done.isActive) done.resume(Unit)
             }
         })
         done.invokeOnCancellation { main.post { move.cancel() } }
@@ -946,9 +1026,9 @@ object FigureShow {
         }
     }
 
-    /** Has her do something once, unless she's flying, asleep or rehearsing. */
+    /** Has her do something once, unless she's flying, coming or going, asleep or rehearsing. */
     fun act(what: Act) {
-        if (!shown || asleep || heading != null || rehearsing != null) return
+        if (!shown || asleep || heading != null || showing || rehearsing != null) return
         call("act(${what.motion?.let(JSONObject::quote)}, ${what.look?.let(JSONObject::quote)})")
     }
 
@@ -1024,6 +1104,7 @@ object FigureShow {
         val was = rehearsing ?: return
         rehearsing = null
         was.end(why)
+        endShow()
         call("attempt()")
         placed = false // back to where she belongs
         trip?.cancel()
@@ -1058,6 +1139,7 @@ object FigureShow {
                     caption.say("${step.name} · ${i + 1} of ${steps.size}")
                     run(step, can)
                 }
+                comeAndGo()
                 endRehearsal()
             }
         }
@@ -1072,6 +1154,31 @@ object FigureShow {
             if (!sat || moving) return
             trip?.cancel()
             trip = scope.launch { glide(now.sit ?: now.stand, FADE_MS) }
+        }
+
+        /** Every way she comes in and goes out, on her way from one display to another. */
+        private suspend fun comeAndGo() {
+            val stage = stage() ?: return
+            call("attempt()")
+            sits = false
+            val shows = FigureTravel.Entrance.entries.size + FigureTravel.Exit.entries.size
+            var number = 0
+            suspend fun show(words: String, beats: List<Beat>) {
+                WallDisplay.waitAgain()
+                caption.say("$words · ${++number} of $shows")
+                play(beats)
+            }
+            val stand = FigureStage.perches(stage).first().stand
+            // By turns, so she goes out before she comes in again.
+            for (i in 0 until maxOf(FigureTravel.Entrance.entries.size, FigureTravel.Exit.entries.size)) {
+                FigureTravel.Exit.entries.getOrNull(i)?.let { show(it.words, FigureTravel.beats(it, stage, at)) }
+                FigureTravel.Entrance.entries.getOrNull(i)?.let { show(it.words, FigureTravel.beats(it, stage, stand)) }
+                heading = FigureStage.heading(at, stand)
+                tell()
+                glide(stand, FigureStage.flightMs(at, stand))
+                heading = null
+                tell()
+            }
         }
 
         private suspend fun run(step: Try, can: Model) {

@@ -70,6 +70,7 @@ const FUSSES = {
     { bone: 'upperarm01r', toward: 'forearm01r', way: [-0.1, -1, 0.9] }, { bone: 'forearm01r', toward: 'handr', way: [0.15, -0.8, 1] },
   ],
 };
+const UPRIGHT = { roll: 0, turn: 0, side: 0, up: 0 }; // how she's turned outside of a show ([strike])
 const PUSH_S = 0.9; // from one push to the next; the alarm gives way as often (Ringing.kt)
 const AXES = { x: new Vector3(1, 0, 0), y: new Vector3(0, 1, 0), z: new Vector3(0, 0, 1) };
 // On her right side, and a little forward, so her face shows and her knees come down on what she lies on.
@@ -174,6 +175,8 @@ export class Figure {
     this.mouth = 0;
     this.lean = { side: 0, near: 0, turn: 0 };
     this.head = { side: 0, up: 0 }; // how far she turned her head by herself, on top of the animation
+    this.posed = { ...UPRIGHT }; // how a show on her way in or out has all of her turned ([strike])
+    this.striking = null; // and what she's turning to: { from, to, since, seconds }
     this.turned = []; // the bones that are turned on top of the animation, and how they were
     this.fussing = { ears: 0, push: 0 }; // how far she's in each of [FUSSES], 0 to 1
     this.tucked = 0; // how far she's pulled in her skirt and lower wings ([tuck]), 0 to 1
@@ -433,6 +436,30 @@ export class Figure {
     this.glancing = { way, until: this.time + 1.6 };
   }
 
+  /**
+   * Turns all of her in [ms], on top of what she's doing, and keeps her so: her [roll] to the viewer's left, her [turn] to
+   * their right, and her head's [side] and [up], in radians; what's left out is upright. More than once around is a
+   * cartwheel. For how she comes and goes (FigureTravel.kt).
+   */
+  strike(pose = {}, ms = 0) {
+    const from = { ...this.posed };
+    for (const key of ['roll', 'turn']) { // the way she is, without the times she went around
+      if (Math.abs(from[key]) > 1.5 * Math.PI) from[key] -= 2 * Math.PI * Math.round(from[key] / (2 * Math.PI));
+    }
+    this.striking = { from, to: { ...UPRIGHT, ...pose }, since: this.time, seconds: ms / 1000 };
+    this.settle();
+  }
+
+  /** How she's turned at this moment of a show. */
+  settle() {
+    if (!this.striking) return;
+    const { from, to, since, seconds } = this.striking;
+    const t = seconds > 0 ? Math.min(1, (this.time - since) / seconds) : 1;
+    const eased = t * t * (3 - 2 * t);
+    for (const key of Object.keys(UPRIGHT)) this.posed[key] = from[key] + (to[key] - from[key]) * eased;
+    if (t === 1 && Object.values(to).every((by) => !by)) this.striking = null;
+  }
+
   /** The animation called [name] next, once. */
   begin(name) {
     const clip = this.clips.get(plain(name));
@@ -510,7 +537,7 @@ export class Figure {
   frame(now) {
     if (!this.running) return;
     this.next = requestAnimationFrame((then) => this.frame(then));
-    const calm = this.lying > 0.99 && this.asleep ? ASLEEP_MS : this.state.doing === 'idle' && !this.once && !this.tried ? IDLE_MS : AWAKE_MS;
+    const calm = this.lying > 0.99 && this.asleep ? ASLEEP_MS : this.state.doing === 'idle' && !this.once && !this.tried && !this.striking ? IDLE_MS : AWAKE_MS;
     const wait = Math.max(calm, this.rest, this.spent / SHARE);
     const since = now - this.last;
     if (since < wait - 4) return;
@@ -573,7 +600,8 @@ export class Figure {
     this.head.side = toward(this.head.side, watching?.side ?? 0, watching ? 1.6 : 5, dt);
     this.head.up = toward(this.head.up, watching?.up ?? 0, watching ? 1.6 : 5, dt);
     const talking = doing === 'talking' && !own ? this.mouth : 0;
-    this.body.rotation.set(this.lean.near + talking * 0.06, this.lean.turn, this.lean.side);
+    this.settle();
+    this.body.rotation.set(this.lean.near + talking * 0.06, this.lean.turn + this.posed.turn, this.lean.side + this.posed.roll);
     this.hover = toward(this.hover ?? 1, this.state.sits ? 0 : 1, 3, dt); // what she sits on doesn't move
     this.body.position.y = Math.sin(this.time * 1.7) * 0.02 * this.hover + talking * 0.03;
     this.body.position.z = this.lean.near;
@@ -589,8 +617,9 @@ export class Figure {
    * it: at her size her head alone wouldn't be seen to move.
    */
   turnHead() {
-    const { side, up } = this.head;
-    if (!this.neck.length || Math.abs(side) + up < 0.005) return;
+    const side = this.head.side + this.posed.side;
+    const up = this.head.up + this.posed.up;
+    if (!this.neck.length || Math.abs(side) + Math.abs(up) < 0.005) return;
     const whole = this.neck.reduce((sum, part) => sum + TURNING[plain(part.name)], 0);
     for (const part of this.neck) {
       const share = TURNING[plain(part.name)] / whole;

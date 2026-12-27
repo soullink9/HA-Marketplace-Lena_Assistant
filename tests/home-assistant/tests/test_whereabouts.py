@@ -53,17 +53,32 @@ class Tablet:
     busy: bool = False
     hurried: bool = False
     woken: bool = False
+    show: float = 0.0  # how long she takes to leave when there's no hurry
+    out_at: float | None = None  # when she's out, while she's leaving
 
     def said(self) -> Said:
         """What its next request says."""
         self.number += 1
-        return Said(self.run, self.number, self.kind, self.shows, self.has, self.busy)
+        return Said(self.run, self.number, self.kind, self.shows, self.has, self.busy, self.out_at is not None)
 
     def told(self, answer: Answer, asked: float) -> None:
         """An answer got here to a request made at [asked]."""
+        if self.has and self.show and not answer.here and not answer.hurry:
+            if self.out_at is None:
+                self.out_at = self.where.clock() + self.show
+            if answer.leaving:
+                self.until = asked + LEASE_SECONDS
+            return
+        self.out_at = None
         self.has, self.hurried, self.woken = answer.here, answer.hurry, answer.woken
         if answer.here:
             self.until = asked + LEASE_SECONDS
+
+    def time_passes(self) -> None:
+        """She's gone once her show is over, or her time here."""
+        now = self.where.clock()
+        if self.has and (now >= self.until or (self.out_at is not None and now >= self.out_at)):
+            self.has, self.out_at = False, None
 
     @property
     def draws(self) -> bool:
@@ -96,6 +111,7 @@ class House:
         while True:
             for _ in range(2):  # one leaves, and the other gets her
                 for tablet in self.tablets.values():
+                    tablet.time_passes()
                     await tablet.ask()
                     assert sum(t.draws for t in self.tablets.values()) <= 1
             if self.now >= end:
@@ -154,12 +170,16 @@ def _on(hass: HomeAssistant, area: str | None) -> bool | None:
 # ---- One place ------------------------------------------------------------------------------
 
 
-async def test_one_place_whatever_goes_wrong(house: House) -> None:
+@pytest.mark.parametrize("show", [0.0, 6.0, 30.0])
+async def test_one_place_whatever_goes_wrong(house: House, show: float) -> None:
     """Requests and answers get lost, come late, overtake each other; displays go off and come back; people talk to her
-    everywhere: there's never two of her, and she's nearly always somewhere.
+    everywhere: there's never two of her, and she's nearly always somewhere. That goes for a [show] of any length too, on
+    her way out.
     """
     chance = random.Random(12)
     tablets = list(house.tablets.values())
+    for tablet in tablets:
+        tablet.show = show
     late: list[tuple[float, Callable[[], Awaitable[None]]]] = []
     drawn = moves = 0
     last = None
@@ -182,14 +202,14 @@ async def test_one_place_whatever_goes_wrong(house: House) -> None:
             late.remove(item)
             await item[1]()
         for tablet in tablets:
-            if tablet.has and house.now >= tablet.until:
-                tablet.has = False
+            tablet.time_passes()
             if chance.random() < 0.002:
                 tablet.busy = not tablet.busy
             if chance.random() < 0.0005:  # its app starts again
                 tablet.run, tablet.number, tablet.has = f"{chance.random()}", 0, False
+                tablet.out_at = None
             if chance.random() < 0.0005:
-                tablet.has = False
+                tablet.has, tablet.out_at = False, None
                 tablet.number += 1
                 house.where.gone(tablet.device_id, tablet.run, tablet.number)
             if chance.random() < 0.3:
@@ -285,6 +305,36 @@ async def test_talking_to_her(house: House) -> None:
     await house.put("kitchen")
     house.tablets["bedroom"].busy = True
     assert await house.go_on(1) == "bedroom"
+
+
+async def test_leaving_with_a_show(house: House) -> None:
+    """She takes her time when she leaves by herself, and is nowhere else until she's out; whoever talks to her meanwhile
+    has her at once.
+    """
+    office, kitchen, bedroom = (house.tablets[name] for name in ("office", "kitchen", "bedroom"))
+    await house.put("office")
+    office.show = 20  # longer than one answer lasts
+    house.where.hide(kitchen.device_id)
+    assert await house.go_on(15) == "office"
+    assert office.out_at is not None and not kitchen.has
+    assert await house.go_on(10) == "kitchen"
+
+    house.where.come_out()
+    await house.put("office")
+    house.where.hide(kitchen.device_id)
+    assert await house.go_on(5) == "office"
+    house.where.hidden = None
+    bedroom.busy = True
+    assert await house.go_on() == "bedroom"
+    assert office.hurried
+    bedroom.busy = False
+
+    await house.put("office")
+    house.where.hide(kitchen.device_id)
+    assert await house.go_on(5) == "office"
+    house.where.hide(office.device_id)
+    assert await house.go_on(60) == "office"
+    assert office.out_at is None
 
 
 async def test_two_conversations(house: House) -> None:
@@ -593,12 +643,19 @@ async def test_the_request(hass: HomeAssistant, hass_client: Client, monkeypatch
         response = await client.post("/api/lena/figure/where", json=body)
         return await response.json() if response.status == 200 else response.status
 
-    assert await ask("one") == {"here": True, "hurry": False, "woken": False, "hiding": False, "seconds": 5}
+    assert await ask("one") == {
+        "here": True,
+        "hurry": False,
+        "woken": False,
+        "hiding": False,
+        "leaving": False,
+        "seconds": 5,
+    }
     held = asyncio.create_task(ask("one", has=True))
     while not (core.whereabouts.screens and next(iter(core.whereabouts.screens.values())).waiting):
         await asyncio.sleep(0.01)
     wanted = asyncio.create_task(ask("two", busy=True))
-    assert await held == {"here": False, "hurry": True, "woken": False, "hiding": False, "seconds": 5}
+    assert await held == {"here": False, "hurry": True, "woken": False, "hiding": False, "leaving": False, "seconds": 5}
     assert not wanted.done()
     left = asyncio.create_task(ask("one"))
     assert (await wanted)["here"] is True
@@ -610,6 +667,15 @@ async def test_the_request(hass: HomeAssistant, hass_client: Client, monkeypatch
     # One that got here late changes nothing.
     assert (await ask("two", number=0, busy=False))["here"] is False
     assert next(iter(core.whereabouts.screens.values())).busy is not None
+
+    # On her way out by herself she has time for it, until it has to be quick.
+    core.whereabouts.hide("another")
+    out = {"here": False, "hurry": False, "woken": False, "hiding": False, "leaving": True, "seconds": 5}
+    monkeypatch.setattr(whereabouts, "WAIT_SECONDS", 0.05)
+    assert await ask("two", has=True, busy=True) == out | {"leaving": False}
+    assert await ask("two", has=True, busy=True, leaving=True) == out
+    monkeypatch.setattr(whereabouts, "WAIT_SECONDS", 3)
+    core.whereabouts.come_out()
 
     assert await ask("nobody") == 404
     assert await ask("one", kind="fridge") == 400

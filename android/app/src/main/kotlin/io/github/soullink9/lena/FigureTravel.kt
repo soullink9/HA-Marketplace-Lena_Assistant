@@ -1,0 +1,224 @@
+package io.github.soullink9.lena
+
+import kotlin.math.PI
+import kotlin.math.abs
+
+/** How she gets from one spot to the next: gently, popping up a little too far, faster and faster, slowing down, or evenly. */
+enum class Pace {
+    EASE, POP, RUSH, BRAKE, STEADY;
+
+    /** How far along she is after [t] of the time, both 0 to 1; [POP] goes past the end and comes back. */
+    fun at(t: Float): Float = when (this) {
+        EASE -> t * t * (3 - 2 * t)
+        POP -> (t - 1).let { 1 + 2.7f * it * it * it + 1.7f * it * it }
+        RUSH -> t * t
+        BRAKE -> 1 - (1 - t) * (1 - t)
+        STEADY -> t
+    }
+}
+
+/**
+ * How all of her is turned on top of whatever she's doing, in radians: [roll] over to the viewer's left, [turn] around to
+ * the viewer's right, and her head to that [side] and [up]. It's done by the page, so no model has to bring anything for it.
+ */
+data class Pose(val roll: Float = 0f, val turn: Float = 0f, val side: Float = 0f, val up: Float = 0f)
+
+/**
+ * One moment of a show: she gets [to] a spot in [ms] at that [pace], and into that [pose] on the way. Meanwhile she does
+ * the first of the [motions] that the model has, to its end, with an expression ([look]). [heading]: which way she
+ * flies, or null when she doesn't.
+ */
+data class Beat(
+    val to: Spot, val ms: Long, val pose: Pose = Pose(), val pace: Pace = Pace.EASE,
+    val motions: List<String> = emptyList(), val look: String? = null, val heading: Float? = null,
+)
+
+/**
+ * How she comes in and goes out by herself, on her way from one display to another: a bit of a show, another one each
+ * time. Someone who talks to her never waits for it ([FigureShow] cuts it short).
+ *
+ * A show moves her across the screen, turns her as a whole, and uses motions by name with others to stand in for them, so
+ * it goes with any model. Plain Kotlin, checked by tests/app/figure_check.
+ */
+object FigureTravel {
+    /**
+     * [words]: what it's called in a rehearsal. [small]: it keeps to the edge of the screen, for a screen saver someone may
+     * be watching. [calm]: for when she's tired, and for the night.
+     */
+    enum class Entrance(val words: String, val small: Boolean = false, val calm: Boolean = false) {
+        PEEK("Peeks in, waves and comes in", small = true, calm = true),
+        PERISCOPE("Pops up from below", small = true, calm = true),
+        BACKWARD("Sneaks in backward", calm = true),
+        UPSIDE_DOWN("Hangs in from the top"),
+        CARTWHEEL("Cartwheels in and gets dizzy"),
+        TOO_FAR("Flies in too fast and misses"),
+    }
+
+    enum class Exit(val words: String, val small: Boolean = false, val calm: Boolean = false) {
+        ONE_MORE_LOOK("Waves, leaves and looks in once more", small = true, calm = true),
+        ELEVATOR("Goes down like an elevator", small = true, calm = true),
+        ROCKET("Takes off like a rocket"),
+        CARTWHEEL("Cartwheels out"),
+        BUMP("Bumps into the edge of the screen"),
+    }
+
+    /** A show that fits, another one than [last]: [pick] chooses among them by their number. */
+    fun entrance(saver: Boolean, calm: Boolean, last: Entrance?, pick: (Int) -> Int): Entrance =
+        Entrance.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) }.let { it[pick(it.size)] }
+
+    fun exit(saver: Boolean, calm: Boolean, last: Exit?, pick: (Int) -> Int): Exit =
+        Exit.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) }.let { it[pick(it.size)] }
+
+    private const val HALF_TURN = PI.toFloat()
+    private val WAVE = listOf("Wave", "Greeting")
+    private val DIZZY = listOf("Dizzy", "ShakeHead")
+    private val TIPTOE = listOf("Tiptoe")
+    private val GOODBYE = listOf("Goodbye", "Wave", "Greeting")
+
+    /** Her middle is this far outside, in her picture's sides, when nothing of her shows, however she's turned. */
+    const val OUT = 0.55f
+
+    /**
+     * The screen as a show sees it, from the side nearest to [spot]. Distances are in her picture's sides, so a show
+     * looks the same on a phone and on a TV. [way]: the way in from there, 1 (to the right) or -1.
+     */
+    private class Scenery(val stage: Stage, val spot: Spot) {
+        val way = if (spot.x < 0.5f) 1f else -1f
+        private val across = stage.side / stage.width.coerceAtLeast(1)
+        private val down = stage.side / stage.height.coerceAtLeast(1)
+
+        /** Her middle this far [inside] of the side she's nearest to, or of the [far] one; and [lower] than [spot]. */
+        fun side(inside: Float, lower: Float = 0f, far: Boolean = false): Spot {
+            val left = (way > 0) != far
+            return Spot(if (left) inside * across else 1 - inside * across, spot.y + lower * down)
+        }
+
+        /** This far below the top of the screen, above its bottom, or away from [from]: [over] to the way in. */
+        fun top(inside: Float, over: Float = 0f) = Spot(within(spot.x + way * over * across), inside * down)
+        fun bottom(inside: Float, over: Float = 0f) = Spot(within(spot.x + way * over * across), 1 - inside * down)
+        fun by(from: Spot, over: Float, lower: Float) = Spot(from.x + way * over * across, from.y + lower * down)
+
+        private fun within(x: Float) = x.coerceIn(stage.halfWide, 1 - stage.halfWide)
+
+        /** Leaning into the screen by [roll], with her head turned the way in by [side]. */
+        fun lean(roll: Float, side: Float = 0f, up: Float = 0f, turn: Float = 0f) = Pose(-way * roll, way * turn, way * side, up)
+    }
+
+    /**
+     * How she comes in on her way to [to]. The first beat takes no time: it's where she starts, out of sight. After the
+     * last she's upright and in sight, and flies on to her place.
+     */
+    fun beats(show: Entrance, stage: Stage, to: Spot): List<Beat> = with(Scenery(stage, to)) {
+        when (show) {
+            Entrance.PEEK -> listOf(
+                Beat(side(-OUT), 0, lean(0.7f)),
+                Beat(side(-0.12f), 550, lean(0.7f, side = 0.2f), Pace.POP, look = "Curious"),
+                Beat(side(-0.12f), 700, lean(0.75f, side = 0.9f)),
+                Beat(side(-0.12f), 700, lean(0.65f, side = -0.7f, up = 0.2f)),
+                Beat(side(-0.02f), 350, lean(0.6f), look = "Delighted"),
+                Beat(side(0.2f), 500, lean(0.2f), Pace.POP, WAVE, "Cheerful"),
+            )
+            Entrance.PERISCOPE -> listOf(
+                Beat(bottom(-OUT), 0),
+                Beat(bottom(-0.14f), 700, look = "Curious"),
+                Beat(bottom(-0.14f), 600, lean(0f, side = 0.9f)),
+                Beat(bottom(-0.14f), 600, lean(0f, side = -0.9f)),
+                Beat(bottom(-OUT), 250, pace = Pace.RUSH),
+                Beat(bottom(-OUT, over = 1f), 400),
+                Beat(bottom(0.1f, over = 1f), 400, pace = Pace.POP, look = "Surprised"),
+                Beat(bottom(0.6f, over = 1f), 500, pace = Pace.POP, motions = listOf("Cheer"), look = "Delighted"),
+            )
+            Entrance.BACKWARD -> listOf(
+                Beat(side(-OUT), 0, lean(0f, turn = -1.3f)),
+                Beat(side(0f), 600, lean(-0.12f, turn = -1.3f), Pace.BRAKE, TIPTOE),
+                Beat(side(0.3f), 600, lean(0.08f, turn = -1.3f), Pace.BRAKE, TIPTOE),
+                Beat(side(0.6f), 600, lean(-0.12f, turn = -1.3f), Pace.BRAKE, TIPTOE),
+                Beat(side(0.6f), 500, lean(0f, turn = -1.3f, side = 1.1f), look = "Curious"), // over her shoulder
+                Beat(side(0.7f), 250, motions = listOf("Startled"), look = "Surprised"),
+                Beat(side(0.7f), 300, motions = listOf("Curtsy"), look = "Shy"),
+            )
+            Entrance.UPSIDE_DOWN -> listOf(
+                Beat(top(-OUT, over = 0.3f), 0, Pose(HALF_TURN)),
+                Beat(top(-0.02f, over = 0.3f), 600, Pose(HALF_TURN), Pace.POP, look = "Curious"),
+                Beat(top(-0.02f, over = 0.3f), 600, Pose(HALF_TURN - 0.12f, side = 0.9f)),
+                Beat(top(-0.02f, over = 0.3f), 600, Pose(HALF_TURN + 0.12f, side = -0.9f)),
+                Beat(top(0.02f, over = 0.3f), 300, Pose(HALF_TURN), motions = WAVE, look = "Playful"),
+                // Over the way in, or her head would swing out over the side of the screen.
+                Beat(top(0.75f, over = 0.3f), 800, Pose(if (way > 0) 2 * HALF_TURN else 0f), Pace.BRAKE, look = "Delighted"),
+            )
+            Entrance.CARTWHEEL -> listOf(
+                Beat(side(-OUT), 0),
+                Beat(side(1f), 1_500, Pose(-way * 4 * HALF_TURN), Pace.BRAKE, look = "Delighted"),
+                Beat(side(1.05f), 350, lean(0.3f), look = "Uneasy"),
+                Beat(side(0.95f), 450, lean(-0.25f)),
+                Beat(side(1f), 450, lean(0.15f)),
+                Beat(side(1f), 300, motions = DIZZY, look = "Playful"),
+            )
+            Entrance.TOO_FAR -> listOf(
+                Beat(side(-OUT), 0),
+                Beat(side(-OUT, far = true), 1_000, heading = way),
+                Beat(side(-OUT, far = true), 600, lean(-0.7f)),
+                Beat(side(-0.08f, far = true), 500, lean(-0.7f), Pace.POP, look = "Surprised"),
+                Beat(side(-0.08f, far = true), 700, lean(-0.65f, side = -0.8f), look = "Uneasy"),
+                Beat(side(0.35f, far = true), 500, pace = Pace.POP, motions = listOf("Shrug"), look = "Playful"),
+            )
+        }
+    }
+
+    /** How she goes out from where she is, [from], on her feet. After the last beat nothing of her shows. */
+    fun beats(show: Exit, stage: Stage, from: Spot): List<Beat> = with(Scenery(stage, from)) {
+        when (show) {
+            Exit.ONE_MORE_LOOK -> listOf(
+                Beat(from, 300, motions = GOODBYE, look = "Cheerful"),
+                Beat(side(-OUT), 600, pace = Pace.RUSH, heading = -way),
+                Beat(side(-OUT), 700, lean(0.7f)),
+                Beat(side(-0.08f), 450, lean(0.7f), Pace.POP, look = "Playful"),
+                Beat(side(-0.08f), 900, lean(0.6f, side = 0.4f), motions = listOf("Wink")),
+                Beat(side(-OUT), 300, lean(0.7f), Pace.RUSH),
+            )
+            Exit.ELEVATOR -> listOf(
+                Beat(from, 300, motions = listOf("Nod"), look = "Content"),
+                Beat(bottom(-OUT).copy(x = from.x), 2_600, pace = Pace.STEADY, motions = GOODBYE, look = "Playful"),
+            )
+            Exit.ROCKET -> listOf(
+                Beat(by(from, 0f, 0.05f), 500, motions = listOf("TakeOff"), look = "Determined"),
+                Beat(by(from, 0.04f, 0.05f), 90, lean(0.09f)),
+                Beat(by(from, -0.04f, 0.05f), 90, lean(-0.09f)),
+                Beat(by(from, 0.04f, 0.05f), 90, lean(0.09f)),
+                Beat(by(from, -0.04f, 0.05f), 90, lean(-0.09f)),
+                Beat(top(-OUT).copy(x = from.x), 550, pace = Pace.RUSH, look = "Delighted", heading = 0f),
+            )
+            Exit.CARTWHEEL -> listOf(
+                Beat(from, 300, motions = GOODBYE, look = "Playful"),
+                Beat(by(from, 0.12f, 0f), 450, lean(0.35f)),
+                Beat(side(-OUT), 1_100, Pose(way * 4 * HALF_TURN), Pace.RUSH, look = "Delighted"),
+            )
+            Exit.BUMP -> listOf(
+                Beat(by(from, 0.5f, 0f), 700, lean(0f, turn = -0.9f), look = "Determined"),
+                Beat(side(0.14f), 300, lean(0f, turn = -0.9f), Pace.RUSH),
+                Beat(side(0.55f), 450, lean(0.45f), Pace.BRAKE, listOf("Startled"), "Surprised"),
+                Beat(side(0.55f), 300, motions = listOf("Bonk", "ShakeHead"), look = "Annoyed"),
+                Beat(side(-OUT), 900, lean(0f, turn = -1.1f)),
+            )
+        }
+    }
+
+    /** How long a show takes with a model whose motions take that long ([msOf]; null when it doesn't have one). */
+    fun lasts(beats: List<Beat>, msOf: (String) -> Long?): Long = beats.sumOf { it.ms + stays(it, msOf) }
+
+    /** How much longer than its way a beat takes, until its motion is nearly over, so the next one runs into it. */
+    fun stays(beat: Beat, msOf: (String) -> Long?): Long =
+        ((beat.motions.firstNotNullOfOrNull(msOf) ?: 0) * 8 / 10 - beat.ms).coerceAtLeast(0)
+
+    /** Where she is [part] of the way through a [beat] that began at [from]. */
+    fun along(from: Spot, beat: Beat, part: Float): Spot {
+        val done = beat.pace.at(part.coerceIn(0f, 1f))
+        return Spot(from.x + (beat.to.x - from.x) * done, from.y + (beat.to.y - from.y) * done)
+    }
+
+    /** Whether nothing of her shows at [spot], however she's turned. */
+    fun unseen(stage: Stage, spot: Spot): Boolean {
+        val outside = maxOf(abs(spot.x - 0.5f) * stage.width - stage.width / 2f, abs(spot.y - 0.5f) * stage.height - stage.height / 2f)
+        return outside >= (OUT - 0.001f) * stage.side
+    }
+}

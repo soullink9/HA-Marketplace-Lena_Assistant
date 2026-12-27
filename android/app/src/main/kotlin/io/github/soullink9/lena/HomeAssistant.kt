@@ -693,9 +693,10 @@ class HomeAssistant(
 
     /**
      * Whether her 3D figure is on this display now ([FigureWhere]): [here] for [ms] from when it asked; [hurry]: something's
-     * happening; [woken]: and she was asleep; [hiding]: in a game of hide and seek, so touching her finds her.
+     * happening; [woken]: and she was asleep; [hiding]: in a game of hide and seek, so touching her finds her. [leaving]: she's to
+     * go, and has those [ms] for it.
      */
-    data class Whereabouts(val here: Boolean, val hurry: Boolean, val woken: Boolean, val hiding: Boolean, val ms: Long)
+    data class Whereabouts(val here: Boolean, val hurry: Boolean, val woken: Boolean, val hiding: Boolean, val leaving: Boolean, val ms: Long)
 
     /**
      * Says what's going on on this display ([body]) and asks whether her 3D figure is here
@@ -703,7 +704,10 @@ class HomeAssistant(
      */
     suspend fun whereIsShe(body: JSONObject): Whereabouts {
         val r = held("/api/lena/figure/where", body, quietMs = 8_000)
-        return Whereabouts(r.getBoolean("here"), r.optBoolean("hurry"), r.optBoolean("woken"), r.optBoolean("hiding"), r.optLong("seconds") * 1_000)
+        return Whereabouts(
+            here = r.getBoolean("here"), hurry = r.optBoolean("hurry"), woken = r.optBoolean("woken"), hiding = r.optBoolean("hiding"),
+            leaving = r.optBoolean("leaving"), ms = r.optLong("seconds") * 1_000,
+        )
     }
 
     /** Says that somebody touched her on this display while she was hiding there (hide and seek, games.py). */

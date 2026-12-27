@@ -71,6 +71,16 @@ check(doing(() => her.show({ shown: true, sits: true, aside: 1 })) === 'Sit' && 
 her.show({ sits: true, aside: 0, sleeps: true });
 check(doing(() => her.show({ doing: 'listening', sits: false, sleeps: false })) === 'StandUp' && !her.asleep && her.canvas.style.filter === '', 'and is awake, in her own colors, when someone talks to her');
 
+// Shows on her way in and out turn all of her, on top of what she's doing.
+const turned = Object.assign(Object.create(Figure.prototype), { time: 0, posed: { roll: 0, turn: 0, side: 0, up: 0 }, striking: null });
+const after = (seconds) => { turned.time += seconds; turned.settle(); return turned.posed; };
+turned.strike({ roll: 4 * Math.PI, side: 0.5 }, 1000);
+check(after(0).roll === 0 && Math.abs(after(0.5).roll - 2 * Math.PI) < 0.01 && Math.abs(after(0.6).roll - 4 * Math.PI) < 0.01 && turned.posed.side === 0.5, 'a cartwheel goes all the way around, in its time');
+turned.strike({}, 300);
+check(Math.abs(turned.posed.roll) < 0.01 && same(after(0.4), { roll: 0, turn: 0, side: 0, up: 0 }) && !turned.striking, "and she's upright after it without going back around");
+turned.strike({ roll: Math.PI });
+check(turned.posed.roll === Math.PI, 'without any time for it she starts out upside down');
+
 // Watching the photos: from the left, from the right, from right under their middle, on a wide screen and a tall one.
 const seconds = Array.from({ length: 400 }, (_, i) => i / 10);
 check(seconds.filter((at) => along(at) === 0).length > 200 && [1, -1].every((way) => seconds.some((at) => along(at) === way)),

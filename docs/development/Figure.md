@@ -60,6 +60,7 @@ These are played once, so each starts and ends in the pose of `Idle`. Left and r
 | `PointLeft`, `PointRight`, `PointUp`, `PointDown` | At the card she's talking about, and now and then at another |
 | `Greeting`, `Curtsy`, `Nod`, `ShakeHead`, `Shrug`, `Laugh`, `Cheer`, `Startled`, `Wink`, `Twirl` | With her words ("Good morning", "Sorry, I couldn't"), or when something happens |
 | `LookLeft`, `LookRight`, `Yawn` | Now and then, while nobody needs her |
+| `Wave`, `Goodbye` | Hello and goodbye when she comes and goes by herself. Without them it's `Greeting`. Those shows also use some of the motions above. |
 | `WakeUp` | Somebody talks to her while she's asleep: a stretch and a yawn, about 3 seconds. The app gets her up from lying at the same time, so it starts and ends standing, and it's cut short when she speaks. Without it, it's `Yawn`. |
 
 There can also be one for a feeling, played while nobody needs her: by one of the expressions below (`Sleepy`, `Annoyed`), or by any of her feelings' own names in [feelings.yaml](../../custom_components/lena/feelings.yaml) (`Grumpy`, `Delighted`).
@@ -101,6 +102,7 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 | `FigureWhere.kt` | Whether she's on this display: says what's going on here, and has her come and go as Home Assistant says |
 | `Figure.kt` | Where on the screen she is: her perches, the cards she can sit on, how she flies, her mouth, and when a device gives up. Plain Kotlin, checked by `tests/app/figure_check`. |
 | `FigureActs.kt` | What she does with her hands and face: with her words, when something happens, and by herself. Also which card she's talking about, and the order in which it goes through everything she can do. Plain Kotlin, checked the same way. |
+| `FigureTravel.kt` | How she comes in and goes out by herself: a show each time ([Coming and going](#coming-and-going)). Plain Kotlin, checked the same way. |
 | `FigureShow.kt`, `FigureCaption.kt` | Downloads the model and shows her: one see-through web page in a layer over the wall display, the screen for talking to her and a ringing timer, handed from one to the other. Touches and the remote go through to what's under it. |
 | `window.lena.cards` in `assets/js/home_assistant.js` | Where the dashboard's cards are and what's written on them, twice a second while she's there. It stays in the app. |
 | `assets/figure/figure.js` | Draws her with three.js: animations, expressions, blinking, hovering. Also what the preview uses. |
@@ -118,6 +120,24 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 - **Her mouth** follows the sound that comes out of the speaker at that moment. When a Home Assistant speaker says it, or the phone's own voice, the app can't hear the sound and moves her mouth on its own. Whether it's an "ee", an "oo" or an "mm" is told from how high or low the sound is, which is a guess that's good enough at her size.
 - **The dashboard comes first.** Android runs all of an app's web views on one thread, so time spent on her is taken from the dashboard behind her. She's drawn at most 30 times a second, 20 while she's resting, and never for more than a quarter of the time. A display that still can't keep up draws her less sharp, then less often (where she's small anyway, as on a TV, only less often). On an emulated tablet without a graphics chip, touches got lost before this rule and all arrived with it.
 - **A model a device can't take** is given up after three crashes in a row, and one that can't be read at once. The log says why, and a new model starts over.
+
+## Coming and going
+
+When she goes from one display to another by herself, she makes a bit of a show of it, another one each time:
+
+| Coming in | Going out |
+|---|---|
+| Her head pops in from the side, she looks around, spots you, waves and comes in | Waves, leaves, and pops back in for one more look and a wink |
+| Her eyes come up over the bottom edge, look left and right and duck, and she jumps up beside there | Waves while she goes down like an elevator |
+| Sneaks in backward, looks over her shoulder, and is startled to see you | Crouches, rattles and takes off like a rocket |
+| Hangs in upside down from the top, waves, and flips onto her feet | Cartwheels out |
+| Cartwheels in, and is dizzy for a moment | Runs into the edge of the screen, shakes it off and slips out |
+| Flies in too fast, right out the other side, and looks back in | |
+
+- A show is a list of beats: where she gets to and how fast, how all of her is turned, and a motion and an expression by name. Distances are in her own size, so it looks the same on every screen. The page turns her as a whole and moves her head (`strike` in `figure.js`), so a show needs nothing of a model but its motions, and leaves out those it doesn't have.
+- **Nobody waits for it.** It takes two to six seconds, and only happens while nobody needs her. When someone talks to her, there or on another display, it's over at once. While she's on her way out, the display keeps asking Home Assistant, which tells it so (`leaving` in `whereabouts.py`), and the next display gets her only once she's out.
+- On a screen saver she keeps to the ones at the edge of the screen, tired or at night she leaves out the acrobatics, and asleep she just fades. Coming to a display to hide there, she slips in.
+- Going through everything she can do ends with all of them.
 
 ## One of her
 

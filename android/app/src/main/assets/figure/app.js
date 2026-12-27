@@ -1,4 +1,4 @@
-// Her figure inside the app: FigureShow.kt calls window.figure.show, .act, .glance, .level and .attempt, and is told here when
+// Her figure inside the app: FigureShow.kt calls window.figure.show, .act, .strike, .glance, .level and .attempt, and is told here when
 // she's ready and what she can do, or why she can't be shown.
 
 const tell = (message) => window.lenaFigure?.postMessage(JSON.stringify(message));

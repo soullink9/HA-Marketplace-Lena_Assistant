@@ -1,6 +1,7 @@
 // Checks her 3D figure away from Android: where she is and flies, what she does and when, her mouth, and when a device
 // gives up on a model. Run by run.sh next to this file.
 import io.github.soullink9.lena.Act
+import io.github.soullink9.lena.Beat
 import io.github.soullink9.lena.Build
 import io.github.soullink9.lena.Card
 import io.github.soullink9.lena.Digits
@@ -10,7 +11,9 @@ import io.github.soullink9.lena.FigureActs
 import io.github.soullink9.lena.FigureStage
 import io.github.soullink9.lena.FigureStage.Doing
 import io.github.soullink9.lena.FigureStay
+import io.github.soullink9.lena.FigureTravel
 import io.github.soullink9.lena.FigureTries
+import io.github.soullink9.lena.Pace
 import io.github.soullink9.lena.Place
 import io.github.soullink9.lena.Saver
 import io.github.soullink9.lena.ScreenInches
@@ -21,6 +24,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.system.exitProcess
 
 private var failures = 0
@@ -50,6 +54,47 @@ private fun oneOfHer() {
     val stage = stage(2560, 1600, 10.1f)
     val (left, right) = FigureStage.outside(stage, Spot(0.2f, 0.5f)) to FigureStage.outside(stage, Spot(0.9f, 0.7f))
     check(left.x + stage.halfWide <= 0f && right.x - stage.halfWide >= 1f && right.y == 0.7f, "she leaves over the nearest side, all of her")
+}
+
+/** The shows on her way in and out: on every screen, from every place, with a model that has the motions and with one that has none. */
+private fun travel() {
+    val has = mapOf(
+        "greeting" to 3_200L, "nod" to 1_400L, "shakehead" to 1_600L, "curtsy" to 2_600L, "takeoff" to 1_800L, "cheer" to 2_270L,
+        "shrug" to 1_800L, "startled" to 1_470L, "wink" to 2_000L,
+    )
+    val msOf = { name: String -> has[name.lowercase()] }
+    val screens = listOf(stage(2560, 1600, 10.1f), stage(1600, 2560, 10.1f), stage(1920, 1080, 55f), stage(1080, 2400, 6.5f))
+    val from = screens.flatMap { stage -> (FigureStage.perches(stage).map { it.stand } + Spot(0.5f, 1 - stage.halfTall)).map { stage to it } }
+    val ins = from.flatMap { (stage, at) -> FigureTravel.Entrance.entries.map { Triple(stage, at, FigureTravel.beats(it, stage, at)) } }
+    val outs = from.flatMap { (stage, at) -> FigureTravel.Exit.entries.map { Triple(stage, at, FigureTravel.beats(it, stage, at)) } }
+    check(ins.all { (stage, _, beats) -> beats.first().ms == 0L && FigureTravel.unseen(stage, beats.first().to) }, "she comes in from out of sight")
+    check(ins.all { (_, _, beats) -> beats.last().run { heading == null && abs(pose.side) + abs(pose.up) < 0.01f } }, "and is done with looking around when she goes to her place")
+    check(ins.all { (stage, _, beats) -> !FigureTravel.unseen(stage, beats.last().to) && stage.fitted(beats.last().to).let { abs(it.x - beats.last().to.x) * stage.width < 0.2f * stage.side } }, "in sight by then")
+    check(outs.all { (stage, _, beats) -> FigureTravel.unseen(stage, beats.last().to) }, "nothing of her shows when she's out")
+    // Between her place and the first beat, and from beat to beat: nowhere does she jump.
+    fun jumps(at: Spot, beats: List<Beat>): Boolean {
+        var now = at
+        for (beat in beats) {
+            if (beat.ms == 0L && beat.to != now) return true
+            if (FigureTravel.along(now, beat, 0f) != now || FigureTravel.along(now, beat, 1f).let { abs(it.x - beat.to.x) + abs(it.y - beat.to.y) } > 0.001f) return true
+            now = beat.to
+        }
+        return false
+    }
+    check(ins.none { (_, _, beats) -> jumps(beats.first().to, beats) } && outs.none { (_, at, beats) -> jumps(at, beats) }, "she goes all the way herself, without a jump")
+    val lengths = (ins + outs).map { FigureTravel.lasts(it.third, msOf) }
+    check(lengths.all { it in 2_000..6_500 }, "a show takes a few seconds (${lengths.min()} to ${lengths.max()} ms)")
+    check((ins + outs).all { FigureTravel.lasts(it.third) { null } in 1_000..6_000 }, "also with a model that has none of the motions")
+    check(Pace.entries.all { abs(it.at(0f)) < 0.01f && abs(it.at(1f) - 1) < 0.01f } && Pace.POP.at(0.7f) > 1f, "every pace gets there, and popping up goes a bit too far first")
+
+    var last: FigureTravel.Entrance? = null
+    val chance = Random(5)
+    val seen = (0 until 60).map { FigureTravel.entrance(saver = false, calm = false, last, chance::nextInt).also { last = it } }
+    check(seen.zipWithNext().none { (a, b) -> a == b } && seen.toSet().size == FigureTravel.Entrance.entries.size, "she comes in another way each time, and all of them get their turn")
+    check((0..9).all { FigureTravel.entrance(true, true, null) { n -> it % n }.run { small && calm } && FigureTravel.exit(true, true, null) { n -> it % n }.run { small && calm } },
+        "over photos she keeps to the edge, and tired she doesn't do cartwheels")
+    check(FigureTravel.Entrance.entries.all { one -> FigureTravel.entrance(true, true, one) { 0 } != one } && FigureTravel.Exit.entries.all { one -> FigureTravel.exit(true, true, one) { 0 } != one },
+        "and has another way even then")
 }
 
 private fun voice(loud: Float, hertz: Int = 200) = FloatArray(800) { loud * sin(2 * PI * hertz * it / 16_000).toFloat() }
@@ -295,6 +340,7 @@ fun main() {
     inches()
     acts()
     oneOfHer()
+    travel()
 
     check(FigureStage.mouth(FloatArray(800)) == 0f && FigureStage.mouth(FloatArray(0)) == 0f, "her mouth is shut in a pause")
     check(FigureStage.mouth(voice(150f)) == 0f, "and for hiss")

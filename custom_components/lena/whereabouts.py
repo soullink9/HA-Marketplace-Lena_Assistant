@@ -7,7 +7,9 @@ that says what's going on there, and is answered the moment something changes.
 **One place.** A display has her for LEASE_SECONDS at a time, counted from when it asked, so it stops drawing her before
 that time is over here. To send her somewhere else, the display she's on is told first. Only once it has said that she's
 gone, or its time is over because it lost its connection, does the next one get her. After Home Assistant started
-nobody gets her until any time given out before must be over, unless a display says that it has her.
+nobody gets her until any time given out before must be over, unless a display says that it has her. By herself she
+leaves with a bit of a show (FigureTravel.kt), which takes a few seconds: the display goes on asking and has her for as
+long, and is told at once when she's needed somewhere else by then.
 
 **Where to**, the first of these that says something:
 
@@ -99,6 +101,7 @@ class Screen:
     kind: str = TABLET
     shows: bool = False  # she could be seen there now: nothing hides her
     has: bool = False  # it's drawing her, or may
+    leaving: bool = False  # and she's on her way out there
     busy: float | None = None  # since when something's been happening there
     seen: float = 0.0
     run: str = ""  # which start of its app says so
@@ -124,18 +127,20 @@ class Said:
     shows: bool
     has: bool
     busy: bool
+    leaving: bool = False
 
 
 @dataclass(frozen=True)
 class Answer:
-    """What it's told: whether she's [here], whether to be quick about a change, whether that woke her, and whether she's
-    [hiding] there, so touching her finds her.
+    """What it's told: whether she's [here], whether to be quick about a change, whether that woke her, whether she's
+    [hiding] there, so touching her finds her, and whether she's [leaving] and has time for it.
     """
 
     here: bool
     hurry: bool
     woken: bool = False
     hiding: bool = False
+    leaving: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         """What the app gets."""
@@ -144,6 +149,7 @@ class Answer:
             "hurry": self.hurry,
             "woken": self.woken,
             "hiding": self.hiding,
+            "leaving": self.leaving,
             "seconds": LEASE_SECONDS,
         }
 
@@ -199,7 +205,7 @@ class Whereabouts:
         if self.on == device_id != self.to and not said.has:
             self.on = None  # she has left there
             self.look()
-        if self._here(screen) == said.has:
+        if not self._news(screen):
             waiting: asyncio.Future[None] = self.hass.loop.create_future()
             screen.waiting = waiting
             try:
@@ -212,9 +218,10 @@ class Whereabouts:
             screen.waiting = None
         here = self._here(screen)
         screen.seen = self.clock()
-        if here:
+        leaving = screen.leaving and self.on == device_id != self.to and not self.hurry
+        if here or leaving:
             self.until = screen.seen + LEASE_SECONDS
-        return Answer(here, self.hurry, here and self.woken, here and self.hidden == device_id)
+        return Answer(here, self.hurry, here and self.woken, here and self.hidden == device_id, leaving)
 
     @callback
     def _hear(self, device_id: str, said: Said) -> Screen | None:
@@ -228,7 +235,12 @@ class Whereabouts:
             return None
         self._answer(screen)  # its older request
         screen.run, screen.number, screen.seen = said.run, said.number, now
-        screen.kind, screen.shows, screen.has = said.kind, said.shows, said.has
+        screen.kind, screen.shows, screen.has, screen.leaving = (
+            said.kind,
+            said.shows,
+            said.has,
+            said.has and said.leaving,
+        )
         if said.busy and screen.busy is None:
             screen.busy = now
         elif not said.busy and screen.busy is not None:
@@ -257,6 +269,13 @@ class Whereabouts:
     def _here(self, screen: Screen) -> bool:
         """Whether a display may show her."""
         return self.on == self.to == screen.device_id
+
+    def _news(self, screen: Screen) -> bool:
+        """Whether there's something to tell a display. One she's leaving knows that much: only whether it has to be quick
+        now, or whether she stays after all.
+        """
+        here = self._here(screen)
+        return here or self.hurry if screen.leaving else here != screen.has
 
     @staticmethod
     def _answer(screen: Screen) -> None:
@@ -314,7 +333,7 @@ class Whereabouts:
         if self.on is None and self.to in self.screens and now >= self._free_at:
             self.on, self.until = self.to, now + LEASE_SECONDS
         for screen in self.screens.values():
-            if self._here(screen) != screen.has:
+            if self._news(screen):
                 self._answer(screen)
         self._look_again(now)
 
@@ -480,15 +499,17 @@ def read(body: dict[str, Any]) -> Said | None:
         shows=body.get("shows") is True,
         has=body.get("has") is True,
         busy=body.get("busy") is True,
+        leaving=body.get("leaving") is True,
     )
 
 
 class LenaWhereView(HomeAssistantView):
     """POST /api/lena/figure/where {"id": "<the app's own id>", "run", "number", "kind": "tablet", "tv" or "phone",
-    "shows", "has", "busy"}: a display her figure is switched on for says whether she'd be seen there now, whether it has
-    her, and whether something's happening there (somebody talks to her, she speaks, it rings). Answers {"here", "hurry",
-    "woken", "hiding", "seconds"} when that changes, or after WAIT_SECONDS: whether it may show her, for so many seconds from
-    when it asked. [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more. {"id",
+    "shows", "has", "busy", "leaving"}: a display her figure is switched on for says whether she'd be seen there now,
+    whether it has her, whether something's happening there (somebody talks to her, she speaks, it rings), and whether
+    she's on her way out. Answers {"here", "hurry", "woken", "hiding", "leaving", "seconds"} when that changes, or after
+    WAIT_SECONDS: whether it may show her, or she's [leaving] and it may until she's out, for so many seconds from when it
+    asked. [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more. {"id",
     "found": true} says that somebody touched her there while she was hiding (games.py), and answers {"found"}.
     """
 
