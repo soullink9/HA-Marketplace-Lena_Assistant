@@ -6,6 +6,7 @@ import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from itertools import pairwise
 import random
 from typing import Any
 from unittest.mock import patch
@@ -17,12 +18,14 @@ from custom_components.lena import whereabouts
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 from custom_components.lena.whereabouts import (
+    AGAIN_SECONDS,
+    ALONE_SECONDS,
     BACK_SECONDS,
+    COMPANY_SECONDS,
     LEASE_SECONDS,
     LOOK_SECONDS,
     PHONE,
     REST_SECONDS,
-    ROAM_SECONDS,
     SETTLED_SECONDS,
     TV,
     Answer,
@@ -273,10 +276,10 @@ async def test_talking_to_her(house: House) -> None:
     kitchen.busy = True
     assert await house.go_on() == "kitchen"
     assert kitchen.hurried and house.tablets["office"].hurried
-    assert await house.go_on(ROAM_SECONDS[1] * 2) == "kitchen"
+    assert await house.go_on(ALONE_SECONDS[1] * 2) == "kitchen"
     kitchen.busy = False
-    assert await house.go_on(REST_SECONDS + ROAM_SECONDS[0] - 5) == "kitchen"
-    places = {await house.go_on(ROAM_SECONDS[0]) for _ in range(20)}
+    assert await house.go_on(REST_SECONDS + ALONE_SECONDS[0] - 5) == "kitchen"
+    places = {await house.go_on(ALONE_SECONDS[0]) for _ in range(20)}
     assert "office" in places
     # Within the two minutes a new conversation still has her come.
     await house.put("kitchen")
@@ -320,7 +323,7 @@ async def test_on_a_phone(house: House, hass: HomeAssistant, hass_client: Client
     device_id = await _display(hass, await hass_client(), "phone", "Alex's phone")
     await house.put("office")
     phone = house.tablets["phone"] = Tablet(house.where, device_id, PHONE)
-    assert all([await house.go_on(ROAM_SECONDS[0]) != "phone" for _ in range(20)])
+    assert all([await house.go_on(ALONE_SECONDS[0]) != "phone" for _ in range(20)])
     await house.put("phone")
     del house.tablets["phone"]
     phone.number += 1
@@ -334,52 +337,109 @@ async def test_on_a_phone(house: House, hass: HomeAssistant, hass_client: Client
 # ---- By herself -----------------------------------------------------------------------------
 
 
-async def _stays(house: House) -> Counter[str | None]:
-    """Where she is after each of a lot of roams."""
-    where, places = house.where, list(house.tablets.values())
-    await house.go_on()
+def _later(house: House, seconds: float) -> str:
+    """The display she belongs on [seconds] from now, without the displays' requests in between, for whole days."""
+    house.now += seconds
+    where = house.where
+    for screen in where.screens.values():
+        screen.seen = house.now
+    where.look()
+    return next(name for name, t in house.tablets.items() if t.device_id == where.to)
+
+
+async def _next(house: House, at: str) -> Counter[str]:
+    """Where she goes from [at], out of a lot of times, with no room she's been in lately."""
+    await house.put(at)
+    assert _later(house, REST_SECONDS) == at
+    where = house.where
     names = {t.device_id: name for name, t in house.tablets.items()}
-    screens = [where.screens[t.device_id] for t in places]
-    return Counter(names[where._roam(screens).device_id] for _ in range(20_000))
+    where._left.clear()
+    return Counter(names[where._roam(list(where.screens.values()), house.now).device_id] for _ in range(20_000))
 
 
-async def test_roaming(house: House) -> None:
-    """Nine times out of ten a tablet; with someone in a room mostly there, also with only a TV in it, and exploring now
-    and then.
-    """
-    empty = await _stays(house)
+async def test_where_she_roams(house: House) -> None:
+    """Always to another room, half of the time to somebody, and mostly to a tablet."""
+    empty = await _next(house, "office")
     assert 0.08 < (empty["tv"] + empty["kitchen-tv"]) / 20_000 < 0.12
-    assert min(empty.values()) > 500
+    assert set(empty) == {"bedroom", "kitchen", "tv", "kitchen-tv"} and min(empty.values()) > 500
+    # Somebody's in the living room, which has only a TV.
     house.someone("living", True)
-    house.now += 5
-    with_tv = await _stays(house)
-    assert 0.78 < with_tv["tv"] / 20_000 < 0.82
+    assert 0.48 < (await _next(house, "office"))["tv"] / 20_000 < 0.52
+    # She's with the only one at home: next she's off by herself.
+    alone = await _next(house, "tv")
+    assert set(alone) == {"office", "bedroom", "kitchen", "kitchen-tv"}
     house.someone("living", False)
     house.someone("kitchen", True)
-    house.now += 5
-    kitchen = await _stays(house)
-    assert 0.70 < kitchen["kitchen"] / 20_000 < 0.74 and 0.06 < kitchen["kitchen-tv"] / 20_000 < 0.10
+    kitchen = await _next(house, "office")
+    assert 0.43 < kitchen["kitchen"] / 20_000 < 0.47 and 0.03 < kitchen["kitchen-tv"] / 20_000 < 0.07
     for room in ("living", "office", "bedroom"):
         house.someone(room, True)
-    house.now += 5
-    everywhere = await _stays(house)
-    assert len(everywhere) == 5
+    assert set(await _next(house, "office")) == {"bedroom", "kitchen", "tv", "kitchen-tv"}
 
 
-async def test_when_she_roams(house: House) -> None:
-    """After ten to thirty minutes, not at the same time each day, and only to displays where she'd be seen."""
-    last, since, stays = await house.go_on(), house.now, []
-    while len(stays) < 12:
-        here = await house.go_on(5)
+async def test_rather_somewhere_she_hasnt_been(house: House) -> None:
+    """A room she has just left is seldom next, and one she hasn't been in for hours is as likely as any."""
+    await _next(house, "office")
+    where, screens = house.where, list(house.where.screens.values())
+    area = {name: where._room(t.device_id) for name, t in house.tablets.items()}
+    where._left[area["bedroom"]] = house.now - 5 * 60
+    goes = Counter(where._room(where._roam(screens, house.now).device_id) for _ in range(20_000))
+    assert goes[area["bedroom"]] < 0.05 * goes[area["kitchen"]]
+    where._left[area["bedroom"]] = house.now - AGAIN_SECONDS
+    goes = Counter(where._room(where._roam(screens, house.now).device_id) for _ in range(20_000))
+    assert 0.8 < goes[area["bedroom"]] / goes[area["kitchen"]] < 1.25
+
+
+def _stops(house: House, count: int) -> list[tuple[str, float]]:
+    """Her next stops: where, and for how long."""
+    last, since, stops = _later(house, 0), house.now, []
+    while len(stops) <= count:
+        here = _later(house, 10)
         if here != last:
-            stays.append(house.now - since)
+            stops.append((last, house.now - since))
             last, since = here, house.now
-    assert min(stays) >= ROAM_SECONDS[0] and len(set(stays)) > 6
+    return stops[1:]  # she was on her way when the first began
+
+
+async def test_how_long_she_stays(house: House) -> None:
+    """Longer in company than alone, not at the same time each day, and only on displays where she'd be seen."""
+    house.someone("office", True)
+    await house.put("office")
+    stops = _stops(house, 40)
+    company = [seconds for name, seconds in stops if name == "office"]
+    alone = [seconds for name, seconds in stops if name != "office"]
+    assert min(company) >= COMPANY_SECONDS[0] and max(company) <= COMPANY_SECONDS[1] + 10
+    assert min(alone) >= ALONE_SECONDS[0] and max(alone) <= ALONE_SECONDS[1] + 10
+    assert len(set(alone)) > 6 and all(a != b for (a, _), (b, _) in pairwise(stops))
     for name, tablet in house.tablets.items():
         tablet.shows = name == "office"
-    assert await house.go_on(ROAM_SECONDS[1] + 5) == "office"
+    assert await house.go_on(COMPANY_SECONDS[1] + 10) == "office"
     house.tablets["office"].shows = False
-    assert await house.go_on(ROAM_SECONDS[1] * 3) == "office"  # nowhere better
+    assert await house.go_on(COMPANY_SECONDS[1] * 3) == "office"  # nowhere better
+
+
+async def test_a_day_with_one_person(house: House) -> None:
+    """Somebody walks around the house all day: she's with them about half of the time, and not at their heels."""
+    rng = random.Random(3)
+    together = came_along = moves = 0
+    steps, room = 20 * 15 * 60, "office"  # twenty days, a minute at a time
+    seen, moved_at = set(), 0
+    house.someone(room, True)
+    await house.go_on()
+    for step in range(steps):
+        if rng.random() < 1 / 40:
+            house.someone(room, False)
+            room = rng.choice([r for r in ("office", "bedroom", "kitchen", "living") if r != room])
+            house.someone(room, True)
+            moves, moved_at = moves + 1, step
+        name = _later(house, 60)
+        hers = {"kitchen-tv": "kitchen", "tv": "living"}.get(name, name)
+        seen.add(hers)
+        together += hers == room
+        came_along += hers == room and step == moved_at + 10
+    assert 0.4 < together / steps < 0.55
+    assert came_along / moves < 0.4
+    assert seen == {"office", "bedroom", "kitchen", "living"}
 
 
 async def test_a_display_that_goes_off(house: House) -> None:
@@ -451,7 +511,7 @@ async def test_sleeping_in_an_empty_house(house: House) -> None:
     assert await house.go_on(8 * 3600) == there
     # Up in the morning, she goes about her day.
     house.night = False
-    assert len({await house.go_on(ROAM_SECONDS[1]) for _ in range(20)}) > 2
+    assert len({await house.go_on(ALONE_SECONDS[1]) for _ in range(20)}) > 2
 
 
 async def test_waking_her(house: House) -> None:

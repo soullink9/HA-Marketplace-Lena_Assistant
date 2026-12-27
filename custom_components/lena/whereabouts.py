@@ -18,8 +18,9 @@ nobody gets her until any time given out before must be over, unless a display s
 3. *She's asleep*: a bedroom with someone in it, then any room with someone in it, then an empty bedroom, then wherever.
    She follows somebody once they've been in the other room for SETTLED_SECONDS, and doesn't move between two places that
    are as good.
-4. *By day* she goes somewhere every now and then: mostly to a room with someone in it, sometimes exploring. She picks the
-   room first, then a tablet rather than a TV in it.
+4. *By day* she lives there too, and doesn't follow anybody around: she keeps someone company for a while, wanders off
+   through the house, and looks in again. Every stop is in another room than the last, rather one she hasn't been in for
+   a while. About half of them are where someone is, and those are longer. In a room it's a tablet rather than a TV.
 
 A phone has her only while something happens on it: it's with someone, not in a room. She's never sent to a display
 that's off or shows something else, and no screen is turned on for her.
@@ -57,10 +58,14 @@ WAIT_SECONDS = 3
 LEASE_SECONDS = 10
 # After a conversation, or whatever else happened, she stays where she is for this long.
 REST_SECONDS = 2 * 60
-# By day she's in one place for something between these.
-ROAM_SECONDS = (10 * 60, 30 * 60)
-# With someone in some of the rooms, how often she goes to one of those rather than exploring.
-WITH_PEOPLE = 0.8
+# By day she's in one place for something between these: with someone who was there when she came, and by herself. Even the
+# shortest is a few photos of a slideshow.
+COMPANY_SECONDS = (15 * 60, 45 * 60)
+ALONE_SECONDS = (6 * 60, 20 * 60)
+# With someone in another room than hers, how often she goes there next rather than exploring.
+WITH_PEOPLE = 0.5
+# A room she was in less than this long ago is less likely to be next, the more so the shorter it's been.
+AGAIN_SECONDS = 3 * 60 * 60
 # How often it's a TV where there's a choice between that and a tablet.
 TO_A_TV = 0.1
 # Asleep, she takes a room for one with someone in it, or an empty one, once it's been so for this long.
@@ -153,6 +158,7 @@ class Whereabouts:
     _free_at: float = field(init=False)  # nobody gets her before this
     _rest_until: float = 0.0
     _roam_at: float = 0.0
+    _left: dict[str, float] = field(default_factory=dict)  # when she was last in each room
     _missed_at: float | None = None  # since when the display she belongs on has been away
     _timer: CALLBACK_TYPE | None = None
 
@@ -217,11 +223,11 @@ class Whereabouts:
             screen.busy = None
             if device_id == self.to:
                 self._rest_until = now + REST_SECONDS
-                self._roam_at = self._rest_until + self._a_while()
+                self._roam_at = self._rest_until + self._a_while(screen)
         if said.has and self.on is None:  # from before this start, so nobody else has her
             self.on, self.until, self._free_at = device_id, now + LEASE_SECONDS, now
             if self.to is None:
-                self.to, self._roam_at = device_id, now + self._a_while()
+                self.to, self._roam_at = device_id, now + self._a_while(screen)
         return screen
 
     @callback
@@ -261,6 +267,8 @@ class Whereabouts:
         to = self._where(now)
         if to != self.to:
             _LOGGER.debug("Her figure goes from %s to %s", self.to, to)
+            if self.to is not None:
+                self._left[self._room(self.to)] = now
             self.to = to
         if self.on is None and self.to in self.screens and now >= self._free_at:
             self.on, self.until = self.to, now + LEASE_SECONDS
@@ -311,8 +319,9 @@ class Whereabouts:
             return (here if here in beds else self._one_of(beds)).device_id
         if here is not None and now < self._roam_at:
             return here.device_id
-        self._roam_at = now + self._a_while()
-        return self._roam(places).device_id
+        there = self._roam(places, now)
+        self._roam_at = now + self._a_while(there)
+        return there.device_id
 
     def _busiest(self, here: Screen | None, now: float) -> Screen | None:
         """The display where something's happening that she's needed for, if any. She stays with what she's in."""
@@ -335,16 +344,25 @@ class Whereabouts:
             return 0 if someone else 2
         return 1 if someone else 3
 
-    def _roam(self, places: list[Screen]) -> Screen:
-        """Where she goes by day, which can be where she is."""
-        people: dict[str, list[Screen]] = {}
-        for screen in places:
-            if (area := self._area(screen)) and self._someone(screen):
-                people.setdefault(area, []).append(screen)
-        if people and self.rng.random() < WITH_PEOPLE:
-            return self._one_of(people[self.rng.choice(sorted(people))])
-        empty = [s for s in places if not self._someone(s)]
-        return self._one_of(empty or places)
+    def _roam(self, places: list[Screen], now: float) -> Screen:
+        """Where she goes next by day: another room, wherever there is one."""
+        here = self._room(self.to) if self.to is not None else None
+        places = [s for s in places if self._room(s.device_id) != here] or places
+        with_someone = [s for s in places if self._someone(s)]
+        if with_someone and self.rng.random() < WITH_PEOPLE:
+            room = self._one_of_rooms(with_someone, now)
+            return self._one_of([s for s in with_someone if self._room(s.device_id) == room])
+        empty = [s for s in places if not self._someone(s)] or places
+        kind = self._one_of(empty).kind
+        empty = [s for s in empty if s.kind == kind]
+        room = self._one_of_rooms(empty, now)
+        return self.rng.choice([s for s in empty if self._room(s.device_id) == room])
+
+    def _one_of_rooms(self, places: list[Screen], now: float) -> str:
+        """The room of one of these, rather one she hasn't been in for a while."""
+        rooms = sorted({self._room(s.device_id) for s in places})
+        ago = [min(AGAIN_SECONDS, now - self._left.get(room, now - AGAIN_SECONDS)) + 1 for room in rooms]
+        return self.rng.choices(rooms, ago)[0]
 
     def _one_of(self, places: list[Screen]) -> Screen:
         """Any of these, mostly a tablet."""
@@ -354,9 +372,9 @@ class Whereabouts:
             return self.rng.choice(tvs if self.rng.random() < TO_A_TV else others)
         return self.rng.choice(places)
 
-    def _a_while(self) -> float:
-        """How long she's in one place by day."""
-        return self.rng.uniform(*ROAM_SECONDS)
+    def _a_while(self, screen: Screen) -> float:
+        """How long she stays on a display by day."""
+        return self.rng.uniform(*(COMPANY_SECONDS if self._someone(screen) else ALONE_SECONDS))
 
     # ---- What she goes by --------------------------------------------------------------------
 
@@ -369,6 +387,11 @@ class Whereabouts:
             or hour < NIGHT_UNTIL
             or self.core.feelings.energy == "Drained"
         )
+
+    def _room(self, device_id: str) -> str:
+        """The room of a display, or the display itself when it isn't in one."""
+        area_id, _ = self.core.area_of(device_id)
+        return area_id or device_id
 
     def _area(self, screen: Screen) -> str | None:
         """The room a display is in."""
