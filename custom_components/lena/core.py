@@ -70,6 +70,7 @@ from .hub import Hub
 from .opening import Opening
 from .papers import Papers
 from .promises import Promises
+from .reminders import Reminders
 from .replies import as_dict, as_str
 from .rough_days import SOFTLY, RoughDays
 from .routines import Routines
@@ -172,6 +173,7 @@ class LenaCore:
         self.routines = Routines(hass, self)  # the habits she's learned
         self.takeover = TakeOver(hass, self)  # what she's taken over from the household's daily habits
         self.duties = Duties(hass, self)  # closing up, comfort, winding down, tidying empty rooms
+        self.reminders = Reminders(hass, self)  # the ones still to come, and where to say them
         self.promises = Promises(hass, self)  # "tell me when...", "if it rains, close the blinds"
         self.chores = Chores(hass, self)  # who did which chore, and whose turn it is
         self.emergency = Emergency(hass, self)  # smoke, gas, a leak, someone calling for help: she takes charge
@@ -199,7 +201,7 @@ class LenaCore:
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day
-        # (rough_days.py), and who asked for which reminder ([{"at", "message", "person"}], reminder_set).
+        # (rough_days.py), and the reminders still to come (reminders.py).
         self.presence: dict[str, Any] = {
             "talks": {},
             "spoken": {},
@@ -344,6 +346,7 @@ class LenaCore:
         # Snoozes still running go on; one that ran out while Home Assistant was off ends now.
         for entity_id in list(self.presence["snoozed"]):
             self._schedule_snooze_end(entity_id)
+        self.reminders.async_start()
         self._schedule_fade()
         self._check_home_reason()  # someone may have come home while Home Assistant was off
         self._check_empty_house()
@@ -359,6 +362,7 @@ class LenaCore:
             cancel()
         self._timers.clear()
         self.briefings.async_stop()
+        self.reminders.async_stop()
 
     @callback
     def _write_ahead(self, now: datetime | None = None) -> None:
@@ -805,6 +809,8 @@ class LenaCore:
             parts.append(odd)
         if promised := self.promises.context(talking):
             parts.append(promised)
+        if unheard := self.reminders.context(talking):
+            parts.append(unheard)
         if chores := self.chores.context(talking):
             parts.append(chores)
         if talking and (stories := self.stories.context(device_id)):
@@ -854,25 +860,6 @@ class LenaCore:
         if turn.person is not None:
             return turn.person
         return None if self.hub.shared(llm_context.device_id) else signed_in
-
-    @callback
-    def reminder_set(self, at: int, message: str, person: str | None) -> None:
-        """Notes who asked for a reminder ([at] in milliseconds), so she can say whose it is. The reminder itself
-        lives on its display (hub.py), which knows only when and what.
-        """
-        now = dt_util.utcnow().timestamp() * 1000
-        kept = [r for r in self.presence["reminders"] if r.get("at", 0) >= now]
-        if person:
-            kept.append({"at": at, "message": message, "person": person})
-        self.presence["reminders"] = kept
-        self.presence_changed()
-
-    def reminder_of(self, at: int, message: str) -> str | None:
-        """Who asked for a reminder a display has, when she knows."""
-        return next(
-            (r.get("person") for r in self.presence["reminders"] if r.get("at") == at and r.get("message") == message),
-            None,
-        )
 
     @callback
     def talked(self, person: str | None, device_id: str | None = None) -> None:

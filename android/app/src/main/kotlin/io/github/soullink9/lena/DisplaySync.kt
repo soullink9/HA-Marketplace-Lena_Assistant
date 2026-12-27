@@ -14,6 +14,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,6 +115,24 @@ object DisplaySync {
         runCatching { sync(c, null) }
     }
 
+    /** How long Home Assistant has to say where a reminder goes, before it's said here. */
+    private const val PLACE_MS = 4_000L
+
+    /**
+     * Whether a reminder that's due is for this room: a phone says its own, and a wall display asks Home Assistant, which
+     * knows where people are. Without an answer in time, or with an older integration, it's said here.
+     */
+    suspend fun isHere(c: Context, reminder: Countdown): Boolean {
+        if (!DashboardActivity.isWallDisplay(c) || Room.info(c).value == null) return true
+        // On its own, since a request that's waiting for an answer can't be cut short.
+        val asked = asking.async {
+            runCatching { HomeAssistant.from(c)?.reminderIsHere(Room.id(c), reminder.at, reminder.label) }.getOrNull()
+        }
+        return withTimeoutOrNull(PLACE_MS) { asked.await() } ?: true
+    }
+
+    private val asking = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** Whether what she says here is made by Home Assistant's text-to-speech, for this device or for a speaker. */
     private fun speaksThroughHa(c: Context): Boolean = Prefs.speaking(c) == Speaking.HOME_ASSISTANT
 
@@ -127,7 +147,8 @@ object DisplaySync {
         val countdowns = JSONArray()
         Timers.all(c).forEach {
             countdowns.put(JSONObject().put("kind", it.kind.name.lowercase()).put("label", it.label)
-                .put("at", it.at).put("duration", it.durationMs / 1000).put("ha_id", it.haId).put("repeat", Timers.daysTo(it.repeat)))
+                .put("at", it.at).put("duration", it.durationMs / 1000).put("ha_id", it.haId).put("repeat", Timers.daysTo(it.repeat))
+                .put("snoozed", it.snoozed))
         }
         val body = JSONObject()
             .put("id", Room.id(c))
@@ -263,7 +284,7 @@ object DisplaySync {
     private fun cancel(c: Context, command: JSONObject) {
         command.optString("ha_id").takeIf { it.isNotBlank() }?.let { haId ->
             Timers.all(c).filter { it.haId == haId }.forEach { Timers.cancel(c, it.id) }
-            Ringing.now.value?.let { if (it.haId == haId) Ringing.stop(c) }
+            Ringing.stop(c) { it.haId == haId }
             return
         }
         val kind = command.optString("kind").takeIf { it.isNotBlank() }?.uppercase()
@@ -276,7 +297,7 @@ object DisplaySync {
         if (meant.size > 1 && !all && label.isBlank()) return // she asks which first
         meant.forEach { Timers.cancel(c, it.id) }
         // One ringing now counts too ("stop the timer").
-        Ringing.now.value?.let { ringing -> if (kind == null || ringing.kind.name == kind) Ringing.stop(c) }
+        Ringing.now.value?.let { ringing -> if (kind == null || ringing.kind.name == kind) if (all) Ringing.stop(c) { kind == null || it.kind.name == kind } else Ringing.stop(c) }
     }
 
     /** Her volume: on the Home Assistant speaker she speaks through, or this device. */

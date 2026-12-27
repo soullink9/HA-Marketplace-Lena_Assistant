@@ -336,11 +336,11 @@ async def test_doorbell_and_rooms(hass: HomeAssistant, hass_client, freezer) -> 
     assert core.promises.things(["the den lights"], "turn_off") == [lamp.entity_id]
     # A display that's listening, or with Do not disturb on, isn't spoken over.
     _set(hass, "binary_sensor.hall", "on")
-    assert core.promises._rooms(None) == [device]
+    assert core.promises.rooms_with_someone(None) == [device]
     core.hub.reported[device.id].phase = "listening"
-    assert core.promises._rooms(None) == []
+    assert core.promises.rooms_with_someone(None) == []
     core.presence["do_not_disturb"] = True
-    assert core.promises._rooms(None) == []
+    assert core.promises.rooms_with_someone(None) == []
 
 
 async def test_display_that_does_not_answer(hass: HomeAssistant, hass_client, freezer) -> None:

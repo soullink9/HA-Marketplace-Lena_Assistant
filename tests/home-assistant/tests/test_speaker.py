@@ -398,9 +398,9 @@ async def test_whose_reminder(hass: HomeAssistant, hass_client, freezer) -> None
     listed = (await llm_tool(hass, _asking(kitchen), "list_alarms_and_reminders", {}))["set"]
     assert listed[0].endswith("Tea (on Kitchen tablet)")
     assert listed[1].endswith("Call the vet (on Kitchen tablet, asked for by Sam)")
-    freezer.tick(timedelta(hours=2))
-    core.reminder_set(int(dt_util.utcnow().timestamp() * 1000) + 60_000, "Bins", None)
-    assert core.presence["reminders"] == []  # it has rung
+    freezer.tick(timedelta(hours=14))
+    core.reminders.set([], int(dt_util.utcnow().timestamp() * 1000) + 60_000, "Bins", None)
+    assert core.presence["reminders"] == []  # long over
 
 
 async def test_someone_new_in_a_conversation(hass: HomeAssistant) -> None:

@@ -605,7 +605,7 @@ class Promises:
         who = self.core.person_entity(promise.get("who"))
         out = who is not None and who.state != STATE_HOME
         if not out:
-            for device in self._rooms(promise.get("device")):
+            for device in self.rooms_with_someone(promise.get("device")):
                 (command,) = self.core.hub.send([device], "announce", {"message": promise["said"], "chime": True})
                 if await self.core.hub.collected(command, COLLECT_SECONDS):
                     return True
@@ -613,8 +613,10 @@ class Promises:
         phones = (self.core.around.phones_of(who.entity_id) if who else []) or self.core.alert_phones()
         return bool(await self.core.notify_phones(phones, promise["said"], f"lena-promise-{promise['id']}"))
 
-    def _rooms(self, asked: str | None) -> list[dr.BaseDeviceEntry]:
-        """The displays she can say it on now, the one it was asked on first."""
+    def rooms_with_someone(self, asked: str | None) -> list[dr.BaseDeviceEntry]:
+        """The displays where someone is and she can say something now, the one it was asked on first (reminders.py asks
+        too).
+        """
         core = self.core
         if core.presence.get("do_not_disturb"):
             return []

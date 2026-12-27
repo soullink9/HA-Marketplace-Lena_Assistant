@@ -955,7 +955,7 @@ SPEAK_QUIET_MINUTES = 30  # never twice within this long in the same room
 
 # Kinds that don't count toward the day's number: a worry, what someone asked her to tell them, and something unusual in
 # the house, which has a limit of its own (unusual.MOST_A_DAY).
-ASKED_FOR = {"worry", "promise", "unusual"}
+ASKED_FOR = {"worry", "promise", "reminder", "unusual"}
 
 
 def may_speak(

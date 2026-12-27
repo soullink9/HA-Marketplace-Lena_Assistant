@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.WindowManager
@@ -81,19 +82,27 @@ import kotlin.math.sin
  * (and Snooze for an alarm) that opens [RingActivity] full screen, and that screen straight away when
  * Lena is on screen (the wall display). Saying "stop" on the ringing screen stops it too ([StopWord]). It
  * gives up by itself after [MAX_RING_MS].
+ *
+ * When several ring at once, each has its own Stop, one after the other ([RingQueue]).
  */
 object Ringing {
     const val CHANNEL = "alarms"
     private const val MAX_RING_MS = 10 * 60_000L
     const val SNOOZE_MS = 10 * 60_000L
 
+    private var queue = RingQueue()
     private val ringing = MutableStateFlow<Countdown?>(null)
+    private val behind = MutableStateFlow<List<Countdown>>(emptyList())
 
-    /** What's ringing now, or null. */
+    /** What's ringing now, or null: the one in front, when there are several. */
     val now: StateFlow<Countdown?> = ringing
 
-    /** How long it may ring before it stops by itself (a reminder's notice: a minute). */
-    fun maxRingMs(item: Countdown?): Long = if (item?.kind == CountdownKind.REMINDER) REMINDER_MS else MAX_RING_MS
+    /** What else is ringing, and is next once that's stopped. */
+    val alsoRinging: StateFlow<List<Countdown>> = behind
+
+    /** How long the one in front may still ring before it stops by itself (a reminder's notice: a minute). */
+    @Synchronized
+    fun ringsFor(): Long = if (queue.front?.kind == CountdownKind.REMINDER) REMINDER_MS else queue.left(SystemClock.elapsedRealtime(), MAX_RING_MS)
 
     /** The sound alarms ring with on this device, or its notification sound where it has none. */
     fun sound(c: Context): Uri? = RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM)
@@ -114,35 +123,60 @@ object Ringing {
     private const val REMINDER_MS = 60_000L
 
     /**
-     * Starts ringing for [item] (a newer one takes over from one already ringing). A reminder is said
+     * Starts ringing for [item], or has it wait its turn behind what already rings. A reminder is said
      * instead: with Lena on screen (the wall display) she says it in the sheet after a chime; otherwise it
      * shows like a timer, with one chime rather than a ringing sound.
      */
+    @Synchronized
     fun start(c: Context, item: Countdown) {
-        if (item.kind == CountdownKind.REMINDER && AppVisible.now && !Watch.isWatch(c)) {
-            Logs.i("Timers", "Reminder: ${item.label}")
-            chime(c)
-            c.startActivity(AskActivity.announce(c, "Reminder: ${item.label}", listen = false))
-            return
-        }
-        ringing.value = item
+        queue = queue.with(item, SystemClock.elapsedRealtime())
         Logs.i("Timers", "Ringing: ${item.name(c)}")
-        c.startForegroundService(Intent(c, RingService::class.java))
+        val before = ringing.value
+        turn(c)
+        val front = ringing.value
+        if (front != null && front.id != before?.id) c.startForegroundService(Intent(c, RingService::class.java))
     }
 
-    /** Stops the ringing (the sound, the notification and the ringing screen). */
-    fun stop(c: Context) {
-        ringing.value = null
+    /**
+     * Stops the one in front (the sound, the notification and the ringing screen), or the ones [meant]. What rang behind
+     * it is next.
+     */
+    @Synchronized
+    fun stop(c: Context, meant: ((Countdown) -> Boolean)? = null) {
+        val front = ringing.value?.id
+        queue = queue.without(SystemClock.elapsedRealtime(), MAX_RING_MS, meant ?: { it.id == front })
+        turn(c)
         // The service is ours and running on this same process, so it's told directly rather than through
         // Android, which may refuse to start a service while Lena is in the background.
-        Handler(Looper.getMainLooper()).post { RingService.running?.finishRinging() }
+        Handler(Looper.getMainLooper()).post { RingService.running?.follow() }
     }
 
-    /** Stops the ringing and rings again in ten minutes (an alarm's Snooze). */
-    fun snooze(c: Context) {
+    /** Whoever is in front now is on the screen. A reminder whose turn it is, with Lena on screen, is said and done with. */
+    private fun turn(c: Context) {
+        while (true) {
+            val front = queue.front ?: break
+            if (front.id == ringing.value?.id || front.kind != CountdownKind.REMINDER || !AppVisible.now || Watch.isWatch(c)) break
+            queue = queue.without(SystemClock.elapsedRealtime(), MAX_RING_MS) { it.id == front.id }
+            chime(c)
+            c.startActivity(AskActivity.announce(c, "Reminder: ${front.label}", listen = false))
+        }
+        behind.value = queue.behind
+        ringing.value = queue.front
+    }
+
+    /** Stops the one in front and rings again in [ms] (Snooze). */
+    fun snooze(c: Context, ms: Long = SNOOZE_MS) {
         val item = ringing.value ?: return
         stop(c)
-        Timers.addTimer(c, SNOOZE_MS, item.label.ifBlank { "Snoozed alarm" })
+        Timers.snooze(c, item, ms)
+    }
+
+    /** Puts everything that's ringing off ([Emergencies]). */
+    @Synchronized
+    fun snoozeAll(c: Context) {
+        val all = queue.items
+        stop(c) { true }
+        all.forEach { Timers.snooze(c, it, SNOOZE_MS) }
     }
 
     /**
@@ -261,6 +295,9 @@ class RingService : Service() {
     private var androids: MediaPlayer? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var ringing: Job? = null
+
+    /** The one it's showing (its id), so another one in front is noticed. */
+    private var shown = ""
     private val handler = Handler(Looper.getMainLooper())
     private val giveUp = Runnable { Ringing.stop(this) }
 
@@ -285,7 +322,7 @@ class RingService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 Ringing.stop(this)
-                finishRinging()
+                if (Ringing.now.value == null) finishRinging()
                 return START_NOT_STICKY
             }
             ACTION_SNOOZE -> {
@@ -293,12 +330,16 @@ class RingService : Service() {
                 return START_NOT_STICKY
             }
         }
-        val item = Ringing.now.value
-        if (item == null) {
-            finishRinging()
-            return START_NOT_STICKY
-        }
         running = this
+        follow()
+        return START_NOT_STICKY
+    }
+
+    /** What's in front now has the sound, the notification and the screen; nothing at all ends the service. */
+    fun follow() {
+        val item = Ringing.now.value ?: return finishRinging()
+        if (item.id == shown) return
+        shown = item.id
         Ringing.channel(this)
         // Android 14 and later want the kind of work named: systemExempted is the one for an app that sets
         // exact alarms and keeps one ringing. Before that the kind isn't checked.
@@ -307,15 +348,17 @@ class RingService : Service() {
         } else {
             startForeground(NOTIFICATION, notification(item))
         }
-        if (item.kind == CountdownKind.REMINDER) Ringing.chime(this) else play()
+        if (item.kind == CountdownKind.REMINDER) {
+            silence() // of what rang before it
+            Ringing.chime(this)
+        } else play()
         if (Watch.isWatch(this)) buzz(again = item.kind != CountdownKind.REMINDER)
         handler.removeCallbacks(giveUp)
-        handler.postDelayed(giveUp, Ringing.maxRingMs(item))
+        handler.postDelayed(giveUp, Ringing.ringsFor())
         // Otherwise the notification's full-screen intent brings it.
         if (Ringing.opensScreen(this)) Ringing.showScreen(this)
         else if (!Ringing.mayNotify(this)) Logs.w("Timers", "Notifications are off for Lena, so Android hides Stop for what's ringing. " +
             "Unlock the device or open Lena to stop it, and turn them on in Settings → Alarms and timers")
-        return START_NOT_STICKY
     }
 
     /** The alarm sound over and over, with a pause after every two seconds of it ([RingSound]), at the alarm volume. */
@@ -392,7 +435,14 @@ class RingService : Service() {
     /** Silence, the notification gone, and the service ended. */
     fun finishRinging() {
         running = null
+        shown = ""
         handler.removeCallbacks(giveUp)
+        silence()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun silence() {
         ringing?.cancel()
         ringing = null
         player?.stop()
@@ -400,8 +450,6 @@ class RingService : Service() {
         androids?.runCatching { stop(); release() }
         androids = null
         if (Watch.isWatch(this)) runCatching { getSystemService(Vibrator::class.java).cancel() }
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     override fun onDestroy() {
@@ -468,6 +516,10 @@ class RingActivity : ComponentActivity() {
                                 Text("  Snooze 10 minutes")
                             }
                         }
+                        // What it was, and what's next: each has its own Stop.
+                        val behind by Ringing.alsoRinging.collectAsState()
+                        if (behind.isNotEmpty()) Text(alsoRinging(behind), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.places(FigureShow::writtenByAlarm))
                         if (hearing.value) Text("Or say “stop”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp), textAlign = TextAlign.Center)
                     }
@@ -475,6 +527,9 @@ class RingActivity : ComponentActivity() {
             }
         }
     }
+
+    /** "Next: eggs timer, 7:00 AM alarm" */
+    private fun alsoRinging(behind: List<Countdown>) = "Next: " + behind.joinToString(", ") { it.name(this) }
 
     /** The same on a watch's small round screen. */
     @Composable
@@ -484,6 +539,9 @@ class RingActivity : ComponentActivity() {
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
         RoundButton(if (ringing.kind == CountdownKind.REMINDER) "Done" else "Stop", strong = true) { Ringing.stop(this@RingActivity) }
         if (ringing.kind == CountdownKind.ALARM) RoundButton("Snooze 10 minutes") { Ringing.snooze(this@RingActivity) }
+        val behind by Ringing.alsoRinging.collectAsState()
+        if (behind.isNotEmpty()) Text(alsoRinging(behind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center)
     }
 
     /**
@@ -496,6 +554,10 @@ class RingActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (Watch.isWatch(this)) return // Stop is under your finger there, and listening costs its battery
+        listen()
+    }
+
+    private fun listen() {
         starting = lifecycleScope.launch {
             withTimeoutOrNull(1_000) { while (WakeListener.micsOpen > 0) delay(50) }
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return@launch
@@ -504,7 +566,11 @@ class RingActivity : ComponentActivity() {
                 ringing = { RingService.running?.player },
                 onSilenced = { hearing.value = false },
                 onScore = { hearing.value = stopWord != null },
-            ) { Ringing.stop(this@RingActivity) }.also { it.start() }
+            ) {
+                Ringing.stop(this@RingActivity)
+                // It listens for one "stop". Whatever rings next needs its own.
+                if (Ringing.now.value != null) listen()
+            }.also { it.start() }
         }
     }
 

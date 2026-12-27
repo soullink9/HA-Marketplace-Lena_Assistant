@@ -45,6 +45,7 @@ data class AlarmDays(
         private val BEYOND = setOf(
             "other", "except", "but", "not", "unless", "week", "weeks", "fortnight", "month", "months", "year", "days", "st", "nd", "rd", "th",
             "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
+            "christmas", "xmas", "easter", "thanksgiving", "halloween", "eve", "holiday", "holidays", "birthday",
         )
 
         /** Until this hour it's still the night before to somebody who's up: their "tomorrow" is the morning that's coming. */

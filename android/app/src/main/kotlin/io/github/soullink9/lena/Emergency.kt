@@ -126,7 +126,7 @@ object Emergencies {
         }
         Calls.quietHere() // a call ringing here can wait too; the integration has ended the ones going on
         // Something ringing would drown her out, and can wait: it rings again in ten minutes.
-        if (Ringing.now.value != null) Ringing.snooze(c)
+        if (Ringing.now.value != null) Ringing.snoozeAll(c)
         if (current.value?.id != emergency.id) Logs.i("Emergency", "${if (emergency.rehearsal) "Rehearsal: " else ""}${emergency.about}")
         current.value = emergency
         if (!showing) c.startActivity(Intent(c, EmergencyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

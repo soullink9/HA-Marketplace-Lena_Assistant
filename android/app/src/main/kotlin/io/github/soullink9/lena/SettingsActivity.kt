@@ -669,7 +669,7 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
                 val summary = when (item.kind) {
                     CountdownKind.TIMER -> if (item.paused) "Paused with ${Timers.countdown(item.left(now))} left"
                         else "${Timers.countdown(item.left(now))} left · rings at ${Timers.clock(this@SettingsActivity, item.at)}"
-                    CountdownKind.ALARM -> "Rings ${Timers.rings(item)}"
+                    CountdownKind.ALARM -> if (item.snoozed) "Rings again at ${Timers.clock(this@SettingsActivity, item.at)}" else "Rings ${Timers.rings(item)}"
                     CountdownKind.REMINDER -> "At ${Timers.clock(this@SettingsActivity, item.at)} ${Timers.day(item.at)}"
                 }
                 Item(

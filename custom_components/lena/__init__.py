@@ -7,7 +7,8 @@ the actions behind her newer tools (actions.py: timers, alarms, reminders, volum
 the house's history), /api/lena/context for the Lena app, /api/lena/media for the app's
 photo slideshow, /api/lena/display, where each Lena app registers as a display you can put in a room
 (see displays.py), /api/lena/display/sync, where displays collect what they're asked to do and report what
-they're doing (hub.py), /api/lena/display/briefing, where they ask whether to speak first (briefing.py), and
+they're doing (hub.py), /api/lena/display/briefing, where they ask whether to speak first (briefing.py),
+/api/lena/display/reminder, where they ask whether a reminder that's due is for their room (reminders.py), and
 /api/lena/display/wake, where displays that heard her name decide which one answers (wake.py), and
 /api/lena/figure/where, where they ask whether her 3D figure is on them (whereabouts.py). What's spoken
 to her is answered by conversation.lena_talking, without thinking first (conversation.py, talking.py), and
@@ -41,6 +42,7 @@ from .figure import LenaFigureView
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .migration import async_migrate
+from .reminders import LenaReminderView
 from .runtime import LenaConfigEntry, require_core
 from .saying import LenaSayView
 from .showing import LenaShownView, LenaShowView
@@ -77,6 +79,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaMediaView(),
         LenaDisplayView(),
         LenaSyncView(),
+        LenaReminderView(),
         LenaBriefingView(),
         LenaWakeView(),
         LenaCutInView(),

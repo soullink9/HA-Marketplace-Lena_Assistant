@@ -145,6 +145,138 @@ private fun checkAnswers() {
     AlarmVolume.now = 70
 }
 
+/** What isn't about an alarm clock, though it has the word in it, and what she'd only do half of. */
+private fun checkOthers() {
+    for (withAlarm in listOf(false, true)) {
+        Timers.list.clear()
+        if (withAlarm) Timers.addAlarm(c, 7, 0)
+        for (theirs in listOf("The smoke alarm is beeping", "Is the smoke alarm okay?", "why is the smoke alarm going off", "turn off the smoke alarm", "the fire alarm is ringing",
+            "Turn off the house alarm", "Set the alarm to away", "Turn on the alarm", "switch the alarm on", "Is the alarm on?", "is the alarm off", "What was that alarm?", "did the alarm go off",
+            "the alarm is beeping", "set the burglar alarm", "cancel the alarm company appointment", "the carbon monoxide alarm went off", "is the car alarm on",
+            "Wake me up at 7 and turn on the lights", "set an alarm for 7 and then play some jazz", "wake me up at 7 and tell me the weather",
+            "set an alarm for christmas morning at 6", "wake me up at 7 for christmas", "set an alarm for 7 to take my pills",
+            "Set a timer for 5 minutes and turn off the lights", "set a timer for 5 or 10 minutes")) expect(theirs, "-")
+    }
+    Timers.list.clear()
+    // With none set, "the alarm" is the house's; "my alarm" isn't.
+    expect("turn off the alarm", "-")
+    expect("when is the alarm", "-")
+    expect("turn off my alarm", "?")
+    expect("do I have any alarms", "?")
+}
+
+/** Naming, skipping, turning off and snoozing them. */
+private fun checkWays() {
+    Timers.list.clear()
+    val now = ZonedDateTime.now()
+    expect("Set an alarm for 7 am called school", "alarm 07:00 (school)")
+    expect("wake me up at 8 for work", "alarm 08:00 (work)")
+    expect("wake me up at 9 for my flight please", "-")
+    expect("Hey Lena, can you wake me up at 6:15?", "alarm 06:15")
+    expect("set an alarm for 10 am and call it bread", "alarm 10:00 (bread)")
+    expect("cancel my school alarm", "cancel ${Timers.list[0].id}")
+    Timers.list.clear()
+    expect("set an alarm for 7 am called gym", "alarm 07:00 (gym)")
+    expect("get rid of all my alarms", "cancel ${Timers.list[0].id}")
+    Timers.list.clear()
+
+    expect("wake me up at 7 am", "alarm 07:00")
+    expect("Turn my alarm off", "cancel ${Timers.list[0].id}")
+    expect("wake me up at 6:30 every day", "alarm 06:30 every day")
+    val daily = Timers.list[0]
+    val next = java.time.Instant.ofEpochMilli(daily.at).atZone(now.zone).toLocalDate()
+    expect("skip my alarm", "skip ${daily.id} $next")
+    if (now.hour >= 4) {
+        Timers.list.clear()
+        expect("wake me up at 6:30 every day", "alarm 06:30 every day")
+        expect("Skip my alarm tomorrow", "skip ${Timers.list[0].id} ${now.toLocalDate().plusDays(1)}")
+    }
+    Timers.list.clear()
+    Timers.addAlarm(c, 9, 0, repeat = setOf(DayOfWeek.MONDAY))
+    for ((said, wanted) in listOf("Do I have any alarms on Saturday?" to "You don't have an alarm then.", "do I have an alarm on Monday" to "Your alarm is set for 09:00 on Monday.")) {
+        val got = Commands.handle(c, said)
+        if (got != wanted) failed++
+        println("${if (got == wanted) "ok   " else "FAIL "} \"$said\" -> $got")
+    }
+
+    // Both kinds at once.
+    expect("set a 5 minute timer", "timer 300000")
+    val (monday, five) = Timers.list.map { it.id }
+    expect("cancel all timers and alarms", "cancel $five, cancel $monday")
+
+    // Snoozed, it's still "my alarm", and it can be snoozed again.
+    Timers.list.clear()
+    Timers.addAlarm(c, 6, 30, repeat = AlarmDays.WEEKDAYS)
+    val rang = Countdown("rang", CountdownKind.ALARM, System.currentTimeMillis())
+    Ringing.start(rang)
+    expect("snooze", "snooze 10")
+    Ringing.start(rang)
+    Timers.list.removeIf { it.snoozed }
+    expect("Snooze for five minutes", "snooze 5")
+    val asked = Commands.handle(c, "When is my alarm?").orEmpty()
+    if ("one snoozed until" !in asked) { failed++; println("FAIL  the snoozed one is missing: $asked") }
+    expect("cancel my alarm", "cancel snoozed rang")
+    Timers.list.clear()
+}
+
+/** Several that ring at once: each has its turn, and its own Stop. */
+private fun checkSeveral() {
+    fun item(id: String, kind: CountdownKind) = Countdown(id, kind, 0, id)
+    val wake = item("wake", CountdownKind.ALARM)
+    val pills = item("pills", CountdownKind.REMINDER)
+    val eggs = item("eggs", CountdownKind.TIMER)
+    fun check(what: String, got: Any?, wanted: Any?) {
+        if (got != wanted) failed++
+        println("${if (got == wanted) "ok   " else "FAIL "} $what: $got" + if (got == wanted) "" else " (wanted $wanted)")
+    }
+    val all = RingQueue().with(pills, 0).with(wake, 10).with(eggs, 20)
+    check("an alarm goes before a reminder", all.items.map { it.label }, listOf("wake", "eggs", "pills"))
+    check("the rest waits", all.behind.map { it.label }, listOf("eggs", "pills"))
+    check("it rings its whole time", all.left(110, 600), 500L)
+    check("stopping one brings up the next", all.without(30, 600) { it.id == "wake" }.front?.label, "eggs")
+    check("nobody there: only the reminder is left", all.without(620, 600) { it.id == "wake" }.items.map { it.label }, listOf("pills"))
+    check("nothing rings", RingQueue().front, null)
+
+    Timers.list.clear()
+    Ringing.start(item("pasta", CountdownKind.TIMER))
+    Ringing.start(eggs)
+    val said = Commands.handle(c, "stop")
+    check("one stop", said, "Stopped. Your eggs timer is ringing too.")
+    check("the other goes on", Ringing.now.value?.id, "eggs")
+    Ringing.start(item("pasta", CountdownKind.TIMER))
+    expect("stop all timers", "stop all")
+    check("and then it's quiet", Ringing.now.value, null)
+}
+
+/** Changing a timer that runs, where the app keeps them. */
+private fun checkChanging() {
+    Timers.list.clear()
+    expect("add 5 minutes to the timer", "?") // there's none
+    expect("add a 5 minute timer", "timer 300000")
+    val five = Timers.list[0].id
+    expect("Add 5 minutes to the timer", "leave $five 600")
+    expect("Take two minutes off the timer", "leave $five 480")
+    expect("extend the timer by 5 minutes", "leave $five 780")
+    expect("give the timer 1 more minute", "leave $five 840")
+    expect("Make the timer 15 minutes", "leave $five 900")
+    expect("change the timer to half an hour", "leave $five 1800")
+    expect("take an hour off the timer", "?") // more than it has
+    expect("set the timer for 10 minutes", "timer 600000") // another one
+    expect("add 5 minutes to my timer", "?") // which?
+    expect("the ten minute one", "leave ${Timers.list[1].id} 900")
+    Timers.list.clear()
+    expect("set a timer for a quarter of an hour", "timer 900000")
+    expect("set a timer for three quarters of an hour", "timer 2700000")
+    expect("set a timer for 2 minutes 30", "timer 150000")
+    expect("set a 1 hour 30 timer", "timer 5400000")
+    expect("Set two timers for 5 and 10 minutes", "timer 300000, timer 600000")
+    expect("set 2 timers, 5 minutes and 1 hour", "timer 300000, timer 3600000")
+    expect("set three timers for 5 and 10 minutes", "-")
+    expect("make a 15 minute pasta timer", "timer 900000 pasta")
+    expect("set a timer for 9 minutes called egg", "timer 540000 egg")
+    Timers.list.clear()
+}
+
 fun main() {
     // Camera mode, only when it's on here; otherwise cameras are Home Assistant's or her business.
     expect("Show the cameras", "cameras")
@@ -247,6 +379,10 @@ fun main() {
     expect("set an alarm", "?")
     checkDays()
     checkAnswers()
+    checkOthers()
+    checkWays()
+    checkSeveral()
+    checkChanging()
 
     // Pausing: the timer stays, and rings once it's resumed
     expect("pause the timer", "?") // none set
@@ -280,7 +416,7 @@ fun main() {
     expect("turn the volume down", "-") // her voice's
     expect("set a 10 minute timer to turn down the heat", "timer 600000 turn down heat")
     expect("cancel all timers", "cancel ${Timers.all(c).first { it.kind == CountdownKind.TIMER }.id}")
-    expect("turn off the alarm", "?") // none set
+    expect("turn off my alarm", "?") // none set
 
     // Not hers
     expect("Turn on the alarm system", "-")
@@ -304,7 +440,7 @@ fun main() {
     Ringing.now.value = Countdown("r", CountdownKind.TIMER, 0)
     expect("stop the timer", "stop")
     Ringing.now.value = Countdown("r", CountdownKind.ALARM, 0)
-    expect("snooze", "snooze")
+    expect("snooze", "snooze 10")
     expect("stop", "-") // nothing ringing any more: "stop" alone is for her
 
     if (failed > 0) {

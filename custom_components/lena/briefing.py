@@ -112,7 +112,7 @@ TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins"
 PREPARE_MINUTES = 5  # how often she looks again at what she'd say first
 STALE_MINUTES = {"morning": 30, "heading_out": 60, "routine": 30}  # these mention the weather or the time
 ASKED_DAYS = 7  # only displays that asked lately (where she may speak first) get lines written ahead
-BY_MOTION = {"worry", "promise", "unusual", "welcome"}  # she doesn't look who it is before saying these
+BY_MOTION = {"worry", "promise", "reminder", "unusual", "welcome"}  # she doesn't look who it is before saying these
 GAME_MINUTES = 2  # a display goes back to its screen this long after the last word in a game (Game.WAITS_MS in the app)
 TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits this long (again with every turn)
 
@@ -542,6 +542,13 @@ class Briefings:
                 return core.promises.late_words(promise, now)
 
             return Plan("promise", promise["id"], as_promised, lambda: core.promises.told(promise))
+        if (missed := core.reminders.to_tell()) and may("reminder"):
+            reminder = missed
+
+            async def as_reminded() -> str:
+                return core.reminders.late_words(reminder)
+
+            return Plan("reminder", str(reminder["at"]), as_reminded, lambda: core.reminders.told(reminder))
         if (odd := core.unusual.to_say(now)) and may("unusual"):
             noticed = odd
             return Plan(

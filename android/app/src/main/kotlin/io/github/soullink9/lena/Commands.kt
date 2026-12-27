@@ -15,7 +15,8 @@ import java.util.Calendar
  *
  * It only takes a sentence that is plainly about a timer or an alarm ("set a 10 minute pasta timer",
  * "wake me up at 6:45", "how long is left", "cancel my alarm"); anything longer or less clear goes on to
- * whoever answers, as before. When she has to ask back ("For what time?"), the next thing said may be only the
+ * whoever answers. For an alarm she has to know every word ([ALARM_TALK]): "the smoke alarm is beeping" or "turn on the
+ * house alarm" isn't about an alarm clock, and nobody may be told that they don't have any alarms while there's a fire. When she has to ask back ("For what time?"), the next thing said may be only the
  * answer to that ([Asked]). English only, as the wake words and the stop word are.
  */
 object Commands {
@@ -26,6 +27,7 @@ object Commands {
     private val CANCEL = setOf("cancel", "delete", "remove", "clear", "stop", "dismiss", "end", "kill")
     private val PAUSE = setOf("pause", "hold")
     private val RESUME = setOf("resume", "unpause", "continue", "restart")
+    private val TURN = setOf("turn", "switch", "shut")
     private val ASK = setOf("how", "what", "when", "which", "whats", "list", "show", "is", "are", "do", "any")
     private val MINE = setOf("my", "the", "any", "set", "have", "timers", "alarms", "next")
     private val UNITS = mapOf(
@@ -74,6 +76,23 @@ object Commands {
     /** What an alarm is changed with. Setting another one isn't that, so her tools do it. */
     private val CHANGE = setOf("change", "move", "push", "shift", "switch", "postpone", "delay")
 
+    /** Every word a sentence about her alarms may have, besides its time, its days and the alarm's own name. */
+    private val ALARM_TALK = FILLER + TIME_TALK + RINGS + CANCEL + ASK + MINE + TURN + setOf(
+        "wake", "skip", "get", "rid", "ring", "rings", "ringing", "go", "goes", "going", "got", "there", "both", "all", "every", "everything",
+        "clock", "time", "will", "from", "today", "thanks", "thank", "alright", "tell",
+    )
+
+    /** What gives a timer more time, and what takes some off. */
+    private val MORE = setOf("add", "extend", "increase", "lengthen", "give")
+    private val LESS = setOf("take", "remove", "subtract", "shorten", "decrease", "reduce", "cut")
+
+    /** Words that begin something else to do: "…and turn on the lights". */
+    private val DOING = setOf(
+        "turn", "switch", "shut", "play", "open", "close", "lock", "unlock", "dim", "brighten", "remind", "tell", "ask", "call", "text", "show",
+        "start", "stop", "set", "put", "add", "make", "find", "announce", "cancel", "pause", "raise", "lower", "arm", "disarm", "read", "wake",
+        "run", "get", "let", "check", "what", "whats", "how", "when", "who", "is", "are", "do",
+    )
+
     /**
      * Something she asked back, and what to do with the answer: [finish] gets the words said next, and returns null when
      * they're about something else after all.
@@ -107,11 +126,13 @@ object Commands {
         if (Ringing.now.value != null) {
             if (text in setOf("stop", "stop it", "ok stop", "okay stop", "stop that", "turn it off", "dismiss", "enough", "thats enough", "cancel")) {
                 Ringing.stop(c)
-                return "Stopped."
+                return "Stopped." + alsoRinging(c)
             }
             if (words.first() == "snooze") {
-                Ringing.snooze(c)
-                return "Snoozed for 10 minutes."
+                // "Snooze", or for as long as they say, up to an hour.
+                val long = duration(words)?.first?.takeIf { it in 60_000L..3_600_000L } ?: Ringing.SNOOZE_MS
+                Ringing.snooze(c, long)
+                return "Snoozed for ${Timers.spoken(long)}." + alsoRinging(c)
             }
         }
 
@@ -138,7 +159,7 @@ object Commands {
         if (words.any { it in VOLUME }) return null // more than she handles here ("in the bedroom"): never an alarm at 7 for "volume to 7"
 
         val timer = words.any { it == "timer" || it == "timers" }
-        val alarm = words.any { it == "alarm" || it == "alarms" } || text.startsWith("wake me")
+        val alarm = words.any { it == "alarm" || it == "alarms" } || WAKE_ME.containsMatchIn(text)
         // "How long is left?" names no timer, but means one when one is running.
         if (!timer && !alarm) {
             val howLong = words.first() == "how" && words.any { it == "left" || it == "remaining" || it == "longer" }
@@ -147,21 +168,73 @@ object Commands {
         if (timer && !timersHere) return null
         // "Remind me…", "turn on the alarm system", "the alarm panel": things for Home Assistant or her, not a clock.
         if (words.any { it in setOf("remind", "reminder", "system", "panel", "security", "arm", "disarm", "armed", "siren", "sensor") }) return null
+        // "…and turn on the lights": she does both halves, where this would only do the first.
+        if (doesMore(words)) return null
 
         val first = words.first().let { if (it in setOf("please", "lena", "hey", "can", "could", "would")) words.firstOrNull { w -> w !in FILLER } ?: it else it }
-        return when {
-            first in CANCEL || text.contains("turn off") || text.contains("switch off") || text.contains("get rid of") ->
-                cancel(c, words, if (timer) CountdownKind.TIMER else CountdownKind.ALARM)
-            timer && first in PAUSE -> pause(c, words, true)
-            timer && first in RESUME -> pause(c, words, false)
-            // A question about hers ("when is my alarm", "what timers do I have"), not about timers in
-            // general ("what is a timer circuit", which goes on to whoever answers).
-            words.any { it == "left" || it == "remaining" } || (first in ASK && words.any { it in MINE }) ->
-                status(c, if (timer) CountdownKind.TIMER else CountdownKind.ALARM, words)
-            timer -> setTimer(c, words)
+        val off = text.contains("get rid of") || (words.any { it in TURN } && "off" in words)
+        val stops = first in CANCEL || first == "skip" || off
+        if (alarm && timer) {
+            return if (stops && words.all { it in ALARM_TALK }) cancel(c, words, CountdownKind.TIMER) + " " + cancel(c, words, CountdownKind.ALARM) else null
+        }
+        if (alarm) return when {
+            !aboutHers(c, words) || meansTheHouses(c, words, stops) -> null
+            stops -> cancel(c, words, CountdownKind.ALARM)
+            words.any { it == "left" || it == "remaining" } || (first in ASK && words.any { it in MINE }) -> status(c, CountdownKind.ALARM, words)
             else -> setAlarm(c, words, elsewhere = !timersHere)
         }
+        return when {
+            changesTimer(first, words) -> changeTimer(c, first, words.filter { it != "more" && it != "extra" })
+            stops -> cancel(c, words, CountdownKind.TIMER)
+            first in PAUSE -> pause(c, words, true)
+            first in RESUME -> pause(c, words, false)
+            // A question about hers ("when is my alarm", "what timers do I have"), not about timers in
+            // general ("what is a timer circuit", which goes on to whoever answers).
+            words.any { it == "left" || it == "remaining" } || (first in ASK && words.any { it in MINE }) -> status(c, CountdownKind.TIMER, words)
+            else -> setTimer(c, words)
+        }
     }
+
+    private val WAKE_ME = Regex("^((hey|lena|please|can|could|would|will|you) )*wake me\\b")
+
+    /** Whether there's a second thing to do in the sentence ("…and turn on the lights", "…then play some jazz"). */
+    private fun doesMore(words: List<String>): Boolean = words.indices.any { i ->
+        if (words[i] != "and" && words[i] != "then") return@any false
+        val next = words.drop(i + 1).firstOrNull { it !in setOf("then", "also", "please", "can", "could", "you", "to") }
+        next in DOING && !(next == "call" && words.getOrNull(words.indexOf("call") + 1) == "it")
+    }
+
+    /**
+     * Whether every word of a sentence with an alarm in it is one that's said of an alarm clock ([ALARM_TALK]), or is its
+     * time, its day or its name. The smoke alarm, the alarm of the house and whatever else is called that are hers to hear.
+     */
+    private fun aboutHers(c: Context, words: List<String>): Boolean {
+        val days = AlarmDays.of(words, ZonedDateTime.now()).used
+        val names = Timers.all(c).filter { it.kind == CountdownKind.ALARM }.flatMap { it.label.lowercase().split(" ") }
+        val called = nameOf(words)?.second.orEmpty()
+        return words.withIndex().all { (i, w) ->
+            i in days || i in called || w in ALARM_TALK || w in names || w in UNITS || (w in PLACE_TALK && ("in" in words || "on" in words)) || isTimeTalk(w) || number(words, i) != null
+        }
+    }
+
+    /**
+     * Whether "the alarm" is rather the one of the house: turning it on, or asking whether it's on, isn't said of an alarm
+     * clock, and with none set here, "turn off the alarm" can't be about one. "My alarm" and "alarms" are hers.
+     */
+    private fun meansTheHouses(c: Context, words: List<String>, stops: Boolean): Boolean {
+        if ("my" in words || "alarms" in words || words.any { it == "wake" }) return false
+        val onOrOff = "on" in words || "off" in words
+        if (words.first() in setOf("is", "are") && onOrOff) return true
+        val timeOrDay = AlarmDays.of(words, ZonedDateTime.now()).named || words.indices.any { number(words, it) != null || isClock(words[it]) }
+        if (!stops && "on" in words && words.any { it in TURN || it == "put" } && !timeOrDay) return true
+        val asks = stops || words.first() in ASK
+        return asks && Ringing.now.value == null && Timers.all(c).none { it.kind == CountdownKind.ALARM }
+    }
+
+    /** "Your eggs timer is ringing too." after what was in front of it has been stopped. */
+    private fun alsoRinging(c: Context): String = Ringing.now.value?.let {
+        if (it.kind == CountdownKind.REMINDER) " ${it.name(c)}." else " Your ${it.name(c)} is ringing too."
+    }.orEmpty()
 
     /**
      * Whether [said] only means that what's on the screen is to go: "close" or "go away" while something's up, and "stop"
@@ -191,8 +264,82 @@ object Commands {
 
     private val ENDS_IN_TIMER = Regex("(^|\\s+)timer$", RegexOption.IGNORE_CASE)
 
+    /** Whether a sentence changes a timer that runs ("add 5 minutes to the timer") rather than setting one ("add a 5 minute timer"). */
+    private fun changesTimer(first: String, words: List<String>): Boolean {
+        if (duration(words.filter { it != "more" && it != "extra" }) == null) return false
+        val the = words.any { it in setOf("the", "my", "it") } || ("to" in words && "timer" in words)
+        return when (first) {
+            "add", "give" -> "more" in words || ("to" in words && the)
+            in MORE, in LESS -> true
+            // "Make the timer 15 minutes": how long it is from now on.
+            "make", "change" -> words.getOrNull(words.indexOf(first) + 1) in setOf("the", "my", "it")
+            else -> "more" in words && the
+        }
+    }
+
+    /** "add 5 minutes to the pasta timer", "take two minutes off the timer", "make the timer 15 minutes". */
+    private fun changeTimer(c: Context, first: String, words: List<String>): String? {
+        val (ms, used) = duration(words) ?: return null
+        val timers = Timers.all(c).filter { it.kind == CountdownKind.TIMER }
+        if (timers.isEmpty()) return if (first in setOf("make", "change")) setTimer(c, words) else "You don't have any timers."
+        fun change(item: Countdown): String {
+            val left = item.left(System.currentTimeMillis())
+            val to = when (first) {
+                in LESS -> left - ms
+                "make", "change" -> ms
+                else -> left + ms
+            }
+            if (to < 1_000) return "There's only ${Timers.spoken(left)} left on your ${item.name(c)}."
+            if (to > 24 * 3_600_000L) return "Timers can be from a second up to 24 hours."
+            Timers.leave(c, item.id, to)
+            return "Your ${item.name(c)} has ${Timers.spoken(to)} left now."
+        }
+        val meant = named(timers, words.filterIndexed { i, _ -> i !in used }).ifEmpty { timers }
+        if (meant.size > 1) return ask("You have ${meant.size}: " + meant.joinToString(", ") { it.name(c) } + ". Which one?") { answer ->
+            which(c, meant, answer)?.let { if (it.isEmpty()) LEFT_ALONE else change(it.first()) }
+        }
+        return change(meant[0])
+    }
+
+    /**
+     * "set two timers for 5 and 10 minutes", "timers for 5 minutes and 10 minutes": how long each is. A number without its
+     * own unit has the next one's. Empty when that isn't what was said, null when it doesn't add up.
+     */
+    private fun severalLengths(words: List<String>): List<Long>? {
+        val at = words.indexOf("timers")
+        if (at < 0) return emptyList()
+        val count = words.indices.firstOrNull { number(words, it)?.second == at }?.let { number(words, it)!!.first.toInt() }
+        val rest = if (count == null) words else words.drop(at + 1)
+        val lengths = mutableListOf<Double>()
+        var waiting = emptyList<Double>() // numbers still without a unit
+        var i = 0
+        while (i < rest.size) {
+            val n = number(rest, i)
+            val unit = n?.let { rest.getOrNull(it.second) }?.let { UNITS[it] }
+            when {
+                n == null -> i++
+                unit == null -> { waiting = waiting + n.first; i = n.second }
+                else -> {
+                    lengths += (waiting + n.first).map { it * unit }
+                    waiting = emptyList()
+                    i = n.second + 1
+                }
+            }
+        }
+        if (waiting.isNotEmpty() || lengths.isEmpty()) return null
+        if (count != null && lengths.size == 1) return List(count.coerceIn(1, 5)) { Math.round(lengths[0]) }
+        return if (count != null && lengths.size != count) null else lengths.map { Math.round(it) }
+    }
+
     /** "set a 10 minute pasta timer", "timer for an hour and a half", "5 min timer". */
     private fun setTimer(c: Context, words: List<String>): String? {
+        if ("timers" in words && duration(words) != null) {
+            val several = severalLengths(words) ?: return null
+            if (several.any { it < 1_000 || it > 24 * 3_600_000L }) return "Timers can be from a second up to 24 hours."
+            if (!Timers.allowed(c)) return NOT_ALLOWED
+            several.forEach { Timers.addTimer(c, it, "") }
+            return AlarmDays.list(several.map { timerName("", it) }).replaceFirstChar { it.uppercase() } + ", starting now."
+        }
         val (ms, used) = duration(words) ?: return if (words.size > 4) null else
             ask("For how long? Say, for example, “set a 10 minute timer”.") { answer ->
                 // A number by itself is minutes.
@@ -203,7 +350,9 @@ object Commands {
             }
         if (ms < 1_000 || ms > 24 * 3_600_000L) return "Timers can be from a second up to 24 hours."
         if (!Timers.allowed(c)) return NOT_ALLOWED
-        val label = words.filterIndexed { i, w -> i !in used && w !in FILLER && w !in UNITS }.joinToString(" ")
+        // "5 or 10 minutes": which one, she had better ask.
+        if (words.indices.any { it !in used && words[it].toDoubleOrNull() != null }) return null
+        val label = nameOf(words)?.first ?: words.filterIndexed { i, w -> i !in used && w !in FILLER && w !in UNITS }.joinToString(" ")
         Timers.addTimer(c, ms, label)
         val name = timerName(label, ms)
         val said = if (label.isNotBlank()) "$name, ${Timers.spoken(ms)}, starting now." else "$name, starting now."
@@ -219,6 +368,17 @@ object Commands {
         val used = mutableSetOf<Int>()
         var i = 0
         while (i < words.size) {
+            // "a quarter of an hour", "three quarters of an hour"
+            if (words[i] == "quarter" || words[i] == "quarters") {
+                val hour = words.drop(i + 1).takeWhile { it in setOf("of", "a", "an") }.size + i + 1
+                if (hour > i + 1 && words.getOrNull(hour) == "hour") {
+                    val three = words[i] == "quarters" && words.getOrNull(i - 1) in setOf("three", "3")
+                    total += (if (three) 0.75 else 0.25) * UNITS.getValue("hour")
+                    used += (if (three || words.getOrNull(i - 1) in setOf("a", "one")) i - 1 else i)..hour
+                    i = hour + 1
+                    continue
+                }
+            }
             // "half an hour"
             if (words[i] == "half" && i + 2 < words.size && words[i + 1] in setOf("a", "an") && words[i + 2] in UNITS) {
                 total += 0.5 * UNITS.getValue(words[i + 2])
@@ -239,6 +399,13 @@ object Commands {
                         total += 0.5 * unit
                         used += i..i + 2
                         i += 3
+                    }
+                    // "2 minutes 30", "1 hour 30": of the next smaller unit
+                    val more = number(words, i)
+                    if (more != null && unit > 1_000L && more.first % 1 == 0.0 && more.first < 60 && words.getOrNull(more.second).let { it == null || it in RINGS }) {
+                        total += more.first * unit / 60
+                        used += i until more.second
+                        i = more.second
                     }
                     continue
                 }
@@ -286,7 +453,9 @@ object Commands {
     private fun setAlarm(c: Context, words: List<String>, elsewhere: Boolean, answering: Boolean = false): String? {
         val now = ZonedDateTime.now()
         val days = AlarmDays.of(words, now)
-        val rest = words.filterIndexed { i, _ -> i !in days.used }
+        // What it's for isn't searched for the time: "called studio 54".
+        val name = nameOf(words)
+        val rest = words.filterIndexed { i, _ -> i !in days.used && i !in name?.second.orEmpty() }
         if (days.unclear || words.first() in CHANGE || duration(rest) != null || (elsewhere && namesPlace(rest))) return null
         val time = time(rest, morning = rest.joinToString(" ").contains("wake me"), dayNamed = days.named && days.date != now.toLocalDate())
             ?: return if (words.size > 5 && !answering) null else ask("For what time? Say, for example, “wake me up at 6:30”.") { answer ->
@@ -300,16 +469,45 @@ object Commands {
         if (rest.indices.any { it !in time.used && (number(rest, it) != null || rest[it] in setOf("noon", "midday", "midnight")) }) return null
         if (!Timers.allowed(c)) return NOT_ALLOWED
         if (days.every.isNotEmpty()) {
-            val item = Timers.addAlarm(c, hour, minute, repeat = days.every)
+            val item = Timers.addAlarm(c, hour, minute, name?.first.orEmpty(), repeat = days.every)
             return "Alarm set for ${Timers.clock(c, item.at)} ${AlarmDays.spoken(days.every)}, starting ${Timers.day(item.at)}."
         }
-        val items = days.dates(hour, minute, now).map { Timers.addAlarm(c, hour, minute, date = it) }
-            .ifEmpty { listOf(Timers.addAlarm(c, hour, minute)) }
+        val items = days.dates(hour, minute, now).map { Timers.addAlarm(c, hour, minute, name?.first.orEmpty(), date = it) }
+            .ifEmpty { listOf(Timers.addAlarm(c, hour, minute, name?.first.orEmpty())) }
         val alarm = if (items.size == 1) "Alarm" else "Alarms"
         return "$alarm set for ${Timers.clock(c, items.first().at)} ${AlarmDays.list(items.map { Timers.day(it.at) })}."
     }
 
-    private fun isTimeTalk(word: String) = word in TIME_TALK || Regex("""\d{1,2}[:.]\d{2}""").matches(word)
+    /**
+     * What a timer or an alarm is for, and which words say so: "…called pasta", "…and call it pasta", or for an alarm "wake
+     * me up at 7 for school". Null when it isn't said, or isn't clear.
+     */
+    private fun nameOf(words: List<String>): Pair<String, Set<Int>>? {
+        val called = words.indexOfFirst { it in setOf("called", "named", "labeled", "labelled") }
+            .let { if (it >= 0) it else words.indices.firstOrNull { i -> words[i] == "call" && words.getOrNull(i + 1) == "it" } ?: -1 }
+        if (called >= 0) {
+            val from = if (words[called] == "call") called + 2 else called + 1
+            val name = words.drop(from).takeWhile { it !in setOf("for", "at", "on", "every", "tomorrow", "in") }
+            return if (name.isEmpty()) null else name.joinToString(" ") to (called until from + name.size).toSet()
+        }
+        // Only at the end, after the time: "for school at 7" may be another day than one thinks.
+        val at = words.lastIndexOf("for")
+        if (at < 3 || words.none { it == "alarm" || it == "wake" }) return null
+        val name = words.drop(at + 1).dropWhile { it in setOf("my", "the", "a", "an", "our") }
+        val days = AlarmDays.of(words, ZonedDateTime.now())
+        val timed = words.take(at).let { before -> before.indices.any { number(before, it) != null || isClock(before[it]) } }
+        if (!timed || name.isEmpty() || name.size > 2 || (at until words.size).any { it in days.used }) return null
+        if (name.any { it in ALARM_TALK || it in UNITS || isTimeTalk(it) || number(listOf(it), 0) != null }) return null
+        return name.joinToString(" ") to (at until words.size).toSet()
+    }
+
+    /** What's said of where an alarm rings, which [namesPlace] looks at. */
+    private val PLACE_TALK = setOf("here", "room", "kitchen", "bedroom", "bathroom", "office", "living", "tablet", "display", "phone", "tv")
+
+    /** "6:45" */
+    private fun isClock(word: String) = Regex("""\d{1,2}[:.]\d{2}""").matches(word)
+
+    private fun isTimeTalk(word: String) = word in TIME_TALK || isClock(word)
 
     /** Whether a room or a device is named: "in the bedroom", "on the kitchen tablet"; not "in the morning" or "in here". */
     private fun namesPlace(words: List<String>): Boolean = words.indices.any { i ->
@@ -447,7 +645,10 @@ object Commands {
     /** "how long is left", "how long is left on the pasta timer", "when is my alarm", "what timers do I have". */
     private fun status(c: Context, kind: CountdownKind, words: List<String>): String {
         val all = Timers.all(c).filter { it.kind == kind }
-        val items = named(all, words).ifEmpty { all }
+        // "Do I have any alarms on Saturday?": only that day's.
+        val days = if (kind == CountdownKind.ALARM) AlarmDays.of(words, ZonedDateTime.now()) else AlarmDays()
+        val items = if (days.named && !days.unclear) ringingOn(all, days).keys.toList().ifEmpty { return "You don't have an alarm then." }
+            else named(all, words).ifEmpty { all }
         val now = System.currentTimeMillis()
         return when (kind) {
             CountdownKind.TIMER -> when (items.size) {
@@ -457,8 +658,11 @@ object Commands {
             }
             CountdownKind.REMINDER, CountdownKind.ALARM -> when (items.size) {
                 0 -> "You don't have any alarms."
-                1 -> "Your alarm is set for ${Timers.clock(c, items[0].at)} ${Timers.rings(items[0])}."
-                else -> "You have ${items.size} alarms: " + items.joinToString("; ") { "${Timers.clock(c, it.at)} ${Timers.rings(it)}" } + "."
+                1 -> if (items[0].snoozed) "Your alarm is snoozed until ${Timers.clock(c, items[0].at)}."
+                    else "Your alarm is set for ${Timers.clock(c, items[0].at)} ${Timers.rings(items[0])}."
+                else -> "You have ${items.size} alarms: " + items.joinToString("; ") {
+                    if (it.snoozed) "one snoozed until ${Timers.clock(c, it.at)}" else "${Timers.clock(c, it.at)} ${Timers.rings(it)}"
+                } + "."
             }
         }
     }
@@ -487,15 +691,16 @@ object Commands {
     }
 
     /**
-     * "cancel the timer", "cancel all alarms", "stop the pasta timer", "turn off my alarm", "cancel my weekday alarm".
-     * An alarm that repeats is only left out on a day that's named ("cancel tomorrow's alarm"), and rings again after it.
+     * "cancel the timer", "cancel all alarms", "stop the pasta timer", "turn my alarm off", "cancel my weekday alarm".
+     * An alarm that repeats is only left out on a day that's named ("cancel tomorrow's alarm"), or the next time with "skip
+     * my alarm", and rings again after it.
      */
     private fun cancel(c: Context, words: List<String>, kind: CountdownKind): String? {
         // Saying it while one rings means that one.
         Ringing.now.value?.let { ringing ->
             if (ringing.kind == kind) {
-                Ringing.stop(c)
-                return "Stopped."
+                if (words.any { it in setOf("all", "both", "everything", "timers", "alarms") }) Ringing.stop(c) { it.kind == kind } else Ringing.stop(c)
+                return "Stopped." + alsoRinging(c)
             }
         }
         val items = Timers.all(c).filter { it.kind == kind }
@@ -508,19 +713,27 @@ object Commands {
             // The alarm for just those days goes as a whole ("my weekday alarm", "my Saturday alarm").
             val whole = items.filter { it.repeat.isNotEmpty() && (it.repeat == days.every || it.repeat == days.on) }
             if (whole.isNotEmpty()) return cancelSome(c, whole, words, all, noun)
-            // Else the ones that ring on the day named. "Friday", said on a Friday after it rang, is next week's.
-            val now = ZonedDateTime.now()
-            val then = items.mapNotNull { item ->
-                val at = Instant.ofEpochMilli(item.at).atZone(now.zone)
-                val time = if (item.repeat.isEmpty()) at.toLocalTime() else LocalTime.of(item.minuteOfDay / 60, item.minuteOfDay % 60)
-                val date = days.date ?: (days.every + days.on).singleOrNull()?.let { AlarmDays.next(setOf(it), time.hour, time.minute, now).toLocalDate() }
-                val rings = if (item.repeat.isEmpty()) at.toLocalDate() == date else date != null && date.dayOfWeek in item.repeat && date !in item.skip
-                if (rings && date != null) item to date else null
-            }.toMap()
+            val then = ringingOn(items, days)
             if (then.isEmpty()) return "You don't have an alarm then."
             return cancelSome(c, then.keys.toList(), words, all, noun, skip = then)
         }
+        if ("skip" in words) return cancelSome(c, items, words, all, noun, skip = items.associateWith(::dayOf))
+        // A snoozed one is what's on their mind, whatever else is set for later.
+        val snoozed = items.filter { it.snoozed }
+        if (snoozed.isNotEmpty() && !all && words.indices.none { number(words, it) != null || isClock(words[it]) }) return cancelSome(c, snoozed, words, true, noun)
         return cancelSome(c, items, words, all, noun)
+    }
+
+    /** The ones of [items] that ring on the days named, with the date. "Friday", said on a Friday after it rang, is next week's. */
+    private fun ringingOn(items: List<Countdown>, days: AlarmDays): Map<Countdown, LocalDate> {
+        val now = ZonedDateTime.now()
+        return items.mapNotNull { item ->
+            val at = Instant.ofEpochMilli(item.at).atZone(now.zone)
+            val time = if (item.repeat.isEmpty()) at.toLocalTime() else LocalTime.of(item.minuteOfDay / 60, item.minuteOfDay % 60)
+            val date = days.date ?: (days.every + days.on).singleOrNull()?.let { AlarmDays.next(setOf(it), time.hour, time.minute, now).toLocalDate() }
+            val rings = if (item.repeat.isEmpty()) at.toLocalDate() == date else date != null && date.dayOfWeek in item.repeat && date !in item.skip
+            if (rings && date != null) item to date else null
+        }.toMap()
     }
 
     /** Cancels one of [items], or [all] of them, asking which when that isn't said. Those that repeat only leave out their day in [skip], if they have one. */

@@ -106,6 +106,7 @@ class Hub:
         self.hass = hass
         self.entry_id = entry_id
         self.boot = uuid.uuid4().hex
+        self._started = time.time()
         self._seq = 0
         self._queue: list[Command] = []
         self.reported: dict[str, Reported] = {}
@@ -329,6 +330,14 @@ class Hub:
         return device_id not in self._offline
 
     @callback
+    def reachable(self, device_id: str) -> bool:
+        """Whether something set on a display now gets there: False for a wall display that's off or isn't showing her,
+        and for one that hasn't been heard from since Home Assistant started, once it has had the time.
+        """
+        heard = device_id in self.reported or time.time() - self._started < OFFLINE_SECONDS
+        return heard and self.available(device_id)
+
+    @callback
     def shared(self, device_id: str | None) -> bool:
         """Whether a display hangs on a wall for the whole household, as its app says, rather than being
         someone's own phone.
@@ -438,6 +447,7 @@ class LenaSyncView(HomeAssistantView):
                 "at": int(c.get("at") or 0),
                 "duration": int(c.get("duration") or 0),
                 "ha_id": str(c.get("ha_id") or ""),
+                "snoozed": c.get("snoozed") is True,
                 "repeat": [
                     d for d in range(1, 8) if isinstance(c.get("repeat"), list) and d in c["repeat"]
                 ],  # 1 for Monday
@@ -460,6 +470,7 @@ class LenaSyncView(HomeAssistantView):
             tv=body.get("tv") is True,
             used_ago=max(0.0, float(used)) if isinstance(used := body.get("used"), (int, float)) else None,
         )
+        core.reminders.report(device.id, countdowns)
         core.showing.report(device.id, body.get("camera"))
         core.stories.report(device.id, body.get("stories"))
         core.games.report(device.id, body.get("games"))

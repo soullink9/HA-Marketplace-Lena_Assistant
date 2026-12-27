@@ -32,8 +32,8 @@ More: [How the app works](app/How-It-Works.md), [TV](app/Android-TV.md), [watch]
 |---|---|
 | **The house** | "Turn on the lights" (she knows which room you're in) · "Set the bedroom to 68" |
 | **Timers** | "Set a 10 minute pasta timer" · "How long is left?" · "Pause the timer" |
-| **Alarms** | "Wake me up at 7" · "Set an alarm for 6:30 every weekday" · "Cancel tomorrow's alarm" · "Make the alarms quieter" |
-| **Reminders** | "Remind me at 7 to take the trash out" (up to a week ahead) |
+| **Alarms** | "Wake me up at 7" · "Set an alarm for 6:30 every weekday" · "Turn off tomorrow's alarm" · "Snooze for 5 minutes" · "Make the alarms quieter" |
+| **Reminders** | "Remind me at 7 to take the trash out" (up to a week ahead). She says it where someone is, or sends it to a phone |
 | **Calendar** | "What's on tomorrow?" · "Put dinner with Sam on Friday at 7" |
 | **Shopping list** ⚙ | "We're out of milk." Your phone gets the list when you reach the shop |
 | **Music** | "Play some jazz" · "Put something on for cooking" (she picks, with Music Assistant) |

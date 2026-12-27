@@ -9,7 +9,8 @@ behave the same. Each returns a small dict for her to read back, or raises
 AbilityError with a sentence she can act on (ask which room, say it differently).
 
 Timers, alarms and reminders ring on the display: one in the room named ("remind the kitchen…", rooms.py), else the
-one she was asked through. They're queued in the hub for that display to collect (see hub.py).
+one she was asked through. They're queued in the hub for that display to collect (see hub.py). One that's off can't, so
+she says so rather than that it's done; a reminder she sees to herself then (reminders.py).
 """
 
 from datetime import date, datetime, timedelta
@@ -21,6 +22,7 @@ from homeassistant.helpers import device_registry as dr, intent
 from homeassistant.util import dt as dt_util
 
 from . import brain, rooms
+from .displays import displays
 from .hub import KINDS, TargetError
 
 if TYPE_CHECKING:
@@ -35,6 +37,9 @@ MAX_ALARM_DAYS = 366  # how far ahead an alarm for one day may be
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 NIGHT_ENDS = timedelta(hours=4)  # until then "tomorrow" is the morning that's coming, as in the app (AlarmDays.kt)
 VOLUMES = ["voice", "alarms"]  # what set_volume can change
+
+
+TALK = timedelta(minutes=2)  # how long after somebody's words their display counts as on
 
 
 class AbilityError(ValueError):
@@ -52,11 +57,40 @@ def _targets(core: LenaCore, device_id: str | list[str] | None, room: str | None
         raise AbilityError(str(error)) from error
 
 
+def _talking(core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+    """Whether somebody is talking to her on this display: it's on, even when the talk keeps it from syncing."""
+    last = core.talking_on
+    return last is not None and last[0] == device.id and dt_util.utcnow() - last[1] < TALK
+
+
+def _reachable(core: LenaCore, devices: list[dr.BaseDeviceEntry], undone: str) -> list[dr.BaseDeviceEntry]:
+    """The ones of [devices] that take something now. When none does, she's told what that means ([undone]) and where else
+    there's a display that's on.
+    """
+    there = [d for d in devices if _talking(core, d) or core.hub.reachable(d.id)]
+    if there:
+        return there
+    elsewhere = [d for d in displays(core.hass, core.entry.entry_id) if core.hub.shared(d.id) and rooms.is_on(core, d)]
+    raise AbilityError(
+        f"{undone}: {_names(devices)} is off, or isn't showing Lena. "
+        + (f"Displays that are on: {_names(elsewhere)}" if elsewhere else "No other display is on either")
+    )
+
+
 def _send(
-    core: LenaCore, device_id: str | list[str] | None, room: str | None, kind: str, data: dict[str, Any]
+    core: LenaCore,
+    device_id: str | list[str] | None,
+    room: str | None,
+    kind: str,
+    data: dict[str, Any],
+    undone: str | None = None,
 ) -> list[dr.BaseDeviceEntry]:
-    """Has the display given do something, or one of the displays in the room named (rooms.py). Returns which."""
+    """Has the display given do something, or one of the displays in the room named (rooms.py). Returns which. With
+    [undone], only ones that are on, and an error when there's none ([_reachable]).
+    """
     devices = _targets(core, device_id, room)
+    if undone:
+        devices = _reachable(core, devices, undone)
     if room and room.strip():
         return rooms.send(core, devices, kind, data)
     core.hub.send(devices, kind, data)
@@ -133,7 +167,7 @@ async def set_timer(
     seconds = int(seconds)
     if not 1 <= seconds <= MAX_SECONDS:
         raise AbilityError("A timer can be from one second to 24 hours")
-    devices = _targets(core, device_id, room)
+    devices = _reachable(core, _targets(core, device_id, room), "The timer isn't set")
     if room and room.strip():  # one of the displays there
         devices = [there[0] for there in rooms.one_each(core, devices)]
     hours, rest = divmod(seconds, 3600)
@@ -188,7 +222,7 @@ def set_alarm(
         data["date"] = when.date().isoformat()
     else:
         when = _next(hour, minute)
-    devices = _send(core, device_id, room, "alarm", data)
+    devices = _send(core, device_id, room, "alarm", data, undone="The alarm isn't set")
     said = f"{_every(days)}, starting {_day(when)}" if days else _day(when)
     return {"set": f"Alarm for {when.strftime('%I:%M %p').lstrip('0')} {said}", "on": _names(devices)}
 
@@ -296,14 +330,18 @@ def set_reminder(
         raise AbilityError("A reminder can be at most a week away; put it on the calendar instead")
     moment = int(when.timestamp() * 1000)
     devices = _send(core, device_id, room, "reminder", {"at": moment, "message": message})
-    core.reminder_set(moment, message, person)
+    core.reminders.set(devices, moment, message, person)
+    off = [d for d in devices if not _talking(core, d) and not core.hub.reachable(d.id)]
     soon = when - now < timedelta(hours=1)
     said = (
         f"in {_spoken(int((when - now).total_seconds()))}"
         if soon
         else f"at {when.strftime('%I:%M %p').lstrip('0')} {_day(when)}"
     )
-    return {"set": f"Reminder {said}: {message}", "on": _names(devices)}
+    result = {"set": f"Reminder {said}: {message}", "on": _names(devices)}
+    if off:
+        result["note"] = f"{_names(off)} is off now. If it still is then, it's said where someone is, or on the phone"
+    return result
 
 
 async def cancel(
@@ -335,7 +373,7 @@ async def cancel(
     nearby = _around(core, devices)
     own = [
         c
-        for c in core.hub.countdowns(nearby)
+        for c in core.hub.countdowns(nearby) + core.reminders.without_display(nearby)
         if c["kind"] in ("alarm", "reminder") and (kind is None or c["kind"] == kind)
     ]
     label_l = _label(label).lower()
@@ -365,6 +403,7 @@ async def cancel(
         raise AbilityError(
             "Several are set: " + "; ".join(_describe(c) for c in meant) + ". Say which, or cancel all of them"
         )
+    core.reminders.cancel(meant)
     core.hub.send(nearby, "cancel", {"kind": kind or meant[0]["kind"], "label": label, "all": bool(everything)})
     return {"cancelled": [_describe(c) for c in meant]}
 
@@ -391,6 +430,8 @@ def _describe(item: dict[str, Any]) -> str:
         return f"{_timer_name(label)}, {_spoken(left)} left"
     clock = at.strftime("%I:%M %p").lstrip("0")
     if item["kind"] == "alarm":
+        if item.get("snoozed"):
+            return f"alarm snoozed until {clock}" + (f" ({label})" if label else "")
         days = [d - 1 for d in item.get("repeat") or []]
         when = f"{_every(days)}, next {_day(at)}" if days else _day(at)
         return f"alarm at {clock} {when}" + (f" ({label})" if label else "")
@@ -399,7 +440,7 @@ def _describe(item: dict[str, Any]) -> str:
 
 def _asked_by(core: LenaCore, item: dict[str, Any]) -> str:
     """ ", asked for by Mia" for a reminder she knows someone asked for, so "what are my reminders?" is theirs."""
-    person = core.reminder_of(item.get("at", 0), item.get("label") or "") if item["kind"] == "reminder" else None
+    person = core.reminders.whose(item.get("at", 0), item.get("label") or "") if item["kind"] == "reminder" else None
     return f", asked for by {person}" if person else ""
 
 
@@ -413,8 +454,6 @@ async def list_countdowns(
     """What's set: Home Assistant's timers (as it says them) and the display's alarms and reminders, on
     the display (or the room's), or on every display.
     """
-    from .displays import displays
-
     devices = displays(core.hass, core.entry.entry_id) if everywhere else _targets(core, device_id, room)
     lines = []
     for device in devices if timers else []:
@@ -423,7 +462,9 @@ async def list_countdowns(
             lines.append(f"Timers on {device.name_by_user or device.name}: {said}")
         except AbilityError:
             pass
-    items = [c for c in core.hub.countdowns(_around(core, devices)) if c["kind"] in ("alarm", "reminder")]
+    nearby = _around(core, devices)
+    items = [c for c in core.hub.countdowns(nearby) if c["kind"] in ("alarm", "reminder")]
+    items = sorted(items + core.reminders.without_display(nearby), key=lambda c: c.get("at") or 0)
     lines += [f"{_describe(c)} (on {c['display']}{_asked_by(core, c)})" for c in items]
     return {"set": lines or ["Nothing is set."]}
 
@@ -465,9 +506,17 @@ async def announce(
     if not message:
         raise AbilityError("Say what to announce")
     devices = _send(
-        core, device_id, room, "announce", {"message": message[:1000], "listen": bool(listen), "chime": True}
+        core,
+        device_id,
+        room,
+        "announce",
+        {"message": message[:1000], "listen": bool(listen), "chime": True},
+        undone="Nobody was told",
     )
-    return {"announced": message, "on": _names(devices), "listening": bool(listen)}
+    result = {"announced": message, "on": _names(devices), "listening": bool(listen)}
+    if quiet := [d for d in devices if core.hub.shared(d.id) and not rooms.is_on(core, d) and not _talking(core, d)]:
+        result["note"] = f"{_names(quiet)} is busy, or just went off, so it may be said a little later or not at all"
+    return result
 
 
 def update_fact(core: LenaCore, old: str, new: str) -> dict[str, Any]:

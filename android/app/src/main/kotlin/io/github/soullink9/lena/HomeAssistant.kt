@@ -551,6 +551,15 @@ class HomeAssistant(
         JSONObject(call("POST", "/api/lena/display/sync", body, readTimeoutMs = 15_000))
 
     /**
+     * A reminder is due on this wall display: whether to say it here. When nobody's in the room, the integration says it
+     * where someone is, or sends it to a phone (reminders.py).
+     */
+    suspend fun reminderIsHere(displayId: String, at: Long, message: String): Boolean {
+        val body = JSONObject().put("id", displayId).put("at", at).put("message", message)
+        return JSONObject(callOnce("POST", "/api/lena/display/reminder", body, readTimeoutMs = 3_000)).optBoolean("here", true)
+    }
+
+    /**
      * Someone's answer during an emergency (lena.answer_emergency), from this display ([deviceId]): a button's
      * [answer], or what was [said], which the integration may not take for one. Returns what she says back, or null
      * when it was no answer.

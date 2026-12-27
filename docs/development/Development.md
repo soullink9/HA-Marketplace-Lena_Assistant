@@ -47,6 +47,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── asks.py                    asking on the phones, with Yes and Leave it
 │   ├── thinking.py                her own ideas about the house: a trial that only notes them, until switched on
 │   ├── promises.py                promises: "tell me when...", "if it rains, close the blinds" (make_promise)
+│   ├── reminders.py               reminders that find you: said where someone is, else on a phone, else to whoever comes in next
 │   ├── rough_days.py              someone's having a bad day: gentler until the next morning, and asking how they are
 │   ├── chores.py                  whose turn is it: who did which chore, turns, and a nudge when one's late (household_chores)
 │   ├── stories.py                 telling stories: who's listening, a chapter ahead, dimming the lights, going on the next night (tell_story)

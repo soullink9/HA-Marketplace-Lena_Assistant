@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks what Lena understands on her own (android/.../Commands.kt: timers, alarms, "stop"; AlarmDays.kt: their days) against
+# Checks what Lena understands on her own (android/.../Commands.kt: timers, alarms, "stop"; AlarmDays.kt: their days; RingQueue.kt: whose turn it is when several ring) against
 # example sentences, with the rest of the app replaced by the stand-ins in Stubs.kt.
 #
 #   tests/app/commands_check/run.sh        (needs kotlinc, or Gradle; nothing is downloaded)
@@ -17,7 +17,8 @@ trap 'rm -rf "$work"' EXIT
 sed -e '/^package /d' -e '/^import android\./d' \
   "$repo/android/app/src/main/kotlin/io/github/soullink9/lena/Commands.kt" > "$work/Commands.kt"
 sed -e '/^package /d' "$repo/android/app/src/main/kotlin/io/github/soullink9/lena/AlarmDays.kt" > "$work/AlarmDays.kt"
-sources=("$work/Commands.kt" "$work/AlarmDays.kt" "$here/Stubs.kt" "$here/CommandsCheck.kt")
+sed -e '/^package /d' "$repo/android/app/src/main/kotlin/io/github/soullink9/lena/RingQueue.kt" > "$work/RingQueue.kt"
+sources=("$work/Commands.kt" "$work/AlarmDays.kt" "$work/RingQueue.kt" "$here/Stubs.kt" "$here/CommandsCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true

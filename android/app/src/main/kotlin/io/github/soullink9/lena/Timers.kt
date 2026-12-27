@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +75,8 @@ data class Countdown(
     val minuteOfDay: Int = 0,
     /** For an alarm that repeats: the days it leaves out. */
     val skip: Set<LocalDate> = emptySet(),
+    /** An alarm that has rung and was snoozed: it's still that alarm, only later. */
+    val snoozed: Boolean = false,
 ) {
     /** Whether it's paused: kept and shown, but it doesn't ring until it's resumed. */
     val paused: Boolean get() = pausedLeft > 0
@@ -83,7 +87,7 @@ data class Countdown(
     /** "10 minute timer", "pasta timer", "7:30 AM alarm": how she speaks of it. */
     fun name(c: Context): String = when (kind) {
         CountdownKind.TIMER -> Commands.timerName(label, durationMs)
-        CountdownKind.ALARM -> "${Timers.clock(c, at)} alarm" + if (label.isNotBlank()) " ($label)" else ""
+        CountdownKind.ALARM -> (if (snoozed) "snoozed alarm" else "${Timers.clock(c, at)} alarm") + if (label.isNotBlank()) " ($label)" else ""
         CountdownKind.REMINDER -> "Reminder: $label"
     }
 }
@@ -163,6 +167,19 @@ object Timers {
             ha.pauseHaTimer(item.haId, paused)
         }
         if (paused) pause(c, item.id) else resume(c, item.id)
+    }
+
+    /** Gives a timer [left] milliseconds from now, or once it's resumed ("add 5 minutes to the timer"). */
+    fun leave(c: Context, id: String, left: Long) {
+        val item = all(c).firstOrNull { it.id == id && it.kind == CountdownKind.TIMER } ?: return
+        replace(c, if (item.paused) item.copy(pausedLeft = left) else item.running(left))
+    }
+
+    /** What rang ([item]) rings again in [ms], as what it was: an alarm can be snoozed once more, and is still "my alarm". */
+    fun snooze(c: Context, item: Countdown, ms: Long): Countdown = when (item.kind) {
+        CountdownKind.TIMER -> addTimer(c, ms, item.label)
+        CountdownKind.ALARM -> add(c, Countdown(UUID.randomUUID().toString(), CountdownKind.ALARM, System.currentTimeMillis() + ms, item.label, snoozed = true))
+        CountdownKind.REMINDER -> addReminder(c, System.currentTimeMillis() + ms, item.label)
     }
 
     /** The same timer, running, with [left] milliseconds to go. */
@@ -296,6 +313,7 @@ object Timers {
                 repeat = daysOf(o.optJSONArray("repeat")),
                 minuteOfDay = o.optInt("minute_of_day"),
                 skip = o.optJSONArray("skip")?.let { days -> List(days.length()) { LocalDate.ofEpochDay(days.optLong(it)) }.toSet() }.orEmpty(),
+                snoozed = o.optBoolean("snoozed"),
             )
         }.sortedWith(ORDER)
     }
@@ -307,7 +325,7 @@ object Timers {
             array.put(JSONObject().put("id", it.id).put("kind", it.kind.name).put("at", it.at).put("label", it.label)
                 .put("duration", it.durationMs).put("ha_id", it.haId).put("paused_left", it.pausedLeft)
                 .put("repeat", daysTo(it.repeat)).put("minute_of_day", it.minuteOfDay)
-                .put("skip", JSONArray(it.skip.map { day -> day.toEpochDay() })))
+                .put("skip", JSONArray(it.skip.map { day -> day.toEpochDay() })).put("snoozed", it.snoozed))
         }
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
         list.value = sorted
@@ -356,7 +374,7 @@ object Timers {
         else -> "on " + format("EEEE, MMMM d", at)
     }
 
-    /** When an alarm rings, as she says it after the time: "tomorrow", or "every weekday, next on Monday". */
+    /** When an alarm rings, as she says it after the time: "tomorrow", or "every weekday, next on Monday". A snoozed one says so itself. */
     fun rings(item: Countdown): String =
         if (item.repeat.isEmpty()) day(item.at) else "${AlarmDays.spoken(item.repeat)}, next ${day(item.at)}"
 
@@ -380,7 +398,16 @@ class CountdownReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(Timers.EXTRA_ID) ?: return
         val item = Timers.fired(context, id) ?: return
-        Ringing.start(context, item)
+        if (item.kind != CountdownKind.REMINDER) return Ringing.start(context, item)
+        // Android waits about ten seconds for this, and lets it ring from the background meanwhile.
+        val waiting = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                if (DisplaySync.isHere(context, item)) Ringing.start(context, item)
+            } finally {
+                waiting.finish()
+            }
+        }
     }
 }
 

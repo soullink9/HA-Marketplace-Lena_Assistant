@@ -399,6 +399,18 @@ class Seeing:
             return False
         return on(room)
 
+    def noticed_within(self, time: timedelta, area_id: str | None, sensor: str | None = None) -> bool:
+        """Whether anything in the room noticed someone within [time]: whoever sits still is soon lost to a motion
+        sensor. [sensor] is the one the display itself watches, as for [here_now].
+        """
+        now = dt_util.utcnow()
+        cameras = self._sensors_in(area_id, PERSON) if area_id else []
+        sensors = cameras or (self._room_sensors(area_id) if area_id else []) + ([sensor] if sensor else [])
+        states = [s for e in sensors if (s := self.hass.states.get(e)) is not None]
+        return any(
+            s.state in PRESENT_STATES or (s.last_changed > self.since and now - s.last_changed <= time) for s in states
+        )
+
     async def someone_there(self, area_id: str | None) -> bool:
         """Whether a person came in, for a display's motion sensor that just fired: True when the room has no
         person sensor (the motion is all there is), when one is on or saw a person in the last

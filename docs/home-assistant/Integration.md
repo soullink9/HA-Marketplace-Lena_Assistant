@@ -287,7 +287,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 |---|---|---|
 | (Assist's own timer tools) | `lena.set_timer` | Home Assistant's own timer for the display (seconds, an optional name), through its timer intents. She uses Home Assistant's timer tools directly; the action is for automations. |
 | `set_alarm` | `lena.set_alarm` | An alarm at the next time the clock shows `HH:MM`; with `day` (a weekday, `tomorrow` or a date) on that day, or with `repeat` (weekdays) every week. |
-| `set_reminder` | `lena.set_reminder` | She says the message at a time (`19:00`, or a date and time up to a week away) or after `in_seconds`. |
+| `set_reminder` | `lena.set_reminder` | She says the message at a time (`19:00`, or a date and time up to a week away) or after `in_seconds`: [where someone is](#reminders), when that's another room. |
 | `cancel_alarm_or_reminder`, `list_alarms_and_reminders` | `lena.cancel_timer`, `lena.list_timers` | Alarms and reminders from what each display reports it has (the one named, all of a kind, or everywhere). The actions also cover Home Assistant's timers on the display, through its timer intents. |
 | (Assist's own timer tools) | `lena.pause_timer`, `lena.resume_timer` | Pause one of Home Assistant's timers by its id, and let it run again. The app's pause button uses them. |
 | `set_volume` | `lena.set_volume` | Her speaking volume: a level (0 to 100) or quieter / louder. On a display that speaks through a Home Assistant speaker, that speaker's volume, or only her own there once she's [tuned to the room](../app/How-It-Works.md#going-back-and-forth). With `of: alarms`, how loud that display's alarms and timers ring instead (the device's alarm volume). |
@@ -305,6 +305,19 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). Her tool also answers `why` ([Why something happened](#why-something-happened)); the action doesn't. |
 
 Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there, and whether they're a watch or a phone in the car. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
+
+**When a display is off**, or shows another app, it can't collect anything. A message, an alarm or a timer for it then fails, and she says that nobody was told, and which displays are on (a `lena.*` action gives the same as its error, and `lena.announce` sends to the displays you picked either way). A reminder is still taken: she sees to it herself.
+
+### Reminders
+
+A reminder rings on the display it was set on, which keeps a copy, so it comes on time without a connection too. By then you may be somewhere else, so a wall display asks Home Assistant where to say it:
+
+1. **There**, when someone's in the room, or was seen or talked to her there in the last 10 minutes. Also in a room where nothing can tell, and in a bedroom at night.
+2. **Where someone is**, on a display in another room, by the same sensors as [speaking first](#speaking-first). When she knows whose it is, she says so: "Reminder for Alex: call the vet."
+3. **On a phone**, when nobody's near a display: the phone of whoever asked for it, when she knows who that was, otherwise the **Phones to tell** (Configure → Worries and alerts). When whoever asked is out, it goes straight there.
+4. **To whoever comes in next**, or talks to her, within 12 hours, when there's no phone. In a home where she doesn't speak first, it's said where it was set after all.
+
+A display that's off when it's time can't ask, so 20 seconds later she sees to it without it. If Home Assistant doesn't answer within a few seconds, the display says it itself. Phones keep their own reminders, since they're with someone.
 
 ## Showing things on screen
 

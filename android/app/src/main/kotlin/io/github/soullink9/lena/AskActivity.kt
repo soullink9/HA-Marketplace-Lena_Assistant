@@ -389,14 +389,14 @@ class AskActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_STORY, false)) return // the sheet sees it waiting
         // An announcement or a reminder while the sheet is open: said once she's free (see Sheet).
         intent.getStringExtra(EXTRA_ANNOUNCE)?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }?.let {
-            incoming.value = it to intent.getBooleanExtra(EXTRA_LISTEN, false)
+            incoming.add(it to intent.getBooleanExtra(EXTRA_LISTEN, false))
             return
         }
         if (wantsTalk(intent)) restart.intValue++
     }
 
-    /** An announcement that arrived while the sheet was already open, waiting for her to be free. */
-    private val incoming = mutableStateOf<Pair<String, Boolean>?>(null)
+    /** The announcements that arrived while the sheet was already open, waiting for her to be free: two reminders may be for the same minute. */
+    private val incoming = mutableStateListOf<Pair<String, Boolean>>()
 
     /** Unlocked while the sheet was open: the private lock-screen mode ends. */
     override fun onResume() {
@@ -649,7 +649,7 @@ class AskActivity : ComponentActivity() {
             val asks = listenAfter?.takeIf { it || Games.on == null } ?: listenAgainAfter(answer)
             val again = several ?: (answer.isNotBlank() && asks)
             when {
-                Games.on != null && incoming.value != null -> phase = Phase.IDLE
+                Games.on != null && incoming.isNotEmpty() -> phase = Phase.IDLE
                 Storytime.waiting.value != null || Calls.waiting.value != null -> phase = Phase.IDLE
                 story != null && !paused && !(again && answer.trimEnd().endsWith("?")) -> {
                     delay(700)
@@ -1082,8 +1082,7 @@ class AskActivity : ComponentActivity() {
 
         /** An announcement for this room that came during the story: said between two paragraphs. */
         suspend fun sayIncoming() {
-            val (message, _) = incoming.value ?: return
-            incoming.value = null
+            val (message, _) = incoming.removeFirstOrNull() ?: return
             mouth?.let {
                 it.manner = null
                 try {
@@ -1365,10 +1364,9 @@ class AskActivity : ComponentActivity() {
         }
         // An announcement or a reminder that came while the sheet was open: said once she's not listening,
         // thinking or speaking, so it never cuts across the conversation.
-        LaunchedEffect(incoming.value, phase) {
-            val (message, listenAfter) = incoming.value ?: return@LaunchedEffect
+        LaunchedEffect(incoming.size, phase) {
             if (phase != Phase.IDLE) return@LaunchedEffect
-            incoming.value = null
+            val (message, listenAfter) = incoming.removeFirstOrNull() ?: return@LaunchedEffect
             turns += Turn("Announcement").also { it.answer = message; it.done = true }
             inConversation = false
             speakThenMaybeListen(message, listenAfter)
