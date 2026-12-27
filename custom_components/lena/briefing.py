@@ -59,7 +59,8 @@ what's unusual, for the day's number), not in a bedroom at night, not over a fil
 (around.watching), not while Do not disturb is on (switch.lena_do_not_disturb) and no more than brain.SPEAK_DAILY
 times a day. With several displays in a room, one of them does the talking (rooms.py), and the half hour counts for
 all of them. What's been said is kept, so a restart of Home Assistant doesn't bring the morning briefing back, and the
-last few are on the Lena Spoke first sensor with why.
+last few are on the Lena Spoke first sensor with why. So are the last few times she kept it to herself because it wasn't
+a person, or she couldn't tell (kept_quiet.py); those are in Home Assistant's Activity too.
 
 Her lines are written by a model, which takes a while, so they're written ahead (Briefings.prepare_soon) and
 said the moment someone comes in. Displays that would say the same thing share one line, and writing ahead
@@ -84,7 +85,7 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import access, brain, chores, history, rooms
+from . import access, brain, chores, history, kept_quiet, rooms
 from .const import CONF_DISPLAY_SPEAK_FIRST, CONF_ENTRANCES, CONF_FOLLOW_UP_LISTEN, DOMAIN
 from .display_settings import OFF, walking_in
 from .displays import display_id_of, displays
@@ -92,7 +93,7 @@ from .hub import OFFLINE_SECONDS
 from .replies import as_dict, as_list, as_str
 from .rough_days import SMALL_THINGS
 from .runtime import loaded_core
-from .seeing import MOTION_TRUSTED_SECONDS
+from .seeing import MOTION_TRUSTED_SECONDS, NOBODY, PERSON, PET, Sight
 
 if TYPE_CHECKING:
     from .core import LenaCore  # core.py loads this module (directly or through hub.py)
@@ -127,6 +128,7 @@ class Plan:
     listen: bool = False  # said through the display's announcement, which then listens
     celebrate: bool = False  # the script or scene chosen to celebrate with runs too
     room: str | None = None  # the display's area, for a line that names the room (welcome, morning, celebration)
+    kept: tuple[str, str] | None = None  # why it isn't said here now, and what becomes of it (_kept_for_a_camera)
 
     @property
     def same(self) -> tuple[str, str, str | None]:
@@ -272,6 +274,11 @@ class Briefings:
         # Motion isn't always a person: when the room's camera tells people apart, she waits a moment for it to
         # see one, and says nothing to a pet or an empty room (seeing.py).
         if not await core.seeing.someone_there(device.area_id):
+            unsaid = self._plan(core, device, dt_util.now(), self.busy(core, device))
+            if unsaid:
+                seen = core.seeing.seen(dt_util.utcnow()).get(device.area_id or "", {})
+                detected = Sight(PET if PET in seen else NOBODY)
+                kept_quiet.note(core, device, unsaid.kind, kept_quiet.saw(detected, core.seeing.the_pet()), detected)
             return "", False
         came = dt_util.utcnow()
         now = dt_util.now()
@@ -285,19 +292,26 @@ class Briefings:
         plan = self._plan(core, device, now, self.busy(core, device))
         if plan is None:
             return "", False
-        looked = False
+        if plan.kept:
+            kept_quiet.note(core, device, plan.kind, plan.kept[0], then=plan.kept[1])
+            return "", False
+        sight: Sight | None = None
         if plan.kind not in BY_MOTION and device.area_id and self._looks_first(core, device):
 
             def wanted() -> bool:
                 """Whether there's still the same to say, and her model isn't busy with someone who talks to her."""
                 now = dt_util.now()
                 then = self._plan(core, device, now, self.busy(core, device))
-                return then is not None and then.same == plan.same and not self.talking(core, now)
+                still_on = then is not None and then.same == plan.same and not then.kept
+                return still_on and not self.talking(core, now)
 
             core.thinking.hold()  # her own ideas don't keep her model from answering who's there
-            if not await core.seeing.person_in_sight(device.area_id, wanted):
+            sight = await core.seeing.person_in_sight(device.area_id, wanted)
+            if sight.what != PERSON:
+                if not sight.dropped:
+                    kept_quiet.note(core, device, plan.kind, kept_quiet.saw(sight, core.seeing.the_pet()), sight)
                 return "", False
-            looked, came, now = True, dt_util.utcnow(), dt_util.now()
+            came, now = dt_util.utcnow(), dt_util.now()
         ready = self._ready.get(device.id)
         if ready is None or not ready.usable(plan, now):
             ready = self._write(core, plan)
@@ -310,20 +324,22 @@ class Briefings:
         # Nothing below waits until it's marked as said, so two displays never both say it.
         now = dt_util.now()
         still = self._plan(core, device, now, self.busy(core, device))
-        if still is None or still.same != plan.same:
+        if still is None or still.same != plan.same or still.kept:
             return "", False
         here = core.seeing.here_now(device.area_id, sensor, came)
-        if here is None or (looked and not here):  # nothing can tell, or she just saw them: only for a moment
+        if here is None or (sight and not here):  # nothing can tell, or she just saw them: only for a moment
             here = dt_util.utcnow() - came <= timedelta(seconds=MOTION_TRUSTED_SECONDS)
         if not here:
             _LOGGER.debug("They've left %s: keeping what she'd say (%s) for the next time", device.name, plan.kind)
+            seen_first = f"{kept_quiet.saw(sight, '')}, but " if sight else ""
+            kept_quiet.note(core, device, plan.kind, f"{seen_first}they'd left before she could start", sight)
             return "", False
         if self._ready.get(device.id) is ready:
             del self._ready[device.id]
         text = ready.task.result()
         still.mark()
         if text:
-            self.spoke(core, device, plan.kind, text, now)
+            self.spoke(core, device, plan.kind, text, now, kept_quiet.saw(sight, "") if sight else None)
         if still.celebrate:
             self.hass.async_create_task(core.around.celebrate())
         self.prepare_soon(core)  # the next thing, if there is one
@@ -395,11 +411,15 @@ class Briefings:
         return self._gate(core, device, kind, now, self.busy(core, device), self._last_here(core, device))
 
     @callback
-    def spoke(self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str, text: str, now: datetime) -> None:
-        """Notes that she said [text] on [device] without being asked, for the gate and the Lena Spoke first sensor."""
+    def spoke(
+        self, core: LenaCore, device: dr.BaseDeviceEntry, kind: str, text: str, now: datetime, saw: str | None = None
+    ) -> None:
+        """Notes that she said [text] on [device] without being asked, for the gate and the Lena Spoke first sensor.
+        [saw]: what she saw when she looked who it was first.
+        """
         self._said.setdefault(device.id, {})["last"] = now.isoformat()
         self._save()
-        note_spoken(core, now, kind, device.name_by_user or device.name or "", text)
+        note_spoken(core, now, kind, device.name_by_user or device.name or "", text, saw)
 
     def _heard(self, kind: str, key: str) -> bool:
         """Whether the home has heard this one (the day's briefing, this worry). With several people home nobody can
@@ -434,28 +454,32 @@ class Briefings:
         seeing = core.seeing
         return seeing.pet_lives_here() and not seeing.senses_people(device.area_id) and seeing.can_look(device.area_id)
 
-    def _kept_for_a_camera(self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime) -> bool:
-        """Whether what moved in this display's room may be the pet, so the morning briefing isn't for now: a pet lives
+    def _kept_for_a_camera(self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime) -> tuple[str, str] | None:
+        """Why the morning briefing isn't for now, when what moved in this display's room may be the pet: a pet lives
         here and no camera in the room says that it's a person. With everyone out it can only be the pet. Else, where
         she can't look either, the briefing is kept for a display that's on in a room where people can be told apart,
         and that has asked before, so there's one that will say it. Without one, motion is all there is, and she goes
-        by it.
+        by it. The second part says what becomes of it ("is saved for the Kitchen").
         """
         seeing = core.seeing
         if seeing.senses_people(device.area_id) or not seeing.pet_lives_here():
-            return False
+            return None
         people = self.hass.states.async_entity_ids("person")
         if people and not people_home(self.hass) and seeing.only_pets_unaccounted():
-            return True
+            return "everyone's out, so it was only the pet", "waits"
         if seeing.can_look(device.area_id):
-            return False
-        return any(
-            seeing.tells_people(other.area_id)
+            return None
+        rooms_that_tell = {
+            _area_name(core, other) or other.name_by_user or other.name or ""
+            for other in displays(self.hass, core.entry.entry_id)
+            if seeing.tells_people(other.area_id)
             and rooms.is_on(core, other)
             and self._asks(other, now)
-            and bool(walking_in(core, other, CONF_DISPLAY_SPEAK_FIRST))
-            for other in displays(self.hass, core.entry.entry_id)
-        )
+            and walking_in(core, other, CONF_DISPLAY_SPEAK_FIRST)
+        }
+        if not rooms_that_tell:
+            return None
+        return "no camera there tells her who it is", f"is saved for the {' or the '.join(sorted(rooms_that_tell))}"
 
     def _write(self, core: LenaCore, plan: Plan) -> Ready:
         """Starts writing a plan's line in the background. Her own ideas stop for it, as they do for someone talking."""
@@ -531,8 +555,8 @@ class Briefings:
                 room=device.area_id,
             )
         if morning and not self._heard("morning", day) and may("morning"):
-            if not ahead and self._kept_for_a_camera(core, device, now):
-                return None  # nor anything below: the pet would only get that instead
+            # Kept for a camera, nothing below is said either: the pet would only get that instead.
+            not_here = None if ahead else self._kept_for_a_camera(core, device, now)
             # The briefing greets the day when it's special.
             celebrate = bool(around.special_days()) and around.said("celebration") != day
 
@@ -548,6 +572,7 @@ class Briefings:
                 briefed,
                 celebrate=celebrate,
                 room=device.area_id,
+                kept=not_here,
             )
         if (
             morning
@@ -701,14 +726,15 @@ def spoken_today(core: LenaCore, now: datetime) -> dict[str, Any]:
     return as_dict(spoken)
 
 
-def note_spoken(core: LenaCore, now: datetime, kind: str, display: str, text: str) -> None:
-    """Records what she said first, where and why, for the Lena Spoke first sensor."""
+def note_spoken(core: LenaCore, now: datetime, kind: str, display: str, text: str, saw: str | None = None) -> None:
+    """Records what she said first, where and why, for the Lena Spoke first sensor, and what she [saw] before."""
     spoken = spoken_today(core, now)
     if kind not in brain.ASKED_FOR:
         spoken["count"] = int(spoken.get("count") or 0) + 1
-    spoken["log"] = (
-        [{"at": now.isoformat(), "kind": kind, "display": display, "text": text[:200]}] + list(spoken.get("log") or [])
-    )[:LOG_SIZE]
+    entry = {"at": now.isoformat(), "kind": kind, "display": display, "text": text[:200]}
+    if saw:
+        entry["saw"] = saw
+    spoken["log"] = [entry, *(spoken.get("log") or [])][:LOG_SIZE]
     core.presence_changed()
 
 

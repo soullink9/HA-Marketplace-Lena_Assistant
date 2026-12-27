@@ -13,7 +13,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Dropdown | `select.lena_moment` | Her reaction to something that just happened, or **Nothing**. Attributes: `reason`, `since`. Fades on its own. |
 | To-do list | `todo.lena_memory` | Her memory. Add, edit, reorder and delete items like any to-do list. Tick one off to retire it; she only uses open items. An item's due date is when she asks how it went; its description says who it's about. |
 | To-do list | `todo.lena_ideas` | What she'd do around the house by herself (Configure → What she does on her own → **Thinking for herself**), newest first, up to 100: each idea with when, why, and whether she'd have done it or what held her back. Only for reading. A diagnostic entity (under the device's **Diagnostic** section), so it isn't exposed to Assist. |
-| Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attribute `recent`: what she last said, where and when. A diagnostic entity (under the device's **Diagnostic** section). |
+| Sensor | `sensor.lena_spoke_first` | How many times she's spoken first today. Attributes: `recent`, what she last said, where and when, and what she'd seen if she [looked first](#why-she-said-nothing); `kept_quiet`, the last 10 times she kept something to herself, with the room, the time, why, and how many looks she took and how long one lasted. A diagnostic entity (under the device's **Diagnostic** section). |
 | Sensor | `sensor.lena_routines` | The habits she's learned (Configure → Worries and alerts → **Habits to watch**), each with its usual time, or "not regular yet". A diagnostic entity. |
 | Sensor | `sensor.lena_taken_over` | How many of the household's daily habits she does herself now ([Taking over](#taking-over)), with each one and when ("turn on Kitchen light at 30%": "around 9:30 PM on weekdays"), and what she looks after on her own and whether she does. A diagnostic entity. |
 | Sensor | `sensor.lena_thoughts` | How many ideas of her own she had about the house today (Configure → What she does on her own → **Thinking for herself**). Attributes: `mode`, `looked_today` and `recent`, her latest 20 ideas; they're easier to read on the to-do list `todo.lena_ideas`. A diagnostic entity. |
@@ -28,6 +28,7 @@ What the integration creates, what she's told, and what else can use it. Everyth
 | Action | `lena.call_for_help` | Someone needs help now: she calls everyone, in every room and on every phone ([Emergencies](#emergencies)). Optionally who it is (`person`) and where (`room`). For a panic button, or a watch that notices a fall. |
 | Action | `lena.answer_emergency` | Answers her during an emergency: `answer` is `okay`, `need_help` or `false_alarm`, or `text` is what someone said. The displays' buttons use it. |
 | Action | `lena.rehearse_emergency` | Rehearses an emergency (`kind`, `room`), and answers with whom she'd reach and what's missing ([Rehearse it](#rehearse-it)). |
+| Event | `lena_kept_quiet` | She had something to say when something moved, and kept it to herself: `message` with why ([Why she said nothing](#why-she-said-nothing)) and the display's `device_id`. |
 | Event | `lena_emergency` | An emergency or a rehearsal starting, being answered, ending or being a false alarm: `status` (`started`, `answered`, `over`, `false_alarm`), `kind`, `what` and `rehearsal`. |
 | Action | `lena.tidy_memory`, `lena.undo_memory_tidy` | She tidies her memory now (combining, clarifying, retiring outdated lines; see [Memory](Memory.md)) and says what changed; undo puts it back as it was. She also tidies on her own, once a week. |
 | Device | Each Lena display | Every Lena app with Home Assistant set up registers itself as a device under Lena, named after the tablet or phone. Put it in a room (its **Area**) and it's room-aware. Delete one you no longer use. |
@@ -502,7 +503,7 @@ The briefing is written in her words by **Lena writing** ([Alerts](#alerts)), fr
 **Not to the dog.** A motion or presence sensor can't tell a pet from a person. So in a home with a pet she finds out who it is by herself, and there's nothing for you to do or say:
 
 - **In a room whose camera says itself when it sees a person,** she goes by that ([What the cameras see](#cameras)).
-- **In a room with any other camera she may look at** ([Cameras](#cameras)), she looks. When something moves and she has something to say, a still picture goes to your llama-server with one question: is there a person? Seeing one, she speaks. Otherwise she looks again up to four times, waiting 3, 6, 12 and 20 seconds in between, as you may be just out of the picture or a few steps behind the dog; the last two only while something still moves there. She never looks when there's nothing to say, when someone's talking to her, or when everyone's out. When the picture is too dark, or your model doesn't answer, she says nothing and tries again the next time something moves.
+- **In a room with any other camera she may look at** ([Cameras](#cameras)), she looks. When something moves and she has something to say, a still picture goes to your llama-server with one question: is there a person? Seeing one, she speaks. Otherwise she looks again up to four times, waiting 3, 6, 12 and 20 seconds in between, as you may be just out of the picture or a few steps behind the dog; the last two only while something still moves there. She never looks when there's nothing to say, when someone's talking to her, or when everyone's out. When the picture is too dark, or your model doesn't answer, she says nothing and tries again the next time something moves. [Why she said nothing](#why-she-said-nothing) is in Home Assistant's Activity.
 - **In a room without a camera** nothing can tell. The morning briefing, and anything after it in the list above while it's still to come, isn't set off there. She keeps it for the first display where she can tell it's a person: one that's on, speaks first and asked what to say in the last week. If you don't come past one before noon, there's no morning briefing that day. With everyone out, whatever moves there is the pet.
 
 Worries, promises, what isn't like usual and a welcome home don't wait for a look or for another room. They go by motion, unless the room's camera says itself when it sees a person.
@@ -514,6 +515,25 @@ Worries, promises, what isn't like usual and a welcome home don't wait for a loo
 **In time, or not at all.** Home Assistant tells the display the moment a sensor in its room turns on, and right before a line is said she looks again whether someone's still there: the room's camera person detection when it has one, else its presence (occupancy) sensors, else motion, which counts only for the first 15 seconds because those sensors stay on after someone has walked on. If they've gone, or someone started talking to her meanwhile, she says nothing and keeps the line for the next time someone comes in. So a line that takes a while to write reaches you only if you're still in the room; a presence sensor or a camera sensor makes that surer than motion alone.
 
 **"Say that again."** What she says on a display without being asked (speaking first, `lena.announce`, her intercom, Home Assistant's announcements) is in no conversation, so on its own her agent wouldn't know it. For half an hour, her context on that display carries the last three, word for word, so "what did you say?" or "repeat that" gets it back.
+
+### Why she said nothing
+
+Each time something moves and she keeps what she had to say to herself, Home Assistant's **Activity** has a line with the time, the room, what she saw and how long the look took:
+
+> **Lena** said nothing in the Kitchen: she saw the dog, but no person (the look took 2 seconds). The morning message waits.
+
+It's on the **Activity** page in the sidebar, and under Activity on the display's own device page (Settings → Devices & services → Devices). There's nothing to turn on. The other reasons you may read there:
+
+| It says | What happened |
+| --- | --- |
+| she saw nobody | No person and no pet in the picture, or the camera's own detection saw none. |
+| it was too dark or blurry to see who was there | The picture showed nothing she could make out. |
+| she couldn't look who was there | With the reason after it: your model couldn't be reached, didn't answer within 15 seconds or has no vision file, or the camera gave no picture. |
+| no camera there tells her who it is | The morning message is saved for the room it names. |
+| everyone's out, so it was only the pet | Nobody was home. |
+| they'd left before she could start | Someone came in, but was gone by the time her words were ready. |
+
+The same reason in the same room is one line per half hour, however often the dog walks by. `kept_quiet` on `sensor.lena_spoke_first` counts them (`times`). She writes no line when she had nothing to say, or when someone started talking to her. Only these words are kept, never the picture.
 
 ### Starting a conversation
 

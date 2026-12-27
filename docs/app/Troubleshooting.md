@@ -121,6 +121,7 @@ She should start speaking once her first sentence is written. If she still speak
 ## Speaking first doesn't say anything
 
 - It needs **She may speak first when someone walks in** on the [Displays page](../home-assistant/Integration.md#when-someone-walks-in), the display put in a room, and a motion, occupancy or presence sensor in that room (or a camera there that tells people apart). It only works while Lena is on screen as the home screen.
+- Look at **Activity** in Home Assistant's sidebar. When she had something to say and kept it to herself, it says so with the reason: she saw only the dog, it was too dark, your model didn't answer, or the message is saved for another room ([every reason](../home-assistant/Integration.md#why-she-said-nothing)).
 - The morning briefing comes once a day, on the first display that sees someone and not on the others after it, from the time **She wakes up at** (the integration's Configure → Your home) until noon. After that she only speaks first about something that needs attention, once, and never twice within half an hour.
 
 ## She never starts a conversation

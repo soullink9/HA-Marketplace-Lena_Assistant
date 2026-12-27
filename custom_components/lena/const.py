@@ -96,5 +96,9 @@ EVENT_ACTED = "lena_acted"
 # Fired when an emergency starts, is answered, turns out a false alarm and is over (emergency.py), for automations.
 EVENT_EMERGENCY = "lena_emergency"
 
+# Fired when something moved in a display's room and she kept what she had to say to herself, with why, so Home
+# Assistant's Activity shows it (kept_quiet.py, logbook.py).
+EVENT_KEPT_QUIET = "lena_kept_quiet"
+
 # Moments she can set herself with the feel tool; the rest come from the house.
 HOUSE_MOMENTS = {"Worried", "Relieved"}

@@ -9,15 +9,18 @@ from homeassistant.components.logbook.models import async_event_to_row
 from homeassistant.components.logbook.processor import EventProcessor
 from homeassistant.components.recorder import Recorder
 from homeassistant.core import Context, Event, HomeAssistant, ServiceCall, callback
+from homeassistant.helpers import area_registry as ar, device_registry as dr
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import mock_component
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
+from custom_components.lena import kept_quiet
 from custom_components.lena.const import EVENT_ACTED
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
+from custom_components.lena.seeing import PET, Sight
 
 from .test_lena import setup
 
@@ -103,3 +106,25 @@ async def test_what_someone_else_does_isnt_hers(hass: HomeAssistant) -> None:
     entries = await _activity(hass, start)
     assert any(e.get("entity_id") == CURTAINS for e in entries)
     assert not any("lena" in (e.get("domain"), e.get("context_domain")) for e in entries)
+
+
+async def test_activity_says_why_she_was_quiet(hass: HomeAssistant) -> None:
+    """What she kept to herself is a line of hers, on the whole page and on the display's own."""
+    core = await _lena(hass)
+    display = dr.async_get(hass).async_get_or_create(
+        config_entry_id=core.entry.entry_id, identifiers={("lena", "hall-tab")}, name="Hall tablet"
+    )
+    dr.async_get(hass).async_update_device(display.id, area_id=ar.async_get(hass).async_create("Hall").id)
+    start = dt_util.utcnow()
+    sight = Sight()
+    sight.add(PET, 2)
+    kept_quiet.note(core, display, "morning", kept_quiet.saw(sight, "the dog"), sight)
+    await async_wait_recording_done(hass)
+    for devices in (None, [display.id]):
+        processor = EventProcessor(hass, async_determine_event_types(hass, None, devices), None, devices)
+        entries = await hass.async_add_executor_job(processor.get_events, start, dt_util.utcnow())
+        [line] = [e for e in entries if e.get("domain") == "lena"]
+        assert f"{line['name']} {line['message']}" == (
+            "Lena said nothing in the Hall: she saw the dog, but no person (the look took 2 seconds). "
+            "The morning message waits."
+        )

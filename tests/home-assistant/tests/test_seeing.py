@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -253,6 +254,7 @@ async def test_look_at_a_camera(hass: HomeAssistant, aioclient_mock: AiohttpClie
         ({"json": {"choices": [{"message": {"content": "  "}}]}}, "empty"),
         ({"json": {"choices": []}}, "empty"),
         ({"exc": TimeoutError()}, "in time"),
+        ({"exc": aiohttp.ClientConnectionError("refused")}, "couldn't be reached"),
     ],
 )
 async def test_look_fails_in_words(
@@ -525,15 +527,23 @@ async def test_looks_for_a_person(hass: HomeAssistant, aioclient_mock: AiohttpCl
     core = loaded_core(hass)
     assert core is not None
     with patch.object(seeing, "PERSON_WAITS", (0,)):
-        for says, person in (("People: yes. Animals: no.", True), ("People: no. Animals: yes.", False), ("Hm.", False)):
+        for says, what in (
+            ("People: yes. Animals: no.", seeing.PERSON),
+            ("People: no. Animals: yes.", seeing.PET),
+            ("Too dark.", seeing.DARK),
+            ("Hm.", seeing.NOBODY),
+        ):
             aioclient_mock.clear_requests()
             aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": says}}]})
-            assert await core.seeing.person_in_sight(area.id, lambda: True) is person
+            sight = await core.seeing.person_in_sight(area.id, lambda: True)
+            assert (sight.what, sight.looks, sight.problem, sight.dropped) == (what, 1, None, False)
         body = aioclient_mock.mock_calls[0][2]
         assert body["messages"][0]["content"] == seeing.PERSON_INSTRUCTIONS
-        assert not await core.seeing.person_in_sight(area.id, lambda: False)
+        sight = await core.seeing.person_in_sight(area.id, lambda: False)
+        assert sight.dropped and sight.what is None and sight.looks == 0
         assert len(aioclient_mock.mock_calls) == 1
         aioclient_mock.clear_requests()
         aioclient_mock.post(COMPLETIONS, status=500, json={"error": {"message": "mmproj is missing"}})
-        assert not await core.seeing.person_in_sight(area.id, lambda: True)
+        sight = await core.seeing.person_in_sight(area.id, lambda: True)
+        assert sight.what is None and "mmproj" in str(sight.problem)
         assert not core.seeing.can_look(area.id)

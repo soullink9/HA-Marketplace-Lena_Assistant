@@ -656,7 +656,7 @@ async def test_the_morning_goes_by_motion_without_a_pet_or_a_camera(hass: HomeAs
     core, hall, kitchen, person = await _home_with_a_dog(hass, hass_client, freezer, ["Yuki (dog)"])
 
     def kept() -> bool:
-        return core.briefings._kept_for_a_camera(core, hall, dt_util.now())
+        return core.briefings._kept_for_a_camera(core, hall, dt_util.now()) is not None
 
     assert kept()
     hass.states.async_set(person, "unavailable")

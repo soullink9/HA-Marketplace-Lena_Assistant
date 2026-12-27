@@ -54,7 +54,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── games.py                   games by voice: a quiz, riddles, twenty questions and an animal chain, with the turns and the score (play_game)
 │   ├── gamebook.py, games.yaml    what the games need to know: the questions, things and animals, and whether an answer is right
 │   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
-│   ├── logbook.py                 what she does on her own, as hers in Home Assistant's Activity
+│   ├── kept_quiet.py              why she said nothing: what she saw when something moved, for Activity and the Lena Spoke first sensor
+│   ├── logbook.py                 what she does on her own, and why she said nothing, as hers in Home Assistant's Activity
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── together.py                talking with several people at once: who's in it, who said what, and staying out of it
 │   ├── wake.py                    one display answers: the wake word claims and who heard best

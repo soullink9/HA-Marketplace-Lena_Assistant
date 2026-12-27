@@ -201,6 +201,7 @@ class LenaCore:
         self.presence: dict[str, Any] = {
             "talks": {},
             "spoken": {},
+            "kept_quiet": [],  # the last times she kept what she had to say to herself, with why (kept_quiet.py)
             "do_not_disturb": False,
             "snoozed": {},
             "rough": {},
@@ -309,6 +310,7 @@ class LenaCore:
         self.presence = {
             "talks": presence.get("talks") or {},
             "spoken": presence.get("spoken") or {},
+            "kept_quiet": [q for q in presence.get("kept_quiet") or [] if isinstance(q, dict)],
             "do_not_disturb": bool(presence.get("do_not_disturb")),
             "snoozed": {e: t for e, t in (presence.get("snoozed") or {}).items() if e in self.worries},
             "rough": presence.get("rough") or {},

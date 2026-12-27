@@ -2,7 +2,9 @@
 
 - Lena Spoke first (sensor.lena_spoke_first): how many times she spoke first today (worries not counted),
   with the last few as attributes: when, on which display, why (worry, welcome, morning, heading_out,
-  follow_up, routine) and what she said. For choosing what she brings up (Configure > Displays).
+  follow_up, routine), what she said and what she'd seen when she looked first. And the last few times she had
+  something to say and kept it to herself, with why (kept_quiet.py). For choosing what she brings up (Configure >
+  Displays).
 - Lena Routines (sensor.lena_routines): how many of the habits she watches are regular, with what she
   believes about each ("around 7:05 AM on weekdays"), so a wrong guess can be spotted.
 - Lena Taken over (sensor.lena_taken_over): how many of the household's daily habits she does herself now,
@@ -23,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from . import kept_quiet
 from .entity import LenaEntity
 from .runtime import LenaConfigEntry
 
@@ -70,8 +73,11 @@ class SpokeFirstSensor(_LenaSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """The last few times, newest first."""
-        return {"recent": list((self._core.presence.get("spoken") or {}).get("log") or [])}
+        """The last few times, newest first, and the last few times she said nothing, with why."""
+        return {
+            "recent": list((self._core.presence.get("spoken") or {}).get("log") or []),
+            "kept_quiet": kept_quiet.recent(self._core),
+        }
 
 
 class RoutinesSensor(_LenaSensor):
