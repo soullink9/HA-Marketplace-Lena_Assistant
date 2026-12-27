@@ -21,10 +21,11 @@ import base64
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
-from homeassistant.const import CONF_API_KEY, STATE_ON
+from homeassistant.const import CONF_API_KEY, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
@@ -47,6 +48,10 @@ PET = "pet"
 # <camera>_dog_occupancy, <camera>_cat_occupancy. A sensor that says neither isn't counted.
 PERSON_WORDS = ("person", "people", "human", "face")
 PET_WORDS = ("animal", "pet", "dog", "cat", "bark", "bird")
+
+# Words that make a household member listed in Configure ("Yuki (dog)") a pet that sets off motion sensors. The list also
+# has people without an account ("Mia (6)"), so a name alone doesn't.
+PET_LISTED = re.compile(r"\b(pet|dog|pup|puppy|cat|kitten|kitty|rabbit|bunny|ferret)s?\b", re.IGNORECASE)
 
 # What she says was seen "a few minutes ago" rather than only what's seen right now.
 RECENT_MINUTES = 10
@@ -374,6 +379,22 @@ class Seeing:
             return False
         finally:
             unsub()
+
+    def tells_people(self, area_id: str | None) -> bool:
+        """Whether a camera in the room tells people from pets, and works now."""
+        sensors = self._sensors_in(area_id, PERSON) if area_id else []
+        states = [state for sensor in sensors if (state := self.hass.states.get(sensor)) is not None]
+        return any(state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN) for state in states)
+
+    def pet_lives_here(self) -> bool:
+        """Whether movement at home may be a pet: one is listed under Your home by what it is, or a camera saw one
+        lately.
+        """
+        return any(PET_LISTED.search(member) for member in self.core.household) or self.pet_seen_lately()
+
+    def only_pets_unaccounted(self) -> bool:
+        """Whether everyone who isn't a person in Home Assistant is a pet: then with all people out, only a pet is home."""
+        return all(PET_LISTED.search(member) for member in self.core.household)
 
     def pet_seen_lately(self) -> bool:
         """Whether a pet detection sensor saw a pet within PET_HOME_HOURS (it's home)."""

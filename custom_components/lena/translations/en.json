@@ -82,7 +82,7 @@
         },
         "data_description": {
           "people": "Coming home after a while makes her delighted; an empty house makes her restless. Empty means everyone.",
-          "household": "Anyone who isn't a person in Home Assistant, one per line, like Yuki (dog) or Mia (6). Her memories can be about them.",
+          "household": "Anyone who isn't a person in Home Assistant, one per line, like Yuki (dog) or Mia (6). Her memories can be about them. Say what a pet is: with a dog or a cat here, she keeps the morning briefing for a room where a camera sees a person.",
           "bedrooms": "At night (from her wind-down time to her wake-up time) she answers softly and briefly here, and doesn't speak first.",
           "entrances": "Rooms you pass on the way out. A display there can tell you to take an umbrella in the morning.",
           "morning": "Her day starts here: her energy follows it, and the morning briefing waits until then.",

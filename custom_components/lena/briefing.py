@@ -40,6 +40,9 @@ First, when the display's room has a camera that tells people apart (Configure >
 be a person: she waits a few seconds for the camera to see one, and a pet, a shadow or an empty room gets
 nothing (seeing.someone_there).
 
+In a home with a pet, a room without such a camera can't tell who's moving about. The morning briefing isn't used up on
+the dog there: she keeps it for a display whose camera sees a person (Briefings._kept_for_a_camera).
+
 How much of this she says is Configure > Displays > What she brings up by herself (brain.BRINGS_UP). Welcome home,
 before you head out, follow-ups, late routines, birthdays, the seasons and batteries are the extras that "Everything"
 adds; "Only what worries her" leaves the worries, the promises and what's unusual.
@@ -402,6 +405,31 @@ class Briefings:
         self._told[kind] = {"key": key, "home": sorted({*before, *people_home(self.hass)})}
         self._save()
 
+    def _asks(self, device: dr.BaseDeviceEntry, now: datetime) -> bool:
+        """Whether this display asked what to say within ASKED_DAYS, as one does when someone comes in."""
+        asked = dt_util.parse_datetime(self._said.get(device.id, {}).get("asked") or "")
+        return asked is not None and now - asked <= timedelta(days=ASKED_DAYS)
+
+    def _kept_for_a_camera(self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime) -> bool:
+        """Whether what moved in this display's room may be the pet, so the morning briefing isn't for now: a pet lives
+        here and no camera in the room tells people apart. With everyone out it can only be the pet. Else the briefing
+        is kept for a display that's on in a room whose camera does, and that has asked before, so there's one
+        that will say it. Without one, motion is all there is, and she goes by it.
+        """
+        seeing = core.seeing
+        if seeing.tells_people(device.area_id) or not seeing.pet_lives_here():
+            return False
+        people = self.hass.states.async_entity_ids("person")
+        if people and not people_home(self.hass) and seeing.only_pets_unaccounted():
+            return True
+        return any(
+            seeing.tells_people(other.area_id)
+            and rooms.is_on(core, other)
+            and self._asks(other, now)
+            and bool(walking_in(core, other, CONF_DISPLAY_SPEAK_FIRST))
+            for other in displays(self.hass, core.entry.entry_id)
+        )
+
     def _write(self, core: LenaCore, plan: Plan) -> Ready:
         """Starts writing a plan's line in the background. Her own ideas stop for it, as they do for someone talking."""
         core.thinking.hold()
@@ -476,6 +504,8 @@ class Briefings:
                 room=device.area_id,
             )
         if morning and not self._heard("morning", day) and may("morning"):
+            if not ahead and self._kept_for_a_camera(core, device, now):
+                return None  # nor anything below: the pet would only get that instead
             # The briefing greets the day when it's special.
             celebrate = bool(around.special_days()) and around.said("celebration") != day
 
@@ -598,8 +628,7 @@ class Briefings:
                 self._look_after_talk(core)  # once they're done
                 return
             for device in displays(self.hass, core.entry.entry_id):
-                asked = dt_util.parse_datetime(self._said.get(device.id, {}).get("asked") or "")
-                if asked is None or now - asked > timedelta(days=ASKED_DAYS):
+                if not self._asks(device, now):
                     continue
                 plan = self._plan(core, device, dt_util.now(), busy=False, ahead=True)
                 ready = self._ready.get(device.id)

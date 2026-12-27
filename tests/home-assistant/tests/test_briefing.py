@@ -6,13 +6,14 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant, SupportsResponse
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed, async_mock_service
 
-from custom_components.lena import brain, briefing
+from custom_components.lena import brain, briefing, seeing
 from custom_components.lena.core import LenaCore
 from custom_components.lena.runtime import loaded_core
 
@@ -598,3 +599,86 @@ async def test_announcements_do_not_wait_for_an_empty_room(hass: HomeAssistant, 
     timer.at -= 61
     commands, _ = core.hub.collect(device.id, 0, None)
     assert [c["type"] for c in commands] == ["timer"]
+
+
+async def _home_with_a_dog(
+    hass: HomeAssistant, hass_client, freezer, household: list[str]
+) -> tuple[LenaCore, dr.DeviceEntry, dr.DeviceEntry, str]:
+    """Morning in a home with a display in the Hall (motion only) and one in the Kitchen, whose camera tells people
+    apart. Returns the core, both displays and the camera's person detection.
+    """
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        "binary_sensor", "unifiprotect", "kitchen_person", suggested_object_id="kitchen_person_detected"
+    )
+    person = entry.entity_id
+    core, hall, client = await _lena(
+        hass, hass_client, display_speak_first="every", seeing=[person], household=household
+    )
+    kitchen = dr.async_get(hass).async_get(await _display(hass, client, "kitchen-tab", "Kitchen tablet", "Kitchen"))
+    assert kitchen is not None
+    registry.async_update_entity(person, area_id=kitchen.area_id)
+    hass.states.async_set(person, "off", {"friendly_name": "Kitchen Person detected"})
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=8))
+    core.hub.report(kitchen.id, [], 40, wall=True)
+    core.briefings._said[kitchen.id] = {"asked": (dt_util.now() - timedelta(days=1)).isoformat()}
+    _written(core, "Good morning!")
+    return core, hall, kitchen, person
+
+
+async def test_the_dog_does_not_get_the_morning(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Movement in a room that can't tell the dog from a person gets no morning briefing, nor what comes after it: it's
+    kept for the display whose camera sees a person. After that, motion is enough there again.
+    """
+    core, hall, kitchen, person = await _home_with_a_dog(hass, hass_client, freezer, ["Yuki (dog)"])
+    core.routines.to_mention = lambda now: ("sensor.coffee", "Coffee", {})  # type: ignore[method-assign]
+    assert await _say(core, hall) == ""
+    with patch.object(seeing, "CONFIRM_SECONDS", 0):
+        assert await _say(core, kitchen) == ""  # the dog in the kitchen
+    assert not core.briefings._heard("morning", dt_util.now().date().isoformat())
+    # It's written ahead there all the same.
+    plan = core.briefings._plan(core, hall, dt_util.now(), busy=False, ahead=True)
+    assert plan is not None and plan.kind == "morning"
+    # A worry doesn't wait for a camera.
+    core.feelings.moment, core.feelings.moment_reason = "Worried", "the leak sensor is on"
+    plan = core.briefings._plan(core, hall, dt_util.now(), busy=False)
+    assert plan is not None and plan.kind == "worry"
+    core.feelings.moment = None
+
+    hass.states.async_set(person, "on", {"friendly_name": "Kitchen Person detected"})
+    assert await _say(core, kitchen) == "Good morning!"
+    plan = core.briefings._plan(core, hall, dt_util.now(), busy=False)
+    assert plan is not None and plan.kind == "routine"
+
+
+async def test_the_morning_goes_by_motion_without_a_pet_or_a_camera(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Without a pet, or without a display that would say it in a room whose camera works, motion is enough."""
+    core, hall, kitchen, person = await _home_with_a_dog(hass, hass_client, freezer, ["Yuki (dog)"])
+
+    def kept() -> bool:
+        return core.briefings._kept_for_a_camera(core, hall, dt_util.now())
+
+    assert kept()
+    hass.states.async_set(person, "unavailable")
+    assert not kept()
+    hass.states.async_set(person, "off", {"friendly_name": "Kitchen Person detected"})
+    asked = core.briefings._said.pop(kitchen.id)  # never asked: nothing says that it would say it
+    assert not kept()
+    core.briefings._said[kitchen.id] = asked
+    core.hub.reported[kitchen.id].seen -= 3600  # off
+    assert not kept()
+    # With everyone out it's the dog, whatever the displays do.
+    for who in ("person.alex", "person.sam"):
+        hass.states.async_set(who, "not_home")
+    assert kept()
+    assert await _say(core, hall) == ""
+    # Unless a child who isn't a person in Home Assistant may be home.
+    for household, waits in ((["Yuki (dog)", "Mia (6)"], False), (["Mia (6)"], False), (["Two cats"], True)):
+        with patch.object(type(core), "household", household):
+            assert kept() is waits
+
+
+async def test_no_pet_no_waiting(hass: HomeAssistant, hass_client, freezer) -> None:
+    """In a home without a pet the hall's motion gets the briefing, as it always did."""
+    core, hall, _, _ = await _home_with_a_dog(hass, hass_client, freezer, ["Mia (6)"])
+    assert await _say(core, hall) == "Good morning!"
