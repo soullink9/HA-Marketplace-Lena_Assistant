@@ -62,7 +62,8 @@ object Commands {
      * goes to whoever answers. With [timersHere] false (the display is an Assist satellite, so Home
      * Assistant keeps its timers), timers go on to Assist or her tools, which use Home Assistant's own; the
      * copy that rings here comes back from Home Assistant. With [screens] false (in the car, on a watch), nothing
-     * that would open a screen is hers.
+     * that would open a screen is hers. The cameras are only when [Shows.hers] says that the integration doesn't look after
+     * them: it knows every way of asking, which camera is meant and on which display.
      */
     fun handle(c: Context, question: String, timersHere: Boolean = true, screens: Boolean = true): String? {
         val words = words(question)
@@ -84,7 +85,7 @@ object Commands {
         // "Show the cameras", "show me the front door camera": camera mode, when it's on here (Settings →
         // Show the house's cameras), with the camera named in the spotlight.
         if (words.any { it == "camera" || it == "cameras" } && words.any { it in setOf("show", "open", "see", "view") }) {
-            if (!screens || !Cameras.available(c)) return null // Home Assistant or her may have something to say about cameras
+            if (!screens || Shows.hers || !Cameras.available(c)) return null // Home Assistant or her may have something to say about cameras
             Cameras.open(c, asked = text)
             return "Here are the cameras."
         }
@@ -123,6 +124,19 @@ object Commands {
             else -> setAlarm(c, words, text)
         }
     }
+
+    /**
+     * Whether [said] only means that what's on the screen is to go: "close" or "go away" while something's up, and "stop"
+     * as the [first] thing said to her. Once she has answered, "stop" and "thanks" end the conversation and leave the
+     * picture where it is.
+     */
+    fun closesScreen(said: String, somethingUp: Boolean, first: Boolean): Boolean {
+        val text = words(said).filter { it !in setOf("lena", "hey", "please", "ok", "okay") }.joinToString(" ")
+        return somethingUp && (text in CLOSES || (first && text in STOPS))
+    }
+
+    private val CLOSES = setOf("close", "close it", "close that", "close this", "go away", "dismiss", "exit", "take it down", "take that down", "hide it", "hide that")
+    private val STOPS = setOf("stop", "stop it", "stop that", "stop showing it", "stop showing that", "enough", "thats enough")
 
     /** Said instead of setting a timer or alarm that Android wouldn't ring ([Timers.allowed]). */
     private const val NOT_ALLOWED =

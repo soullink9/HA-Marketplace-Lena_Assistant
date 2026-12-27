@@ -76,9 +76,9 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
 
     async def _async_handle_message(self, user_input: ConversationInput, chat_log: ChatLog) -> ConversationResult:
         """Answers one thing said to her: her prompt and tools as her agent ticks them, then her answer. A call for
-        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py), and what
-        belongs to a game that's on goes to the game (games.py). With her
-        server down or busy, Home Assistant does what it understands itself (simple_commands.py).
+        help, or an answer during an emergency, doesn't wait for her model, nor need it (emergency.py). What belongs to a
+        game that's on goes to the game (games.py), and a wish for something on the screen is done at once (opening.py).
+        With her server down or busy, Home Assistant does what it understands itself (simple_commands.py).
         """
         asking = user_input.as_llm_context(DOMAIN)
         who = self._core.asker(asking)
@@ -89,7 +89,10 @@ class LenaTalking(LenaEntity, conversation.ConversationEntity):
             return conversation.async_get_result_from_chat_log(user_input, chat_log)
         to_end = self._core.chatting.answered(user_input.device_id, user_input.text)
         self._core.talking.put_right(chat_log)
-        if said := await self._core.games.heard(user_input.text, user_input.device_id):
+        if said := (
+            await self._core.games.heard(user_input.text, user_input.device_id)
+            or self._core.opening.heard(user_input.text, user_input.device_id)
+        ):
             self._core.talked(who, user_input.device_id)  # as her prompt would (llm_api.py)
             self._core.briefings.hold(self._core)
             chat_log.async_add_assistant_content_without_tools(AssistantContent(agent_id=self.entity_id, content=said))

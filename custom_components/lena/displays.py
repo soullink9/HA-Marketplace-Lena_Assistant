@@ -149,6 +149,7 @@ class LenaDisplayView(HomeAssistantView):
         core.stories.report(device.id, body.get("stories"))
         core.games.report(device.id, body.get("games"))
         core.calls.report(device.id, body.get("calls"))
+        core.opening.report(device.id, body.get("screen"))
         if existing is None:
             async_dispatcher_send(hass, SIGNAL_NEW_DISPLAY, device.id)
             # Its satellite is added a moment later; wait briefly so the answer can name it.

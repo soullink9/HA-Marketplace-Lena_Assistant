@@ -84,7 +84,7 @@ Her agent ticks two APIs under Control Home Assistant: Home Assistant's own **De
    - what you were just talking about, when you've carried a conversation on from [somewhere else](#she-comes-with-you);
    - what she remembers, the memories about whoever she's talking with first, then anything due to come back to ("ask how the interview went", once), one of her own opinions or running jokes for the day, and when to remember or forget something;
    - last of all, a three-line reminder (**Before you answer**): nothing in the house happens unless she calls the tool for it, she asks before opening the house, and she does all of it as herself. Her house rules are in her character, a long way from the tools, and without the reminder she would sometimes say "turning on the lamp now" without doing it. It has to stay last and as worded: see `HOUSE_REMINDER` in `brain.py`.
-4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `play_game`, `list_alarms_and_reminders`, `set_volume`, `announce`, `taken_over_tasks` (unless **What she does on her own** is Off), `thats_normal` (only while she has noticed something unusual, or keeps quiet about something) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
+4. **Tools**: Device control's own tools for your devices and timers, plus hers: `remember_fact`, `forget_fact`, `update_fact`, `record_feeling`, `house_history`, `set_alarm`, `set_reminder`, `cancel_alarm_or_reminder`, `make_promise`, `household_chores`, `tell_story`, `play_game`, `list_alarms_and_reminders`, `set_volume`, `announce`, `show_on_display` (on one of her displays), `taken_over_tasks` (unless **What she does on her own** is Off), `thats_normal` (only while she has noticed something unusual, or keeps quiet about something) and, when there's a calendar she can write to, `add_calendar_event`; on a device with a camera she may use, `look_at_this` and, when there's a calendar or a list to add to, `add_from_paper`. No name is used twice, so Home Assistant passes them all on without an `assist__` or `lena__` prefix.
 
 Lena's part has to come after Device control's: ticked the other way round, her **Before you answer** lines end up in the middle, before the device list. Her setup ticks them in the right order, and when Lena starts she puts Device control back on her own agent if an older setup left only Lena ticked. If you tick them by hand, tick **Device control** first.
 
@@ -300,10 +300,30 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `play_game` | | A game out loud: starts one, passes on what somebody said in it, or ends it ([Games](#games)). |
 | `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
 | `add_from_paper` | | What was on a paper someone showed her, onto the calendar and the shopping list, once they've said yes ([Papers](#papers)). |
+| `show_on_display` | | Puts a camera, a dashboard, a room's page or another of the app's screens on a display, or takes it off ([Showing things on screen](#showing-things-on-screen)). Only there on one of her displays. |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Privacy and memory), described by her llama-server. |
 | `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). Her tool also answers `why` ([Why something happened](#why-something-happened)); the action doesn't. |
 
 Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there, and whether they're a watch or a phone in the car. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
+
+## Showing things on screen
+
+"Can you bring up the back yard camera?" She puts it on the display you're talking to her on, and takes it off again when you say so. She can bring up whatever the app already has a screen for:
+
+| | Say |
+|---|---|
+| **Cameras** | "Show me the driveway" · "Show all the cameras" · "The front door instead" ([with the cameras up](../app/Cameras.md#ask-lena)) |
+| **A dashboard or page** | "Open the energy dashboard" · "Bring up the calendar" · "Show the map" |
+| **A room** | "Show me the kitchen page" |
+| **Photos or the clock** | "Start the slideshow" · "Show the clock" |
+| **Timers and alarms** | "Show my timers" |
+| **Her settings** | "Open your settings" |
+| **Going back** | "Go home" · "Go back" · "Close that" |
+
+- **In your own words.** She knows many ways of saying each, politely or in two words, and matches names loosely: "back yard", "backyard" and "the yard camera" are the same camera when only one fits. Names and aliases come from Home Assistant. When two fit, she asks which. These need no model, so they work at once, and while her AI server is down. What's worded in yet another way her model understands.
+- **On another display.** "Put the driveway on the living room TV", by the display's name or its room. It has to be on, showing Lena. If it isn't, she says so.
+- **Only when someone asks.** She never opens anything by herself, and no automation can have her do it.
+- **What she can't open.** Cameras that aren't chosen for that display, or any camera where **Show the house's cameras** is off ([Camera mode](../app/Cameras.md#turn-it-on)). A dashboard shows only what the account that display is signed in with may see. Other apps, such as Netflix, are Home Assistant's to open.
 
 ## Why something happened
 
@@ -443,6 +463,7 @@ Under **Configure → Privacy and memory**, both off until you choose something.
   - Her context says where people and pets are now, or were in the last 10 minutes ("a person in the Kitchen right now; a pet in the Living room 4 minutes ago"), so "is the dog in the living room?" gets a real answer. The cameras can't tell her who it is.
   - **No talking to an empty room.** When a display's motion sensor fires and its room has a person sensor, she speaks first only once the camera sees a person (she waits up to 8 seconds for it). A pet, a shadow or the heating coming on gets nothing. A room without one goes by its motion sensor, except in a [home with a pet](#speaking-first), where she looks for herself or keeps the morning briefing for another room.
   - Anything else she'd say there on her own goes by the same check (`someone_in`): the room's camera person detection when it has one, else its motion, occupancy or presence sensors (on, or within the last 90 seconds). A room where nothing can tell counts as empty.
+- **Seeing a camera yourself** ("show me the front door") is [another thing](../app/Cameras.md#ask-lena), with a list of its own.
 - **Cameras she may look at:** when someone asks ("check the front door camera", "is the dog in the kitchen?"), her `look_at_camera` tool takes a still picture from that camera now and sends it to the llama-server her agent uses, which says in a few sentences what it shows; she answers from that. The picture goes nowhere else and isn't kept, and the description is treated as outside text (text in the picture can't instruct her). It needs the model's vision file (mmproj) on llama-server (see `llama-cpp/docker-compose.example.yml`); without it she says so. Leave out cameras in bedrooms and bathrooms: anyone who can talk to her could ask her to look.
   - **She also looks by herself** in two cases: before she dims a room's lights as empty ([Taking over](#taking-over)), and, in a [home with a pet](#speaking-first), when something moves in the room of a display and she has something to say there. The same goes for those pictures: only to your llama-server, and not kept.
 

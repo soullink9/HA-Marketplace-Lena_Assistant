@@ -1,6 +1,6 @@
 # Camera mode
 
-Camera mode shows your Home Assistant's cameras on a TV, a wall tablet or a phone: a grid of still pictures, or one camera live, full screen. It's off unless you turn it on, on each device, and it only runs while it's open: nothing watches your cameras in the background, and nothing pops up over other apps.
+Camera mode shows your Home Assistant's cameras on a TV, a wall tablet or a phone: a grid of still pictures, or one camera live, full screen. It's off unless you turn it on, on each device, and it only runs while it's open: nothing watches your cameras in the background, and nothing pops up over other apps. Lena opens it when you ask her to, and you can keep talking to her while a picture is up.
 
 It uses the cameras Home Assistant already has, so it works with any camera integration. It's written with **UniFi Protect** in mind: a camera's high, medium and low streams count as one camera, and its motion, person, vehicle and doorbell sensors are found on its own device.
 
@@ -8,15 +8,38 @@ It uses the cameras Home Assistant already has, so it works with any camera inte
 
 1. Choose the cameras once, in Home Assistant: **Settings → Devices & services → Lena → Configure → Displays → Cameras displays may show**. A room can have its own list there (**One display's photos and cameras**). A camera that isn't chosen never appears.
 2. On each device that may show them: **Settings → Show the house's cameras** (needs Home Assistant connected).
-3. Open it: on a TV, the **Cameras** card in the TV home's Lena row, right after **Talk to Lena**; on a tablet or phone, the camera button on the wall display's bar. Or **Open the cameras** in Settings, or ask Lena to "show the cameras" (or "show me the front door camera", which opens that one live). On a TV, camera mode isn't on the dashboards' bar: a dashboard there is only Home Assistant's.
+3. Open it: on a TV, the **Cameras** card in the TV home's Lena row, right after **Talk to Lena**; on a tablet or phone, the camera button on the wall display's bar. Or **Open the cameras** in Settings, or [ask Lena](#ask-lena). On a TV, camera mode isn't on the dashboards' bar: a dashboard there is only Home Assistant's.
 
 **UniFi Protect:** Home Assistant turns on only each camera's high resolution stream. Turn on the **low resolution** one too (the camera's device page in Home Assistant, its camera entities), so the grid's pictures come from it and your console isn't asked for full-size snapshots.
+
+## Ask Lena
+
+"Hey Lena, can you bring up the back yard camera?" opens that camera live, full screen. Say it the way you like: "show me the driveway", "back yard camera please", "pull up the front door feed", "let me see what's going on out back". "Show the cameras" opens the grid.
+
+She keeps listening while the cameras are up, so you never have to touch the screen:
+
+| Say her name, then | |
+|---|---|
+| "Show the front door instead", "the driveway" | Another camera, in place of the one that's up |
+| "Next camera", "go back to the previous camera" | One further, or one back |
+| "Show all the cameras" | The grid |
+| "Stop showing the camera", "close it", "I'm done with the camera" | Back to what was there before |
+| "Put the driveway on the living room TV" | That camera on another display |
+| Anything else | She answers as always, and the picture stays up |
+
+- **Her name** works here when the display listens for it anyway (**Settings → Listen for her name**). Without it: the microphone button in the bar, or on a remote, hold OK in the spotlight or press the search button. While she's listening or talking, the camera's sound is off, and it comes back when she's done.
+- **When two cameras fit** ("the garage", with one inside and one outside), she asks which.
+- **Only the cameras chosen for that display,** and only where **Show the house's cameras** is on. She can't switch that on, and says where it is. Only somebody asking opens a camera, never Lena by herself or an automation.
+- **"Check the back yard camera"** is something else: she [looks at it herself](../home-assistant/Integration.md#cameras) and tells you what she sees.
+- **With the camera's sound on,** she can be harder to reach on a tablet, whose speaker is right beside its microphone. Come closer, or turn the sound off.
+
+She can bring up [other screens too](../home-assistant/Integration.md#showing-things-on-screen).
 
 ## How it looks
 
 Like UniFi Protect's live view: the pictures fill the whole screen, on a TV too, edge to edge with hairline gaps and nothing else taking room. The grid picks how many go across so each picture keeps close to its shape, and the last row's pictures widen to fill it, so no cell is empty. Each picture has only a small label in its corner: its name, and **Motion** (with an orange edge) while it sees motion. A tick marks a selected camera, and a blue edge the one the remote is on. Full screen, the corner says **Live** with a red dot once the live picture moves (**Connecting…** until then).
 
-The bar (**Cameras**, the view and how many, the date and time) floats over the top only for a few seconds after a touch or a key press, then fades away. On a touch screen it also has back and the views; on a TV, what the remote's keys do. While Home Assistant can't be reached, **Reconnecting** shows along the bottom.
+The bar (**Cameras**, the view and how many, the date and time) floats over the top only for a few seconds after a touch or a key press, then fades away. On a touch screen it also has back, the views and a microphone button to talk to Lena; on a TV, what the remote's keys do. While Home Assistant can't be reached, **Reconnecting** shows along the bottom.
 
 ## The views
 
@@ -41,14 +64,15 @@ From any grid, choosing a camera puts it live in the spotlight; Back returns to 
 | Turn the spotlight's sound on or off | OK | The speaker button on the picture |
 | Choose the view | Menu (☰) | Touch the screen, then the views along the top |
 | Back to the grid, then out | Back | Back |
+| Talk to Lena | Her name, hold OK in the spotlight, the search button, or Menu | Her name, or the microphone button in the bar |
 
-In camera mode, holding OK selects a camera instead of talking to Lena.
+In a grid, holding OK selects a camera instead of talking to Lena. In the spotlight it talks to her, as everywhere else.
 
 ## Motion and sound
 
 **Motion** is people, vehicles and the doorbell, from the sensors on the camera's own device. A camera that can't tell people apart uses its motion sensor.
 
-**Sound** is off every time camera mode opens. In the spotlight, the speaker button (OK on a remote) turns it on, for a camera that has sound.
+**Sound** is off every time camera mode opens. In the spotlight, the speaker button (OK on a remote) turns it on, for a camera that has sound. It goes quiet while you talk with Lena.
 
 The doorbell's ring comes from UniFi Protect's doorbell event, which needs the integration set up with a local Protect user (not "API key only").
 

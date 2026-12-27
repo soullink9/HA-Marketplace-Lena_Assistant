@@ -85,10 +85,10 @@ private class OwnDashboard : Exception()
  * Everything comes from Home Assistant (its favorites, floors and areas), so there's nothing to set up, and
  * the states change here as they change there. It's connected only while it's on screen. [path] is the
  * dashboard's; when that turns out to be a dashboard of your own, it opens as the web page instead
- * ([onOwnDashboard]).
+ * ([onOwnDashboard]). [room]: the ID of the one it opens at, when someone asked for it.
  */
 @Composable
-fun TvHomePage(path: String, onOwnDashboard: () -> Unit, onClose: () -> Unit) {
+fun TvHomePage(path: String, onOwnDashboard: () -> Unit, onClose: () -> Unit, room: String? = null) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -96,7 +96,7 @@ fun TvHomePage(path: String, onOwnDashboard: () -> Unit, onClose: () -> Unit) {
     var page by remember { mutableStateOf<HomePage?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var socket by remember { mutableStateOf<HaSocket?>(null) }
-    var openRoom by remember { mutableStateOf<String?>(null) }
+    var openRoom by remember(room) { mutableStateOf(room) }
 
     LaunchedEffect(path) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -156,9 +156,9 @@ fun TvHomePage(path: String, onOwnDashboard: () -> Unit, onClose: () -> Unit) {
         }
     }
 
-    val room = page?.groups?.flatMap { it.rooms }?.firstOrNull { it.area.id == openRoom }
-    BackHandler { if (room != null) openRoom = null else onClose() }
-    HomePageScreen(page, states, room, problem, onPress = ::press, onRoom = { openRoom = it.area.id })
+    val opened = page?.groups?.flatMap { it.rooms }?.firstOrNull { it.area.id == openRoom }
+    BackHandler { if (opened != null) openRoom = null else onClose() }
+    HomePageScreen(page, states, opened, problem, onPress = ::press, onRoom = { openRoom = it.area.id })
 }
 
 /** What the page looks like: the favorites and rooms, or one [room]; [problem] while Home Assistant can't be reached. */

@@ -69,6 +69,11 @@ object Cameras {
     fun open(c: Context, asked: String = "") { did += "cameras" }
 }
 
+/** What's on the screen: whether the integration looks after what's asked for it. */
+object Shows {
+    var hers = false
+}
+
 /** Tuning her to a room: opening it is recorded. */
 object RoomActivity {
     fun open(c: Context) { did += "tune" }

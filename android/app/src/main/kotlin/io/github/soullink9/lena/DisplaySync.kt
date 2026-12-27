@@ -45,9 +45,10 @@ object DisplaySync {
     /**
      * While [a] is showing on a wall display (the home screen, or a TV: [DashboardActivity.isWallDisplay]):
      * syncs every few seconds and watches the room's sensors. [onWalkIn]: someone walked in, on a display whose screen
-     * is to wake for them.
+     * is to wake for them. Without [doorway] it leaves the sensors alone: she doesn't speak first over a camera someone
+     * is watching.
      */
-    fun watch(a: ComponentActivity, from: AskActivity.From? = null, onWalkIn: () -> Unit = {}) {
+    fun watch(a: ComponentActivity, from: AskActivity.From? = null, doorway: Boolean = true, onWalkIn: () -> Unit = {}) {
         a.lifecycleScope.launch {
             a.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (!DashboardActivity.isWallDisplay(a)) return@repeatOnLifecycle
@@ -55,13 +56,13 @@ object DisplaySync {
                 // next poll, so a light following its Assist satellite keeps up with her.
                 val changed = Channel<Unit>(Channel.CONFLATED)
                 val stop = DisplayPhase.listen { changed.trySend(Unit) }
-                val doorway = Doorway(a, this, onWalkIn)
+                val sensors = if (doorway) Doorway(a, this, onWalkIn) else null
                 try {
-                    launch { doorway.follow() }
+                    launch { sensors?.follow() }
                     while (true) {
                         val ok = runCatching { sync(a, from) }.isSuccess
                         // Only while Home Assistant isn't telling it about the sensors itself.
-                        if (!doorway.told) runCatching { doorway.look() }
+                        if (sensors?.told == false) runCatching { sensors.look() }
                         // In an emergency it doesn't wait longer when Home Assistant couldn't be reached.
                         val soon = ok || Emergencies.now.value != null
                         withTimeoutOrNull(if (soon) POLL_MS else AFTER_FAILURE_MS) { changed.receive() }
@@ -78,7 +79,7 @@ object DisplaySync {
 
     /**
      * Asks only whether there's an emergency or a call from another room, on a wall display's screen that doesn't sync
-     * (the camera's, the sheet, what's ringing, a call, the screen saver): nothing is reported and no command collected, so those wait as they did.
+     * (the sheet, what's ringing, a call, the screen saver): nothing is reported and no command collected, so those wait as they did.
      * Does nothing while another screen is syncing. Throws when Home Assistant can't be reached.
      */
     private suspend fun onlyEmergency(c: Context) = lock.withLock {
@@ -146,6 +147,8 @@ object DisplaySync {
             .put("games", Games.can(c))
             // Whether it can have calls with other rooms.
             .put("calls", Calls.can(c))
+            // What she can show on this screen, and what's up on it now.
+            .put("screen", Shows.report(c) ?: JSONObject.NULL)
             // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.
@@ -169,6 +172,7 @@ object DisplaySync {
         Emergencies.update(c, reply.optJSONObject("emergency")) // before anything else she's asked to do
         Calls.update(c, reply.optJSONObject("call"))
         Games.update(reply.optJSONObject("game"))
+        Shows.hers = reply.optBoolean("screens")
         Loudness.roomWantsQuiet = reply.optBoolean("quiet")
         VoiceId.wanted(c, reply.optBoolean("voices"))
         HowSaid.wanted = reply.optBoolean("tone")
@@ -213,6 +217,12 @@ object DisplaySync {
                 c, Storytime.Next(command.optString("story"), command.optInt("said"), command.optBoolean("bedtime")), from,
             )
             "call" -> Calls.begin(c, Calls.Next(command.optString("call"), command.optString("place"), command.optBoolean("video")))
+            "show" -> Shows.begin(
+                c, Show(
+                    command.optString("what"), command.optString("camera"), command.optString("path"), command.optString("title"),
+                    command.optString("area"),
+                ),
+            )
             "wake_word" -> wakeWord(c, command.optString("phrase"))
         }
     }

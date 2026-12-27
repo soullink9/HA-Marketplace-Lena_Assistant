@@ -136,7 +136,7 @@ import kotlinx.coroutines.launch
  * Lena's settings: a short list of categories, each opening its own page. Changes save as you
  * make them; addresses are saved once they're valid https:// addresses.
  */
-class SettingsActivity : ComponentActivity() {
+class SettingsActivity : ComponentActivity(), ShowScreen {
 
     // Dark on a TV (Tv.darkOnTv).
     override fun attachBaseContext(newBase: Context) {
@@ -229,10 +229,28 @@ class SettingsActivity : ComponentActivity() {
             return
         }
         WallDisplay.watch(this)
+        HerName(this)
         original = Prefs.load(this)
         enableEdgeToEdge()
         setContent { LenaTheme { Screen() } }
     }
+
+    /** On screen: what she's asked to close, or to go back from ([Shows]). */
+    override fun onStart() {
+        super.onStart()
+        Shows.here(this, this, Up(if (intent.action == ACTION_ALARMS) "timers" else "settings"))
+    }
+
+    override fun onStop() {
+        Shows.here(this, this, null)
+        super.onStop()
+    }
+
+    override fun take(next: Show) = false
+
+    override fun goBack() = onBackPressedDispatcher.onBackPressed()
+
+    override fun close() = finish()
 
     /** The alert check follows from the settings, once you leave. */
     override fun onPause() {

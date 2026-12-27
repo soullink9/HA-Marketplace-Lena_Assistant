@@ -129,6 +129,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
@@ -164,6 +166,7 @@ class AskActivity : ComponentActivity() {
         private const val EXTRA_ANNOUNCE = "announce"
         private const val EXTRA_LISTEN = "listen"
         private const val EXTRA_STORY = "story"
+        private const val EXTRA_STAY = "stay"
 
         /**
          * Opens the sheet, ready to type or, with [talk], listening. [from]: the wall screen that called her, which
@@ -196,6 +199,11 @@ class AskActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(EXTRA_STORY, true)
             .apply { if (from != null) putExtra(EXTRA_FROM, from.name) }
+
+        /** Brings the sheet back over a screen that opened behind it ([Shows.behindHer]); what she's doing goes on. */
+        fun stay(c: Context): Intent = Intent(c, AskActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            .putExtra(EXTRA_STAY, true)
 
         /**
          * Things people say to end a conversation. Said on their own, she doesn't answer them; the
@@ -255,7 +263,7 @@ class AskActivity : ComponentActivity() {
     private class Answering(val voice: Mouth, val whole: Deferred<String>, val listenAfter: Boolean?)
 
     /** The wall screen that called her: she goes back to it when the conversation's over. */
-    enum class From { DASHBOARD, DISPLAY, SCREENSAVER }
+    enum class From { DASHBOARD, DISPLAY, SCREENSAVER, OTHER } // OTHER: a screen over the dashboards, such as the cameras
 
     private var from: From? = null
 
@@ -326,7 +334,7 @@ class AskActivity : ComponentActivity() {
     private val restart = mutableIntStateOf(0) // bumped when the gesture is used again while the sheet is open
     private var startTalking = false
     private var wasPlaying = false // there was a game here when the sheet opened
-    private var style = AskStyle.ORB
+    private var style by mutableStateOf(AskStyle.ORB)
 
     /** Opened over the lock screen and still locked: private mode (see [unlockThen]). */
     private val locked = mutableStateOf(false)
@@ -338,6 +346,10 @@ class AskActivity : ComponentActivity() {
      */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_STAY, false)) { // the sheet it was to bring back has closed meanwhile
+            finish()
+            return
+        }
         if (Watch.isWatch(this)) { // the sheet doesn't fit there: the assistant button and notifications go to her own screen
             startActivity(WatchActivity.intent(this, intent.getStringExtra(EXTRA_ANNOUNCE)?.takeIf { intent.getStringExtra(EXTRA_KEY) == Prefs.launchKey(this) }))
             finish()
@@ -370,7 +382,8 @@ class AskActivity : ComponentActivity() {
 
         style = Prefs.askStyle(this)
         // The orb is her logo on a dark screen. With her there in person it would only hide the dashboard she's on.
-        if (style == AskStyle.ORB && FigureShow.lives(this)) style = AskStyle.SUBTITLES
+        // The same goes for a camera or a photo someone's looking at.
+        if (style == AskStyle.ORB && (FigureShow.lives(this) || Shows.picture)) style = AskStyle.SUBTITLES
         // The orb blurs whatever's behind it, where the phone supports it (Android 12; otherwise it just darkens).
         if (style == AskStyle.ORB && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
@@ -394,6 +407,7 @@ class AskActivity : ComponentActivity() {
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_STAY, false)) return Shows.sheetBack() // it never really went
         fromOf(intent)?.let { from = it }
         if (intent.getBooleanExtra(EXTRA_STORY, false)) return // the sheet sees it waiting
         // An announcement or a reminder while the sheet is open: said once she's free (see Sheet).
@@ -451,11 +465,27 @@ class AskActivity : ComponentActivity() {
         Storytime.sheets++
     }
 
-    /** Leaving: the sheet closes. */
+    /** Leaving: the sheet closes. Not while what she was asked to show opens behind it, which covers it for a moment. */
     override fun onStop() {
         super.onStop()
         Storytime.sheets--
-        if (!isChangingConfigurations) finish()
+        if (isChangingConfigurations) return
+        if (!Shows.opening) return finish()
+        lifecycleScope.launch {
+            while (Shows.opening) delay(200)
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+        }
+    }
+
+    /**
+     * She put something on the screen behind the sheet: the sheet leaves it in sight, and goes away by itself when the
+     * conversation's over, to what's there now.
+     */
+    private fun makeRoom() {
+        from = From.OTHER
+        if (style != AskStyle.ORB) return
+        style = AskStyle.SUBTITLES
+        window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
     }
 
     /**
@@ -559,13 +589,16 @@ class AskActivity : ComponentActivity() {
 
         // Called from a wall screen: when the conversation's over, she goes back to it by herself.
         val handsFree = from != null
+        val shownBefore = remember { Shows.shown.value }
+        val shown by Shows.shown.collectAsState()
+        LaunchedEffect(shown) { if (shown != shownBefore) makeRoom() }
         var closer by remember { mutableStateOf<Job?>(null) }
         /**
          * On a wall screen only: closes the sheet and goes back after [ms], unless something happens first
          * (a touch, or her listening or speaking again).
          */
         fun closeAfter(ms: Long) {
-            if (!handsFree) return
+            if (from == null) return
             closer?.cancel()
             closer = scope.launch {
                 delay(ms)
@@ -1156,6 +1189,12 @@ class AskActivity : ComponentActivity() {
                         WallDisplay.touched()
                         closeAfter(Game.WAITS_MS)
                     } else closeAfter(if (note != null && !followUp) 2_000 else 300)
+                } else if (Games.on == null && Commands.closesScreen(said, somethingUp = Shows.up != null, first = !followUp)) {
+                    // "Hey Lena, stop": what she put on the screen goes, and she with it.
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    phase = Phase.IDLE
+                    Shows.begin(this@AskActivity, Show("close"))
+                    goBack()
                 } else if (isGoodbye(said) && Games.on == null) { // in a game it's how that ends, or an answer
                     Logs.i("Ask", "Heard a goodbye; closing")
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -1224,6 +1263,7 @@ class AskActivity : ComponentActivity() {
                     }
                     isGoodbye(said) && Games.on == null -> {
                         Logs.i("Ask", "Heard a goodbye; closing")
+                        if (Commands.closesScreen(said, somethingUp = Shows.up != null, first = false)) Shows.begin(this@AskActivity, Show("close"))
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         asking?.cancel()
                         phase = Phase.IDLE

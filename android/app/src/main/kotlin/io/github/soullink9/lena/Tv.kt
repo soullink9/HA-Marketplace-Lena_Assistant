@@ -65,7 +65,7 @@ class Remote(private val onTalk: () -> Unit, private val onMenu: (() -> Unit)? =
         )
 
         /** OK on the remote, and Enter on a keyboard or game pad. */
-        private val OK_KEYS = setOf(
+        val OK_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A,
         )
 

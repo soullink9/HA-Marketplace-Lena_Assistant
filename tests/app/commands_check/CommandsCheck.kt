@@ -26,6 +26,22 @@ fun main() {
     Cameras.on = false
     expect("Show the cameras", "-")
     Cameras.on = true
+    // With an integration that knows every way of asking, which one is meant and where, it's hers.
+    Shows.hers = true
+    expect("Show the cameras", "-")
+    expect("Show me the back yard camera on the TV", "-")
+    Shows.hers = false
+
+    // What takes something off the screen by itself, and what only ends the conversation.
+    for ((said, somethingUp, first, wanted) in listOf(
+        listOf("Close", true, true, true), listOf("close it please", true, false, true), listOf("Go away.", true, false, true),
+        listOf("Hey Lena, stop", true, true, true), listOf("stop", true, false, false), listOf("Thanks", true, true, false),
+        listOf("stop", false, true, false), listOf("close the garage", true, true, false), listOf("never mind", true, true, false),
+    )) {
+        val got = Commands.closesScreen(said as String, somethingUp as Boolean, first as Boolean)
+        println("${if (got == wanted) "ok   " else "FAIL "} \"$said\" closes the screen: $got")
+        if (got != wanted) failed++
+    }
 
     // Tuning her to the room; anything else to adjust is Home Assistant's or hers.
     expect("Tune yourself to this room", "tune")

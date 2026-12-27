@@ -52,6 +52,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── stories.py                 telling stories: who's listening, a chapter ahead, dimming the lights, going on the next night (tell_story)
 │   ├── storywriting.py            what her writing agent is asked for a story, for each age, and reading its answer
 │   ├── games.py                   games by voice: a quiz, riddles, twenty questions and an animal chain, with the turns and the score, and hide and seek (play_game)
+│   ├── opening.py                 putting a camera, a dashboard or another screen on a display when asked, and closing it (show_on_display)
+│   ├── opening_words.py           the many ways of asking for that, as plain rules
 │   ├── hiding.py                  hide and seek: where she can hide, and the hints that are true about it
 │   ├── gamebook.py, games.yaml    what the games need to know: the questions, things and animals, and whether an answer is right
 │   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
@@ -177,7 +179,8 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | What stands in a room, for the hints in hide and seek | `THINGS` in `hiding.py`, and `GIVES_AWAY` for what's as good as the room's name; [the guide](../home-assistant/Integration.md#hide-and-seek) |
 | The questions in the games | Only `games.yaml`, by the rules at its top; `tests/home-assistant/tests/test_games.py` checks each one |
 | A Home Assistant call the app makes | `HomeAssistant.kt`, and the call list in [App development](App.md) |
-| A new screen (activity) in the app | `WallDisplay.watch(this)` in its `onCreate` and `WallDisplay.touched()` in `onUserInteraction`, so the wall display keeps the screen on and its screen saver comes on there too |
+| A new screen (activity) in the app | `WallDisplay.watch(this)` in its `onCreate` and `WallDisplay.touched()` in `onUserInteraction`, so the wall display keeps the screen on and its screen saver comes on there too. A `HerName` started and stopped with it, or nobody can say her name there. If Lena is to open or close it, `ShowScreen` and `Shows.here`, and its name in `opening.py` |
+| Another way of asking for something on the screen | A sentence in `tests/home-assistant/tests/test_opening.py` first, and one that's close but means something else; then the rule in `opening_words.py` |
 
 ## The voice server
 

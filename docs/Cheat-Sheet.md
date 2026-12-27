@@ -53,9 +53,10 @@ More: [Her tools](home-assistant/Integration.md#her-tools-on-the-displays), [aro
 | **Goodnight** | "Goodnight." She tells you what's still open or on, and offers to see to it |
 | **Papers** ⚙ | Hold up a school flyer: "Can you take care of this?" Dates go on the calendar and things to bring on the list, after your yes |
 | **Show her something** ⚙ | "What's wrong with this plant?" · "Help me with this homework" |
-| **Cameras** ⚙ | "Check the front door camera" · "Show the cameras" · "Is the dog in the living room?" |
+| **Cameras** ⚙ | "Bring up the back yard camera" · "Show the front door instead" · "Stop showing the camera" · "Is the dog in the living room?" |
+| **On the screen** | "Open the energy dashboard" · "Show me the photos" · "Go home" · "Put the driveway on the living room TV" |
 
-More: [Promises](home-assistant/Integration.md#promises), [chores](home-assistant/Integration.md#whose-turn-is-it), [papers](home-assistant/Integration.md#papers), [showing her things](home-assistant/Integration.md#showing-her-things), [cameras](home-assistant/Integration.md#cameras)
+More: [Promises](home-assistant/Integration.md#promises), [chores](home-assistant/Integration.md#whose-turn-is-it), [papers](home-assistant/Integration.md#papers), [showing her things](home-assistant/Integration.md#showing-her-things), [cameras](app/Cameras.md#ask-lena), [on the screen](home-assistant/Integration.md#showing-things-on-screen)
 
 ## 🏠 Family
 

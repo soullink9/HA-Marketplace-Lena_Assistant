@@ -21,7 +21,8 @@ set_volume, announce, make_promise (tell them, or do something, when something h
 (someone needs help now, or answers her during one: emergency.py; not with that switched off), tell_story (made up for
 whoever's listening, and carried on another night: stories.py), play_game (a quiz, riddles, twenty questions, an animal
 chain or hide and seek, by voice: games.py), when there's another room to talk with from here,
-call_room (a two-way call between two displays: calls.py), when she takes over the household's daily habits (Configure >
+call_room (a two-way call between two displays: calls.py), when one of the displays can show what they ask for,
+show_on_display (a camera, a dashboard, a room, the photos and so on, and closing them again: opening.py), when she takes over the household's daily habits (Configure >
 What she does on her own), taken_over_tasks, when there's a calendar she may write to, add_calendar_event, when there
 are cameras she may look at (Configure > Privacy and memory), look_at_camera and, on a device with a camera of its own,
 look_at_this (what someone's showing her: showing.py) and add_from_paper (what was on a paper they showed her, once
@@ -49,6 +50,7 @@ from . import (
     feeling,
     games,
     history,
+    opening,
     papers,
     promises,
     reasons,
@@ -725,6 +727,59 @@ class EmergencyTool(llm.Tool):
         return llm.ToolResult(data={"told": await core.emergency.answer(args["action"], who, device_id)})
 
 
+class ShowTool(llm.Tool):
+    """show_on_display: puts one of the app's own screens on a display, or takes it off again (opening.py). Only there
+    for someone talking to her through a device, so an automation never opens anything.
+    """
+
+    name = "show_on_display"
+    title = "Show something on a display"
+    annotations = SETS
+    integration = DOMAIN
+    description = (
+        "Put something on the screen of the display they're talking to you on, or of another display in the house, when "
+        'they ask to see it, in whatever words: a camera\'s live picture ("bring up the back yard camera", "let me see '
+        "who's out front\"), all the cameras, a dashboard, a room's page with its lights and devices, the photos, the big "
+        'clock, their timers and alarms, or your settings. Also to change it ("a different one", "the driveway instead") '
+        'or to take it off again ("stop showing that"). Only when they ask, never on your own. It only shows it to them: '
+        "you don't see the picture yourself, so to find out or tell them what a camera sees, use look_at_camera instead. "
+        "It never opens doors, garages, gates, blinds or curtains, plays music or switches anything: that's Home "
+        "Assistant's tools. If it's refused, tell them why; you can't switch the cameras on for a display yourself."
+    )
+    parameters = probatio.Schema(
+        {
+            probatio.Required(
+                "what",
+                description="camera (one of them, by name), cameras (all of them), page (a dashboard, by name), room (a "
+                "room's page, by name), photos, clock, timers, settings, home (the normal home page), or close (take what's "
+                "showing off the screen)",
+            ): probatio.In([*opening.KINDS, opening.CLOSE]),
+            probatio.Optional(
+                "name", description="Which camera, dashboard or room, as they called it. Leave out for the others"
+            ): cv.string,
+            probatio.Optional(
+                "display",
+                description='Only when they ask for another display than this one: its room or name ("living room TV")',
+            ): cv.string,
+        }
+    )
+
+    async def async_call(
+        self, hass: HomeAssistant, tool_input: llm.ToolInput, llm_context: llm.LLMContext
+    ) -> llm.ToolResult:
+        """Sends it to the display, or tells her why it can't be shown."""
+        args = checked(self, tool_input)
+        if not llm_context.device_id:
+            return llm.ToolResult(data={"showing": False, "error": "Nobody is at a display"}, error=True)
+        try:
+            done = _core(hass).opening.for_model(
+                llm_context.device_id, args["what"], args.get("name"), args.get("display")
+            )
+        except opening.OpenError as error:
+            return llm.ToolResult(data={"showing": False, "error": str(error)}, error=True)
+        return llm.ToolResult(data=done)
+
+
 class StoryTool(llm.Tool):
     """tell_story: a story made up for whoever's listening, told on a display a part at a time and carried on another
     night (stories.py).
@@ -1185,6 +1240,8 @@ class LenaAPI(llm.API):
         ]
         if rooms := core.calls.rooms(llm_context.device_id):
             tools.append(CallTool(rooms))
+        if core.opening.can(llm_context.device_id):
+            tools.append(ShowTool())
         if core.emergency.on:
             tools.append(EmergencyTool())
         if core.takeover.on:

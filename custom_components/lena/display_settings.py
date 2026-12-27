@@ -131,11 +131,25 @@ def walking_in(core: LenaCore, device: dr.BaseDeviceEntry, key: str) -> list[str
 
 
 @callback
+def cameras_for(core: LenaCore, device: dr.BaseDeviceEntry) -> list[str]:
+    """The cameras a display may show, by the ids cameras() has: its own list, else the home's."""
+    options = core.entry.options
+    return as_list(_own(options, display_id_of(device)).get(OWN_CAMERAS, options.get(CONF_DISPLAY_CAMERAS)))
+
+
+@callback
+def photos_for(core: LenaCore, device: dr.BaseDeviceEntry) -> dict[str, Any]:
+    """A display's screensaver, its own or else the home's: whether it's a photo album ("on"), and which ("album")."""
+    options = core.entry.options
+    photos = as_dict(_own(options, display_id_of(device)).get(OWN_PHOTOS)) or _photos(options)
+    return {"on": bool(photos.get("on")), "album": as_dict(photos.get("album"))}
+
+
+@callback
 def for_display(core: LenaCore, device: dr.BaseDeviceEntry) -> dict[str, Any]:
     """The settings one display gets with every sync."""
     options = core.entry.options
-    own = _own(options, display_id_of(device))
-    photos = as_dict(own.get(OWN_PHOTOS)) or _photos(options)
+    photos = photos_for(core, device)
     album = as_dict(photos.get("album"))
     settings: dict[str, Any] = {
         key.removeprefix("display_"): options.get(key, default) for key, default in DEFAULTS.items()
@@ -144,7 +158,7 @@ def for_display(core: LenaCore, device: dr.BaseDeviceEntry) -> dict[str, Any]:
         "photos": bool(photos.get("on")),
         "album": as_str(album.get("id")),
         "album_name": as_str(album.get("name")),
-        "cameras": as_list(own.get(OWN_CAMERAS, options.get(CONF_DISPLAY_CAMERAS))),
+        "cameras": cameras_for(core, device),
         # Not in a bedroom at night: someone turning over in bed shouldn't light the room up.
         "wake_screen": [] if core.quiet(device.id) else walking_in(core, device, CONF_DISPLAY_WAKE_SCREEN),
         "speak_first": walking_in(core, device, CONF_DISPLAY_SPEAK_FIRST),

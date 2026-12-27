@@ -105,11 +105,12 @@ enum class Listening { OFF, ON, BLOCKED }
  * Lena's display: the clock, the weather, how she feels and the last thing she said, on black,
  * for a docked phone or a tablet on the wall. Used by [DisplayActivity] and the [LenaDream]
  * screen saver. [locked]: shown over the lock screen, so no reasons and nothing she said. [onShows] is told whether it's
- * the clock or photos, and whether it's as dark as at night.
+ * the clock or photos, and whether it's as dark as at night. [asked]: the one someone asked to see, whatever is set.
  */
 @Composable
 fun LenaDisplay(
     locked: Boolean, listening: Listening, onTalk: () -> Unit, onShows: (saver: Saver, night: Boolean) -> Unit = { _, _ -> },
+    asked: Saver? = null,
 ) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(Date()) }
@@ -142,7 +143,11 @@ fun LenaDisplay(
     // The photo slideshow instead of the clock, when it's on (by default, not at night).
     val shared = SharedSettings.changes.collectAsState().value
     val slides = remember(shared) { Prefs.slides(context) }
-    val photos = slides.on && slides.album.isNotBlank() && !(night && Defaults.SLIDE_CLOCK_AT_NIGHT)
+    val photos = slides.album.isNotBlank() && when (asked) {
+        Saver.PHOTOS -> true
+        Saver.CLOCK -> false
+        null -> slides.on && !(night && Defaults.SLIDE_CLOCK_AT_NIGHT)
+    }
     SideEffect { onShows(if (photos) Saver.PHOTOS else Saver.CLOCK, night) }
     if (photos) {
         PhotoFrame(slides, now, house, locked, listening, onTalk)
@@ -331,7 +336,7 @@ private fun talk(c: Context, from: AskActivity.From) = c.startActivity(AskActivi
  * Display mode: [LenaDisplay] full screen, kept on, with the wake word if you turned it on.
  * Back (or a swipe from the edge) leaves it.
  */
-class DisplayActivity : ComponentActivity() {
+class DisplayActivity : ComponentActivity(), ShowScreen {
 
     // Dark on a TV (Tv.darkOnTv).
     override fun attachBaseContext(newBase: Context) {
@@ -341,6 +346,10 @@ class DisplayActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_SCREENSAVER = "screensaver"
+        private const val EXTRA_ASKED = "asked"
+
+        /** On a phone or tablet that isn't a wall display: the photos or the clock, because someone asked to see them. */
+        fun showing(c: Context, asked: Saver): Intent = Intent(c, DisplayActivity::class.java).putExtra(EXTRA_ASKED, asked.name)
 
         /**
          * [screensaver]: standing in for the screen saver after a conversation started from it
@@ -356,6 +365,9 @@ class DisplayActivity : ComponentActivity() {
     private val listening = mutableStateOf(Listening.OFF)
     private var wake: WakeListener? = null
     private var screensaver = false
+
+    /** What someone asked to see here ([Shows]); null when it's just the display. */
+    private val asked = mutableStateOf<Saver?>(null)
     private val unplugged = object : android.content.BroadcastReceiver() {
         /** Unplugged while standing in for the screen saver: go away, as the real one would. */
         override fun onReceive(context: Context, intent: Intent) = finish()
@@ -385,13 +397,33 @@ class DisplayActivity : ComponentActivity() {
         setContent {
             LenaTheme {
                 LenaDisplay(locked = locked, listening = listening.value, onTalk = ::onTalk,
-                    onShows = { saver, night -> FigureShow.scene(this, saver = saver, night = night) })
+                    onShows = { saver, night -> FigureShow.scene(this, saver = saver, night = night) }, asked = asked.value)
             }
         }
+        takeAsked()
     }
+
+    /** Asked for again while it's open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeAsked()
+    }
+
+    private fun takeAsked() {
+        asked.value = intent.getStringExtra(EXTRA_ASKED)?.let { runCatching { Saver.valueOf(it) }.getOrNull() }
+        Shows.here(this, this, asked.value?.let { Up(if (it == Saver.PHOTOS) "photos" else "clock") })
+    }
+
+    override fun take(next: Show) = false
+
+    override fun goBack() = finish()
+
+    override fun close() = finish()
 
     /** Stops watching for the unplug. */
     override fun onDestroy() {
+        Shows.here(this, this, null)
         if (screensaver) runCatching { unregisterReceiver(unplugged) }
         super.onDestroy()
     }

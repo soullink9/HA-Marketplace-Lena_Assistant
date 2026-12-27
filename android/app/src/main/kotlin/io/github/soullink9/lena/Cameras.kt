@@ -53,12 +53,12 @@ object Cameras {
     fun available(c: Context): Boolean = Prefs.cameraMode(c) && Prefs.haServer(c) != null && Secrets.has(c, Secrets.HA_TOKEN)
 
     /**
-     * Opens camera mode, on someone's say (a card, a button, or asking her); never on its own. [asked]: what
-     * was said ("show me the front door camera"), so a camera named in it opens in the spotlight.
+     * Opens camera mode, on someone's say (a card, a button, or asking her); never on its own. [camera]: the ID of the
+     * one to open in the spotlight. [asked]: what was said ("show me the front door camera"), for one named in it.
      */
-    fun open(c: Context, asked: String = "") {
-        c.startActivity(Intent(c, CameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(CameraActivity.EXTRA_ASKED, asked))
-    }
+    fun open(c: Context, asked: String = "", camera: String = "") = Shows.behindHer(
+        c, Intent(c, CameraActivity::class.java).putExtra(CameraActivity.EXTRA_ASKED, asked).putExtra(CameraActivity.EXTRA_CAMERA, camera),
+    )
 
     /** The camera whose name is in [asked] (every word of it), the longest name first; null when none is. */
     fun named(cameras: List<FoundCamera>, asked: String): FoundCamera? {

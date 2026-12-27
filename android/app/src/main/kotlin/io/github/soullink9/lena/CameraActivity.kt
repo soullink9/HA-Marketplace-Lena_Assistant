@@ -18,6 +18,7 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -108,11 +111,14 @@ import org.json.JSONObject
  * everything stops when it closes: the connection to Home Assistant, the pictures, the motion it watches.
  *
  * The remote: arrows move between pictures, OK puts one in the spotlight, OK held selects it, left and right
- * change camera in the spotlight and OK turns its sound on or off (muted at first), Menu chooses the view, Back
- * goes to the grid and then out. On a touch screen: tap, long press, the arrows and the sound button on the
+ * change camera in the spotlight and OK turns its sound on or off (muted at first), Menu chooses the view or talks to
+ * her, Back goes to the grid and then out. On a touch screen: tap, long press, the arrows and the sound button on the
  * spotlight, and the views along the top.
+ *
+ * She hears her name here too, and changes or closes it when asked ([Shows]). OK held in the spotlight, the remote's
+ * search button, and the microphone at the top on a touch screen do the same as her name.
  */
-class CameraActivity : ComponentActivity() {
+class CameraActivity : ComponentActivity(), ShowScreen {
 
     // Dark on a TV (Tv.darkOnTv).
     override fun attachBaseContext(newBase: Context) {
@@ -131,6 +137,9 @@ class CameraActivity : ComponentActivity() {
         /** What was asked ("show me the front door camera"): a camera named in it opens in the spotlight. */
         const val EXTRA_ASKED = "asked"
 
+        /** The ID of the camera to open in the spotlight. */
+        const val EXTRA_CAMERA = "camera"
+
         /** The waits before connecting again after the connection to Home Assistant ends, longer each time. */
         private val RECONNECT_MS = listOf(2_000L, 5_000L, 10_000L, 30_000L)
 
@@ -142,6 +151,12 @@ class CameraActivity : ComponentActivity() {
     }
 
     private val tv by lazy { Tv.isTv(this) }
+
+    /** Listens for her name while the cameras are up; nothing else does then. */
+    private val herName = HerName(this)
+
+    /** The remote in the spotlight: OK held, or its search button, talks to her. */
+    private val remote = Remote(onTalk = { herName.talk() })
 
     private var socket: HaSocket? = null
 
@@ -165,7 +180,7 @@ class CameraActivity : ComponentActivity() {
     private var selected by mutableStateOf<Set<String>>(emptySet())
     private var view by mutableStateOf(CameraView.SHOW_ALL)
 
-    /** Whether the camera in the spotlight is heard: always off when camera mode opens. */
+    /** Whether the camera in the spotlight is heard: always off when camera mode opens, and quiet while she's talked to. */
     private var sound by mutableStateOf(false)
 
     /** The latest still picture of each camera (by camera ID), in memory only. */
@@ -180,27 +195,75 @@ class CameraActivity : ComponentActivity() {
         // A camera wall stays on while it's open; the rest of the time Android's own screen timeout applies.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent { LenaTheme { Screen() } }
+        // A wall display goes on collecting what it's asked: another camera, from here or from another display.
+        DisplaySync.watch(this, AskActivity.From.OTHER, doorway = false)
     }
 
-    /** Asked again while open ("show the back yard"): starts over with that camera. */
+    /** Asked again while open ("show the back yard"): goes to that camera. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val asked = intent.getStringExtra(EXTRA_ASKED).orEmpty()
-        val d = director ?: return
-        Cameras.named(cameras, asked)?.let { d.choose(it.id); tick() }
+        director?.let { takeAsked(it) }
+    }
+
+    /** Puts the camera this was opened for in the spotlight, once: Back then goes to the grid. */
+    private fun takeAsked(d: CameraDirector) {
+        val named = intent.getStringExtra(EXTRA_ASKED)?.let { Cameras.named(cameras, it)?.id }
+        val wanted = intent.getStringExtra(EXTRA_CAMERA).orEmpty().ifBlank { named }
         intent.removeExtra(EXTRA_ASKED)
+        intent.removeExtra(EXTRA_CAMERA)
+        if (wanted == null) return
+        d.choose(wanted)
+        tick()
+    }
+
+    /** She was asked for another camera, or for all of them, while this is open. */
+    override fun take(next: Show): Boolean {
+        val d = director
+        val now = System.currentTimeMillis()
+        when (next.what) {
+            "camera" -> if (d != null) d.choose(next.camera) else intent.putExtra(EXTRA_CAMERA, next.camera) // still connecting
+            // Out of the spotlight, whatever put a camera there.
+            "cameras" -> if (d != null) { d.back(now); if (d.screen(now).spotlight != null) switchView(CameraView.SHOW_ALL) }
+            "next" -> d?.next(now)
+            "previous" -> d?.previous(now)
+            else -> return false
+        }
+        tick()
+        showChrome()
+        return true
+    }
+
+    /** To the grid from a camera that was chosen, or else out. */
+    override fun goBack() {
+        val d = director
+        if (d != null && d.back(System.currentTimeMillis())) tick() else finish()
+    }
+
+    override fun close() = finish()
+
+    /** Behind the sheet: the camera is quiet while she listens and speaks, and the picture goes on. */
+    override fun onPause() {
+        live?.sound = false
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        live?.sound = sound
     }
 
     override fun onStart() {
         super.onStart()
         problem = null
         showChrome()
+        Shows.here(this, this, Up("cameras"))
         running = lifecycleScope.launch { runCameras() }
     }
 
     /** Everything stops when camera mode isn't on screen: cameras only run while it's open. */
     override fun onStop() {
+        Shows.here(this, this, null)
         running?.cancel()
         running = null
         live?.destroy()
@@ -296,9 +359,7 @@ class CameraActivity : ComponentActivity() {
         director = d
         selected = d.selected
         view = d.view
-        // Asked for one by name: it opens in the spotlight (once; Back goes to the grid).
-        intent.getStringExtra(EXTRA_ASKED)?.let { asked -> Cameras.named(list, asked)?.let { d.choose(it.id) } }
-        intent.removeExtra(EXTRA_ASKED)
+        takeAsked(d)
         Logs.i(TAG, "Camera mode: ${list.size} camera(s), ${d.view.label}" + if (kept != null) " (connected again)" else "")
         onConnected()
         reconnecting = null
@@ -341,7 +402,7 @@ class CameraActivity : ComponentActivity() {
                 live = if (sock.closed) null else newPlayer(sock, ha, base)
                 liveState = CameraLive.State.CONNECTING
                 tick()
-            }).also { it.sound = sound }
+            }).also { it.sound = sound && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
 
     /** Closes the player and the connection, keeping what's on screen for when it's back. */
     private fun closeConnection() {
@@ -399,7 +460,10 @@ class CameraActivity : ComponentActivity() {
     private fun tick() {
         val d = director ?: return
         val now = d.screen(System.currentTimeMillis())
-        if (now != screen) screen = now
+        if (now != screen) {
+            screen = now
+            Shows.here(this, this, now.spotlight?.let { Up("camera", it) } ?: Up("cameras"))
+        }
         val camera = now.spotlight?.let { id -> cameras.firstOrNull { it.id == id } }
         live?.show(camera?.live)
     }
@@ -468,11 +532,25 @@ class CameraActivity : ComponentActivity() {
         return full / fewest
     }
 
-    /** On a TV: Menu chooses the view; left and right change camera in the spotlight. */
+    /**
+     * On a TV: Menu chooses the view; left and right change camera in the spotlight. OK is the sound there, and held it
+     * talks to her, as on the dashboards; in the grid it belongs to the pictures, which are selected by holding it.
+     */
     @android.annotation.SuppressLint("RestrictedApi") // Android's own Activity method; lint reads androidx.core's copy of it as private
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // Any key brings the bar back for a moment, as a touch does.
-        if (event.action == KeyEvent.ACTION_DOWN) showChrome()
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            showChrome()
+            WallDisplay.touched()
+        }
+        val inGrid = screen?.spotlight == null && event.keyCode in Remote.OK_KEYS
+        if (!tv || choosingView || inGrid) return pressed(event)
+        return remote.dispatch(event, ::pressed)
+    }
+
+    /** A key that isn't for talking to her. */
+    @android.annotation.SuppressLint("RestrictedApi") // Android's own Activity method; lint reads androidx.core's copy of it as private
+    private fun pressed(event: KeyEvent): Boolean {
         val d = director
         if (d != null && event.action == KeyEvent.ACTION_DOWN && !choosingView) {
             val spotlight = screen?.spotlight != null
@@ -503,6 +581,12 @@ class CameraActivity : ComponentActivity() {
         showChrome()
     }
 
+    /** Any touch is someone using this display. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) WallDisplay.touched()
+        return super.dispatchTouchEvent(ev)
+    }
+
     /**
      * Camera mode, as UniFi Protect's live view: the pictures fill the whole screen, edge to edge, with the
      * live picture's web view always underneath (so it's made once). The bar with the views and the time
@@ -510,10 +594,7 @@ class CameraActivity : ComponentActivity() {
      */
     @Composable
     private fun Screen() {
-        BackHandler {
-            val d = director
-            if (d != null && d.back(System.currentTimeMillis())) tick() else finish()
-        }
+        BackHandler { goBack() }
         var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) {
             while (true) {
@@ -593,11 +674,12 @@ class CameraActivity : ComponentActivity() {
                     modifier = Modifier.weight(1f),
                 )
                 if (tv) {
-                    Text(if (now.spotlight != null) "Menu: views · OK: sound · Left, right: next camera" else "Menu: views · OK: full screen · Hold OK: select", style = CameraLook.labelStyle(13.sp, CameraLook.textDim))
+                    Text(if (now.spotlight != null) "Hold OK: talk to Lena · OK: sound · Left, right: next camera · Menu: views" else "Menu: views, talk to Lena · OK: full screen · Hold OK: select", style = CameraLook.labelStyle(13.sp, CameraLook.textDim))
                     Spacer(Modifier.width(24.dp))
                 }
                 Text(CameraLook.date(clock) + "  " + CameraLook.time(this@CameraActivity, clock),
                     style = CameraLook.labelStyle(if (tv) 18.sp else 14.sp, bold = true))
+                if (!tv) IconButton(onClick = { herName.talk() }) { Icon(Icons.Rounded.Mic, "Talk to Lena", tint = CameraLook.text) }
             }
             if (!tv) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
@@ -795,7 +877,7 @@ class CameraActivity : ComponentActivity() {
         }
     }
 
-    /** Menu on the remote: the five views to choose from. */
+    /** Menu on the remote: the five views to choose from, and talking to her, as holding OK selects a picture in the grid. */
     @Composable
     private fun ViewPicker() {
         AlertDialog(
@@ -818,7 +900,8 @@ class CameraActivity : ComponentActivity() {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { choosingView = false }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { choosingView = false; herName.talk() }) { Text("Talk to Lena") } },
+            dismissButton = { TextButton(onClick = { choosingView = false }) { Text("Close") } },
         )
     }
 }

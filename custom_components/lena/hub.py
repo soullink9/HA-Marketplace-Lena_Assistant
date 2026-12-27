@@ -49,6 +49,9 @@ ANNOUNCE_SECONDS = 60
 # How long whoever asked for a call has to get their call screen up (calls.py), once she's said that she's calling:
 # a display that comes to it later doesn't start a call nobody is waiting for.
 CALL_SECONDS = 45
+# How long something she was asked to show waits for its display (opening.py): one that comes on later, or was busy till
+# then, doesn't open a camera nobody is waiting for any more.
+SHOW_SECONDS = 30
 KINDS = ("timer", "alarm", "reminder")
 # What a display can be doing, in the words of Home Assistant's Assist satellite states.
 PHASES = ("idle", "listening", "processing", "responding")
@@ -67,7 +70,7 @@ class Command:
 
     seq: int
     device_id: str
-    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce, story, call
+    type: str  # timer, alarm, reminder, cancel, volume, alarm_volume, announce, story, call, show
     data: dict[str, Any]
     at: float = field(default_factory=lambda: time.time())  # looked up each time, so tests can move the clock
     collected: asyncio.Event = field(default_factory=asyncio.Event)
@@ -193,9 +196,14 @@ class Hub:
         return sent
 
     @callback
+    def waits(self, command: Command) -> bool:
+        """Whether its display still has to collect a command."""
+        return command in self._queue and not command.collected.is_set()
+
+    @callback
     def withdraw(self, command: Command) -> None:
         """Takes back a command its display hasn't collected, so it isn't done later."""
-        if not command.collected.is_set() and command in self._queue:
+        if self.waits(command):
             self._queue.remove(command)
 
     @callback
@@ -232,11 +240,15 @@ class Hub:
         return [c.as_dict() for c in mine], self._seq
 
     def _drop_old(self) -> None:
-        """Forgets commands nobody collected in time: a call and an announcement to a wall display soon, the rest later."""
+        """Forgets commands nobody collected in time: a call, something to show and an announcement to a wall display soon,
+        the rest later.
+        """
 
         def keep(command: Command) -> float:
             if command.type == "call":
                 return CALL_SECONDS
+            if command.type == "show":
+                return SHOW_SECONDS
             reported = self.reported.get(command.device_id)
             on_a_wall = reported is not None and reported.wall
             return ANNOUNCE_SECONDS if command.type == "announce" and on_a_wall else KEEP_SECONDS
@@ -379,10 +391,10 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
     "phase", "photo", "place", "wall", "tv", "used", "feeling", "camera", "stories", "games",
-    "calls", "had"}: a display reports what it has and what it's doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
+    "calls", "screen", "had"}: a display reports what it has and what it's doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
     rather than in a room; whether it's a TV, and how many seconds ago someone last used it, rooms.py; whether it speaks
     with feeling, whether it has a camera she may look through, showing.py, whether it can tell a story, stories.py,
-    whether it shows games, games.py, and whether it can have calls, calls.py), and collects what it's been asked to do.
+    whether it shows games, games.py, whether it can have calls, calls.py, and what it can show on its screen and has up now, opening.py), and collects what it's been asked to do.
     "had" is what was set on the display itself before v2026.12.24's shared settings; the app sends it until it has got
     those (display_settings.adopt).
     Answers {"boot", "seq", "commands": [...], "quiet", "voices", "tone", "emergency", "call", "game", "settings"}:
@@ -449,6 +461,7 @@ class LenaSyncView(HomeAssistantView):
         core.stories.report(device.id, body.get("stories"))
         core.games.report(device.id, body.get("games"))
         core.calls.report(device.id, body.get("calls"))
+        core.opening.report(device.id, body.get("screen"))
         if isinstance(had := body.get("had"), dict):
             user = request.get(KEY_HASS_USER)
             display_settings.adopt(
@@ -469,6 +482,7 @@ class LenaSyncView(HomeAssistantView):
                 "quiet": core.quiet(device.id),
                 "voices": core.voices.listening and core.hub.shared(device.id),
                 "tone": core.tone.listening and core.hub.shared(device.id),
+                "screens": True,  # she looks after what's asked for the screen (opening.py), so the app needn't
                 "emergency": emergency,
                 "call": call,
                 "game": core.games.for_display(device.id),

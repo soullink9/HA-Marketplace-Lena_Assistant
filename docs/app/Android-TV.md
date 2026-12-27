@@ -44,7 +44,7 @@ On a TV, Lena's home screen is rows you move through with the remote, over your 
 - **Lena**: **Talk to Lena**, chosen when the screen opens, so pressing OK talks straight away; every timer, alarm and reminder that's running, with the time left; **Home**, Home Assistant's default dashboard, full screen with Lena's bar (Back from its first page, or Home, returns to the rows); and Lena's settings and the TV's.
 - **Apps**: your TV apps, the ones you open most first; **Choose apps**; and **All apps**.
 
-With **Settings → Show the house's cameras** on, the Lena row also has **Cameras**, right after **Talk to Lena**: it opens your Home Assistant's cameras straight away, on a security monitor's screen, in a grid or live ([Camera mode](Cameras.md)). It's the way in on a TV; the dashboards' bar has no camera button there.
+With **Settings → Show the house's cameras** on, the Lena row also has **Cameras**, right after **Talk to Lena**: it opens your Home Assistant's cameras straight away, on a security monitor's screen, in a grid or live ([Camera mode](Cameras.md)). Or [ask Lena](Cameras.md#ask-lena) for one, and go on talking to her while it's up. The dashboards' bar has no camera button on a TV.
 
 **Choose apps** lists every TV app; press OK on one to hide it from the Apps row, and again to show it. It stays installed, and Back is done. Hidden apps are still in **All apps**.
 

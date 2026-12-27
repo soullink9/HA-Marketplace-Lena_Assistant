@@ -106,7 +106,7 @@ private val SNOOZES = listOf(30 to "For 30 minutes", 60 to "For an hour", 120 to
  * Home Assistant signs in with the token from Lena's settings, through the same "external auth"
  * the companion app uses, so there's no login page and no password stored in the web view.
  */
-class DashboardActivity : ComponentActivity() {
+class DashboardActivity : ComponentActivity(), ShowScreen {
 
     // Dark on a TV (Tv.darkOnTv).
     override fun attachBaseContext(newBase: Context) {
@@ -211,6 +211,12 @@ class DashboardActivity : ComponentActivity() {
      * On a TV, Home Assistant's Home page open as Lena's own ([TvHomePage]); null otherwise.
      */
     private val tvHomePage = mutableStateOf<Dashboard?>(null)
+
+    /** The room that page opens at, by its area ID, when someone asked for one ([take]). */
+    private val tvRoom = mutableStateOf<String?>(null)
+
+    /** The clock or the photos, when someone asked to see them; null while the screensaver is only the screensaver. */
+    private val askedSaver = mutableStateOf<Saver?>(null)
     private val listening = mutableStateOf(Listening.OFF)
     private var wake: WakeListener? = null
 
@@ -296,6 +302,7 @@ class DashboardActivity : ComponentActivity() {
         // On the wall all day: keep Home Assistant ready for whenever someone talks to her.
         Connections.keepAlive(this)
         DisplaySync.watch(this, AskActivity.From.DASHBOARD) { if (dimmed.value) wakeUp() }
+        Shows.dashboardsOpen(this)
     }
 
     /**
@@ -576,14 +583,21 @@ class DashboardActivity : ComponentActivity() {
 
     /** The back gesture: up out of a subview the way Home Assistant does, otherwise back through what you opened. */
     private fun back() {
+        Shows.here(this, this, null) // whoever goes on from there has seen it
         if (header.value.subview) callPage("back") else if (web.canGoBack()) web.goBack()
     }
 
     /** Home Assistant's sidebar: every dashboard, settings and the rest. */
-    private fun menu() = callPage("menu")
+    private fun menu() {
+        Shows.here(this, this, null)
+        callPage("menu")
+    }
 
     /** One of the dashboard's views, the way its own tabs switch. */
-    private fun showView(v: View) = callPage("showView", v.path)
+    private fun showView(v: View) {
+        Shows.here(this, this, null)
+        callPage("showView", v.path)
+    }
 
     /** Shows a dashboard: a quick in-page switch once Home Assistant is running, a full load otherwise. */
     private fun open(d: Dashboard, reload: Boolean = false) {
@@ -630,6 +644,62 @@ class DashboardActivity : ComponentActivity() {
         open(d)
         tvDashboard.value = d
         web.post { web.requestFocus() }
+    }
+
+    // ---- What she's asked to show ----------------------------------------------------------
+
+    /** She was asked for a dashboard, a room, the photos, the clock or home ([Shows]). */
+    override fun take(next: Show): Boolean {
+        if (!::web.isInitialized) return false
+        val page = Dashboard(next.title, next.path)
+        when (next.what) {
+            "photos", "clock" -> {
+                val saver = if (next.what == "photos") Saver.PHOTOS else Saver.CLOCK
+                if (saver == Saver.PHOTOS && Prefs.slides(this).album.isBlank()) return false
+                showApps.value = false
+                askedSaver.value = saver
+                WallDisplay.waitAgain()
+                dim()
+            }
+            "home" -> { goHome(); return true }
+            "page", "room" -> {
+                if (next.path.isBlank()) return false
+                wakeUp()
+                showApps.value = false
+                tvHomePage.value = null
+                tvRoom.value = null
+                if (!tv) open(page)
+                else if (next.what == "room") {
+                    tvDashboard.value = null
+                    tvRoom.value = next.area
+                    tvHomePage.value = Dashboard("Home", "home")
+                } else openOnTv(page)
+            }
+            else -> return false
+        }
+        Shows.here(this, this, Up(next.what))
+        return true
+    }
+
+    /** The first dashboard, or on a TV the rows. */
+    private fun goHome() {
+        wakeUp()
+        showApps.value = false
+        tvDashboard.value = null
+        tvHomePage.value = null
+        tvRoom.value = null
+        open(Dashboard.DEFAULT)
+        Shows.here(this, this, null)
+    }
+
+    override fun goBack() {
+        if (dimmed.value) wakeUp() else onBackPressedDispatcher.onBackPressed()
+        Shows.here(this, this, null)
+    }
+
+    /** What was asked for goes: the photos or the clock, else back to the first dashboard. */
+    override fun close() {
+        if (dimmed.value) wakeUp() else goHome()
     }
 
     // ---- Touches, dimming and waking -------------------------------------------------------
@@ -690,19 +760,32 @@ class DashboardActivity : ComponentActivity() {
     private fun wakeUp() {
         WallDisplay.waitAgain()
         dimmed.value = false
+        askedSaver.value = null
+        Shows.here(this, this, null)
         brightness(-1f)
         // Someone's here and may talk to her: check the connections now rather than at the next round.
         lifecycleScope.launch { Connections.ensure(this@DashboardActivity) }
     }
 
-    /** The screen saver, at low brightness: 40% for photos (they need light), 2% for the night clock. */
+    /**
+     * The screen saver, at low brightness: 40% for photos (they need light), and for a clock someone asked to see by day;
+     * 2% for the night clock.
+     */
     private fun dim() {
         dimmed.value = true
         // Photos need some light; the night clock (and the slideshow's night) as little as possible.
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val night = hour >= 22 || hour < 6
         val slides = Prefs.slides(this)
-        val photos = slides.on && slides.album.isNotBlank() && !(Defaults.SLIDE_CLOCK_AT_NIGHT && (hour >= 22 || hour < 6))
-        brightness(if (photos) 0.4f else 0.02f)
+        val light = when (askedSaver.value) {
+            Saver.PHOTOS -> true
+            Saver.CLOCK -> !night
+            null -> {
+                Shows.here(this, this, null) // whatever she had shown here was left alone
+                slides.on && slides.album.isNotBlank() && !(Defaults.SLIDE_CLOCK_AT_NIGHT && night)
+            }
+        }
+        brightness(if (light) 0.4f else 0.02f)
     }
 
     /** Overrides the screen brightness for this window only; negative goes back to the system's. */
@@ -771,15 +854,13 @@ class DashboardActivity : ComponentActivity() {
         }
         // Pressing home while it's the home screen: back to the first dashboard (on a TV, to the rows).
         if (intent.hasCategory(Intent.CATEGORY_HOME) && ::web.isInitialized) {
-            wakeUp()
-            tvDashboard.value = null
-            tvHomePage.value = null
-            open(Dashboard.DEFAULT)
+            goHome()
         }
     }
 
     /** Sets the web view aside for the next dashboard screen (see [DashboardWeb]), page and all. */
     override fun onDestroy() {
+        Shows.dashboardsGone(this)
         if (::web.isInitialized) DashboardWeb.putAside(this)
         super.onDestroy()
     }
@@ -894,13 +975,17 @@ class DashboardActivity : ComponentActivity() {
                         openOnTv(homePage)
                     },
                     onClose = { tvHomePage.value = null },
+                    room = tvRoom.value,
                 )
             } else if (tv && tvDashboard.value == null) {
                 // A TV's home: rows for the remote, rather than the tablet's bar over a dashboard.
                 TvHome(
                     now = now, clock = clock,
                     onTalk = ::talk,
-                    onDashboard = { d -> if (HomePages.mayBeHome(d.path)) tvHomePage.value = d else openOnTv(d) },
+                    onDashboard = { d ->
+                        tvRoom.value = null
+                        if (HomePages.mayBeHome(d.path)) tvHomePage.value = d else openOnTv(d)
+                    },
                     onAllApps = { apps = true },
                     onSettings = { startActivity(Intent(this@DashboardActivity, SettingsActivity::class.java)) },
                 )
@@ -933,7 +1018,8 @@ class DashboardActivity : ComponentActivity() {
             }
             // Dimmed: Lena's night clock over everything, at the lowest brightness.
             AnimatedVisibility(visible = dimmed.value, enter = fadeIn(), exit = fadeOut()) {
-                LenaDisplay(locked = false, listening = listening.value, onTalk = ::wakeUp, onShows = { shows, _ -> saver = shows })
+                LenaDisplay(locked = false, listening = listening.value, onTalk = ::wakeUp, onShows = { shows, _ -> saver = shows },
+                    asked = askedSaver.value)
             }
             if (apps) AppsDrawer(onClose = { apps = false })
         }
