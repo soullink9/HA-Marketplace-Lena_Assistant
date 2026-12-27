@@ -474,7 +474,7 @@ async def test_look_around_looks_everywhere(hass: HomeAssistant, aioclient_mock:
         b"camera.porch": "People: no. Animals: no. An empty porch.",
     }
 
-    async def describe(hass: HomeAssistant, kind: str, picture: bytes, question: str, instructions: str) -> str:
+    async def describe(hass: HomeAssistant, kind: str, picture: bytes, question: str, *_: Any) -> str:
         return answers[picture]
 
     picture.side_effect = get
@@ -512,3 +512,28 @@ async def test_cameras_rooms_by_name_and_chosen_presence_sensors(hass: HomeAssis
     freezer.tick(timedelta(minutes=5))
     hass.states.async_set(presence, "on", {"friendly_name": "Presence - Kitchen", "device_class": "occupancy"})
     assert core.seeing._busiest_first()[0] == "G4 Instant - Kitchen High resolution channel"
+
+
+async def test_looks_for_a_person(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, picture) -> None:
+    """Whether it's a person that moved: a short question of its own to her llama-server, and only what it says about
+    people counts. Without the vision file she doesn't ask again for a while.
+    """
+    hass.states.async_set("camera.kitchen", "idle", {"friendly_name": "Kitchen"})
+    area = ar.async_get(hass).async_create("Kitchen")
+    await setup_with_assist(hass, dict(OPTIONS, look_cameras=["camera.kitchen"]))
+    _server(hass)
+    core = loaded_core(hass)
+    assert core is not None
+    with patch.object(seeing, "PERSON_WAITS", (0,)):
+        for says, person in (("People: yes. Animals: no.", True), ("People: no. Animals: yes.", False), ("Hm.", False)):
+            aioclient_mock.clear_requests()
+            aioclient_mock.post(COMPLETIONS, json={"choices": [{"message": {"content": says}}]})
+            assert await core.seeing.person_in_sight(area.id, lambda: True) is person
+        body = aioclient_mock.mock_calls[0][2]
+        assert body["messages"][0]["content"] == seeing.PERSON_INSTRUCTIONS
+        assert not await core.seeing.person_in_sight(area.id, lambda: False)
+        assert len(aioclient_mock.mock_calls) == 1
+        aioclient_mock.clear_requests()
+        aioclient_mock.post(COMPLETIONS, status=500, json={"error": {"message": "mmproj is missing"}})
+        assert not await core.seeing.person_in_sight(area.id, lambda: True)
+        assert not core.seeing.can_look(area.id)

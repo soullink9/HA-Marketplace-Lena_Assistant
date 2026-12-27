@@ -682,3 +682,133 @@ async def test_no_pet_no_waiting(hass: HomeAssistant, hass_client, freezer) -> N
     """In a home without a pet the hall's motion gets the briefing, as it always did."""
     core, hall, _, _ = await _home_with_a_dog(hass, hass_client, freezer, ["Mia (6)"])
     assert await _say(core, hall) == "Good morning!"
+
+
+async def _camera_in_the_hall(
+    hass: HomeAssistant, hass_client, freezer, household: list[str]
+) -> tuple[LenaCore, dr.DeviceEntry]:
+    """Morning in a home with a display in the Hall and a camera there that only shows a picture."""
+    hass.states.async_set("camera.hall", "idle", {"friendly_name": "Hall"})  # its room by its name
+    core, hall, _ = await _lena(
+        hass, hass_client, display_speak_first="every", look_cameras=["camera.hall"], household=household
+    )
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=8))
+    _written(core, "Good morning!")
+    return core, hall
+
+
+def _seen(core: LenaCore, *answers: str | Exception) -> list[str]:
+    """What her looks see, one after the other; returns the cameras she looked at."""
+    looks: list[str] = []
+    left = list(answers)
+
+    async def look(name: str, *args: Any) -> dict[str, Any]:
+        looks.append(name)
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"camera": name, "sees": f"«{answer}»"}
+
+    core.seeing.look = look  # type: ignore[method-assign]
+    return looks
+
+
+DOG = "People: no. Animals: yes."
+PERSON = "People: yes. Animals: yes."
+
+
+async def test_looks_whether_it_is_the_dog(hass: HomeAssistant, hass_client, freezer) -> None:
+    """With a camera that can't tell people apart itself she looks, a few times: the dog gets nothing, and someone who
+    comes in after it gets the morning.
+    """
+    core, hall = await _camera_in_the_hall(hass, hass_client, freezer, ["Yuki (dog)"])
+    with patch.object(seeing, "PERSON_WAITS", (0, 0, 0, 0, 0)):
+        looks = _seen(core, DOG, DOG, DOG, DOG)
+        assert await _say(core, hall) == ""
+        assert looks == ["Hall"] * 3  # nothing moves there any more, so that's enough
+        looks = _seen(core, DOG, DOG, DOG, DOG, DOG)
+        area = hall.area_id
+        entry = er.async_get(hass).async_get_or_create("binary_sensor", "test", "hall_motion")
+        er.async_get(hass).async_update_entity(entry.entity_id, area_id=area)
+        hass.states.async_set(entry.entity_id, "on", {"device_class": "motion"})
+        assert await _say(core, hall) == ""
+        assert len(looks) == 5
+        assert not core.briefings._heard("morning", dt_util.now().date().isoformat())
+        # Someone comes in after the dog; that the motion sensor is off by then doesn't matter, she just saw them.
+        _seen(core, DOG, PERSON)
+        hass.states.async_set(entry.entity_id, "off", {"device_class": "motion"})
+        freezer.tick(timedelta(minutes=1))
+        assert await _say(core, hall) == "Good morning!"
+
+
+async def test_what_does_not_wait_for_a_look(hass: HomeAssistant, hass_client, freezer) -> None:
+    """A welcome home goes by motion, nothing to say means no look, and in a home without a pet she never looks."""
+    core, hall = await _camera_in_the_hall(hass, hass_client, freezer, ["Yuki (dog)"])
+    looks = _seen(core)
+    core.welcomes["Alex"] = dt_util.now()
+    assert await _say(core, hall) == "Good morning!"  # what her model wrote for the welcome
+    assert core.welcomes == {} and looks == []
+    assert await _say(core, hall) == ""  # within the half hour
+    assert looks == []
+    # Everyone's out: it's the dog, she needn't look.
+    freezer.tick(timedelta(hours=1))
+    for who in ("person.alex", "person.sam"):
+        hass.states.async_set(who, "not_home")
+    assert await _say(core, hall) == ""
+    assert looks == []
+    hass.states.async_set("person.alex", "home")
+    core.welcomes.clear()
+    with patch.object(type(core), "household", []):
+        assert await _say(core, hall) == "Good morning!"
+    assert looks == []
+
+
+async def test_a_look_that_fails(hass: HomeAssistant, hass_client, freezer) -> None:
+    """Her model down, or someone talking to her: she says nothing, and it's kept. A server that can't look at pictures
+    at all doesn't silence the room: it's one without a camera then.
+    """
+    core, hall = await _camera_in_the_hall(hass, hass_client, freezer, ["Yuki (dog)"])
+    with patch.object(seeing, "PERSON_WAITS", (0, 0)):
+        looks = _seen(core, seeing.LookError("down"))
+        assert await _say(core, hall) == ""
+        assert len(looks) == 1 and core.seeing.can_look(hall.area_id)
+        core.briefings._talk_until = dt_util.now() + timedelta(seconds=30)
+        looks = _seen(core)
+        assert await _say(core, hall) == "" and looks == []
+        core.briefings._talk_until = None
+        with patch.object(seeing, "PERSON_TOTAL", -1):  # a server that took too long
+            assert await _say(core, hall) == "" and looks == []
+        _seen(core, seeing.NoEyesError("no vision file"))
+        assert await _say(core, hall) == ""
+        assert not core.seeing.can_look(hall.area_id)
+        assert await _say(core, hall) == "Good morning!"
+    # A camera that's gone, or isn't there: nothing to look with.
+    core.seeing._blind_until = 0
+    assert core.seeing.can_look(hall.area_id)
+    hass.states.async_set("camera.hall", "unavailable", {"friendly_name": "Hall"})
+    assert not core.seeing.can_look(hall.area_id) and not core.seeing.can_look(None)
+
+
+async def test_kept_for_a_room_she_can_look_in(hass: HomeAssistant, hass_client, freezer) -> None:
+    """A room without a camera keeps the morning for a display where she can look who it is."""
+    hass.states.async_set("camera.kitchen", "idle", {"friendly_name": "Kitchen"})
+    core, hall, client = await _lena(
+        hass,
+        hass_client,
+        display_speak_first="every",
+        look_cameras=["camera.kitchen"],
+        household=["Yuki (dog)"],
+    )
+    kitchen = dr.async_get(hass).async_get(await _display(hass, client, "kitchen-tab", "Kitchen tablet", "Kitchen"))
+    assert kitchen is not None
+    motion = er.async_get(hass).async_get_or_create("binary_sensor", "test", "kitchen_motion").entity_id
+    er.async_get(hass).async_update_entity(motion, area_id=kitchen.area_id)
+    hass.states.async_set(motion, "on", {"device_class": "motion"})
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=8))
+    _written(core, "Good morning!")
+    core.hub.report(kitchen.id, [], 40, wall=True)
+    core.briefings._said[kitchen.id] = {"asked": dt_util.now().isoformat()}
+    looks = _seen(core, PERSON)
+    assert await _say(core, hall) == "" and looks == []
+    assert await _say(core, kitchen) == "Good morning!"
+    assert looks == ["Kitchen"]

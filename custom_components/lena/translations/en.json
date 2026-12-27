@@ -82,7 +82,7 @@
         },
         "data_description": {
           "people": "Coming home after a while makes her delighted; an empty house makes her restless. Empty means everyone.",
-          "household": "Anyone who isn't a person in Home Assistant, one per line, like Yuki (dog) or Mia (6). Her memories can be about them. Say what a pet is: with a dog or a cat here, she keeps the morning briefing for a room where a camera sees a person.",
+          "household": "Anyone who isn't a person in Home Assistant, one per line, like Yuki (dog) or Mia (6). Her memories can be about them. Say what a pet is: with a dog or a cat here, she looks through the room's camera who it is before she speaks, or keeps the morning briefing for a room where she can.",
           "bedrooms": "At night (from her wind-down time to her wake-up time) she answers softly and briefly here, and doesn't speak first.",
           "entrances": "Rooms you pass on the way out. A display there can tell you to take an umbrella in the morning.",
           "morning": "Her day starts here: her energy follows it, and the morning briefing waits until then.",
@@ -247,7 +247,7 @@
           "know_voices": "She tells people apart on a display you share, once they've taught her their voice in the Lena app (Settings → Who's talking). Only numbers that describe a voice are kept, in your Home Assistant. Ask before anyone is taught, guests and children too. A voice never unlocks anything. Turning this off deletes every voice she knows.",
           "hear_tone": "When someone whose voice she recognizes sounds tired, upset or happy, she answers accordingly, and a whisper gets a quiet answer. It's a rough guess from how they differ from their usual voice, which she learns as they talk to her, and it changes nothing in the house. No sound is kept, only numbers for how each person usually sounds, in your Home Assistant. Needs Recognize voices. Tell everyone at home before you turn it on; turning it off deletes those numbers.",
           "seeing": "Your camera system's person and pet detection sensors, like UniFi Protect's Person detected and Animal detected, or Frigate's Person occupancy and Dog occupancy. Put each camera in its room (Area). She knows where people and pets are, and she only speaks on her own in a room where a person is: a pet or an empty room keeps her quiet.",
-          "look_cameras": "When someone asks her to check one, a still picture from it goes to your llama-server, which says what it shows. Needs the model's vision file (mmproj) on the server. Leave out cameras in private rooms. No picture is kept.",
+          "look_cameras": "When someone asks her to check one, a still picture from it goes to your llama-server, which says what it shows. With a dog or a cat listed under Your home, she also looks by herself when something moves in the camera's room (Area), before she speaks there, so she doesn't talk to the pet. Needs the model's vision file (mmproj) on the server. Leave out cameras in private rooms. No picture is kept.",
           "curious": "Now and then, in a relaxed chat, she asks one short question about whoever she knows least (you, someone in the household, a pet) and remembers the answer. At most one per person every 3 days.",
           "tidy_memory": "At bedtime she combines lines about the same thing, makes vague ones clear and ticks off outdated ones, then tells you what changed. Lena: Undo memory tidy puts it back."
         }

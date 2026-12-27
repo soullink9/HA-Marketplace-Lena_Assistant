@@ -40,8 +40,10 @@ First, when the display's room has a camera that tells people apart (Configure >
 be a person: she waits a few seconds for the camera to see one, and a pet, a shadow or an empty room gets
 nothing (seeing.someone_there).
 
-In a home with a pet, a room without such a camera can't tell who's moving about. The morning briefing isn't used up on
-the dog there: she keeps it for a display whose camera sees a person (Briefings._kept_for_a_camera).
+In a home with a pet, a room with a camera that only shows a picture gets a look from her first: she says something there
+when she sees a person (seeing.person_in_sight). What can't wait or is for someone who's just come home (BY_MOTION)
+goes by motion. A room without any camera can't tell who's moving about, so the morning briefing isn't used up on the dog
+there: she keeps it for a display where a camera does tell (Briefings._kept_for_a_camera).
 
 How much of this she says is Configure > Displays > What she brings up by herself (brain.BRINGS_UP). Welcome home,
 before you head out, follow-ups, late routines, birthdays, the seasons and batteries are the extras that "Everything"
@@ -109,6 +111,7 @@ TRASH_WORDS = ("trash", "garbage", "recycl", "rubbish", "refuse", "bin ", "bins"
 PREPARE_MINUTES = 5  # how often she looks again at what she'd say first
 STALE_MINUTES = {"morning": 30, "heading_out": 60, "routine": 30}  # these mention the weather or the time
 ASKED_DAYS = 7  # only displays that asked lately (where she may speak first) get lines written ahead
+BY_MOTION = {"worry", "promise", "unusual", "welcome"}  # she doesn't look who it is before saying these
 GAME_MINUTES = 2  # a display goes back to its screen this long after the last word in a game (Game.WAITS_MS in the app)
 TALK_SECONDS = 30  # after someone starts talking to her, writing ahead waits this long (again with every turn)
 
@@ -282,6 +285,19 @@ class Briefings:
         plan = self._plan(core, device, now, self.busy(core, device))
         if plan is None:
             return "", False
+        looked = False
+        if plan.kind not in BY_MOTION and device.area_id and self._looks_first(core, device):
+
+            def wanted() -> bool:
+                """Whether there's still the same to say, and her model isn't busy with someone who talks to her."""
+                now = dt_util.now()
+                then = self._plan(core, device, now, self.busy(core, device))
+                return then is not None and then.same == plan.same and not self.talking(core, now)
+
+            core.thinking.hold()  # her own ideas don't keep her model from answering who's there
+            if not await core.seeing.person_in_sight(device.area_id, wanted):
+                return "", False
+            looked, came, now = True, dt_util.utcnow(), dt_util.now()
         ready = self._ready.get(device.id)
         if ready is None or not ready.usable(plan, now):
             ready = self._write(core, plan)
@@ -297,7 +313,7 @@ class Briefings:
         if still is None or still.same != plan.same:
             return "", False
         here = core.seeing.here_now(device.area_id, sensor, came)
-        if here is None:  # nothing can tell: only while they've only just come in
+        if here is None or (looked and not here):  # nothing can tell, or she just saw them: only for a moment
             here = dt_util.utcnow() - came <= timedelta(seconds=MOTION_TRUSTED_SECONDS)
         if not here:
             _LOGGER.debug("They've left %s: keeping what she'd say (%s) for the next time", device.name, plan.kind)
@@ -410,18 +426,29 @@ class Briefings:
         asked = dt_util.parse_datetime(self._said.get(device.id, {}).get("asked") or "")
         return asked is not None and now - asked <= timedelta(days=ASKED_DAYS)
 
-    def _kept_for_a_camera(self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime) -> bool:
-        """Whether what moved in this display's room may be the pet, so the morning briefing isn't for now: a pet lives
-        here and no camera in the room tells people apart. With everyone out it can only be the pet. Else the briefing
-        is kept for a display that's on in a room whose camera does, and that has asked before, so there's one
-        that will say it. Without one, motion is all there is, and she goes by it.
+    @staticmethod
+    def _looks_first(core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+        """Whether she looks who's there before she speaks in this display's room: a pet lives here, and the room has a
+        camera she may look at that can't say itself when it sees a person.
         """
         seeing = core.seeing
-        if seeing.tells_people(device.area_id) or not seeing.pet_lives_here():
+        return seeing.pet_lives_here() and not seeing.senses_people(device.area_id) and seeing.can_look(device.area_id)
+
+    def _kept_for_a_camera(self, core: LenaCore, device: dr.BaseDeviceEntry, now: datetime) -> bool:
+        """Whether what moved in this display's room may be the pet, so the morning briefing isn't for now: a pet lives
+        here and no camera in the room says that it's a person. With everyone out it can only be the pet. Else, where
+        she can't look either, the briefing is kept for a display that's on in a room where people can be told apart,
+        and that has asked before, so there's one that will say it. Without one, motion is all there is, and she goes
+        by it.
+        """
+        seeing = core.seeing
+        if seeing.senses_people(device.area_id) or not seeing.pet_lives_here():
             return False
         people = self.hass.states.async_entity_ids("person")
         if people and not people_home(self.hass) and seeing.only_pets_unaccounted():
             return True
+        if seeing.can_look(device.area_id):
+            return False
         return any(
             seeing.tells_people(other.area_id)
             and rooms.is_on(core, other)
