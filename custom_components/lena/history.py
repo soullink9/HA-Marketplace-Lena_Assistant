@@ -30,6 +30,11 @@ NOTABLE_CLASSES = {
     "problem",
     "tamper",
 }
+# How people say what a door's, a leak's or a motion sensor's state is kept as.
+SENSOR_WORDS = {
+    **dict.fromkeys(("open", "opened", "unlocked", "detected", "motion", "moving", "wet", "home", "occupied"), "on"),
+    **dict.fromkeys(("closed", "shut", "locked", "clear", "still", "dry", "away", "empty"), "off"),
+}
 QUIET = {"unavailable", "unknown"}
 MAX_LINES = 40
 MAX_HOURS = 24 * 30  # how far back a question may look: her tool and the lena.history action both take this
@@ -47,32 +52,51 @@ def _exposed(hass: HomeAssistant, entity_id: str) -> bool:
         return True
 
 
-def find(hass: HomeAssistant, name: str) -> State:
-    """The thing someone means by its name ("garage door", "the back door", "Alex"): exact, then ignoring
-    case and "the", then the one whose name contains it. Raises HistoryError listing close names.
+def matching(states: list[State], name: str) -> list[State]:
+    """The ones among [states] that someone means by a name: exact, then ignoring case and "the", then those whose
+    name contains it, then those with all its words.
     """
     wanted = name.strip().lower().removeprefix("the ").strip()
-    if not wanted:
-        raise HistoryError("Say what to look up")
-    states = [s for s in hass.states.async_all() if _exposed(hass, s.entity_id)]
     for test in (
         lambda s: s.entity_id == name.strip(),
         lambda s: s.name.lower() == wanted,
         lambda s: wanted in s.name.lower(),
         lambda s: all(w in s.name.lower() for w in wanted.split()),
     ):
-        found = [s for s in states if test(s)]
-        if len(found) == 1:
-            return found[0]
-        if len(found) > 1:
-            # Prefer doors, locks and people over their batteries and signal strengths.
-            useful = [
-                s for s in found if s.domain in NOTABLE_DOMAINS or s.attributes.get("device_class") in NOTABLE_CLASSES
-            ]
-            if len(useful) == 1:
-                return useful[0]
-            raise HistoryError(f"Which one: {', '.join(sorted(s.name for s in found)[:8])}?")
-    raise HistoryError(f"Nothing called {name} is shared with you")
+        if found := [s for s in states if test(s)]:
+            return found
+    return []
+
+
+def which(found: list[State]) -> HistoryError:
+    """The error for a name that several things have, listing them."""
+    return HistoryError(f"Which one: {', '.join(sorted(s.name for s in found)[:8])}?")
+
+
+def find(hass: HomeAssistant, name: str) -> State:
+    """The thing someone means by its name ("garage door", "the back door", "Alex"), as [matching] finds it.
+    Raises HistoryError listing close names.
+    """
+    if not name.strip().lower().removeprefix("the ").strip():
+        raise HistoryError("Say what to look up")
+    found = matching([s for s in hass.states.async_all() if _exposed(hass, s.entity_id)], name)
+    if not found:
+        raise HistoryError(f"Nothing called {name} is shared with you")
+    if len(found) == 1:
+        return found[0]
+    # Prefer doors, locks and people over their batteries and signal strengths.
+    useful = [s for s in found if s.domain in NOTABLE_DOMAINS or s.attributes.get("device_class") in NOTABLE_CLASSES]
+    if len(useful) == 1:
+        return useful[0]
+    raise which(found)
+
+
+def as_kept(target: State, state: str | None) -> str | None:
+    """The state someone asks about as Home Assistant keeps it: a door's sensor that's open is on."""
+    if not state or not state.strip():
+        return None
+    said = state.strip().lower()
+    return SENSOR_WORDS.get(said, said) if target.domain == "binary_sensor" else said
 
 
 async def _changes(hass: HomeAssistant, entity_ids: list[str] | None, start: datetime) -> dict[str, list[State]]:
@@ -161,8 +185,8 @@ async def last_change(hass: HomeAssistant, name: str, state: str | None = None, 
     changes = [
         s for s in (await _changes(hass, [target.entity_id], start)).get(target.entity_id, []) if s.state not in QUIET
     ]
-    wanted = state.strip().lower() if state else None
-    active = {wanted} if wanted else ACTIVE
+    wanted, kept = state.strip().lower() if state else None, as_kept(target, state)
+    active = {kept} if kept else ACTIVE
     if not changes:
         return {"answer": f"{target.name} hasn't changed in the last {days} days; it's {_said(target)}"}
     periods = _periods(changes, active)
@@ -193,8 +217,8 @@ async def how_long(
     now = dt_util.utcnow()
     start = now - timedelta(hours=hours) if hours else dt_util.start_of_local_day()
     changes = (await _changes(hass, [target.entity_id], min(start, now - timedelta(days=7)))).get(target.entity_id, [])
-    wanted = state.strip().lower() if state else None
-    periods = _periods(changes, {wanted} if wanted else ACTIVE)
+    wanted, kept = state.strip().lower() if state else None, as_kept(target, state)
+    periods = _periods(changes, {kept} if kept else ACTIVE)
     if not periods:
         return {"answer": f"{target.name} hasn't been {wanted or 'open or on'} in the last week"}
     began, ended = periods[-1]

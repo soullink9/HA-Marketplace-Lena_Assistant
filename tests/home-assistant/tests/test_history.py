@@ -48,8 +48,15 @@ async def test_real_recorder(hass: HomeAssistant, freezer) -> None:
     last = await history.last_change(hass, "back door")
     assert last["answer"] == "Back Door was last on at 9:00 AM today, for 30 minutes (until 9:30 AM today)"
     assert (await history.last_change(hass, "power"))["answer"] == "Power last changed at 9:30 AM today, to 25 W"
+    # A door's sensor is kept as on and off, and asked about as open and closed.
     assert (await history.last_change(hass, "back door", state="open"))["answer"] == (
-        "Back Door hasn't been open in the last 7 days; it's off"
+        "Back Door was last open at 9:00 AM today, for 30 minutes (until 9:30 AM today)"
+    )
+    assert (await history.how_long(hass, "back door", state="open"))["answer"].startswith(
+        "Back Door: the last time, from 9:00 AM today for 30 minutes"
+    )
+    assert (await history.last_change(hass, "back door", state="jammed"))["answer"] == (
+        "Back Door hasn't been jammed in the last 7 days; it's off"
     )
     long = await history.how_long(hass, "back door", hours=2)
     assert long["answer"] == (

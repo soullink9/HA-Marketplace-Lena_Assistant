@@ -32,6 +32,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── papers.py                  a flyer or appointment card someone shows her: sorting it, checking it, adding it after a yes (add_from_paper)
 │   ├── abilities.py, actions.py   her timers, alarms, reminders, volume, intercom, memory corrections (and their lena.* actions)
 │   ├── history.py                 the house's history from the recorder (house_history, lena.history)
+│   ├── reasons.py                 why something happened or didn't, from Activity, the automations' traces and their blueprints (house_history)
 │   ├── displays.py, hub.py        displays registering and syncing: what's asked of each, what each reports
 │   ├── calls.py                   calls between rooms: who can call whom, ringing, and passing the sound and pictures on (call_room)
 │   ├── assist_satellite.py        each display as an Assist satellite: announcements, conversations, timers, wake word

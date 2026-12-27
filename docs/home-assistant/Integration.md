@@ -300,9 +300,29 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | `look_at_this` | | What someone holds up to the display or phone they're talking to her on ([Showing her things](#showing-her-things)). Only there when that device has a camera she may use. |
 | `add_from_paper` | | What was on a paper someone showed her, onto the calendar and the shopping list, once they've said yes ([Papers](#papers)). |
 | `look_at_camera` | | A still from one of the cameras she may look at (Configure → Privacy and memory), described by her llama-server. |
-| `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). |
+| `house_history` | `lena.history` | `last_change` (when the garage door last opened, and for how long), `how_long` (the latest time, and the total today), `what_happened` (people, doors, windows, locks, covers, alarms and leaks since midnight). From the recorder; only what's exposed to Assist. Looks back at most 720 hours (30 days). Her tool also answers `why` ([Why something happened](#why-something-happened)); the action doesn't. |
 
 Displays collect what's asked of them from `POST /api/lena/display/sync` (a wall display every few seconds, any display right after an answer), and report their timers, alarms, reminders and volume there, and whether they're a watch or a phone in the car. Anything not collected within 15 minutes is dropped; an announcement to a wall display after one minute, so it isn't said to a room nobody's in any more.
+
+## Why something happened
+
+"Why did the office lamp come on?" "Why didn't the hall light?" "What does the bedtime automation do?" She looks it up in Home Assistant instead of guessing. There's nothing to turn on, and she only reads: she never changes an automation.
+
+- **What caused it:** an automation, a script, one of you, somebody asking by voice, or she herself, with her reason. It's the same cause Home Assistant's Activity shows.
+- **What the automation did that time:** what set it off, which conditions held, which way it went and what it switched. When something *didn't* happen, that's how she finds the condition that stopped it, or that the automation is switched off or never ran.
+- **How it's meant to work:** its triggers, conditions and actions. For one made from a blueprint, also what the blueprint says about itself and what you filled in.
+
+Ask about a time ("why did the lamp go off around six?") when it wasn't the latest change.
+
+**What she can't tell:**
+
+- **A wall switch, a remote or a device's own app** often leaves no cause in Home Assistant. A slow device can lose its cause too; when an automation had just switched it, she says that's the likely one.
+- **Older runs.** Home Assistant keeps the steps of each automation's last five runs. For an older change she still knows which automation it was and how that works. To keep more, set `stored_traces` under `trace` in the automation's YAML. An automation written in YAML without an `id` keeps none.
+- **Brightness and color** changes aren't in Activity, so she only knows the cause of the latest one.
+
+**What she's told, and what's kept from her.** She has to be able to see the light or door you ask about: it must be exposed to Assist. The automations behind it needn't be, and she may name what's in them, such as a motion sensor you haven't exposed. Anyone who can talk to her can ask, and your llama.cpp server reads the answer. So before it gets there, Lena takes out lock codes, the text of messages, passwords, tokens, webhook IDs, web addresses, email addresses and phone numbers. That goes by the names of fields and by what things look like, so a secret written somewhere unusual, such as in an automation's name, can slip through.
+
+`lena.history` doesn't answer this one: any Home Assistant user may call an action, and Home Assistant shows automations to administrators only.
 
 ## Calls between rooms
 
@@ -761,6 +781,7 @@ Lena isn't tied to any hardware of her own. She works with:
 - A voice assistant with a personality and moods that follow the house: the weather, who's home, a door left open.
 - A household memory everyone shares: "remember Sam is allergic to cats", "what do you remember about Alex?", and "how did the interview go?" on the day.
 - Wall tablets as room-aware Assist satellites with timers, alarms, reminders, an intercom and calls between rooms.
+- Finding out why a light came on, or didn't, without opening Home Assistant.
 - A morning briefing and a welcome home, said on the display you walk past.
 - Alerts to your phones, in her words, when something needs attention, and a check of what's open when everyone leaves.
 
@@ -828,7 +849,7 @@ data:
 - **Voices are told apart on Lena's own displays only.** A voice satellite in Assist sends no voiceprint, so there she knows who's talking only from the user. Short commands are often "not sure", and children's voices are harder to tell apart than adults' ([Who's talking](#whos-talking)).
 - **Her agent is made on llama.cpp only.** Home Assistant's other conversation agents can still tick **Lena** under Control Home Assistant, but setup doesn't make one for them.
 - **No sampling settings of her own.** Home Assistant's llama.cpp agent sends its own temperature (0.7 with Recommended settings on).
-- **History needs the recorder,** and only goes back as far as it keeps (10 days by default), so routines take that long to learn.
+- **History needs the recorder,** and only goes back as far as it keeps (10 days by default), so routines take that long to learn. Why something happened needs Home Assistant's Activity as well (both are on unless you've taken `default_config` out).
 - **What isn't like usual is a remark, not an alarm system.** She needs two weeks to know a house, waits a few minutes for someone's phone to say they're home, and would rather miss something than cry wolf ([Not like usual](#not-like-usual)).
 - **In an emergency she's an extra, not an alarm system.** She needs Home Assistant, the network and power, displays that show her, and phones that let her through ([What can keep her quiet](#what-can-keep-her-quiet)).
 - **Phones always look available,** since a phone only syncs after an answer.

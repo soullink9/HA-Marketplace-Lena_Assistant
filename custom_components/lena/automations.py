@@ -80,6 +80,23 @@ def _as_read(state: State) -> dict[str, Any]:
     return {"state": state.state, "attributes": dict(state.attributes)}
 
 
+def named_by(hass: HomeAssistant, name: str) -> set[str]:
+    """Everything an automation names, also by its device, area, floor or label. Templates can't be read, so what's
+    only in one isn't here.
+    """
+    named = TargetSelection(
+        {
+            "entity_id": automation.entities_in_automation(hass, name),
+            "device_id": automation.devices_in_automation(hass, name),
+            "area_id": automation.areas_in_automation(hass, name),
+            "floor_id": automation.floors_in_automation(hass, name),
+            "label_id": automation.labels_in_automation(hass, name),
+        }
+    )
+    selected = async_extract_referenced_entity_ids(hass, named)
+    return selected.referenced | selected.indirectly_referenced
+
+
 class Automations:
     """What the household's automations did, and what of it still stands."""
 
@@ -236,23 +253,13 @@ class Automations:
 
     def seen_to(self, cause: str) -> set[str]:
         """Everything named by the automations (those switched on) that name [cause] too, with what's in the scenes
-        they name. Templates can't be read, so what's only in one isn't here.
+        they name.
         """
         found: set[str] = set()
         for name in self.hass.states.async_entity_ids(automation.DOMAIN):
             if not automation.is_on(self.hass, name):
                 continue
-            named = TargetSelection(
-                {
-                    "entity_id": automation.entities_in_automation(self.hass, name),
-                    "device_id": automation.devices_in_automation(self.hass, name),
-                    "area_id": automation.areas_in_automation(self.hass, name),
-                    "floor_id": automation.floors_in_automation(self.hass, name),
-                    "label_id": automation.labels_in_automation(self.hass, name),
-                }
-            )
-            selected = async_extract_referenced_entity_ids(self.hass, named)
-            things = selected.referenced | selected.indirectly_referenced
+            things = named_by(self.hass, name)
             if cause in things:
                 found |= things
                 for scene in things:

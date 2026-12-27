@@ -15,9 +15,9 @@ Assist's part (its rules and the device list), then hers:
 4. Her memory rules, and last the short reminder to call a tool before saying something's done. Hers
    comes after Assist's, so the reminder is the last thing the model reads before the conversation.
 
-Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history, set_alarm, set_reminder,
-cancel_alarm_or_reminder, list_alarms_and_reminders, set_volume, announce, make_promise (tell them, or do something,
-when something happens: promises.py), household_chores (who did which chore, and whose turn it is: chores.py), emergency
+Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_history (also why something
+happened, or didn't: reasons.py), set_alarm, set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders,
+set_volume, announce, make_promise (tell them, or do something, when something happens: promises.py), household_chores (who did which chore, and whose turn it is: chores.py), emergency
 (someone needs help now, or answers her during one: emergency.py; not with that switched off), tell_story (made up for
 whoever's listening, and carried on another night: stories.py), play_game (a quiz, riddles, twenty questions or an animal
 chain, by voice: games.py), when there's another room to talk with from here,
@@ -51,6 +51,7 @@ from . import (
     history,
     papers,
     promises,
+    reasons,
     seeing,
     stories,
     takeover,
@@ -503,7 +504,7 @@ class UpdateFactTool(_DisplayTool):
 
 
 class HistoryTool(_DisplayTool):
-    """house_history: what happened in the house."""
+    """house_history: what happened in the house (history.py), and why (reasons.py)."""
 
     name = "house_history"
     title = "Look up the house's history"
@@ -511,18 +512,25 @@ class HistoryTool(_DisplayTool):
     description = (
         "Look back at the house's history: when something last happened (\"when did the garage door last "
         'open?"), how long something lasted ("how long was the back door open?"), or what happened today '
-        '("what did I miss?": people coming and going, doors, locks, alarms).'
+        '("what did I miss?": people coming and going, doors, locks, alarms). And why something happened or didn\'t: '
+        '"why did the lamp turn on?", "why didn\'t the hall light come on?", "what does the night automation do?". why '
+        "reads the household's automations and their blueprints and what they really did, so always use it for that "
+        "instead of guessing, and tell them the reason in a sentence or two, in everyday words."
     )
     parameters = probatio.Schema(
         {
-            probatio.Required("question", description="last_change, how_long or what_happened"): probatio.In(
-                ["last_change", "how_long", "what_happened"]
+            probatio.Required("question", description="last_change, how_long, what_happened or why"): probatio.In(
+                [*actions.HISTORY_QUESTIONS, "why"]
             ),
             probatio.Optional(
-                "name", description="What to look up, by its name in the home (not for what_happened)"
+                "name",
+                description="What to look up, by its name in the home. Always give it, except for what_happened. For why: the thing that changed or didn't, or the automation they ask about, such as bedtime automation",
             ): cv.string,
             probatio.Optional(
                 "state", description="Optional. The state asked about: open, on, home, locked"
+            ): cv.string,
+            probatio.Optional(
+                "at", description="Optional, for why. Around when it happened, if they said: 24-hour HH:MM"
             ): cv.string,
             # The same range as the lena.history action (checked() applies it).
             probatio.Optional(
@@ -532,7 +540,9 @@ class HistoryTool(_DisplayTool):
     )
 
     def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
-        """Answers from the house's history."""
+        """Answers from the house's history, and for why, from its automations too."""
+        if args["question"] == "why":
+            return reasons.why(core, args.get("name"), args.get("state"), args.get("at"), args.get("hours"))
         return actions.ask_history(core.hass, args)
 
 

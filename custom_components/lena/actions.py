@@ -26,6 +26,9 @@ TARGET = {
     probatio.Optional("room"): cv.string,
 }
 
+# What the lena.history action answers. Her house_history tool has one more, why (reasons.py): it tells what's in the
+# household's automations, which Home Assistant shows to administrators only, and any user may call an action.
+HISTORY_QUESTIONS = ["last_change", "how_long", "what_happened"]
 
 type Run = Callable[[LenaCore, dict[str, Any]], Any]
 
@@ -150,7 +153,7 @@ def register(hass: HomeAssistant) -> None:
     add(
         "history",
         {
-            probatio.Required("question"): probatio.In(["last_change", "how_long", "what_happened"]),
+            probatio.Required("question"): probatio.In(HISTORY_QUESTIONS),
             probatio.Optional("name"): cv.string,
             probatio.Optional("state"): cv.string,
             probatio.Optional("hours"): probatio.All(

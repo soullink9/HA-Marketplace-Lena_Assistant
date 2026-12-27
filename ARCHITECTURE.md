@@ -62,6 +62,7 @@ flowchart TB
     Wake["wake.py<br/>one display answers"] -- "claims" --> Brain
     Core --> Context["context(): time, home, feelings,<br/>memory, devices"]
     Character["character.md"] --> LLM
+    Reasons["reasons.py<br/>why something happened,<br/>from your automations"] --> LLM
     Context --> LLM["llm_api.py<br/>the Lena API: character, Assist, context"]
     Context --> View["view.py<br/>GET /api/lena/context"]
     Core --> Notify["notify.mobile_app_* alerts"]

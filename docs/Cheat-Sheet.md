@@ -39,6 +39,7 @@ More: [How the app works](app/How-It-Works.md), [TV](app/Android-TV.md), [watch]
 | **Music** | "Play some jazz" · "Put something on for cooking" (she picks, with Music Assistant) |
 | **What's on** | "Who's in this?" · "What song is this?" · "How long until it's over?" |
 | **What happened** | "When did the garage last open?" · "What did I miss today?" |
+| **Why** | "Why did the office lamp come on?" · "Why didn't the hall light?" · "What does the bedtime automation do?" |
 | **Her volume** | "Speak more quietly" |
 
 More: [Her tools](home-assistant/Integration.md#her-tools-on-the-displays), [around the house](home-assistant/Integration.md#around-the-house)
