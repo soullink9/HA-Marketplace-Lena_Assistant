@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-# Checks what Lena understands on her own (android/.../Commands.kt: timers, alarms, "stop") against
+# Checks what Lena understands on her own (android/.../Commands.kt: timers, alarms, "stop"; AlarmDays.kt: their days) against
 # example sentences, with the rest of the app replaced by the stand-ins in Stubs.kt.
 #
 #   tests/app/commands_check/run.sh        (needs kotlinc, or Gradle; nothing is downloaded)
 #
 # kotlinc is on GitHub's Ubuntu runners. Elsewhere (the Gitea runner's gradle image, a computer with Gradle) it
 # uses the Kotlin compiler that comes inside Gradle itself, in Gradle's lib folder: older than the app's Kotlin,
-# but Commands.kt is plain Kotlin, and it saves downloading a compiler.
+# but these files are plain Kotlin, and it saves downloading a compiler.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# The app's file as it is, without its package and Android import, so it compiles beside the stand-ins.
+# The app's files as they are, without their package and Android import, so they compile beside the stand-ins.
 sed -e '/^package /d' -e '/^import android\./d' \
   "$repo/android/app/src/main/kotlin/io/github/soullink9/lena/Commands.kt" > "$work/Commands.kt"
-sources=("$work/Commands.kt" "$here/Stubs.kt" "$here/CommandsCheck.kt")
+sed -e '/^package /d' "$repo/android/app/src/main/kotlin/io/github/soullink9/lena/AlarmDays.kt" > "$work/AlarmDays.kt"
+sources=("$work/Commands.kt" "$work/AlarmDays.kt" "$here/Stubs.kt" "$here/CommandsCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true

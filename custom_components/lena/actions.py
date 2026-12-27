@@ -74,8 +74,16 @@ def register(hass: HomeAssistant) -> None:
     )
     add(
         "set_alarm",
-        {probatio.Required("time"): cv.string, probatio.Optional("label"): cv.string, **TARGET},
-        lambda core, d: abilities.set_alarm(core, d["time"], d.get("label"), **where(d)),
+        {
+            probatio.Required("time"): cv.string,
+            probatio.Optional("day"): cv.string,
+            probatio.Optional("repeat"): probatio.All(cv.ensure_list, [cv.string]),
+            probatio.Optional("label"): cv.string,
+            **TARGET,
+        },
+        lambda core, d: abilities.set_alarm(
+            core, d["time"], d.get("label"), day=d.get("day"), repeat=d.get("repeat"), **where(d)
+        ),
         optional,
     )
     add(

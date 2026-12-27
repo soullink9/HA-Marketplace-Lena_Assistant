@@ -767,24 +767,19 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
         lifecycleScope.launch { Connections.ensure(this@DashboardActivity) }
     }
 
-    /**
-     * The screen saver, at low brightness: 40% for photos (they need light), and for a clock someone asked to see by day;
-     * 2% for the night clock.
-     */
+    /** The screen saver over everything, at low brightness ([dimTo]). */
     private fun dim() {
         dimmed.value = true
-        // Photos need some light; the night clock (and the slideshow's night) as little as possible.
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val night = hour >= 22 || hour < 6
-        val slides = Prefs.slides(this)
-        val light = when (askedSaver.value) {
-            Saver.PHOTOS -> true
-            Saver.CLOCK -> !night
-            null -> {
-                Shows.here(this, this, null) // whatever she had shown here was left alone
-                slides.on && slides.album.isNotBlank() && !(Defaults.SLIDE_CLOCK_AT_NIGHT && night)
-            }
-        }
+        if (askedSaver.value == null) Shows.here(this, this, null) // whatever she had shown here was left alone
+    }
+
+    /**
+     * How bright the screen saver is while it shows [saver]: 40% for photos (they need light) and for a clock someone
+     * asked to see by day, 2% for any other clock. Told by what's on the screen, so it changes when the photos make way
+     * for the night clock and when they're back in the morning.
+     */
+    private fun dimTo(saver: Saver, night: Boolean) {
+        val light = saver == Saver.PHOTOS || (askedSaver.value == Saver.CLOCK && !night)
         brightness(if (light) 0.4f else 0.02f)
     }
 
@@ -908,6 +903,7 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
         var clock by remember { mutableStateOf(Date()) }
         var apps by showApps
         var saver by remember { mutableStateOf(Saver.CLOCK) }
+        var saverAtNight by remember { mutableStateOf(false) }
         val f = now.feelings
         val worried = f?.moment == "Worried"
 
@@ -938,6 +934,7 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
                 cards = !dimmed.value && (!tv || (tvDashboard.value != null && tvHomePage.value == null)),
                 saver = if (dimmed.value) saver else null, night = dimmed.value && isNight(hour, now.feelings))
         }
+        LaunchedEffect(dimmed.value, askedSaver.value, saver, saverAtNight) { if (dimmed.value) dimTo(saver, saverAtNight) }
         // The screen saver after a while without a touch on any Lena screen (in dashboard mode only).
         LaunchedEffect(Unit) {
             while (true) {
@@ -1018,7 +1015,7 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
             }
             // Dimmed: Lena's night clock over everything, at the lowest brightness.
             AnimatedVisibility(visible = dimmed.value, enter = fadeIn(), exit = fadeOut()) {
-                LenaDisplay(locked = false, listening = listening.value, onTalk = ::wakeUp, onShows = { shows, _ -> saver = shows },
+                LenaDisplay(locked = false, listening = listening.value, onTalk = ::wakeUp, onShows = { shows, night -> saver = shows; saverAtNight = night },
                     asked = askedSaver.value)
             }
             if (apps) AppsDrawer(onClose = { apps = false })
@@ -1114,7 +1111,7 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
                             DateFormat.format("EEE, MMM d", clock).toString(),
                             now.weather?.let { w ->
                                 listOfNotNull(w.temperature?.let { "%.0f%s".format(it, w.unit.ifBlank { "°" }) },
-                                    w.condition.replace('-', ' ').replaceFirstChar { it.uppercase() }).joinToString(" ")
+                                    weatherWords(w.condition)).joinToString(" ")
                             },
                         ).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,

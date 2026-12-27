@@ -11,7 +11,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/OnTheGo.kt" "$src/Sentences.kt" "$here/OnTheGoCheck.kt")
+sources=("$src/OnTheGo.kt" "$src/Goodbye.kt" "$src/Sentences.kt" "$here/OnTheGoCheck.kt")
 
 if command -v gradle >/dev/null; then
   lib="$(cd "$(dirname "$(readlink -f "$(command -v gradle)")")/../lib" && pwd)"

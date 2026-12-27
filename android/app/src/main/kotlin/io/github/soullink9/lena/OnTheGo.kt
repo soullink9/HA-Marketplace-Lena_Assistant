@@ -40,8 +40,6 @@ class OnTheGo(private val parts: Parts) {
         suspend fun ready()
         /** Listens once: what you said, or "" when you said nothing. */
         suspend fun hear(onLevel: (Float) -> Unit): String
-        /** Whether that was only a goodbye. */
-        fun goodbye(said: String): Boolean
         /** Her answer to something she handles on this device (a timer), or null for everything else. */
         fun own(question: String): String?
         /** Asks her: her whole answer, and to [onText] each bit of it as it's written. */
@@ -78,17 +76,18 @@ class OnTheGo(private val parts: Parts) {
         try {
             coroutineScope {
                 val ready = async { runCatching { parts.ready() }.onFailure { if (it is CancellationException) throw it } }
-                var first = true
+                val asked = mutableListOf<String>() // what's been said to her so far
                 while (true) {
                     state.update { it.copy(phase = Phase.LISTENING, heard = "", problem = null) }
                     val said = parts.hear { loud.value = it }.trim()
                     loud.value = 0f
                     if (said.isEmpty()) {
                         // Saying nothing after an answer is how a conversation ends; before one, it's worth a word.
-                        if (first) throw Trouble("I didn't catch that.")
+                        if (asked.isEmpty()) throw Trouble("I didn't catch that.")
                         break
                     }
-                    if (parts.goodbye(said)) break
+                    if (Goodbye.ends(said, asked)) break
+                    asked += said
                     state.update { Now(Phase.THINKING, heard = said) }
                     val own = parts.own(said)
                     val answer = if (own != null) own.also { sayWhole(it) } else {
@@ -96,7 +95,6 @@ class OnTheGo(private val parts: Parts) {
                         ask(said)
                     }
                     if (!parts.listensAfter(answer)) break
-                    first = false
                     if (parts.speaks) delay(AFTER_HER_MS)
                 }
                 ready.cancel()

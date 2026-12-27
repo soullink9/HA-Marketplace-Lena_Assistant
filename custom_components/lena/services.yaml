@@ -109,6 +109,24 @@ set_alarm:
       example: "06:45"
       selector:
         text:
+    day:
+      example: saturday
+      selector:
+        text:
+    repeat:
+      example: '["monday", "friday"]'
+      selector:
+        select:
+          multiple: true
+          translation_key: weekday
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
     label:
       selector:
         text:

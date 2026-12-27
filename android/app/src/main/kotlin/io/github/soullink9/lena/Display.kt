@@ -314,10 +314,10 @@ private fun weatherIcon(condition: String, dark: Boolean): ImageVector = when (c
 }
 
 /**
- * Home Assistant's condition in words where its own name doesn't read well ("partlycloudy"); null means use
- * it as it is.
+ * Home Assistant's condition in words for a screen, since its own names don't all read well ("partlycloudy"). Null where
+ * there's nothing to say: it has none, or only that the weather is "exceptional".
  */
-private fun weatherWords(condition: String): String? = when (condition) {
+internal fun weatherWords(condition: String): String? = when (condition) {
     "clear-night" -> "Clear"
     "partlycloudy" -> "Partly cloudy"
     "lightning-rainy" -> "Thunderstorms"

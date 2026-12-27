@@ -456,11 +456,19 @@
     },
     "set_alarm": {
       "name": "Set alarm",
-      "description": "An alarm on a Lena display at the next time the clock shows that time.",
+      "description": "An alarm on a Lena display at the next time the clock shows that time, on one day, or on the same days every week.",
       "fields": {
         "time": {
           "name": "Time",
           "description": "24-hour HH:MM, e.g. 06:45."
+        },
+        "day": {
+          "name": "Day",
+          "description": "For one day: a weekday, tomorrow, or a date like 2026-11-08."
+        },
+        "repeat": {
+          "name": "Repeat on",
+          "description": "The days it rings on, every week."
         },
         "label": {
           "name": "Name",
@@ -720,6 +728,17 @@
     }
   },
   "selector": {
+    "weekday": {
+      "options": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      }
+    },
     "brings_up": {
       "options": {
         "worries": "Only what worries her",

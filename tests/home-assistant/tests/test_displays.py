@@ -95,6 +95,70 @@ async def test_reminders_alarms_and_volume(hass: HomeAssistant, hass_client) -> 
         abilities.update_fact(core, "old", " ")
 
 
+@pytest.mark.freeze_time("2026-11-30 17:00:00")  # 9 AM on a Monday in the tests' time zone
+async def test_alarms_on_their_days(hass: HomeAssistant, hass_client, freezer) -> None:
+    """An alarm for one day or for the same days every week: what the display gets, what she says back, how it's
+    listed, and the days that can't be.
+    """
+    core, client, kitchen, _ = await _lena(hass, hass_client)
+    before = await _sync(client, "kitchen-tab")
+    for given, said, sent in (
+        ({"day": "Saturday"}, "7:00 AM on Saturday", {"date": "2026-12-05"}),
+        ({"day": "monday"}, "7:00 AM on Monday, December 7", {"date": "2026-12-07"}),
+        ({"day": "tomorrow"}, "7:00 AM tomorrow", {"date": "2026-12-01"}),
+        ({"day": "2027-01-02"}, "7:00 AM on Saturday, January 2", {"date": "2027-01-02"}),
+        ({"repeat": ["weekdays"]}, "7:00 AM every weekday, starting tomorrow", {"repeat": [1, 2, 3, 4, 5]}),
+        ({"repeat": ["every day"]}, "7:00 AM every day, starting tomorrow", {"repeat": [1, 2, 3, 4, 5, 6, 7]}),
+        ({"repeat": ["Sunday"]}, "7:00 AM every Sunday, starting on Sunday", {"repeat": [7]}),
+        (
+            {"repeat": ["friday", "Monday", "wednesday"]},
+            "7:00 AM every Monday, Wednesday and Friday, starting on Wednesday",
+            {"repeat": [1, 3, 5]},
+        ),
+    ):
+        assert abilities.set_alarm(core, "07:00", device_id=kitchen, **given)["set"] == f"Alarm for {said}"
+        before = await _sync(client, "kitchen-tab", after=before["seq"], boot=before["boot"])
+        [command] = before["commands"]
+        assert {k: command[k] for k in ("hour", "minute", "date", "repeat") if k in command} == {
+            "hour": 7,
+            "minute": 0,
+            **sent,
+        }
+    today = abilities.set_alarm(core, "19:00", device_id=kitchen, day="today")
+    assert today["set"] == "Alarm for 7:00 PM today"
+    for given, error in (
+        ({"day": "today"}, "already passed"),
+        ({"day": "2026-11-01"}, "already passed"),
+        ({"day": "2028-01-01"}, "at most a year away"),
+        ({"day": "someday"}, "Couldn't read the day"),
+        ({"repeat": ["someday"]}, "isn't a day of the week"),
+        ({"day": "friday", "repeat": ["monday"]}, "either day"),
+    ):
+        with pytest.raises(AbilityError, match=error):
+            abilities.set_alarm(core, "07:00", device_id=kitchen, **given)
+
+    # Listed with its days, as the display reports them; what isn't a day is left out.
+    at = int(dt_util.parse_datetime("2026-12-01T07:00:00-08:00").timestamp() * 1000)
+    await _sync(
+        client,
+        "kitchen-tab",
+        countdowns=[
+            {"kind": "alarm", "label": "", "at": at, "repeat": [1, 2, 3, 4, 5]},
+            {"kind": "alarm", "label": "bins", "at": at, "repeat": "daily"},
+            {"kind": "alarm", "label": "gym", "at": at, "repeat": [6, 9, "x"]},
+        ],
+    )
+    assert (await abilities.list_countdowns(core, device_id=kitchen, timers=False))["set"] == [
+        "alarm at 7:00 AM every weekday, next tomorrow (on Kitchen tablet)",
+        "alarm at 7:00 AM tomorrow (bins) (on Kitchen tablet)",
+        "alarm at 7:00 AM every Saturday, next tomorrow (gym) (on Kitchen tablet)",
+    ]
+
+    # At one in the morning, tomorrow is the morning that's coming.
+    freezer.move_to("2026-12-01 09:00:00")
+    assert abilities.set_alarm(core, "07:00", device_id=kitchen, day="tomorrow")["set"] == "Alarm for 7:00 AM today"
+
+
 async def test_which_display(hass: HomeAssistant, hass_client) -> None:
     """Several displays chosen at once; a display that isn't hers; a room without one; none at all."""
     from homeassistant.helpers import area_registry as ar

@@ -50,8 +50,6 @@ class GoParts(private val c: Context, private val ha: HomeAssistant, private val
     /** Stops listening and uses what's been said so far. */
     fun heardEnough() = ear.finish()
 
-    override fun goodbye(said: String) = AskActivity.isGoodbye(said)
-
     override fun own(question: String) =
         Commands.handle(c, question, timersHere = Room.info(c).value?.satellite == null, screens = false)
 

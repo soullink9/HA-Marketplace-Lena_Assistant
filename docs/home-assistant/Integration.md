@@ -286,7 +286,7 @@ Her tools act on a display: the room named, else the one she was asked through, 
 | Tool | Action | What it does |
 |---|---|---|
 | (Assist's own timer tools) | `lena.set_timer` | Home Assistant's own timer for the display (seconds, an optional name), through its timer intents. She uses Home Assistant's timer tools directly; the action is for automations. |
-| `set_alarm` | `lena.set_alarm` | An alarm at the next time the clock shows `HH:MM`. |
+| `set_alarm` | `lena.set_alarm` | An alarm at the next time the clock shows `HH:MM`; with `day` (a weekday, `tomorrow` or a date) on that day, or with `repeat` (weekdays) every week. |
 | `set_reminder` | `lena.set_reminder` | She says the message at a time (`19:00`, or a date and time up to a week away) or after `in_seconds`. |
 | `cancel_alarm_or_reminder`, `list_alarms_and_reminders` | `lena.cancel_timer`, `lena.list_timers` | Alarms and reminders from what each display reports it has (the one named, all of a kind, or everywhere). The actions also cover Home Assistant's timers on the display, through its timer intents. |
 | (Assist's own timer tools) | `lena.pause_timer`, `lena.resume_timer` | Pause one of Home Assistant's timers by its id, and let it run again. The app's pause button uses them. |

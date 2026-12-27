@@ -338,10 +338,21 @@ class SetAlarmTool(_DisplayTool):
     name = "set_alarm"
     title = "Set an alarm"
     annotations = ADDS
-    description = "Set an alarm that rings on the display at the next time the clock shows that time."
+    description = (
+        "Set an alarm that rings on the display at the next time the clock shows that time, or on the day or the "
+        "weekdays they name."
+    )
     parameters = probatio.Schema(
         {
             probatio.Required("time", description="24-hour HH:MM, e.g. 06:45 or 19:00"): cv.string,
+            probatio.Optional(
+                "day", description="Optional. For one day they name: a weekday, tomorrow, or a date (YYYY-MM-DD)"
+            ): cv.string,
+            probatio.Optional(
+                "repeat",
+                description='Optional. For one that repeats: its weekdays, e.g. ["monday", "friday"]; ["every day"] '
+                'and ["weekdays"] work too',
+            ): probatio.All(cv.ensure_list, [cv.string]),
             probatio.Optional("label", description="Optional. What it's for"): cv.string,
             probatio.Optional("room", description=ROOM): cv.string,
         }
@@ -349,7 +360,9 @@ class SetAlarmTool(_DisplayTool):
 
     def run(self, core: LenaCore, args: dict[str, Any], device_id: str | None) -> Any:
         """Sets the alarm on the display she was asked on, or the room's."""
-        return abilities.set_alarm(core, args["time"], args.get("label"), device_id, args.get("room"))
+        return abilities.set_alarm(
+            core, args["time"], args.get("label"), device_id, args.get("room"), args.get("day"), args.get("repeat")
+        )
 
 
 class SetReminderTool(_DisplayTool):

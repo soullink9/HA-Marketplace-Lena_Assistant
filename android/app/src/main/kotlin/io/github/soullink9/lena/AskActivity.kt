@@ -204,29 +204,6 @@ class AskActivity : ComponentActivity() {
         fun stay(c: Context): Intent = Intent(c, AskActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(EXTRA_STAY, true)
-
-        /**
-         * Things people say to end a conversation. Said on their own, she doesn't answer them; the
-         * sheet just closes (and goes back to the wall display or screen saver).
-         */
-        private val GOODBYES = setOf(
-            "stop", "cancel", "never mind", "nevermind", "nothing", "that's all", "that is all", "that's it",
-            "thats all", "thats it", "thank you", "thanks", "thanks a lot", "thank you very much", "no thanks", "no thank you",
-            "goodbye", "good bye", "bye", "bye bye", "all done", "done", "i'm done", "im done", "i am done", "we're done",
-            "go away", "dismiss", "close", "that'll be all", "thatll be all", "okay thanks", "ok thanks", "okay thank you",
-            "ok thank you", "got it thanks", "perfect thanks", "great thanks", "good night", "goodnight",
-        )
-
-        /**
-         * True when everything you said is just a goodbye ("thanks", "that's all", "stop"), ignoring her
-         * name and punctuation. The whole phrase must match, so "thanks, and turn off the lights" is still
-         * a request.
-         */
-        fun isGoodbye(said: String): Boolean {
-            val words = said.lowercase().replace('’', '\'').replace(Regex("[^a-z' ]"), " ")
-                .split(' ').filter { it.isNotBlank() && it != "lena" && it != "jarvis" && it != "hey" }
-            return words.isNotEmpty() && words.joinToString(" ") in GOODBYES
-        }
     }
 
     /** On the wall display, how long the sheet stays up with no one around once she's done. */
@@ -1045,7 +1022,7 @@ class AskActivity : ComponentActivity() {
                 StoryWord.STOP -> stopStory(goodnight = "night" in said.lowercase())
                 StoryWord.PAUSE -> pauseStory()
                 StoryWord.GO_ON -> tellStory()
-                null -> if (said.isBlank()) tellStory() else if (isGoodbye(said)) stopStory() else return false
+                null -> if (said.isBlank()) tellStory() else if (Goodbye.isOne(said)) stopStory() else return false
             }
             return true
         }
@@ -1160,6 +1137,9 @@ class AskActivity : ComponentActivity() {
             tellStory()
         }
 
+        /** Whether what was [said] ends the conversation ([Goodbye]). In a game it's how that ends, or an answer. */
+        fun endsIt(said: String): Boolean = Games.on == null && Goodbye.ends(said, turns.map { it.question })
+
         listen = listen@{ followUp ->
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 micPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -1195,7 +1175,7 @@ class AskActivity : ComponentActivity() {
                     phase = Phase.IDLE
                     Shows.begin(this@AskActivity, Show("close"))
                     goBack()
-                } else if (isGoodbye(said) && Games.on == null) { // in a game it's how that ends, or an answer
+                } else if (endsIt(said)) {
                     Logs.i("Ask", "Heard a goodbye; closing")
                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                     phase = Phase.IDLE
@@ -1261,7 +1241,7 @@ class AskActivity : ComponentActivity() {
                         }
                         settled.complete(Unit)
                     }
-                    isGoodbye(said) && Games.on == null -> {
+                    endsIt(said) -> {
                         Logs.i("Ask", "Heard a goodbye; closing")
                         if (Commands.closesScreen(said, somethingUp = Shows.up != null, first = false)) Shows.begin(this@AskActivity, Show("close"))
                         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)

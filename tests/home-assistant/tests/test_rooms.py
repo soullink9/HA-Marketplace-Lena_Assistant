@@ -152,6 +152,7 @@ async def test_alarms_and_timers_for_a_room(hass: HomeAssistant, hass_client) ->
     # Asked on a display itself: there.
     tv = there.devices["tv"].id
     assert (await there.do("set_alarm", time="08:00", device_id=tv))["on"] == "The tv"
+    assert "every weekday" in (await there.do("set_alarm", time="08:00", repeat="weekdays", device_id=tv))["set"]
 
     soon = int((dt_util.utcnow() + timedelta(hours=2)).timestamp() * 1000)
     await there.sync("two", countdowns=[{"kind": "alarm", "label": "school", "at": soon}])

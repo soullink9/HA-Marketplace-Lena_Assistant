@@ -1,3 +1,4 @@
+import io.github.soullink9.lena.Goodbye
 import io.github.soullink9.lena.OnTheGo
 import io.github.soullink9.lena.OnTheGo.Phase
 import java.io.IOException
@@ -41,7 +42,6 @@ private class Pretend(
         return said.getOrElse(turn++) { "" }
     }
 
-    override fun goodbye(said: String) = said == "thanks"
     override fun own(question: String) = if ("timer" in question) "Ten minutes." else null
 
     override suspend fun ask(question: String, onText: (String) -> Unit): String {
@@ -94,6 +94,16 @@ fun main() {
         val go = talk(p)
         check("saying nothing after an answer just ends it", go.now.value.problem == null && p.log.none { "phone says" in it })
     }
+    val house = listOf("The back door's still unlocked. Shall I lock it?")
+    Pretend(listOf("Goodnight, Lena.", "Good night"), mapOf("Goodnight, Lena." to house, "Good night" to house)).let { p ->
+        talk(p)
+        check("goodnight gets an answer, and ends it the second time", p.log.count { it.startsWith("asked") } == 1 && p.log.last() == "listens (LISTENING)")
+    }
+    for ((said, before, wanted) in listOf(
+        Triple("Thanks, Lena!", emptyList<String>(), true), Triple("That’s all.", emptyList(), true), Triple("Thanks, turn off the lights", emptyList(), false),
+        Triple("Hey Lena, goodnight", emptyList(), false), Triple("Goodnight", listOf("is the garage closed"), false),
+        Triple("goodnight", listOf("is the garage closed", "Good night!"), true), Triple("", emptyList(), false),
+    )) check("\"$said\" after $before ${if (wanted) "ends it" else "is answered"}", Goodbye.ends(said, before) == wanted)
     Pretend(emptyList()).let { p ->
         val go = talk(p)
         check("saying nothing at all is told, aloud in the car", go.now.value.problem == "I didn't catch that." && p.log.last() == "phone says: I didn't catch that.")

@@ -36,9 +36,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.DateFormat
-import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -61,6 +67,12 @@ data class Countdown(
     val haId: String = "",
     /** For a paused timer: how much was left (milliseconds). 0 while it runs. */
     val pausedLeft: Long = 0,
+    /** For an alarm that repeats: the days it rings on. Empty for one that rings once. */
+    val repeat: Set<DayOfWeek> = emptySet(),
+    /** For an alarm that repeats: its time of day, in minutes after midnight ([at] can be late, after a restart). */
+    val minuteOfDay: Int = 0,
+    /** For an alarm that repeats: the days it leaves out. */
+    val skip: Set<LocalDate> = emptySet(),
 ) {
     /** Whether it's paused: kept and shown, but it doesn't ring until it's resumed. */
     val paused: Boolean get() = pausedLeft > 0
@@ -178,9 +190,30 @@ object Timers {
         }
     }
 
-    /** Sets an alarm for the next [hour]:[minute] (today if it's still to come, otherwise tomorrow). */
-    fun addAlarm(c: Context, hour: Int, minute: Int, label: String = ""): Countdown =
-        add(c, Countdown(UUID.randomUUID().toString(), CountdownKind.ALARM, nextAt(hour, minute), label.trim()))
+    /**
+     * Sets an alarm for [hour]:[minute]: on [date], or again and again on the days in [repeat]; with neither, the next
+     * time the clock shows it (today if it's still to come, otherwise tomorrow). A date that's gone counts as none.
+     */
+    fun addAlarm(c: Context, hour: Int, minute: Int, label: String = "", date: LocalDate? = null, repeat: Set<DayOfWeek> = emptySet()): Countdown {
+        val now = ZonedDateTime.now()
+        val at = date?.atTime(hour, minute)?.atZone(now.zone)?.takeIf { it.isAfter(now) && repeat.isEmpty() }
+            ?: AlarmDays.next(repeat, hour, minute, now)
+        return add(c, Countdown(UUID.randomUUID().toString(), CountdownKind.ALARM, at.toInstant().toEpochMilli(), label.trim(),
+            repeat = repeat, minuteOfDay = hour * 60 + minute))
+    }
+
+    /** Leaves out [day] of an alarm that repeats. Returns it with the next time it rings. */
+    fun skip(c: Context, id: String, day: LocalDate): Countdown? {
+        val item = all(c).firstOrNull { it.id == id && it.repeat.isNotEmpty() } ?: return null
+        return item.copy(skip = item.skip + day).again().also { replace(c, it) }
+    }
+
+    /** An alarm that repeats, set to the next time it rings from now. Days it left out that are gone are forgotten. */
+    private fun Countdown.again(): Countdown {
+        val now = ZonedDateTime.now()
+        val left = skip.filterNot { it.isBefore(now.toLocalDate()) }.toSet()
+        return copy(at = AlarmDays.next(repeat, minuteOfDay / 60, minuteOfDay % 60, now, left).toInstant().toEpochMilli(), skip = left)
+    }
 
     /** Sets a reminder: [message] said at [at] (wall-clock milliseconds). */
     fun addReminder(c: Context, at: Long, message: String): Countdown =
@@ -192,24 +225,24 @@ object Timers {
         save(c, all(c).filterNot { it.id == id })
     }
 
-    /** Takes one off the list as it rings, and returns it. */
+    /** Takes one off the list as it rings, or sets it for its next day when it repeats, and returns it as it rings. */
     fun fired(c: Context, id: String): Countdown? {
         val item = all(c).firstOrNull { it.id == id && !it.paused } ?: return null
-        save(c, all(c).filterNot { it.id == id })
+        if (item.repeat.isNotEmpty()) replace(c, item.again()) else save(c, all(c).filterNot { it.id == id })
         return item
     }
 
     /**
      * Sets every alarm again (Android forgets them on a restart or an update). Ones that should have rung
      * while the tablet was off ring in a few seconds if they're less than five minutes late, and are dropped
-     * otherwise. They go through the alarm clock too, since Android doesn't let an app start ringing
+     * otherwise, or wait for their next day when they repeat. They go through the alarm clock too, since Android doesn't let an app start ringing
      * straight from its start-up. Paused ones stay as they are.
      */
     fun rearm(c: Context) {
         val now = System.currentTimeMillis()
         val (missed, coming) = all(c).partition { !it.paused && it.at <= now }
-        val late = missed.filter { now - it.at < 5 * 60_000 }.map { it.copy(at = now + 3_000) }
-        val keep = coming + late
+        val (late, gone) = missed.partition { now - it.at < 5 * 60_000 }
+        val keep = coming + late.map { it.copy(at = now + 3_000) } + gone.filter { it.repeat.isNotEmpty() }.map { it.again() }
         save(c, keep)
         keep.filterNot { it.paused }.forEach { arm(c, it) }
     }
@@ -220,18 +253,6 @@ object Timers {
         Logs.i("Timers", "Set: ${item.name(c)}")
         Ringing.askForNotifications(c)
         return item
-    }
-
-    /** The next time the clock shows [hour]:[minute]. */
-    private fun nextAt(hour: Int, minute: Int): Long {
-        val at = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        if (at.timeInMillis <= System.currentTimeMillis()) at.add(Calendar.DAY_OF_YEAR, 1)
-        return at.timeInMillis
     }
 
     /** What fires it: [CountdownReceiver], one pending intent per countdown. */
@@ -272,6 +293,9 @@ object Timers {
                 durationMs = o.optLong("duration"),
                 haId = o.optString("ha_id"),
                 pausedLeft = o.optLong("paused_left"),
+                repeat = daysOf(o.optJSONArray("repeat")),
+                minuteOfDay = o.optInt("minute_of_day"),
+                skip = o.optJSONArray("skip")?.let { days -> List(days.length()) { LocalDate.ofEpochDay(days.optLong(it)) }.toSet() }.orEmpty(),
             )
         }.sortedWith(ORDER)
     }
@@ -281,11 +305,20 @@ object Timers {
         val array = JSONArray()
         sorted.forEach {
             array.put(JSONObject().put("id", it.id).put("kind", it.kind.name).put("at", it.at).put("label", it.label)
-                .put("duration", it.durationMs).put("ha_id", it.haId).put("paused_left", it.pausedLeft))
+                .put("duration", it.durationMs).put("ha_id", it.haId).put("paused_left", it.pausedLeft)
+                .put("repeat", daysTo(it.repeat)).put("minute_of_day", it.minuteOfDay)
+                .put("skip", JSONArray(it.skip.map { day -> day.toEpochDay() })))
         }
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
         list.value = sorted
     }
+
+    /** Days as Home Assistant and the app's preferences have them: 1 for Monday to 7 for Sunday. */
+    fun daysTo(days: Set<DayOfWeek>): JSONArray = JSONArray(days.map { it.value }.sorted())
+
+    /** The days in [array] ([daysTo]); anything that isn't one is left out. */
+    fun daysOf(array: JSONArray?): Set<DayOfWeek> =
+        if (array == null) emptySet() else List(array.length()) { array.optInt(it) }.filter { it in 1..7 }.map { DayOfWeek.of(it) }.toSet()
 
     // ---- Words ------------------------------------------------------------------------------
 
@@ -315,18 +348,31 @@ object Timers {
     /** The time of day in the phone's own format ("7:30 AM" or "07:30"). */
     fun clock(c: Context, at: Long): String = android.text.format.DateFormat.getTimeFormat(c).format(Date(at))
 
-    /** "today", "tomorrow" or the date, for an alarm. */
-    fun day(at: Long): String {
-        val today = Calendar.getInstance()
-        val then = Calendar.getInstance().apply { timeInMillis = at }
-        val days = then.get(Calendar.DAY_OF_YEAR) - today.get(Calendar.DAY_OF_YEAR) +
-            365 * (then.get(Calendar.YEAR) - today.get(Calendar.YEAR))
-        return when (days) {
-            0 -> "today"
-            1 -> "tomorrow"
-            else -> DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(at))
-        }
+    /** "today", "tomorrow", "on Saturday", or for a day further away "on Saturday, January 2". */
+    fun day(at: Long): String = when (daysAway(at)) {
+        0L -> "today"
+        1L -> "tomorrow"
+        in 2L..6L -> "on " + format("EEEE", at)
+        else -> "on " + format("EEEE, MMMM d", at)
     }
+
+    /** When an alarm rings, as she says it after the time: "tomorrow", or "every weekday, next on Monday". */
+    fun rings(item: Countdown): String =
+        if (item.repeat.isEmpty()) day(item.at) else "${AlarmDays.spoken(item.repeat)}, next ${day(item.at)}"
+
+    /** The time it rings, short, for a screen: "7:30 AM", with the day when that's after tomorrow ("Sat 7:30 AM"). */
+    fun brief(c: Context, at: Long): String = when (daysAway(at)) {
+        0L, 1L -> clock(c, at)
+        in 2L..6L -> format("EEE", at) + " " + clock(c, at)
+        else -> format("MMM d", at) + ", " + clock(c, at)
+    }
+
+    /** How many midnights there are until [at]. */
+    private fun daysAway(at: Long): Long =
+        ChronoUnit.DAYS.between(LocalDate.now(), Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate())
+
+    /** In English, as the words around it are. */
+    private fun format(pattern: String, at: Long): String = SimpleDateFormat(pattern, Locale.US).format(Date(at))
 }
 
 /** An alarm or timer's time came: it rings. */
@@ -368,8 +414,8 @@ fun NextCountdown(
             val text = when (next.kind) {
                 CountdownKind.TIMER -> (if (next.paused) "Paused · " else "") + Timers.countdown(next.left(now)) +
                     if (next.label.isNotBlank()) " · ${next.label}" else ""
-                CountdownKind.ALARM -> Timers.clock(context, next.at)
-                CountdownKind.REMINDER -> Timers.clock(context, next.at) + " · " + next.label
+                CountdownKind.ALARM -> Timers.brief(context, next.at)
+                CountdownKind.REMINDER -> Timers.brief(context, next.at) + " · " + next.label
             }
             Text(text, color = color, style = style, maxLines = 1)
         }

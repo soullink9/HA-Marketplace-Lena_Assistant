@@ -256,7 +256,7 @@ private fun Header(now: HouseNow, clock: Date) {
         Text(android.text.format.DateFormat.getTimeFormat(context).format(clock), style = MaterialTheme.typography.displaySmall, color = Color.White)
         val weather = now.weather?.let { w ->
             listOfNotNull(w.temperature?.let { "%.0f%s".format(it, w.unit.ifBlank { "°" }) },
-                w.condition.replace('-', ' ').replaceFirstChar { it.uppercase() }).joinToString(" ")
+                weatherWords(w.condition)).joinToString(" ")
         }
         Text(listOfNotNull(android.text.format.DateFormat.format("EEEE, MMMM d", clock).toString(), weather).joinToString(" · "),
             style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f))
@@ -341,7 +341,7 @@ internal fun CardLabel(icon: ImageVector, title: String, detail: String?) {
     }
 }
 
-/** What's left: "4:32 left" for a timer ("Paused, 4:32 left"), "7:30 AM" for an alarm or reminder. */
+/** What's left: "4:32 left" for a timer ("Paused, 4:32 left"), "7:30 AM" or "Sat 7:30 AM" for an alarm or reminder. */
 private fun left(c: Context, countdown: Countdown, now: Long): String = when (countdown.kind) {
     CountdownKind.TIMER -> {
         val seconds = (countdown.left(now) / 1000).coerceAtLeast(0)
@@ -349,7 +349,7 @@ private fun left(c: Context, countdown: Countdown, now: Long): String = when (co
             else "%d:%02d left".format(seconds / 60, seconds % 60)
         if (countdown.paused) "Paused, $left" else left
     }
-    else -> Timers.clock(c, countdown.at)
+    else -> Timers.brief(c, countdown.at)
 }
 
 /** A TV app on the home screen: its banner (the wide picture TV apps have) or, failing that, its icon. */

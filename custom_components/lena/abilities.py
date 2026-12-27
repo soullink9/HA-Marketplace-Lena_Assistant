@@ -12,7 +12,7 @@ Timers, alarms and reminders ring on the display: one in the room named ("remind
 one she was asked through. They're queued in the hub for that display to collect (see hub.py).
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import logging
 import re
 from typing import TYPE_CHECKING, Any
@@ -31,6 +31,9 @@ _LOGGER = logging.getLogger(__name__)
 
 MAX_SECONDS = 24 * 60 * 60
 MAX_TEXT = 200
+MAX_ALARM_DAYS = 366  # how far ahead an alarm for one day may be
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+NIGHT_ENDS = timedelta(hours=4)  # until then "tomorrow" is the morning that's coming, as in the app (AlarmDays.kt)
 VOLUMES = ["voice", "alarms"]  # what set_volume can change
 
 
@@ -161,25 +164,101 @@ def _clock(text: str) -> tuple[int, int]:
 
 
 def set_alarm(
-    core: LenaCore, at: str, label: str | None = None, device_id: str | list[str] | None = None, room: str | None = None
+    core: LenaCore,
+    at: str,
+    label: str | None = None,
+    device_id: str | list[str] | None = None,
+    room: str | None = None,
+    day: str | None = None,
+    repeat: list[str] | None = None,
 ) -> dict[str, Any]:
-    """An alarm at the next [at] (a time of day) on the display."""
+    """An alarm at [at] (a time of day) on the display: the next time the clock shows it, on [day] ("saturday",
+    "tomorrow" or a date), or on every weekday in [repeat].
+    """
     hour, minute = _clock(at)
-    devices = _send(core, device_id, room, "alarm", {"hour": hour, "minute": minute, "label": _label(label)})
-    when = _next(hour, minute)
-    return {"set": f"Alarm for {when.strftime('%I:%M %p').lstrip('0')} {_day(when)}", "on": _names(devices)}
+    days = _weekdays(repeat)
+    if days and day and day.strip():
+        raise AbilityError("Give either day, for once, or repeat")
+    data: dict[str, Any] = {"hour": hour, "minute": minute, "label": _label(label)}
+    if days:
+        when = _next(hour, minute, days)
+        data["repeat"] = [d + 1 for d in days]  # as the app counts them: 1 for Monday
+    elif day and day.strip():
+        when = _on_day(day, hour, minute)
+        data["date"] = when.date().isoformat()
+    else:
+        when = _next(hour, minute)
+    devices = _send(core, device_id, room, "alarm", data)
+    said = f"{_every(days)}, starting {_day(when)}" if days else _day(when)
+    return {"set": f"Alarm for {when.strftime('%I:%M %p').lstrip('0')} {said}", "on": _names(devices)}
 
 
-def _next(hour: int, minute: int) -> datetime:
-    """The next time the clock shows hour:minute, in the house's time zone."""
+def _weekdays(names: list[str] | None) -> list[int]:
+    """The weekdays named, 0 for Monday, in the week's order. "Every day", "weekdays" and "weekends" are several."""
+    several = {"day": range(7), "weekday": range(5), "weekend": range(5, 7)}
+    days: set[int] = set()
+    for name in names or []:
+        plain = name.strip().lower().removeprefix("every ").removesuffix("s")
+        if plain in several:
+            days.update(several[plain])
+        elif plain in WEEKDAYS:
+            days.add(WEEKDAYS.index(plain))
+        else:
+            raise AbilityError(f"{name!r} isn't a day of the week")
+    return sorted(days)
+
+
+def _every(days: list[int]) -> str:
+    """ "every day", "every weekday", "every Saturday and Sunday"."""
+    if len(days) == 7:
+        return "every day"
+    if days == [0, 1, 2, 3, 4]:
+        return "every weekday"
+    names = [WEEKDAYS[d].capitalize() for d in days]
+    return "every " + (f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0])
+
+
+def _on_day(day: str, hour: int, minute: int) -> datetime:
+    """hour:minute on the [day] named: a weekday (the next one), "today", "tomorrow" or a date like 2026-11-08."""
     now = dt_util.now()
-    when = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return when if when > now else when + timedelta(days=1)
+    name = day.strip().lower()
+    if name in WEEKDAYS:
+        return _next(hour, minute, [WEEKDAYS.index(name)])
+    if name == "today":
+        meant = now.date()
+    elif name == "tomorrow":
+        meant = (now - NIGHT_ENDS).date() + timedelta(days=1)
+    else:
+        parsed = dt_util.parse_date(name)
+        if parsed is None:
+            raise AbilityError(f"Couldn't read the day {day!r}: give a weekday, tomorrow, or a date like 2026-11-08")
+        meant = parsed
+    when = _at(meant, hour, minute)
+    if when <= now:
+        raise AbilityError(f"{when.strftime('%I:%M %p').lstrip('0')} on that day has already passed")
+    if when - now > timedelta(days=MAX_ALARM_DAYS):
+        raise AbilityError("An alarm can be at most a year away")
+    return when
+
+
+def _at(day: date, hour: int, minute: int) -> datetime:
+    """hour:minute on [day], in the house's time zone."""
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=dt_util.get_default_time_zone())
+
+
+def _next(hour: int, minute: int, days: list[int] | None = None) -> datetime:
+    """The next time the clock shows hour:minute, in the house's time zone, on one of [days] when they're given."""
+    now = dt_util.now()
+    coming = (_at(now.date() + timedelta(days=ahead), hour, minute) for ahead in range(8))
+    return next(when for when in coming if when > now and (not days or when.weekday() in days))
 
 
 def _day(when: datetime) -> str:
+    """ "today", "tomorrow", "on Saturday", or for a day further away "on Saturday, January 2"."""
     days = (when.date() - dt_util.now().date()).days
-    return "today" if days == 0 else "tomorrow" if days == 1 else when.strftime("on %A")
+    if days <= 1:
+        return "today" if days == 0 else "tomorrow"
+    return when.strftime("on %A") if days < 7 else f"{when.strftime('on %A, %B')} {when.day}"
 
 
 def set_reminder(
@@ -312,7 +391,9 @@ def _describe(item: dict[str, Any]) -> str:
         return f"{_timer_name(label)}, {_spoken(left)} left"
     clock = at.strftime("%I:%M %p").lstrip("0")
     if item["kind"] == "alarm":
-        return f"alarm at {clock} {_day(at)}" + (f" ({label})" if label else "")
+        days = [d - 1 for d in item.get("repeat") or []]
+        when = f"{_every(days)}, next {_day(at)}" if days else _day(at)
+        return f"alarm at {clock} {when}" + (f" ({label})" if label else "")
     return f"reminder at {clock} {_day(at)}: {label}"
 
 

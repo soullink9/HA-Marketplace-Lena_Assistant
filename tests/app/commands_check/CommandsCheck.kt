@@ -1,5 +1,8 @@
 // Example sentences and what each should do. "-" means it isn't hers (it goes on to Assist);
 // "?" means she answers without setting anything (asks how long, says what's set).
+import java.time.DayOfWeek
+import java.time.ZonedDateTime
+
 private val c = Context()
 private var failed = 0
 
@@ -15,6 +18,131 @@ private fun expect(sentence: String, wanted: String) {
         failed++
         println("FAIL  \"$sentence\"\n      wanted: $wanted\n      got:    $got  (said: $reply)")
     } else println("ok    \"$sentence\" -> $got${if (reply != null) "  ($reply)" else ""}")
+}
+
+/** Which days an alarm rings on, and what she leaves to her tools rather than setting it wrong. */
+private fun checkDays() {
+    Timers.list.clear()
+    val now = ZonedDateTime.now()
+    val today = now.toLocalDate()
+    val tomorrow = now.minusHours(4).toLocalDate().plusDays(1) // until four at night it's still the evening before
+    fun on(day: DayOfWeek, hour: Int) = AlarmDays.next(setOf(day), hour, 0, now).toLocalDate()
+
+    if (tomorrow != today) {
+        expect("wake me up at 7 tomorrow", "alarm 07:00 on $tomorrow")
+        expect("Wake me up tomorrow at 7", "alarm 07:00 on $tomorrow")
+        expect("set an alarm for 10 pm tomorrow", "alarm 22:00 on $tomorrow")
+        expect("set an alarm tomorrow night at 9", "alarm 21:00 on $tomorrow")
+    }
+    expect("wake me up at 7 the day after tomorrow", "alarm 07:00 on ${tomorrow.plusDays(1)}")
+    expect("Wake me up at 7 on Saturday", "alarm 07:00 on ${on(DayOfWeek.SATURDAY, 7)}")
+    expect("set an alarm for 8 am on Monday", "alarm 08:00 on ${on(DayOfWeek.MONDAY, 8)}")
+    expect("set an alarm for saturday at 9", "alarm 09:00 on ${on(DayOfWeek.SATURDAY, 9)}")
+    expect("set an alarm for 2 on friday", "alarm 14:00 on ${on(DayOfWeek.FRIDAY, 14)}")
+    expect("wake me up at 9 this weekend", listOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY).map { on(it, 9) }.sorted().joinToString(", ") { "alarm 09:00 on $it" })
+    expect("set an alarm for 6:30 every weekday", "alarm 06:30 every weekday")
+    expect("Wake me up every morning at 6 30", "alarm 06:30 every day")
+    expect("wake me at 7 every single day", "alarm 07:00 every day")
+    expect("set a daily alarm for 7 pm", "alarm 19:00 every day")
+    expect("set an alarm for ten every night", "alarm 22:00 every day")
+    expect("Wake me up at 6 on week days", "alarm 06:00 every weekday")
+    expect("wake me up at quarter to seven monday to friday", "alarm 06:45 every weekday")
+    expect("wake me up at 9 on weekends", "alarm 09:00 every Saturday and Sunday")
+    expect("wake me up at 8 every Monday, Wednesday and Friday", "alarm 08:00 every Monday, Wednesday and Friday")
+    expect("wake me up at 8 on Mondays and Thursdays", "alarm 08:00 every Monday and Thursday")
+    expect("wake me up at 10 on Saturday mornings", "alarm 10:00 every Saturday")
+    expect("wake me up at 7 friday through monday", "alarm 07:00 every Monday, Friday, Saturday and Sunday")
+
+    for (more in listOf("wake me up at 7 every other friday", "set an alarm for 7 on march 3rd", "wake me up at 7 next week",
+        "wake me up at 7 every weekday except friday", "wake me up at 7 on weekdays and 9 on weekends", "wake me up at 6 and 7",
+        "wake me up in 20 minutes", "change my alarm to 8", "wake me up an hour before sunrise", "wake me up when Sam gets home")) expect(more, "-")
+
+    // Another room is for her tools, on a display that knows of others; "in here" and "in the morning" aren't one.
+    for ((said, wanted) in listOf("alarm for 7 am in the bedroom" to 0, "set an alarm for 7 am on the kitchen tablet" to 0,
+        "alarm for 7 in the morning" to 1, "set an alarm in here for 7 am" to 1, "turn on my alarm for 7 am" to 1)) {
+        did.clear()
+        Commands.handle(c, said, timersHere = false)
+        if (did.size != wanted) failed++
+        println("${if (did.size == wanted) "ok   " else "FAIL "} \"$said\" on a satellite -> ${did.joinToString().ifEmpty { "-" }}")
+    }
+
+    // Cancelling by day: the one for those days goes, one that repeats leaves out a single day.
+    Timers.list.clear()
+    expect("wake me up at 6:30 every weekday", "alarm 06:30 every weekday")
+    expect("wake me up at 9 on Saturdays", "alarm 09:00 every Saturday")
+    val (weekday, saturday) = Timers.list.map { it.id }
+    val friday = AlarmDays.next(setOf(DayOfWeek.FRIDAY), 6, 30, now).toLocalDate()
+    expect("cancel Friday's alarm", "skip $weekday $friday")
+    if (Timers.list.first().at == friday.atTime(6, 30).atZone(now.zone).toInstant().toEpochMilli()) { failed++; println("FAIL  it still rings that Friday") }
+    expect("cancel my alarm for Sunday", "?") // there's none
+    expect("cancel my Saturday alarm", "cancel $saturday")
+    expect("cancel my weekday alarm", "cancel $weekday")
+
+    // The same evening, the next one, and past midnight, at times of their own.
+    val saturdayNight = ZonedDateTime.of(2027, 1, 2, 23, 0, 0, 0, now.zone)
+    fun dates(said: String, hour: Int, at: ZonedDateTime) = AlarmDays.of(Commands.words(said), at).dates(hour, 0, at).joinToString()
+    for ((said, at, wanted) in listOf(
+        Triple("on saturday", saturdayNight, "2027-01-09"), Triple("on saturday", saturdayNight.minusHours(20), "2027-01-02"),
+        Triple("next saturday", saturdayNight.minusHours(20), "2027-01-09"), Triple("tomorrow", saturdayNight, "2027-01-03"),
+        Triple("tomorrow", saturdayNight.plusHours(2), ""), // one at night: the morning that's coming, so the next time it's 7
+        Triple("today", saturdayNight, ""),
+    )) {
+        val got = dates(said, 7, at)
+        if (got != wanted) failed++
+        println("${if (got == wanted) "ok   " else "FAIL "} \"$said\" at $at -> $got")
+    }
+    val clocks = ZonedDateTime.of(2027, 3, 13, 12, 0, 0, 0, java.time.ZoneId.of("America/New_York")) // the clocks go forward that night
+    val next = AlarmDays.next(AlarmDays.ALL, 7, 0, clocks)
+    if (next.hour != 7 || next.dayOfMonth != 14) { failed++; println("FAIL  7:00 the morning the clocks change is $next") }
+    Timers.list.clear()
+}
+
+/** What's said right after she asked back: the answer to it, or something else altogether. */
+private fun checkAnswers() {
+    expect("set an alarm", "?")
+    expect("7 am", "alarm 07:00")
+    expect("7 am", "-") // nothing was asked now
+    expect("wake me up", "?")
+    expect("Six thirty, please", "alarm 06:30")
+    expect("set an alarm", "?")
+    expect("every weekday", "?") // and the time?
+    expect("at 6:45 in the morning", "alarm 06:45 every weekday")
+    expect("set an alarm", "?")
+    expect("what's the weather at 7", "-")
+    expect("set an alarm", "?")
+    expect("set an alarm for 8 pm", "alarm 20:00")
+
+    Timers.list.clear()
+    expect("wake me up at 7 am", "alarm 07:00")
+    expect("set an alarm for 9 pm", "alarm 21:00")
+    expect("wake me up at 6:30 every weekday", "alarm 06:30 every weekday")
+    val (seven, nine, weekday) = Timers.list.map { it.id }
+    expect("cancel my alarm", "?")
+    expect("The 7 o'clock one.", "cancel $seven")
+    expect("cancel my alarm", "?")
+    expect("is there school at 9", "-")
+    expect("cancel my alarm", "?")
+    expect("neither", "?")
+    expect("cancel my alarm", "?")
+    expect("the weekday one", "cancel $weekday")
+    expect("wake me up at 8 am", "alarm 08:00")
+    expect("cancel the alarm", "?")
+    val left = Timers.all(c).joinToString(", ") { "cancel ${it.id}" }
+    expect("both", left)
+    if (nine !in left) { failed++; println("FAIL  both should be the 9 o'clock one too") }
+
+    expect("set a timer", "?")
+    expect("ten minutes", "timer 600000")
+    expect("set a pasta timer", "?")
+    expect("20", "timer 1200000 pasta")
+    expect("set a timer", "?")
+    expect("turn on the lights", "-")
+    expect("cancel the timer", "?")
+    expect("the ten minute one", "cancel ${Timers.list.first { it.durationMs == 600_000L }.id}")
+    expect("cancel the timer", "cancel ${Timers.list.first { it.durationMs == 1_200_000L }.id}")
+    expect("change the alarm volume", "?")
+    expect("40", "alarm volume 40")
+    AlarmVolume.now = 70
 }
 
 fun main() {
@@ -105,25 +233,37 @@ fun main() {
     expect("set an alarm for ten to seven pm", "alarm 18:50")
     expect("Set an alarm for 7 o'clock in the evening", "alarm 19:00")
     expect("set an alarm for 18:30", "alarm 18:30")
+    // With the hour as the last word, as the family guide has it
+    val sooner = { h: Int -> java.time.LocalTime.now().let { now -> if (now.hour in h until h + 12) h + 12 else h } }
+    expect("Wake me up at 7", "alarm 07:00")
+    expect("wake me up at seven", "alarm 07:00")
+    expect("set an alarm for 7", "alarm %02d:00".format(sooner(7)))
+    expect("Wake me up at 7 o'clock", "alarm 07:00")
+    Timers.list.removeIf { it.minuteOfDay % 60 == 0 }
     expect("when is my alarm", "?")
-    expect("cancel my 6:05 alarm", "cancel 20")
+    val five = Timers.list.first { it.minuteOfDay == 6 * 60 + 5 }.id
+    expect("cancel my 6:05 alarm", "cancel $five")
     expect("cancel my alarm", "?") // several: she asks which
     expect("set an alarm", "?")
+    checkDays()
+    checkAnswers()
 
     // Pausing: the timer stays, and rings once it's resumed
     expect("pause the timer", "?") // none set
     expect("set a 10 minute pasta timer", "timer 600000 pasta")
-    expect("Pause the timer", "pause 24")
+    val pasta = Timers.list.last().id
+    expect("Pause the timer", "pause $pasta")
     expect("how long is left on the timer", "?")
     expect("pause the timer", "?") // already paused
-    expect("restart the timer", "resume 24")
+    expect("restart the timer", "resume $pasta")
     expect("resume the timer", "?") // nothing paused
     expect("set a 5 minute egg timer", "timer 300000 egg")
     expect("pause the timer", "?") // two: she asks which
-    expect("pause the egg timer", "pause 25")
-    expect("pause all timers", "pause 24")
-    expect("resume all timers", "resume 25, resume 24")
-    expect("cancel all timers", "cancel 25, cancel 24")
+    val egg = Timers.list.last().id
+    expect("pause the egg timer", "pause $egg")
+    expect("pause all timers", "pause $pasta")
+    expect("resume all timers", "resume $egg, resume $pasta")
+    expect("cancel all timers", "cancel $egg, cancel $pasta")
 
     // How loud alarms and timers ring
     expect("Set the alarm volume to 40%", "alarm volume 40")

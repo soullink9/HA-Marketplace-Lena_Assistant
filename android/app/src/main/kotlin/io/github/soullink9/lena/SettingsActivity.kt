@@ -669,7 +669,7 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
                 val summary = when (item.kind) {
                     CountdownKind.TIMER -> if (item.paused) "Paused with ${Timers.countdown(item.left(now))} left"
                         else "${Timers.countdown(item.left(now))} left · rings at ${Timers.clock(this@SettingsActivity, item.at)}"
-                    CountdownKind.ALARM -> "Rings ${Timers.day(item.at)}"
+                    CountdownKind.ALARM -> "Rings ${Timers.rings(item)}"
                     CountdownKind.REMINDER -> "At ${Timers.clock(this@SettingsActivity, item.at)} ${Timers.day(item.at)}"
                 }
                 Item(
@@ -706,7 +706,7 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
                 ).show()
             }
         }
-        Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30”, “how long is left?”, “pause the timer”, “cancel my alarm”, " +
+        Footnote("Or ask her: “set a 10 minute pasta timer”, “wake me up at 6:30 every weekday”, “how long is left?”, “pause the timer”, “cancel my alarm”, " +
             "“make the alarms quieter”. " +
             "They ring on this device with the alarm sound, even while it sleeps, and show on the dashboards and the screensaver. " +
             "Say “stop” or tap Stop when one rings; an alarm can snooze for 10 minutes.")

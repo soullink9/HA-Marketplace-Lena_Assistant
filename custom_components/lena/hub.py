@@ -438,6 +438,9 @@ class LenaSyncView(HomeAssistantView):
                 "at": int(c.get("at") or 0),
                 "duration": int(c.get("duration") or 0),
                 "ha_id": str(c.get("ha_id") or ""),
+                "repeat": [
+                    d for d in range(1, 8) if isinstance(c.get("repeat"), list) and d in c["repeat"]
+                ],  # 1 for Monday
             }
             for c in (body.get("countdowns") or [])[:50]
             if isinstance(c, dict)

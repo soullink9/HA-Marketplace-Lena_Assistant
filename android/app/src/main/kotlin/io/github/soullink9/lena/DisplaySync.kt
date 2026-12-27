@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +127,7 @@ object DisplaySync {
         val countdowns = JSONArray()
         Timers.all(c).forEach {
             countdowns.put(JSONObject().put("kind", it.kind.name.lowercase()).put("label", it.label)
-                .put("at", it.at).put("duration", it.durationMs / 1000).put("ha_id", it.haId))
+                .put("at", it.at).put("duration", it.durationMs / 1000).put("ha_id", it.haId).put("repeat", Timers.daysTo(it.repeat)))
         }
         val body = JSONObject()
             .put("id", Room.id(c))
@@ -205,7 +206,10 @@ object DisplaySync {
             }
             "timer_update" -> Timers.updateFromHa(c, command.optString("ha_id"), command.optLong("seconds"),
                 command.optBoolean("active", true), command.optString("label"))
-            "alarm" -> Timers.addAlarm(c, command.optInt("hour"), command.optInt("minute"), command.optString("label"))
+            "alarm" -> Timers.addAlarm(
+                c, command.optInt("hour"), command.optInt("minute"), command.optString("label"),
+                date = command.optString("date").takeIf { it.isNotBlank() }?.let { LocalDate.parse(it) }, repeat = Timers.daysOf(command.optJSONArray("repeat")),
+            )
             "reminder" -> Timers.addReminder(c, command.optLong("at"), command.optString("message"))
             "cancel" -> cancel(c, command)
             "volume" -> volume(c, command)
