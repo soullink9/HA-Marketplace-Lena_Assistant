@@ -754,6 +754,23 @@ check(
     manifest.get("requirements", []) == [],
     "the integration installs no Python packages (manifest requirements is empty)",
 )
+# hassfest wants every integration of Home Assistant's that Lena uses in the manifest, but it only runs on GitHub, after a
+# push. It doesn't ask for these (ALLOWED_USED_COMPONENTS in its dependencies.py), nor for one Lena has a platform for.
+UNLISTED = {"homeassistant", "persistent_notification", "script"}
+listed = {*UNLISTED, *manifest["dependencies"], *manifest["after_dependencies"]}
+unlisted = set()
+for path in shipped_python:
+    for node in ast.walk(ast.parse(path.read_text())):
+        if not isinstance(node, ast.ImportFrom) or not (node.module or "").startswith("homeassistant.components"):
+            continue
+        parts = node.module.split(".")[2:3] or [name.name for name in node.names]
+        needed = {part for part in parts if part not in listed and not (LENA / f"{part}.py").is_file()}
+        unlisted |= {f"{rel(path)} uses {part}" for part in needed}
+check(
+    not unlisted,
+    "the manifest lists the integrations of Home Assistant's that Lena uses"
+    + (f" (add to after_dependencies: {'; '.join(sorted(unlisted))})" if unlisted else ""),
+)
 
 # ---- 12. Default settings: requested changes are applied before a build -------------------------
 # adjustments/defaults.env is where defaults are changed (see adjustments/README.md). Every value asked

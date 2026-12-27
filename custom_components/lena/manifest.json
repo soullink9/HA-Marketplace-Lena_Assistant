@@ -5,6 +5,7 @@
     "ai_task",
     "assist_pipeline",
     "automation",
+    "blueprint",
     "calendar",
     "camera",
     "conversation",
@@ -14,6 +15,7 @@
     "media_player",
     "media_source",
     "recorder",
+    "trace",
     "tts"
   ],
   "categories": [
