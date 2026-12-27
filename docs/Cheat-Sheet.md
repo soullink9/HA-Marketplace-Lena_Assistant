@@ -65,6 +65,7 @@ More: [Promises](home-assistant/Integration.md#promises), [chores](home-assistan
 | **Call a room** | "Call the kitchen" · "Video call the office." Nobody is heard until someone there answers |
 | **Stories** | "Tell Mia a bedtime story" · "Can there be a dragon?" · "Wait" · "Go on." She carries on with it the next night |
 | **Games** | "Let's play a quiz" · "Riddles for Mia and Sam" · "Twenty questions" · "Play the animal game." Then: "hint", "skip", "stop" |
+| **Hide and seek** | "Let's play hide and seek." She hides on a display in the house. On any of them: "Give us a hint" · "Found you!" · "We give up" |
 | **Memory** | "Remember Sam is allergic to cats" · "What do you remember about Alex?" · "Forget what I said about cats" |
 | **Nicknames** | "The big light is the kitchen ceiling light" |
 | **A bad day** | "I slept terribly." She's gentler with you until the next morning |

@@ -19,8 +19,8 @@ Her own tools: remember_fact, forget_fact, update_fact, record_feeling, house_hi
 happened, or didn't: reasons.py), set_alarm, set_reminder, cancel_alarm_or_reminder, list_alarms_and_reminders,
 set_volume, announce, make_promise (tell them, or do something, when something happens: promises.py), household_chores (who did which chore, and whose turn it is: chores.py), emergency
 (someone needs help now, or answers her during one: emergency.py; not with that switched off), tell_story (made up for
-whoever's listening, and carried on another night: stories.py), play_game (a quiz, riddles, twenty questions or an animal
-chain, by voice: games.py), when there's another room to talk with from here,
+whoever's listening, and carried on another night: stories.py), play_game (a quiz, riddles, twenty questions, an animal
+chain or hide and seek, by voice: games.py), when there's another room to talk with from here,
 call_room (a two-way call between two displays: calls.py), when she takes over the household's daily habits (Configure >
 What she does on her own), taken_over_tasks, when there's a calendar she may write to, add_calendar_event, when there
 are cameras she may look at (Configure > Privacy and memory), look_at_camera and, on a device with a camera of its own,
@@ -823,7 +823,8 @@ class GameTool(llm.Tool):
         "skip, or that they'd like to go on with it. stop: they've had enough. Games: quiz; riddles; twenty_questions "
         '("let\'s play twenty questions": you think of something and they find out what); guess_theirs ("I\'m thinking of '
         'an animal", "guess what I\'m thinking of": they think of something and you find out what); animal_chain (you '
-        "and they take turns naming animals, each starting with the last letter of the one before)."
+        "and they take turns naming animals, each starting with the last letter of the one before); hide_and_seek "
+        '("find Lena": you hide on one of the displays in the house, and they go and look for you).'
     )
     parameters = probatio.Schema(
         {

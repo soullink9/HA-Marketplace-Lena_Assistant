@@ -593,12 +593,12 @@ async def test_the_request(hass: HomeAssistant, hass_client: Client, monkeypatch
         response = await client.post("/api/lena/figure/where", json=body)
         return await response.json() if response.status == 200 else response.status
 
-    assert await ask("one") == {"here": True, "hurry": False, "woken": False, "seconds": 5}
+    assert await ask("one") == {"here": True, "hurry": False, "woken": False, "hiding": False, "seconds": 5}
     held = asyncio.create_task(ask("one", has=True))
     while not (core.whereabouts.screens and next(iter(core.whereabouts.screens.values())).waiting):
         await asyncio.sleep(0.01)
     wanted = asyncio.create_task(ask("two", busy=True))
-    assert await held == {"here": False, "hurry": True, "woken": False, "seconds": 5}
+    assert await held == {"here": False, "hurry": True, "woken": False, "hiding": False, "seconds": 5}
     assert not wanted.done()
     left = asyncio.create_task(ask("one"))
     assert (await wanted)["here"] is True

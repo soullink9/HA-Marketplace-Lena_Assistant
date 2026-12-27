@@ -51,7 +51,8 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── chores.py                  whose turn is it: who did which chore, turns, and a nudge when one's late (household_chores)
 │   ├── stories.py                 telling stories: who's listening, a chapter ahead, dimming the lights, going on the next night (tell_story)
 │   ├── storywriting.py            what her writing agent is asked for a story, for each age, and reading its answer
-│   ├── games.py                   games by voice: a quiz, riddles, twenty questions and an animal chain, with the turns and the score (play_game)
+│   ├── games.py                   games by voice: a quiz, riddles, twenty questions and an animal chain, with the turns and the score, and hide and seek (play_game)
+│   ├── hiding.py                  hide and seek: where she can hide, and the hints that are true about it
 │   ├── gamebook.py, games.yaml    what the games need to know: the questions, things and animals, and whether an answer is right
 │   ├── emergency.py               taking charge in an emergency: every room and phone, the way out, answers, and rehearsing it (emergency)
 │   ├── kept_quiet.py              why she said nothing: what she saw when something moved, for Activity and the Lena Spoke first sensor
@@ -59,7 +60,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── together.py                talking with several people at once: who's in it, who said what, and staying out of it
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
-│   ├── whereabouts.py             which display her 3D figure is on: one at a time, by day, at night and in a conversation
+│   ├── whereabouts.py             which display her 3D figure is on: one at a time, by day, at night, in a conversation and while she's hiding
 │   ├── rooms.py                   several displays in one room: which one does the talking
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, Lena Unusual, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
@@ -173,6 +174,7 @@ On Gitea every push runs every test (`.gitea/workflows/test.yml`). On GitHub, th
 | A setting for every display | `SETTINGS` in `tools/defaults.py` (then `apply`, which writes `Defaults.kt` and `display_defaults.py`), `CONF_DISPLAY_*` in `const.py`, the Displays page in `config_flow.py` with its text in `strings.json` and `translations/en.json`, `display_settings.py` (what a display is sent, and what an older one had), `SharedSettings.kt` in the app, and [the integration](../home-assistant/Integration.md#the-same-on-every-display) |
 | An option of hers in Home Assistant | First whether it has to be one: a constant in `brain.py` will do when homes don't differ in it. Then its key in `const.py`, a default in `brain.DEFAULTS`, its page in `config_flow.py`, what its list may show in `choices.py`, its text in `strings.json` and `translations/en.json`, and [the integration](../home-assistant/Integration.md). When one goes or changes, a step in `migration.py` and a higher `MINOR_VERSION` |
 | What a display shows of a game (`Game.screen` in `games.py`) | `Game.kt` and `GameScreen.kt` in the app, and `LISTENING_ON`, which is the same in both (`tests/app/games_check` compares them) |
+| What stands in a room, for the hints in hide and seek | `THINGS` in `hiding.py`, and `GIVES_AWAY` for what's as good as the room's name; [the guide](../home-assistant/Integration.md#hide-and-seek) |
 | The questions in the games | Only `games.yaml`, by the rules at its top; `tests/home-assistant/tests/test_games.py` checks each one |
 | A Home Assistant call the app makes | `HomeAssistant.kt`, and the call list in [App development](App.md) |
 | A new screen (activity) in the app | `WallDisplay.watch(this)` in its `onCreate` and `WallDisplay.touched()` in `onUserInteraction`, so the wall display keeps the screen on and its screen saver comes on there too |

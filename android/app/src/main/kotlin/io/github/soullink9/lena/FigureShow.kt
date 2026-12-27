@@ -970,10 +970,19 @@ object FigureShow {
         gestured = System.currentTimeMillis()
     }
 
-    /** Someone touched the screen at [x], [y], which goes on to what's there: she looks, and moves off it. */
+    /**
+     * Someone touched the screen at [x], [y], which goes on to what's there: she looks, and moves off it. Hiding here, she's
+     * been found when it's her they touched, also in mid-flight.
+     */
     private fun touched(x: Float, y: Float) {
         val stage = stage() ?: return
-        if (!shown || leaving || rehearsing != null || going != null) return
+        if (!shown || leaving || rehearsing != null) return
+        if (FigureWhere.hiding && FigureStage.caught(stage, at, x, y)) {
+            lena?.let(FigureWhere::found)
+            act(FigureActs.FOUND)
+            return
+        }
+        if (going != null) return
         if (!talks(host) && FigureStage.behind(stage, at, x, y)) elsewhere(hurried = true)
         else call("glance(${FigureActs.glance(at, x)})")
     }

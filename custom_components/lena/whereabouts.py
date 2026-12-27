@@ -11,6 +11,8 @@ nobody gets her until any time given out before must be over, unless a display s
 
 **Where to**, the first of these that says something:
 
+0. *She's hiding* (hide and seek, games.py): on the display she hid on, whatever goes on elsewhere, or she'd give herself
+   away by coming to whoever asks for a hint. It has her stay out of sight when that one doesn't show her at all.
 1. *Something's happening on a display*: somebody talks to her there, she speaks, it rings, its camera or a call is on.
    She goes there at once, and stays until it's over. A second one waits its turn, except for what comes out of several
    displays at the same moment (an announcement): then it's one in a room with someone in it.
@@ -126,15 +128,24 @@ class Said:
 
 @dataclass(frozen=True)
 class Answer:
-    """What it's told: whether she's [here], whether to be quick about a change, and whether that woke her."""
+    """What it's told: whether she's [here], whether to be quick about a change, whether that woke her, and whether she's
+    [hiding] there, so touching her finds her.
+    """
 
     here: bool
     hurry: bool
     woken: bool = False
+    hiding: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         """What the app gets."""
-        return {"here": self.here, "hurry": self.hurry, "woken": self.woken, "seconds": LEASE_SECONDS}
+        return {
+            "here": self.here,
+            "hurry": self.hurry,
+            "woken": self.woken,
+            "hiding": self.hiding,
+            "seconds": LEASE_SECONDS,
+        }
 
 
 @dataclass
@@ -151,6 +162,7 @@ class Whereabouts:
     to: str | None = None  # where she belongs; not [on] while she's on her way
     hurry: bool = False  # something's happening where she's going
     woken: bool = False  # and she was asleep until then
+    hidden: str | None = None  # the display she's hiding on, in a game of hide and seek
     _sleeps: bool = False
     rooms: dict[str, Room] = field(default_factory=dict)  # by area, those where something can tell
     _people: dict[str, bool] = field(default_factory=dict)  # whether someone's in each of them this moment
@@ -202,7 +214,7 @@ class Whereabouts:
         screen.seen = self.clock()
         if here:
             self.until = screen.seen + LEASE_SECONDS
-        return Answer(here, self.hurry, here and self.woken)
+        return Answer(here, self.hurry, here and self.woken, here and self.hidden == device_id)
 
     @callback
     def _hear(self, device_id: str, said: Said) -> Screen | None:
@@ -252,6 +264,35 @@ class Whereabouts:
         if screen.waiting is not None and not screen.waiting.done():
             screen.waiting.set_result(None)
 
+    # ---- Hide and seek -----------------------------------------------------------------------
+
+    @callback
+    def on_screen(self) -> dict[str, bool]:
+        """The displays she could be seen on now, phones aside, and whether each is a TV."""
+        return {s.device_id: s.kind == TV for s in self.screens.values() if s.shows and s.kind != PHONE}
+
+    @callback
+    def can_be_seen(self, device_id: str) -> bool:
+        """Whether she can be seen on a display now, or somebody's talking to her there."""
+        screen = self.screens.get(device_id)
+        return screen is not None and (screen.shows or screen.busy is not None)
+
+    @callback
+    def hide(self, device_id: str) -> None:
+        """She goes to this display and stays there until she comes out. On one that doesn't show her, she's nowhere."""
+        self.hidden = device_id
+        self.look()
+
+    @callback
+    def come_out(self) -> None:
+        """The game is over: she stays where she was found for a moment, and then goes about the house as always."""
+        self.hidden = None
+        now = self.clock()
+        self._rest_until = now + REST_SECONDS
+        if (here := self.screens.get(self.to or "")) is not None:
+            self._roam_at = self._rest_until + self._a_while(here)
+        self.look()
+
     # ---- Where to ----------------------------------------------------------------------------
 
     @callback
@@ -289,6 +330,10 @@ class Whereabouts:
 
     def _where(self, now: float) -> str | None:
         """The display she belongs on now; the module's text says by which rules."""
+        if self.hidden is not None:
+            self.hurry = self.woken = False
+            self._missed_at = None
+            return self.hidden
         here = self.screens.get(self.to or "")
         if busy := self._busiest(here, now):
             if not self.hurry or busy is not here:
@@ -442,8 +487,9 @@ class LenaWhereView(HomeAssistantView):
     """POST /api/lena/figure/where {"id": "<the app's own id>", "run", "number", "kind": "tablet", "tv" or "phone",
     "shows", "has", "busy"}: a display her figure is switched on for says whether she'd be seen there now, whether it has
     her, and whether something's happening there (somebody talks to her, she speaks, it rings). Answers {"here", "hurry",
-    "woken", "seconds"} when that changes, or after WAIT_SECONDS: whether it may show her, for so many seconds from when it asked.
-    [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more.
+    "woken", "hiding", "seconds"} when that changes, or after WAIT_SECONDS: whether it may show her, for so many seconds from
+    when it asked. [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more. {"id",
+    "found": true} says that somebody touched her there while she was hiding (games.py), and answers {"found"}.
     """
 
     url = "/api/lena/figure/where"
@@ -462,12 +508,15 @@ class LenaWhereView(HomeAssistantView):
             body = await request.json()
         except ValueError:
             return self.json_message("Expected JSON", status_code=400)
+        found = isinstance(body, dict) and body.get("found") is True
         said = read(body) if isinstance(body, dict) else None
-        if said is None:
+        if said is None and not found:
             return self.json_message("Expected run, number and kind", status_code=400)
         device = _display(hass, core.entry.entry_id, str(body.get("id") or ""))
         if device is None:
             return self.json_message("Not a registered display: register first", status_code=404)
+        if said is None or found:
+            return self.json({"found": core.games.touched(device.id)})
         if body.get("gone") is True:
             core.whereabouts.gone(device.id, said.run, said.number)
             return self.json(Answer(here=False, hurry=False).as_dict())

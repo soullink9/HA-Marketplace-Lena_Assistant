@@ -176,6 +176,8 @@ The switch is **Settings → Calls between rooms**, on by default. Off, the devi
 
 "Hey Lena, let's play a quiz." Riddles, twenty questions and an animal word chain work too ([Games](../home-assistant/Integration.md#games)).
 
+**Hide and seek** is played all over the house: "Hey Lena, let's play hide and seek" on one display, and then "Hey Lena, give us a hint" or "Hey Lena, found you!" on any of them ([how it goes](../home-assistant/Integration.md#hide-and-seek)). The display you started on shows **Hint**, **I give up** and **Stop** for two minutes, then goes back to what it was showing while the game goes on.
+
 - **You say her name once.** She listens again after each question, for longer than usual, so there's time to think. If you talk it over among yourselves, she says nothing and goes on listening.
 - **The question stays on the screen,** large, with whose turn it is, the score and the last few answers. **Hint**, **Skip**, **Talk** and **Stop** are there to tap too.
 - **When nobody says anything,** the question waits on the screen for two minutes. After that a wall display goes back, and for five minutes in all "Hey Lena" and your answer go on with the game.

@@ -296,7 +296,7 @@ class Briefings:
             kept_quiet.note(core, device, plan.kind, plan.kept[0], then=plan.kept[1])
             return "", False
         sight: Sight | None = None
-        if plan.kind not in BY_MOTION and device.area_id and self._looks_first(core, device):
+        if plan.kind not in BY_MOTION and device.area_id and self.looks_first(core, device):
 
             def wanted() -> bool:
                 """Whether there's still the same to say, and her model isn't busy with someone who talks to her."""
@@ -370,9 +370,16 @@ class Briefings:
         """Whether someone's talking in this display's room right now, to her or in a call, or playing a game with her,
         on any display there. In a game she waits quietly for whoever's thinking, which isn't a gap to speak up in.
         """
+        return any(
+            core.games.game_on(there.id, GAME_MINUTES) for there in rooms.together(core, device)
+        ) or self.occupied(core, device)
+
+    @staticmethod
+    def occupied(core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+        """The same without the games: a hint in hide and seek is for whoever plays it (games.py)."""
         recent = time.time() - OFFLINE_SECONDS
         for there in rooms.together(core, device):
-            if core.calls.busy(there.id) or core.games.game_on(there.id, GAME_MINUTES):
+            if core.calls.busy(there.id):
                 return True
             reported = core.hub.reported.get(there.id)
             # One that stopped syncing (OFFLINE_SECONDS) never said that it was done.
@@ -447,7 +454,7 @@ class Briefings:
         return asked is not None and now - asked <= timedelta(days=ASKED_DAYS)
 
     @staticmethod
-    def _looks_first(core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
+    def looks_first(core: LenaCore, device: dr.BaseDeviceEntry) -> bool:
         """Whether she looks who's there before she speaks in this display's room: a pet lives here, and the room has a
         camera she may look at that can't say itself when it sees a person.
         """

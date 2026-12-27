@@ -57,6 +57,11 @@ ASKED_FOR = {
         rf"{WITH}"
     ),
     "animal_chain": re.compile(rf"(?:(?:{PLAY})\s+)*animal (?:word )?(?:chain|game){WITH}"),
+    "hide_and_seek": re.compile(
+        rf"(?:(?:{PLAY})\s+)*(?:hide (?:and|n) (?:go )?seek|(?:find|finding|search for|searching for|look for|looking for) "
+        rf"lena|(?:go|you) hide(?: (?:and|so) (?:we|ill|well|i|we will|i will)(?: can| will)? (?:find|seek|look for) you)?)"
+        rf"{WITH}"
+    ),
 }
 # With one of these, the answer being in what they said doesn't mean that they gave it.
 UNSURE = {"not", "isnt", "or", "than", "no", "dont", "arent", "never", "wasnt"}
@@ -120,6 +125,40 @@ SCORE = {
     "how many points do we have", "how many left", "how many questions left", "how many are left",
     "how many questions are left", "how many questions do we have left", "how many do we have left",
     "how many questions do i have left",
+}  # fmt: skip
+
+# Hide and seek: that they've got her, that they'd like to know where she is, and that they give up, on any display in the
+# house. "Stop" alone is for whatever else goes on there, so ending it from another room takes the word.
+FOUND = re.compile(
+    r"(?:(?:hey|lena|ha|haha|yes|yay|okay|ok|oh|i think|look)\s+)*(?:(?:i|we|ive|weve|i have|we have)\s+)?(?:just\s+)?"
+    r"(?:find you|(?:found|got|caught|see|spotted|can see) (?:you|lena|her)|there you are|there she is|here you are|gotcha|"
+    r"(?:youre|you are|are you|shes|is she) (?:in )?here)(?:\s+(?:lena|now|here|there|again|in here))*"
+)
+WHERE_ARE_YOU = {
+    "where are you", "where are you hiding", "where is she", "wheres lena", "where is lena", "where are you now", "where r u",
+    "are you hiding", "tell me where you are", "tell us where you are", "is it hot or cold", "hot or cold", "am i close",
+    "are we close", "am i warm", "are we warm", "am i getting warmer", "are we getting warmer",
+}  # fmt: skip
+GIVE_UP = {
+    "i give up",
+    "we give up",
+    "give up",
+    "i give in",
+    "come out",
+    "you can come out",
+    "come out come out wherever you are",
+}
+STOP_HIDING = {
+    "stop playing", "stop the game", "stop hiding", "end the game", "quit the game", "cancel the game", "game over",
+    "lets stop playing", "were done playing", "im done playing", "stop hide and seek", "stop playing hide and seek",
+}  # fmt: skip
+# What's shouted while she hides, right beside the microphone that's still open: "one, two, three", "ready or not".
+COUNTING = re.compile(
+    r"(?:(?:\d+|and|ready or not|here (?:i|we) come|here (?:i|we) go|coming|no peeking|go|ready|set)\s*)+"
+)
+AGAIN = {
+    "again", "once more", "one more time", "play again", "lets play again", "another round", "one more round", "yes again",
+    "lets go again", "go again", "do it again", "hide again",
 }  # fmt: skip
 
 YES = {
@@ -253,6 +292,8 @@ def _ways(**ways: set[str]) -> dict[str, set[str]]:
 
 
 WORDS = _ways(stop=STOP, hint=HINT, skip=SKIP, no_idea=NO_IDEA, repeat=REPEAT, score=SCORE)
+HIDING = _ways(hint=HINT | WHERE_ARE_YOU, give_up=GIVE_UP, stop=STOP_HIDING)
+ONCE_MORE = {plain(way) for way in AGAIN}
 ANSWERS = _ways(yes=YES, no=NO, sometimes=SOMETIMES, unsure=NO_IDEA)
 
 
@@ -330,6 +371,26 @@ def asked_for(said: str) -> tuple[str, str | None] | None:
             about = found.groupdict()
             return kind, about.get("about") or about.get("first")
     return None
+
+
+def seeking(said: str) -> str | None:
+    """What somebody looking for her wants, on any display: found, hint, give up or stop. None when it's anything else."""
+    text = re.sub(r"^((hey|lena|okay|ok|um+|uh+|oh|please|and|so)\s+)+(?=\S)", "", plain(said))
+    text = re.sub(r"(\s+(please|lena|now))+$", "", text)
+    if FOUND.fullmatch(plain(said)) or FOUND.fullmatch(text):
+        return "found"
+    return next((word for word, ways in HIDING.items() if text in ways or plain(said) in ways), None)
+
+
+def is_counting(said: str) -> bool:
+    """Whether it's somebody counting while she hides, or coming to look for her."""
+    return COUNTING.fullmatch(plain(said)) is not None
+
+
+def once_more(said: str) -> bool:
+    """Whether somebody would like the same game again, asked or not."""
+    text = re.sub(r"(\s+(please|lena))+$", "", re.sub(r"^((hey|lena|okay|ok|oh|please)\s+)+(?=\S)", "", plain(said)))
+    return yes_or_no(said) == "yes" or text in ONCE_MORE
 
 
 def is_a_try(said: str) -> bool:

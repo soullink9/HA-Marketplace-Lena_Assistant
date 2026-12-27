@@ -129,6 +129,7 @@ She's one person, so she's on one display at a time, out of all those she's swit
 
 | | Where | For how long |
 |---|---|---|
+| She's hiding, in a game of [hide and seek](../home-assistant/Integration.md#hide-and-seek) | The display she hid on, whatever goes on elsewhere: coming to whoever asks for a hint would give her away | Until she's found, or the game is over some other way. Then she stays 2 minutes. |
 | Something's happening on a display: someone talks to her there, she speaks, a timer rings, its camera is on her or on a call | There, at once: she fades out within half a second | Until all of it is over. A second display waits its turn, and she goes there afterward if it's still busy. |
 | An announcement or an alarm on several displays | One of them, in a room with someone in it | Until it's over |
 | It just ended | She stays | 2 minutes |
@@ -136,6 +137,7 @@ She's one person, so she's on one display at a time, out of all those she's swit
 | By day | Always another room. Half of the time one with someone in it, if there's one besides hers, else exploring. Rooms she hasn't been in for a while are likelier, up to three hours back. In a room with a tablet and a TV it's the tablet 9 in 10 times, and so it is between empty rooms with one and with the other. | 15 to 45 minutes with someone who's there when she comes, 6 to 20 alone |
 
 - By day she lives there too, rather than following anyone around: she keeps you company, wanders off through the house, and looks in again. Someone who walks out leaves her where she is until she feels like going. In simulated days with one person at home she's with them about half of the time, and in sight within ten minutes after one in four of their moves to another room, some of that by chance.
+- In hide and seek she hides where she can be seen when she's switched on for displays in two rooms or more besides the one she's asked in, or for all there are. Touching her there finds her, also if it's just beside her (`caught` in `Figure.kt`, `hiding` in the answer to a display). With fewer she'd always be in the same place, so then she hides by voice alone, as in a home without her figure, and is on no screen until the game is over, unless it's one of hers that she picked.
 - What she says and hears never waits for her figure. The display you talk to answers, whether she's there yet or not.
 - She only goes to displays that are on and could show her right now. No screen is turned on for her.
 - On a phone she's there only while something happens on it, because a phone is with someone rather than in a room.

@@ -332,6 +332,11 @@ object FigureStage {
     fun behind(stage: Stage, spot: Spot, x: Float, y: Float): Boolean =
         abs(x - spot.x) < stage.halfWide && abs(y - spot.y) < stage.halfTall
 
+    /** Whether a touch at [x], [y] is meant for her at [spot], hiding: small fingers in a hurry may miss her by a bit. */
+    fun caught(stage: Stage, spot: Spot, x: Float, y: Float): Boolean =
+        abs(x - spot.x) < NEAR * stage.halfWide && abs(y - spot.y) < NEAR * stage.halfTall
+    private const val NEAR = 1.4f
+
     /** How long flying from [a] to [b] takes: farther is longer, but never so long that she arrives after her answer. */
     fun flightMs(a: Spot, b: Spot): Long = (400 + 1100 * hypot(b.x - a.x, b.y - a.y)).toLong().coerceIn(400, 1_500)
 

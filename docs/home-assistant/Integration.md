@@ -586,6 +586,7 @@ A device that can't tell a story bit by bit (a voice satellite, your watch, the 
 | **Twenty questions** | She thinks of something, and you find out what with yes-or-no questions | "Let's play twenty questions" |
 | **The other way around** | You think of something, and she finds out what | "Guess what I'm thinking of" |
 | **Animal chain** | You and she take turns: tiger, rabbit, turtle. Each animal starts with the last letter of the one before. Three misses in a row and it's over, and she remembers your longest | "Play the animal game" |
+| **Hide and seek** | She hides on another display in the house, and you go and look for her ([how it goes](#hide-and-seek)) | "Let's play hide and seek" · "Find Lena" |
 
 - **Together, or taking turns.** Say who's playing ("Alex, Sam and Mia", or two teams) and she goes around by name, with as many questions for each and a score of their own. Without names you play together. Whose turn it is gets the point, whoever says it, so she needn't know your voices.
 - **For their age.** Young children (up to 9) get easy questions, when she knows how old they are, as with [stories](#stories). You can also ask for easy or hard ones.
@@ -598,6 +599,21 @@ A device that can't tell a story bit by bit (a voice satellite, your watch, the 
 On a display the question and the score are on the screen, and she listens again after each one ([on the display](../app/How-It-Works.md#games)). A Home Assistant Voice device works too, without a screen, when its assistant uses **Lena Talking**. With another agent, each turn goes through her model and its `play_game` tool, which takes longer.
 
 **What's kept:** which questions she has asked and your longest animal chain, in Home Assistant's own storage (`.storage/lena.games`). A game that's on isn't kept when Home Assistant restarts.
+
+### Hide and seek
+
+"Let's play hide and seek." You close your eyes and count to twenty, and she hides on a display in another room. It's for children who can walk around the house and talk to a display.
+
+- **Finding her:** say "Hey Lena, found you!" to a display in the room where you think she is. In the right one you've won, and in another she says so. From a phone, which is in no room, name the room.
+- **Hints:** "Hey Lena, give us a hint" or "where are you?" works on every display. First she says how close you are: boiling hot in her room, warm on her floor, cold on another. Then comes something about where she is: the floor, whether a light is on, whether somebody's there with her, a TV or a tablet, and things in the room.
+- **Every hint is true,** because it comes from Home Assistant and not from her model. There's a fridge if a device in that room has "fridge" in its name. She never says the room. What fits several rooms comes first, what only one room has comes later, and the last hint is the room's first letter. Floors, rooms (**Areas**) and good device names make for better hints.
+- **Asking about a room:** "Are you in the kitchen?" gets a no when she isn't. When she is, you still have to go there. On a TV, naming the room is enough.
+- **When nobody has said anything for a minute and a half,** she calls out a hint herself, on a display in a room where somebody is. She never does that in an empty room, in a bedroom at night, during a film or a call, or with **Do not disturb** on. After ten minutes without a word she comes out and says where she was.
+- **"I give up"** has her tell. "Stop playing" ends it too, on any display.
+- **Everything else works as always** meanwhile: lights, timers, questions. An emergency ends the game at once.
+- **Where she hides:** on a wall display that's on and in a room, other than the room you ask in and, where there's a choice, the one she hid in last. In no bedroom at night, and on a TV only when it listens for her name. When her display goes off, she hides somewhere else and tells you with the next hint. With displays in only one room there's nowhere to hide, and she says so.
+
+It needs no AI server, except to tell chatter apart from questions on the display you started on.
 
 ## Around the house
 

@@ -25,7 +25,7 @@ object FigureActs {
         Regex("\\[gasp]", RegexOption.IGNORE_CASE) to Act("Startled", "Surprised"),
         Regex("\\[(?:sigh|groan)]", RegexOption.IGNORE_CASE) to Act("Shrug", "Exasperated"),
         words("ha ?ha(?: ?ha)*|hehe|that's hilarious") to Act("Laugh", "Amused"),
-        words("congratulations|hooray|happy birthday|well done|you did it|we did it") to Act("Cheer", "Delighted"),
+        words("congratulations|hooray|happy birthday|well done|you did it|we did it|you found me|you got me|there you are") to Act("Cheer", "Delighted"),
         words("good ?night|sleep well|sweet dreams") to Act("Curtsy", "Tender"),
         words("thank you|thanks|my pleasure|you're welcome|at your service") to Act("Curtsy", "Fond"),
         words("hello|hi|hey|good morning|good evening|good afternoon|welcome (?:home|back)|goodbye|bye|see you") to Act("Greeting", "Cheerful"),
@@ -66,6 +66,9 @@ object FigureActs {
 
     /** She couldn't do what was asked, or didn't hear it. */
     val FAILED = Act("ShakeHead", "Uneasy")
+
+    /** Somebody touched her where she was hiding (hide and seek). */
+    val FOUND = Act("Cheer", "Surprised")
 
     /** A timer or an alarm starts ringing beside her, and what she does then ([fuss]), by turns with pointing at Stop. */
     val RINGS = Act("Startled", "Surprised")

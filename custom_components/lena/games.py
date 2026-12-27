@@ -1,5 +1,5 @@
-"""Games with Lena, played by voice: a quiz, riddles, twenty questions (she thinks of something, or they do) and a chain of
-animals.
+"""Games with Lena, played by voice: a quiz, riddles, twenty questions (she thinks of something, or they do), a chain of
+animals, and hide and seek.
 
 A model on its own is a poor quizmaster: it forgets the score, asks the same thing twice, tells the answer too soon and
 is sometimes sure of something wrong. So the game is kept here, and her model only does what it's good at. The questions
@@ -20,25 +20,30 @@ age of gets questions for that age.
 The Lena app shows the question and the score, and gives them longer to think (for_display, sent with each sync). When
 nobody says anything the display goes back to what it showed; the game waits a while for its next answer, and she can
 still go on with it afterwards. An emergency goes before any game, so "help" is never a word in one.
+
+Hide and seek (Hiding) is the one game that's all over the house: she hides on another display (hiding.py), and what
+belongs to it is heard on every one of them. Everything else said there goes on to her as always.
 """
 
 import asyncio
 from collections.abc import Iterable
-from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import json
 import logging
 import random
+import re
 from typing import TYPE_CHECKING, Any, ClassVar
 import uuid
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import brain, gamebook as book
+from . import brain, gamebook as book, hiding, rooms
 from .const import DOMAIN
+from .displays import displays
 from .stories import first_name
 
 if TYPE_CHECKING:
@@ -46,12 +51,13 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-QUIZ, RIDDLES, SHE_THINKS, THEY_THINK, CHAIN = KINDS = (
+QUIZ, RIDDLES, SHE_THINKS, THEY_THINK, CHAIN, HIDE = KINDS = (
     "quiz",
     "riddles",
     "twenty_questions",
     "guess_theirs",
     "animal_chain",
+    "hide_and_seek",
 )
 FAMILY = "family"
 LEVELS = (book.EASY, FAMILY, book.HARD)
@@ -68,6 +74,15 @@ WAITS_MINUTES = 5  # how long what's said on a device still goes to its game fir
 KEPT_MINUTES = 60  # how long she can go on with one after that
 OVER_SECONDS = 60  # how long a display still shows how it ended
 MODEL_SECONDS = 8  # how long her model gets for a turn
+# Hide and seek: how often she looks whether everything's still fine where she hides, how long it may be otherwise before she
+# hides somewhere else, how long after the last word she calls out a hint herself, to whom (somebody who used a display so
+# lately is still there), and when she's won.
+LOOK_SECONDS = 10
+MOVE_SECONDS = 40
+CALLS_SECONDS = 90
+JUST_USED_SECONDS = 60
+WON_MINUTES = 10
+AGAIN_SECONDS = 2 * 60  # how long "yes" after a game of it starts the next
 KEPT_ASKED = 400  # of what was asked lately, so it isn't asked again soon
 
 # Nobody was talking to her: the app goes on listening without a word (Game.LISTENING_ON there).
@@ -106,6 +121,19 @@ CHATTER = "not_an_answer: they're talking to each other, thinking aloud, or it's
 
 class GameError(ValueError):
     """She can't play that here; the message says why, for her to pass on."""
+
+
+class NowhereToHideError(GameError):
+    """Hide and seek, with no display to hide on."""
+
+    said = "I've got nowhere to hide. I need another display that's on, in another room."
+
+    def __init__(self) -> None:
+        """For her model, which may say it in its own way."""
+        super().__init__(
+            "You have nowhere to hide: that takes another Lena display that's on, in another room (at night no bedroom "
+            "counts). Say so, and offer a quiz or riddles instead"
+        )
 
 
 @dataclass
@@ -170,11 +198,13 @@ class Game:
     over: str = ""  # how it ended, once it has
     last: datetime = field(default_factory=dt_util.utcnow)  # when somebody last played
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one turn at a time
+    asker: str = ""  # the device this turn is played on, which in hide and seek can be any
 
     kind: ClassVar[str] = ""
     title: ClassVar[str] = ""
     patience: ClassVar[int] = 15  # seconds the display listens for somebody to begin
     helps: ClassVar[tuple[str, ...]] = ("Hint", "Skip")  # the buttons, which are also what one would say
+    waits: ClassVar[int] = WAITS_MINUTES  # how long what's said goes to it, and its display shows it
 
     # ---- What each game does ----------------------------------------------------------------
 
@@ -953,6 +983,263 @@ class Chain(Game):
         return f"The chain has {self.where()}." + (f" Your longest was {best}." if best else "")
 
 
+def spoken_minutes(time: timedelta) -> str:
+    """How long something took, as she says it."""
+    minutes = round(time.total_seconds() / 60)
+    return "less than a minute" if minutes < 1 else "one minute" if minutes == 1 else f"{minutes} minutes"
+
+
+@dataclass
+class Hiding(Game):
+    """Hide and seek: she's on one of the displays in the house, and they go and look for her.
+
+    Nothing here needs her model, apart from telling talk among themselves from something they want from her on the
+    display they began on. She never tells it where she is, so it can't give that away.
+    """
+
+    spot: hiding.Spot = field(kw_only=True)
+    among: list[hiding.Spot] = field(default_factory=list)  # where she could have hidden
+    told: list[str] = field(default_factory=list)  # what the hints were about, where she is now
+    hints: int = 0
+    since: datetime = field(default_factory=dt_util.utcnow)
+    called: datetime = field(default_factory=dt_util.utcnow)  # when she last called out a hint
+    away: datetime | None = None  # since when she can't be found where she is
+    moved: bool = False  # and has hidden somewhere else, which they don't know yet
+
+    kind: ClassVar[str] = HIDE
+    title: ClassVar[str] = "Hide and seek"
+    patience: ClassVar[int] = 5  # they're off to look for her
+    helps: ClassVar[tuple[str, ...]] = ("Hint", "I give up")
+    waits: ClassVar[int] = WON_MINUTES
+
+    @property
+    def core(self) -> LenaCore:
+        """Hers."""
+        return self.games.core
+
+    @property
+    def room(self) -> str:
+        """The room she's in, as she says it."""
+        name = self.core.area_of(self.spot.device_id)[1] or "house"
+        return name if re.match(r"(?:the|my|our|\w+['’]s)\s", name, re.IGNORECASE) else f"the {name}"
+
+    def begin(self) -> str:
+        """What to do; she's gone before she has said it."""
+        self.question = "Where am I?"
+        how = "touch me or say" if self.spot.seen and not self.spot.tv else "say"
+        return self.line(
+            "Close your eyes and count to twenty. No peeking!",
+            f"When you've found me, {how} found you, right there in the room.",
+            "If you're stuck, ask any display for a hint.",
+            self.question,
+        )
+
+    def _here(self, *said: str) -> str:
+        """Her words, with the question after them where the game's on the screen: anywhere else it would have the display
+        listen to a room full of children.
+        """
+        moved, self.moved = "I had to move, so forget the old hints." if self.moved else "", False
+        return self.line(moved, *said, self.question if self.asker == self.device_id else "")
+
+    async def play(self, said: str, sure: bool) -> str | None:
+        """What's said on any display. On the one they began on, that's also the words every game knows."""
+        word = book.seeking(said)
+        if word is None and self.asker == self.device_id and book.is_counting(said):
+            return self.waiting()
+        if word is None and (sure or self.asker == self.device_id):
+            word = book.word_for(said)
+        if word is None and (book.asked_for(said) or ("",))[0] == HIDE:
+            return self._here("I'm hiding already. Come and find me!")
+        if word == "found":
+            return self._found_here()
+        if word in ("hint", "no idea"):
+            return await self.hint()
+        if word in ("give up", "skip"):
+            return await self.skip()
+        if word == "stop":
+            return self.stop()
+        if word in ("repeat", "score"):
+            return self._here(self.standing())
+        if place := hiding.named(self.core, said):
+            return self._guessed(place)
+        return await self.answer(said, sure)
+
+    async def answer(self, said: str, sure: bool) -> str | None:
+        """Something else. Where they began, the microphone is still open while they count and run off."""
+        if sure:
+            return self._here("I'm not telling. You'll have to come and look.")
+        if self.asker != self.device_id:
+            return None
+        verdict = await self.ask(
+            "It's hide and seek: you're hiding somewhere in the house, and they're looking for you. "
+            + SAID.format(said=brain.outside(said)),
+            {
+                "about_you": "they're asking you something about where you are",
+                "not_an_answer": CHATTER.split(": ", 1)[1],
+            },
+            "",
+            sure,
+        )
+        if verdict is None or verdict.what == "something_else":
+            return None
+        return self._here("I'm not telling.") if verdict.what == "about_you" else self.waiting()
+
+    def _found_here(self) -> str:
+        """Somebody says that they've found her, on the display they're at."""
+        area_id, _ = self.core.area_of(self.asker)
+        if area_id == self.spot.area_id:
+            return self.found()
+        if area_id is None:
+            return self.line("Have you? Which room am I in, then?")
+        return self._here("Nope, I'm not in here.", self._warmth())
+
+    def _guessed(self, place: tuple[str, bool]) -> str:
+        """Somebody names a room or a floor. The right room finds her only from a device that's in no room, or when nobody
+        can tell her where she is; otherwise they have to come and look.
+        """
+        if not hiding.is_there(self.core, self.spot, place):
+            return self._here("No, not there.")
+        if not place[1]:
+            return self._here("Yes, I am. But where?")
+        area_id, _ = self.core.area_of(self.asker)
+        if area_id in (None, self.spot.area_id) or self.spot.tv:
+            return self.found()
+        return self._here("Maybe. You'd better come and look.")
+
+    def found(self) -> str:
+        """They've got her."""
+        hints = {0: "without a single hint", 1: "with one hint"}.get(self.hints, f"with {self.hints} hints")
+        self.log.append(f"✓ {self.room[0].upper()}{self.room[1:]}")
+        cheer = self.rng.choice(
+            ("You found me!", "Aah, you got me!", "Found! Well done!", "Oh no, there you are! You win!")
+        )
+        took = spoken_minutes(dt_util.utcnow() - self.since)
+        return self._out("won", cheer, f"That took {took}, {hints}.", "Want to go again?")
+
+    def _out(self, why: str, *said: str) -> str:
+        """She comes out. When she asks for another round, the answer comes from the device she asked on."""
+        self.core.whereabouts.come_out()
+        self.games.hid_last = self.spot.area_id
+        self.games.again = (self.asker, dt_util.utcnow()) if said[-1].endswith("again?") else None
+        return self.end(why, *said)
+
+    def _warmth(self) -> str:
+        """How close whoever's asking is."""
+        return hiding.warmth(self.core, self.spot, self.asker)
+
+    async def hint(self) -> str:
+        """How close they are, and something that's true about where she is."""
+        close = self._warmth()
+        if self.core.area_of(self.asker)[0] == self.spot.area_id:
+            return self._here(close, "Have a good look around.")
+        return self._here(close, self._next_hint())
+
+    def _next_hint(self) -> str:
+        """The next one."""
+        about, hint = hiding.next_hint(self.core, self.spot, self.among, self.told, self.rng)
+        self.told.append(about)
+        self.hints += 1
+        self.called = dt_util.utcnow()
+        return hint
+
+    async def skip(self) -> str:
+        """They give up."""
+        return self._out(
+            "lost",
+            f"I was in {self.room} the whole time!" if not self.hints else f"I was in {self.room}!",
+            "I win this one. Want to go again?",
+        )
+
+    def stop(self) -> str:
+        """They've had enough."""
+        return self._out("stopped", f"Okay, I'm coming out. I was in {self.room}.")
+
+    def drop(self) -> None:
+        """Something else goes on, so it's over without a word."""
+        if not self.over:
+            self._out("stopped", "")
+
+    def where(self) -> str:
+        """How many hints there were."""
+        return f"{self.hints} hint{'' if self.hints == 1 else 's'} so far" if self.hints else "Hiding"
+
+    def standing(self) -> str:
+        """The same, said."""
+        if self.over:
+            return ""
+        return f"I've been hiding for {spoken_minutes(dt_util.utcnow() - self.since)}."
+
+    # ---- What she does by herself -----------------------------------------------------------
+
+    @callback
+    def look(self) -> None:
+        """Whether she can stay where she is, whether she's won, and whether it's time to call out a hint."""
+        if self.over or self.games.hiding is not self:
+            return
+        self.core.hub.later(LOOK_SECONDS, self.look)
+        now = dt_util.utcnow()
+        if hiding.can_stay(self.core, self.spot):
+            self.away = None
+        elif self.away is None:
+            self.away = now
+        elif now - self.away > timedelta(seconds=MOVE_SECONDS) and not self._move():
+            self._call_out(self._out("stopped", f"I can't hide in {self.room} any more, so I've come out."))
+            return
+        if now - self.last > timedelta(minutes=WON_MINUTES):
+            self._call_out(self._out("lost", f"I win! I was in {self.room}."))
+            return
+        waited = now - max(self.last, self.called) > timedelta(seconds=CALLS_SECONDS) and not self.lock.locked()
+        if waited and "letter" not in self.told and (device_id := self._seeker()):
+            self.asker = device_id
+            self._say_on(device_id, self._here(self._warmth(), self._next_hint()))
+
+    def _move(self) -> bool:
+        """Hides somewhere else, because her display is off or shows something else. False when there's nowhere."""
+        others = [s for s in hiding.spots(self.core, self.device_id) if s.area_id != self.spot.area_id]
+        if not others:
+            return False
+        self.among = others
+        self.spot = hiding.pick(others, self.spot.area_id, self.rng)
+        self.told.clear()
+        self.away = None
+        self.moved = True
+        self.core.whereabouts.hide(self.spot.device_id)
+        return True
+
+    def _call_out(self, said: str) -> None:
+        """Says something where they're looking for her, if she knows where that is."""
+        if device_id := self._seeker():
+            self._say_on(device_id, said)
+
+    def _say_on(self, device_id: str, said: str) -> None:
+        """Says something on a display that nobody's asked."""
+        self.core.hub.send(self.games.device(device_id), "announce", {"message": said, "listen": False, "chime": False})
+
+    def _seeker(self) -> str | None:
+        """A display to call out on: the one used last in a room where someone is right now, other than hers. She never
+        talks to an empty room, a sleeping one or a pet, nor into a film, a call or a conversation.
+        """
+        core, now = self.core, dt_util.utcnow().timestamp()
+        if core.presence.get("do_not_disturb"):
+            return None
+        fit: list[tuple[float, str]] = []
+        for device in displays(core.hass, core.entry.entry_id):
+            used = core.hub.reported[device.id].used if device.id in core.hub.reported else 0.0
+            if (
+                device.area_id in (None, self.spot.area_id)
+                or not core.hub.shared(device.id)
+                or not rooms.is_on(core, device)
+            ):
+                continue
+            if core.quiet(device.id) or core.around.watching(device.id) or core.briefings.occupied(core, device):
+                continue
+            someone = core.seeing.someone_in(device.area_id)
+            sure = someone and not core.briefings.looks_first(core, device)  # else it may be the pet
+            if sure or (someone is not False and now - used < JUST_USED_SECONDS):
+                fit.append((used, device.id))
+        return max(fit)[1] if fit else None
+
+
 class Games:
     """The games being played, and what's kept of them: what was asked lately and the longest chain."""
 
@@ -967,6 +1254,8 @@ class Games:
         self.best_chain = 0
         self.can: set[str] = set()  # the devices whose app shows a game
         self.playing: dict[str, Game] = {}  # by the device it's played on; "" for no device
+        self.hid_last: str | None = None  # the room she hid in last
+        self.again: tuple[str, datetime] | None = None  # where she asked whether they'd like to go again, and when
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.games")
 
     async def async_start(self) -> None:
@@ -979,6 +1268,8 @@ class Games:
 
     async def async_stop(self) -> None:
         """Lena is unloading: a game doesn't outlast that, what was asked does."""
+        if found := self.hiding:
+            found.drop()
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
@@ -1062,6 +1353,13 @@ class Games:
     ) -> str:
         """Starts a game there instead of the one that's on, and returns her first words in it. Raises GameError."""
         device_id = device_id or ""
+        spots = hiding.spots(self.core, device_id) if kind == HIDE else []
+        if kind == HIDE and not spots:
+            raise NowhereToHideError
+        before = self.hiding
+        if before and (kind == HIDE or before.device_id == device_id):
+            before.drop()
+        self.again = None
         them = self._players(players or [], level)
         easiest = level or (book.EASY if them and all(p.level == book.EASY for p in them) else FAMILY)
         game: Game
@@ -1084,6 +1382,11 @@ class Games:
             )
         elif kind == THEY_THINK:
             game = TheyThink(self, device_id, them, easiest)
+        elif kind == HIDE:
+            spot = hiding.pick(spots, self.hid_last, self.rng)
+            game = Hiding(self, device_id, them, easiest, spot=spot, among=spots)
+            self.core.whereabouts.hide(spot.device_id)
+            self.hass.loop.call_soon(game.look)
         else:
             game = Chain(self, device_id, them, easiest)
         self.playing[device_id] = game
@@ -1094,12 +1397,44 @@ class Games:
     # ---- Playing -----------------------------------------------------------------------------
 
     @callback
-    def game_on(self, device_id: str | None, minutes: float = WAITS_MINUTES) -> Game | None:
-        """The game on a device that somebody played in the last [minutes]."""
+    def game_on(self, device_id: str | None, minutes: float | None = None) -> Game | None:
+        """The game on a device that somebody played in the last [minutes], or for as long as such a game waits."""
         game = self.playing.get(device_id or "")
-        if game is None or game.over or dt_util.utcnow() - game.last > timedelta(minutes=minutes):
+        if game is None or game.over or dt_util.utcnow() - game.last > timedelta(minutes=minutes or game.waits):
             return None
         return game
+
+    @property
+    def hiding(self) -> Hiding | None:
+        """The hide and seek that's on, wherever it began. An emergency ends it."""
+        for game in self.playing.values():
+            if isinstance(game, Hiding) and not game.over:
+                if not self.core.emergency.holding:
+                    return game
+                game.drop()
+        return None
+
+    def device(self, device_id: str) -> list[dr.BaseDeviceEntry]:
+        """A display by its device, to send something to."""
+        return [d for d in displays(self.hass, self.core.entry.entry_id) if d.id == device_id]
+
+    @callback
+    def touched(self, device_id: str) -> bool:
+        """Somebody touched her on a display: when she's hiding there, they've found her, and she says so."""
+        game = self.hiding
+        if game is None or game.spot.device_id != device_id:
+            return False
+        game.asker = device_id
+        said = game.found()
+        game.last = dt_util.utcnow()
+        self.core.hub.send(self.device(device_id), "announce", {"message": said, "listen": True, "chime": False})
+        return True
+
+    def _once_more(self, said: str, device_id: str | None) -> bool:
+        """Whether that's a yes to another round of hide and seek, where she just asked."""
+        if self.again is None or self.again[0] != (device_id or ""):
+            return False
+        return dt_util.utcnow() - self.again[1] < timedelta(seconds=AGAIN_SECONDS) and book.once_more(said)
 
     async def heard(self, said: str, device_id: str | None) -> str | None:
         """What she says to something said on a device with a game on. None when there's none, or when it has nothing to
@@ -1109,35 +1444,41 @@ class Games:
         """
         if self.core.stories.telling_on(device_id):
             return None
-        game = self.game_on(device_id)
-        asked = book.asked_for(said)
+        game = self.game_on(device_id) or self.hiding
+        asked = (HIDE, None) if game is None and self._once_more(said, device_id) else book.asked_for(said)
         if asked and (game is None or game.kind != asked[0]):
-            with suppress(GameError):  # a quiz about something she has no questions on: her model says so
+            try:
                 return self.start(asked[0], device_id, about=asked[1])
-        return await self._turn(game, said, sure=False) if game else None
+            except NowhereToHideError as error:
+                return error.said
+            except GameError:
+                pass  # a quiz about something she has no questions on: her model says so
+        return await self._turn(game, said, device_id, sure=False) if game else None
 
     async def turn(self, said: str, device_id: str | None) -> str:
         """The same for something her model says belongs to the game, also a game that was left a while ago. Raises
         GameError when there's none.
         """
-        game = self.game_on(device_id, KEPT_MINUTES)
+        game = self.game_on(device_id, KEPT_MINUTES) or self.hiding
         if game is None:
             raise GameError("There's no game going on here. Start one if they'd like to play")
-        return await self._turn(game, said, sure=True) or game.question
+        return await self._turn(game, said, device_id, sure=True) or game.question
 
-    async def _turn(self, game: Game, said: str, sure: bool) -> str | None:
+    async def _turn(self, game: Game, said: str, device_id: str | None, sure: bool) -> str | None:
         """One turn. The time counts from when it's answered."""
         async with game.lock:
             if game.over:
                 return None
+            game.asker = device_id or ""
             answer = await game.play(said, sure)
-            game.last = dt_util.utcnow()
+            if answer is not None or game.kind != HIDE:  # a light switched on somewhere is no sign of anyone looking
+                game.last = dt_util.utcnow()
         self._store.async_delay_save(self._data, 2)
         return answer
 
     def stop(self, device_id: str | None) -> str:
         """Ends the game on a device; returns her last words in it. Raises GameError when there's none."""
-        game = self.game_on(device_id, KEPT_MINUTES)
+        game = self.game_on(device_id, KEPT_MINUTES) or self.hiding
         if game is None:
             raise GameError("There's no game going on here")
         self._store.async_delay_save(self._data, 2)
@@ -1150,9 +1491,17 @@ class Games:
         """For her context: the game that's on here, when somebody says something else in the middle of it, or when her
         agent has to pass on what's said in it.
         """
-        game = self.game_on(device_id, KEPT_MINUTES)
+        game = self.game_on(device_id, KEPT_MINUTES) or self.hiding
         if game is None:
             return None
+        if game.kind == HIDE:
+            return (
+                "## The game you're playing\nYou're playing hide and seek with them: you're hiding on one of the displays in "
+                "the house, and they're looking for you. You don't know which one yourself, so never say or guess where you "
+                "are. When what they say belongs to the game (they've found you, they ask where you are, name a room, want a "
+                "hint or give up), call play_game with action turn and exactly what they said. When it's something else, do "
+                "that or answer it as always, and don't bring the game up."
+            )
         secret = (
             f" The answer is {game.secret()}: that's a secret, so never say it or hint at it." if game.secret() else ""
         )
@@ -1171,7 +1520,7 @@ class Games:
         if game is None:
             return None
         ago = dt_util.utcnow() - game.last
-        if ago > (timedelta(seconds=OVER_SECONDS) if game.over else timedelta(minutes=WAITS_MINUTES)):
+        if ago > (timedelta(seconds=OVER_SECONDS) if game.over else timedelta(minutes=game.waits)):
             return None
         return game.screen()
 

@@ -682,8 +682,11 @@ class HomeAssistant(
         call("POST", "/api/lena/story", body, readTimeoutMs = 10_000)
     }
 
-    /** Whether her 3D figure is on this display now ([FigureWhere]): [here] for [ms] from when it asked; [hurry]: something's happening; [woken]: and she was asleep. */
-    data class Whereabouts(val here: Boolean, val hurry: Boolean, val woken: Boolean, val ms: Long)
+    /**
+     * Whether her 3D figure is on this display now ([FigureWhere]): [here] for [ms] from when it asked; [hurry]: something's
+     * happening; [woken]: and she was asleep; [hiding]: in a game of hide and seek, so touching her finds her.
+     */
+    data class Whereabouts(val here: Boolean, val hurry: Boolean, val woken: Boolean, val hiding: Boolean, val ms: Long)
 
     /**
      * Says what's going on on this display ([body]) and asks whether her 3D figure is here
@@ -691,7 +694,12 @@ class HomeAssistant(
      */
     suspend fun whereIsShe(body: JSONObject): Whereabouts {
         val r = held("/api/lena/figure/where", body, quietMs = 8_000)
-        return Whereabouts(r.getBoolean("here"), r.optBoolean("hurry"), r.optBoolean("woken"), r.optLong("seconds") * 1_000)
+        return Whereabouts(r.getBoolean("here"), r.optBoolean("hurry"), r.optBoolean("woken"), r.optBoolean("hiding"), r.optLong("seconds") * 1_000)
+    }
+
+    /** Says that somebody touched her on this display while she was hiding there (hide and seek, games.py). */
+    suspend fun foundHer(displayId: String) {
+        call("POST", "/api/lena/figure/where", JSONObject().put("id", displayId).put("found", true), readTimeoutMs = 10_000)
     }
 
     /**

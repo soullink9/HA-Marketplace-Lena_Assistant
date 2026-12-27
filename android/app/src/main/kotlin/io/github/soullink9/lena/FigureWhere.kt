@@ -51,6 +51,26 @@ object FigureWhere {
     var woken = false
         private set
 
+    /** Whether she's hiding here, in a game of hide and seek: whoever touches her has found her ([found]). */
+    var hiding = false
+        private set
+
+    /** Somebody touched her where she's hiding. Home Assistant has her say so; a second touch isn't another game. */
+    fun found(c: Context) {
+        hiding = false
+        val app = c.applicationContext
+        scope.launch {
+            try {
+                HomeAssistant.from(app)?.foundHer(Room.id(app))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Still hiding, as Home Assistant says with its next answer, so the next touch tries again.
+                Logs.i("Figure", "Couldn't say that she's been found: ${e.message}")
+            }
+        }
+    }
+
     /** What's going on here [now], or null when no screen here could show her: another app is in front, or she's off. */
     fun says(c: Context, now: Scene?) {
         if (now == scene) return
@@ -79,6 +99,7 @@ object FigureWhere {
                 answer == null -> delay(AGAIN_MS)
                 answer.here -> {
                     val had = stay.has // her time here may have run out while this was on its way
+                    hiding = answer.hiding
                     stay.granted(asked, answer.ms)
                     main.removeCallbacks(over)
                     main.postDelayed(over, stay.left(SystemClock.elapsedRealtime()))
@@ -89,6 +110,7 @@ object FigureWhere {
                     }
                 }
                 stay.has -> {
+                    hiding = false
                     FigureShow.goes(answer.hurry)
                     stay.gone()
                     main.removeCallbacks(over)
@@ -100,6 +122,7 @@ object FigureWhere {
 
     /** Nothing of Lena's is on this screen any more, so neither is she. */
     private suspend fun gone(c: Context) {
+        hiding = false
         stay.gone()
         main.removeCallbacks(over)
         // Once is enough: one that doesn't get there is made up for by her time here running out.

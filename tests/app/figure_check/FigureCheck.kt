@@ -110,6 +110,10 @@ private fun places() {
         "she goes along with a card that shifts a little, without a flight")
     check(FigureStage.follow(tablet, Place(Spot(0.9f, 0.5f)), emptyList()) == Place(Spot(0.9f, 0.5f)), "on no card, she stays")
     check(FigureStage.behind(tablet, Spot(0.2f, 0.7f), 0.22f, 0.65f) && !FigureStage.behind(tablet, Spot(0.2f, 0.7f), 0.6f, 0.6f), "she knows when a touch is behind her")
+    val hid = Spot(0.2f, 0.7f)
+    check(FigureStage.caught(tablet, hid, hid.x + 1.3f * tablet.halfWide, hid.y) && !FigureStage.caught(tablet, hid, hid.x + 1.5f * tablet.halfWide, hid.y),
+        "hiding, she's found by a touch that just misses her, and not by one beside that")
+    check(FigureActs.forWords("Oh no, there you are! You win!")?.motion == "Cheer", "and she's glad for whoever found her")
 
     val right = Spot(0.9f, 0.8f)
     val left = Spot(0.1f, 0.3f)

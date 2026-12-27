@@ -123,7 +123,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `GET /api/` | **Test connection** in settings |
 | `GET /api/lena/context?memory=0` | How she feels, the weather, which agents are hers and her voice with feeling, from the Lena integration (the sheet, the wall display, house alerts) |
 | `GET /api/lena/figure` | Her 3D model, once she's switched on ([Her 3D figure](Figure.md)) |
-| `POST /api/lena/figure/where` | Whether she's on this display, held open for 3 seconds, while she's switched on and a screen of Lena's is showing ([One of her](Figure.md#one-of-her)) |
+| `POST /api/lena/figure/where` | Whether she's on this display, held open for 3 seconds, while she's switched on and a screen of Lena's is showing ([One of her](Figure.md#one-of-her)). With `found`, that somebody touched her in hide and seek |
 | `POST /api/conversation/process` | Talking to her, to her agent with this display's device |
 | `GET /api/states` | The speakers for Where she speaks, the speech engines, cameras |
 | `GET /api/states/{entity}` | The room's motion and presence sensors, while the WebSocket that tells about them is down |
