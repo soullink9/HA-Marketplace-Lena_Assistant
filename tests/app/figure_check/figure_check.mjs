@@ -55,6 +55,16 @@ for (const [aside, name] of [[-1, 'left'], [1, 'right']]) {
 }
 her.show({ doing: 'idle', sits: false, feelings: null });
 over();
+her.clips.set('yawn', { name: 'Yawn', duration: 3 });
+check(doing(() => { her.show({ doing: 'listening' }); her.wake(); }) === 'Yawn' && doing(() => her.show({ doing: 'thinking' })) === 'Yawn' && doing(over) === 'Thinking',
+  'woken, she stretches and yawns while she listens');
+check(doing(() => { her.show({ doing: 'listening' }); her.wake(); }) === 'Yawn' && doing(() => her.show({ doing: 'talking' })) === 'Talking' && !her.worn, 'and stops when she speaks');
+check(doing(() => her.wake()) === 'Talking', "she doesn't begin with it while she's speaking");
+her.clips.set('wakeup', { name: 'WakeUp', duration: 3 });
+check(doing(() => { her.show({ doing: 'listening' }); her.wake(); }) === 'WakeUp', "with the model's own motion for it when there's one");
+her.clips.delete('wakeup');
+her.show({ doing: 'idle' });
+over();
 check(doing(() => her.show({ sits: true, sleeps: true })) === 'Idle' && her.asleep && her.canvas.style.filter.includes('brightness'), 'at night she lies down there, dim');
 her.show({ shown: false, sits: false, sleeps: false });
 check(doing(() => her.show({ shown: true, sits: true, aside: 1 })) === 'Sit' && her.lean.turn > 1, "when she appears she's sitting there already");
@@ -75,12 +85,20 @@ for (const [at, name] of [[{ x: 0.5, y: 0.45, half: 0.8 }, 'left'], [{ x: -0.5, 
 
 // Drawn on a display that takes [each] ms for a picture, for a minute.
 const display = (each) => {
-  const drawn = Object.assign(Object.create(Figure.prototype), { late: 0, rest: 0, sharpness: 1 });
+  const drawn = Object.assign(Object.create(Figure.prototype), { late: 0, rest: 0, sharpness: 1, least: 0.5 });
   for (let time = 0; time < 60_000; time += Math.max(each, 50, drawn.rest)) drawn.keepUp(Math.max(each, 50, drawn.rest), Math.max(50, drawn.rest));
   return drawn;
 };
 const [quick, slow] = [display(20), display(300)];
 check(quick.sharpness === 1 && quick.rest === 0, 'a display that keeps up draws her sharp and smooth');
 check(slow.sharpness === 0.5 && slow.rest === 250, 'a slow one draws her less sharp, then less often, so the dashboard gets its turn');
+const sized = (across, density) => {
+  const drawn = Object.assign(Object.create(Figure.prototype), { late: 0, rest: 0, sharpness: 2, density, state: {}, canvas: { style: {} } });
+  drawn.sized(across);
+  for (let i = 0; i < 100; i++) drawn.keepUp(300, 50);
+  return drawn;
+};
+check(sized(30, 2).sharpness === 4 && sized(30, 2).rest === 250 && sized(30, 2).canvas.style.filter.includes('saturate'), "on a TV she keeps her dots, and has more color");
+check(sized(240, 1).sharpness === 0.5 && sized(240, 1).canvas.style.filter === '', "on a tablet she's as she was");
 
 if (failures) process.exit(1);

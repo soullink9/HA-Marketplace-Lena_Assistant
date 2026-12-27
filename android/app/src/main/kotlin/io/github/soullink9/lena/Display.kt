@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Paint
+import android.graphics.Path
 import android.os.Bundle
 import android.service.dreams.DreamService
 import android.text.format.DateFormat
@@ -249,18 +250,29 @@ internal fun Modifier.places(tell: (key: Any, where: Card?) -> Unit): Modifier {
 private fun Modifier.clock(digits: () -> TextLayoutResult?): Modifier {
     val key = remember { Any() }
     val view = LocalView.current
+    var of by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var ink by remember { mutableStateOf<Pair<Rect, List<Float>>?>(null) }
     DisposableEffect(key) { onDispose { FigureShow.clock(key, null) } }
     return onGloballyPositioned {
         val (width, height) = view.rootView.width to view.rootView.height
-        val ink = digits()?.let(::inkOf)
+        val text = digits()
+        if (text !== of) ink = text?.let(::inkOf) // looked up once for each time that's shown, not for every dot it drifts
+        of = text
+        val (edges, tops) = ink ?: return@onGloballyPositioned FigureShow.clock(key, null)
+        if (width == 0 || height == 0) return@onGloballyPositioned FigureShow.clock(key, null)
         val at = it.positionInWindow()
-        FigureShow.clock(key, if (width == 0 || height == 0 || ink == null) null
-            else Card((at.x + ink.left) / width, (at.y + ink.top) / height, (at.x + ink.right) / width, (at.y + ink.bottom) / height, emptyList()))
+        FigureShow.clock(key, Digits(
+            Card((at.x + edges.left) / width, (at.y + edges.top) / height, (at.x + edges.right) / width, (at.y + edges.bottom) / height, emptyList()),
+            tops.map { top -> if (top == Digits.NOTHING) top else (at.y + top) / height },
+        ))
     }
 }
 
-/** The edges of what's written, without the room a line of text leaves around it: above digits that's a good part of it. */
-private fun inkOf(text: TextLayoutResult): Rect? {
+/**
+ * The edges of what's written, without the room a line of text leaves around it (above digits that's a good part of it),
+ * and how far down its top is from left to right, for [Digits].
+ */
+private fun inkOf(text: TextLayoutResult): Pair<Rect, List<Float>>? {
     val input = text.layoutInput
     val words = input.text.text.ifEmpty { return null }
     val paint = Paint().apply {
@@ -269,11 +281,20 @@ private fun inkOf(text: TextLayoutResult): Rect? {
     }
     fun edges(from: Int, to: Int) = android.graphics.Rect().also { paint.getTextBounds(words, from, to, it) }
     val all = edges(0, words.length)
-    return Rect(
+    val ink = Rect(
         text.getBoundingBox(0).left + edges(0, 1).left, text.firstBaseline + all.top,
         text.getBoundingBox(words.lastIndex).left + edges(words.lastIndex, words.length).right, text.firstBaseline + all.bottom,
     )
+    val shapes = words.indices.map { i ->
+        val path = Path()
+        paint.getTextPath(words, i, i + 1, text.getBoundingBox(i).left, text.firstBaseline, path)
+        FigureStage.tops(path.approximate(0.5f), ink.left, ink.right, INK_STEPS)
+    }
+    return ink to List(INK_STEPS) { step -> shapes.minOf { it[step] } }
 }
+
+/** How finely the tops of the clock's digits are known, across all of them. */
+private const val INK_STEPS = 240
 
 /** An icon for Home Assistant's weather condition, with night versions after dark. */
 private fun weatherIcon(condition: String, dark: Boolean): ImageVector = when (condition) {

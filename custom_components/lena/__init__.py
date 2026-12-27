@@ -8,7 +8,8 @@ the house's history), /api/lena/context for the Lena app, /api/lena/media for th
 photo slideshow, /api/lena/display, where each Lena app registers as a display you can put in a room
 (see displays.py), /api/lena/display/sync, where displays collect what they're asked to do and report what
 they're doing (hub.py), /api/lena/display/briefing, where they ask whether to speak first (briefing.py), and
-/api/lena/display/wake, where displays that heard her name decide which one answers (wake.py). What's spoken
+/api/lena/display/wake, where displays that heard her name decide which one answers (wake.py), and
+/api/lena/figure/where, where they ask whether her 3D figure is on them (whereabouts.py). What's spoken
 to her is answered by conversation.lena_talking, without thinking first (conversation.py, talking.py), and
 /api/lena/cut_in is where a display says she was talked over. Her Spoke
 first, Routines (routines.py) and Taken over (takeover.py: what she does herself now) sensors and her Do not
@@ -48,6 +49,7 @@ from .stories import LenaStoryView
 from .talking import LenaCutInView
 from .view import LenaContextView, LenaMediaView
 from .wake import LenaWakeView
+from .whereabouts import LenaWhereView
 
 PLATFORMS = [
     Platform.ASSIST_SATELLITE,
@@ -85,6 +87,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaShownView(),
         LenaStoryView(),
         LenaFigureView(),
+        LenaWhereView(),
         LenaCallView(),
         LenaCallSoundView(),
     ):
@@ -141,6 +144,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LenaConfigEntry) -> None
     entry.async_on_unload(core.stories.async_stop)
     entry.async_on_unload(core.games.async_stop)
     entry.async_on_unload(core.calls.async_stop)
+    entry.async_on_unload(core.whereabouts.async_stop)
     entry.async_on_unload(llm.async_register_api(hass, LenaAPI(hass=hass, id="lena", name="Lena")))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

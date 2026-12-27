@@ -1,0 +1,457 @@
+"""Where her 3D figure is: on one of the displays she's switched on for, and never on two.
+
+She's one person, so she's in one place. Here is decided where, and a display draws her only while it has been told
+that she's there. Each display she's switched on for keeps a request open (POST /api/lena/figure/where, LenaWhereView)
+that says what's going on there, and is answered the moment something changes.
+
+**One place.** A display has her for LEASE_SECONDS at a time, counted from when it asked, so it stops drawing her before
+that time is over here. To send her somewhere else, the display she's on is told first. Only once it has said that she's
+gone, or its time is over because it lost its connection, does the next one get her. After Home Assistant started
+nobody gets her until any time given out before must be over, unless a display says that it has her.
+
+**Where to**, the first of these that says something:
+
+1. *Something's happening on a display*: somebody talks to her there, she speaks, it rings, its camera or a call is on.
+   She goes there at once, and stays until it's over. A second one waits its turn, except for what comes out of several
+   displays at the same moment (an announcement): then it's one in a room with someone in it.
+2. *It just ended*: she stays for REST_SECONDS.
+3. *She's asleep*: a bedroom with someone in it, then any room with someone in it, then an empty bedroom, then wherever.
+   She follows somebody once they've been in the other room for SETTLED_SECONDS, and doesn't move between two places that
+   are as good.
+4. *By day* she goes somewhere every now and then: mostly to a room with someone in it, sometimes exploring. She picks the
+   room first, then a tablet rather than a TV in it.
+
+A phone has her only while something happens on it: it's with someone, not in a room. She's never sent to a display
+that's off or shows something else, and no screen is turned on for her.
+"""
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+import logging
+import random
+import time
+from typing import TYPE_CHECKING, Any
+
+from aiohttp import web
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
+from homeassistant.util import dt as dt_util
+
+from . import access
+from .displays import display_id_of, displays
+from .runtime import loaded_core
+
+if TYPE_CHECKING:
+    from .core import LenaCore  # core.py loads this module
+
+_LOGGER = logging.getLogger(__name__)
+
+# How long a request stays open when nothing changes. The display asks again at once.
+WAIT_SECONDS = 3
+# How long a display has her after it asked, without asking again: long enough for two requests in a row and a hiccup of
+# the Wi-Fi, and short, because she's nowhere else until it's over. A display not heard from for this long is gone too.
+LEASE_SECONDS = 10
+# After a conversation, or whatever else happened, she stays where she is for this long.
+REST_SECONDS = 2 * 60
+# By day she's in one place for something between these.
+ROAM_SECONDS = (10 * 60, 30 * 60)
+# With someone in some of the rooms, how often she goes to one of those rather than exploring.
+WITH_PEOPLE = 0.8
+# How often it's a TV where there's a choice between that and a tablet.
+TO_A_TV = 0.1
+# Asleep, she takes a room for one with someone in it, or an empty one, once it's been so for this long.
+SETTLED_SECONDS = 5 * 60
+# An announcement comes out of several displays within this long: she can still change to one with someone there.
+TOGETHER_SECONDS = 5
+# Her display showing something else: it may be back in a moment, so she isn't sent off right away.
+BACK_SECONDS = 10
+# How often she looks around while nobody tells her anything, and how old what the rooms' sensors said may be when
+# somebody does: every request of every display has her look.
+LOOK_SECONDS = 10
+SENSORS_SECONDS = 2
+# The night clock's hours in the app (isNight in Display.kt), when she lies on it asleep.
+NIGHT_FROM = 22
+NIGHT_UNTIL = 6
+
+TABLET = "tablet"
+TV = "tv"
+PHONE = "phone"
+KINDS = (TABLET, TV, PHONE)
+MAX_RUN = 64
+
+
+@dataclass
+class Screen:
+    """A display she's switched on for, as it last said."""
+
+    device_id: str
+    kind: str = TABLET
+    shows: bool = False  # she could be seen there now: nothing hides her
+    has: bool = False  # it's drawing her, or may
+    busy: float | None = None  # since when something's been happening there
+    seen: float = 0.0
+    run: str = ""  # which start of its app says so
+    number: int = 0  # and which of its requests, so one that got here late changes nothing
+    waiting: asyncio.Future[None] | None = None
+
+
+@dataclass
+class Room:
+    """Whether someone's in a room, for a sleeper who isn't woken by every trip to the bathroom."""
+
+    someone: bool
+    other_since: float | None = None  # since when it's been the other way round
+
+
+@dataclass(frozen=True)
+class Said:
+    """What a display says with a request."""
+
+    run: str
+    number: int
+    kind: str
+    shows: bool
+    has: bool
+    busy: bool
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What it's told: whether she's [here], whether to be quick about a change, and whether that woke her."""
+
+    here: bool
+    hurry: bool
+    woken: bool = False
+
+    def as_dict(self) -> dict[str, Any]:
+        """What the app gets."""
+        return {"here": self.here, "hurry": self.hurry, "woken": self.woken, "seconds": LEASE_SECONDS}
+
+
+@dataclass
+class Whereabouts:
+    """Where she is, and where she's going. Nothing is kept over a restart: the display that has her says so."""
+
+    hass: HomeAssistant
+    core: "LenaCore"
+    clock: Callable[[], float] = time.monotonic
+    rng: random.Random = field(default_factory=random.Random)
+    screens: dict[str, Screen] = field(default_factory=dict)  # by device
+    on: str | None = None  # the display that has her
+    until: float = 0.0  # when that's over, if it isn't heard from
+    to: str | None = None  # where she belongs; not [on] while she's on her way
+    hurry: bool = False  # something's happening where she's going
+    woken: bool = False  # and she was asleep until then
+    _sleeps: bool = False
+    rooms: dict[str, Room] = field(default_factory=dict)  # by area, those where something can tell
+    _people: dict[str, bool] = field(default_factory=dict)  # whether someone's in each of them this moment
+    _noticed_at: float | None = None  # when that was looked up
+    _free_at: float = field(init=False)  # nobody gets her before this
+    _rest_until: float = 0.0
+    _roam_at: float = 0.0
+    _missed_at: float | None = None  # since when the display she belongs on has been away
+    _timer: CALLBACK_TYPE | None = None
+
+    def __post_init__(self) -> None:
+        """A display may still have her from before this start."""
+        self._free_at = self.clock() + LEASE_SECONDS
+
+    @callback
+    def async_stop(self) -> None:
+        """Lets go of the open requests (Lena is unloading)."""
+        if self._timer:
+            self._timer()
+            self._timer = None
+        for screen in self.screens.values():
+            self._answer(screen)
+        self.screens.clear()
+
+    # ---- What displays say -------------------------------------------------------------------
+
+    async def ask(self, device_id: str, said: Said) -> Answer:
+        """A display says what's going on there, and waits until what it's told changes, or for WAIT_SECONDS."""
+        screen = self._hear(device_id, said)
+        if screen is None:
+            return Answer(here=False, hurry=False)  # overtaken by a newer request, so nobody listens to this answer
+        self.look()
+        if self.on == device_id != self.to and not said.has:
+            self.on = None  # she has left there
+            self.look()
+        if self._here(screen) == said.has:
+            waiting: asyncio.Future[None] = self.hass.loop.create_future()
+            screen.waiting = waiting
+            try:
+                async with asyncio.timeout(WAIT_SECONDS):
+                    await waiting
+            except TimeoutError:
+                pass
+            if screen.number != said.number or screen.run != said.run or self.screens.get(device_id) is not screen:
+                return Answer(here=False, hurry=False)
+            screen.waiting = None
+        here = self._here(screen)
+        screen.seen = self.clock()
+        if here:
+            self.until = screen.seen + LEASE_SECONDS
+        return Answer(here, self.hurry, here and self.woken)
+
+    @callback
+    def _hear(self, device_id: str, said: Said) -> Screen | None:
+        """Takes over what a display says; None when it's older than what it said before."""
+        now = self.clock()
+        screen = self.screens.get(device_id)
+        if screen is None:
+            screen = self.screens[device_id] = Screen(device_id)
+            self._noticed_at = None  # its room may not have been looked into yet
+        elif screen.run == said.run and screen.number >= said.number:
+            return None
+        self._answer(screen)  # its older request
+        screen.run, screen.number, screen.seen = said.run, said.number, now
+        screen.kind, screen.shows, screen.has = said.kind, said.shows, said.has
+        if said.busy and screen.busy is None:
+            screen.busy = now
+        elif not said.busy and screen.busy is not None:
+            screen.busy = None
+            if device_id == self.to:
+                self._rest_until = now + REST_SECONDS
+                self._roam_at = self._rest_until + self._a_while()
+        if said.has and self.on is None:  # from before this start, so nobody else has her
+            self.on, self.until, self._free_at = device_id, now + LEASE_SECONDS, now
+            if self.to is None:
+                self.to, self._roam_at = device_id, now + self._a_while()
+        return screen
+
+    @callback
+    def gone(self, device_id: str, run: str, number: int) -> None:
+        """A display doesn't show Lena any more, so she isn't there either."""
+        screen = self.screens.get(device_id)
+        if screen is None or (screen.run == run and screen.number >= number):
+            return
+        self._answer(screen)
+        del self.screens[device_id]
+        if self.on == device_id:
+            self.on = None
+        self.look()
+
+    def _here(self, screen: Screen) -> bool:
+        """Whether a display may show her."""
+        return self.on == self.to == screen.device_id
+
+    @staticmethod
+    def _answer(screen: Screen) -> None:
+        """Ends a display's open request, which looks up what to tell it."""
+        if screen.waiting is not None and not screen.waiting.done():
+            screen.waiting.set_result(None)
+
+    # ---- Where to ----------------------------------------------------------------------------
+
+    @callback
+    def look(self, _now: datetime | None = None) -> None:
+        """Decides where she belongs, moves her on when the way is free, and tells the displays it matters to."""
+        now = self.clock()
+        for device_id in [d for d, s in self.screens.items() if now - s.seen > LEASE_SECONDS]:
+            self._answer(self.screens.pop(device_id))
+        if self.on is not None and now >= self.until:
+            self.on = None
+        if self._noticed_at is None or now - self._noticed_at >= SENSORS_SECONDS:
+            self._notice(now)
+        to = self._where(now)
+        if to != self.to:
+            _LOGGER.debug("Her figure goes from %s to %s", self.to, to)
+            self.to = to
+        if self.on is None and self.to in self.screens and now >= self._free_at:
+            self.on, self.until = self.to, now + LEASE_SECONDS
+        for screen in self.screens.values():
+            if self._here(screen) != screen.has:
+                self._answer(screen)
+        self._look_again(now)
+
+    @callback
+    def _look_again(self, now: float) -> None:
+        """Looks once more when something's due; not at all while no display has her switched on."""
+        if self._timer:
+            self._timer()
+            self._timer = None
+        if self.screens:
+            due = [at - now for at in (self.until, self._free_at, self._rest_until, self._roam_at) if at > now]
+            self._timer = async_call_later(self.hass, min([LOOK_SECONDS, *due]) + 0.05, self.look)
+
+    def _where(self, now: float) -> str | None:
+        """The display she belongs on now; the module's text says by which rules."""
+        here = self.screens.get(self.to or "")
+        if busy := self._busiest(here, now):
+            if not self.hurry or busy is not here:
+                self.woken, self._sleeps = self._sleeps, False
+            self.hurry = True
+            self._missed_at = None
+            return busy.device_id
+        self.hurry = self.woken = False
+        if here is None and self.to is not None:
+            if self._missed_at is None:
+                self._missed_at = now
+            if now - self._missed_at < BACK_SECONDS:
+                return self.to
+        self._missed_at = None
+        if here is not None and now < self._rest_until:
+            return self.to
+        if here is None and now < self._free_at:
+            return None  # the others are still coming back
+        places = [s for s in self.screens.values() if s.shows]
+        places = [s for s in places if s.kind != PHONE] or places  # a home with nothing but phones
+        if not places:
+            return here.device_id if here else None
+        self._sleeps = self.asleep()
+        if self._sleeps:
+            self._roam_at = now  # once she's up, she goes somewhere
+            best = min(self._bed(s) for s in places)
+            beds = [s for s in places if self._bed(s) == best]
+            return (here if here in beds else self._one_of(beds)).device_id
+        if here is not None and now < self._roam_at:
+            return here.device_id
+        self._roam_at = now + self._a_while()
+        return self._roam(places).device_id
+
+    def _busiest(self, here: Screen | None, now: float) -> Screen | None:
+        """The display where something's happening that she's needed for, if any. She stays with what she's in."""
+        busy = [s for s in self.screens.values() if s.busy is not None]
+        if not busy:
+            return None
+        first = min(busy, key=lambda s: (not self._someone(s), s.kind == TV, s.busy or 0.0))
+        if here is None or here.busy is None:
+            return first
+        # An announcement that began in an empty room, and comes out of a display with someone there too.
+        starting = now - here.busy < TOGETHER_SECONDS and self._area(here) in self.rooms
+        return first if starting and self._someone(first) and not self._someone(here) else here
+
+    def _bed(self, screen: Screen) -> int:
+        """How good a display is to sleep on; less is better."""
+        area = self._area(screen)
+        room = self.rooms.get(area or "")
+        someone = room is not None and room.someone
+        if self.core.is_bedroom(area):
+            return 0 if someone else 2
+        return 1 if someone else 3
+
+    def _roam(self, places: list[Screen]) -> Screen:
+        """Where she goes by day, which can be where she is."""
+        people: dict[str, list[Screen]] = {}
+        for screen in places:
+            if (area := self._area(screen)) and self._someone(screen):
+                people.setdefault(area, []).append(screen)
+        if people and self.rng.random() < WITH_PEOPLE:
+            return self._one_of(people[self.rng.choice(sorted(people))])
+        empty = [s for s in places if not self._someone(s)]
+        return self._one_of(empty or places)
+
+    def _one_of(self, places: list[Screen]) -> Screen:
+        """Any of these, mostly a tablet."""
+        tvs = [s for s in places if s.kind == TV]
+        others = [s for s in places if s.kind != TV]
+        if tvs and others:
+            return self.rng.choice(tvs if self.rng.random() < TO_A_TV else others)
+        return self.rng.choice(places)
+
+    def _a_while(self) -> float:
+        """How long she's in one place by day."""
+        return self.rng.uniform(*ROAM_SECONDS)
+
+    # ---- What she goes by --------------------------------------------------------------------
+
+    def asleep(self) -> bool:
+        """Whether she's asleep: while the house is, and whenever the night clock shows her so."""
+        hour = dt_util.now().hour
+        return (
+            self.core.outside_waking_hours()
+            or hour >= NIGHT_FROM
+            or hour < NIGHT_UNTIL
+            or self.core.feelings.energy == "Drained"
+        )
+
+    def _area(self, screen: Screen) -> str | None:
+        """The room a display is in."""
+        area_id, _ = self.core.area_of(screen.device_id)
+        return area_id
+
+    def _sees(self, area_id: str) -> bool | None:
+        """Whether someone's in a room this moment; None when nothing there can tell."""
+        if self.core.stories.asleep_in(area_id) or self.core.calls.talking_in(area_id):
+            return True  # too still for a sensor
+        return self.core.seeing.someone_in(area_id)
+
+    def _someone(self, screen: Screen) -> bool:
+        """Whether someone's in a display's room this moment, as far as anything can tell."""
+        return self._people.get(self._area(screen) or "", False)
+
+    def _notice(self, now: float) -> None:
+        """Looks into the rooms that have her displays. Whoever's there the first time has been there."""
+        self._noticed_at = now
+        areas = {area for screen in self.screens.values() if (area := self._area(screen))}
+        self._people = {area: someone for area in areas if (someone := self._sees(area)) is not None}
+        self.rooms = {area: self.rooms.get(area) or Room(someone) for area, someone in self._people.items()}
+        for area, room in self.rooms.items():
+            if self._people[area] == room.someone:
+                room.other_since = None
+            elif room.other_since is None:
+                room.other_since = now
+            elif now - room.other_since >= SETTLED_SECONDS:
+                room.someone, room.other_since = self._people[area], None
+
+
+def read(body: dict[str, Any]) -> Said | None:
+    """What a display's request says, or None when it isn't one."""
+    run, number, kind = body.get("run"), body.get("number"), body.get("kind")
+    if not isinstance(run, str) or not 0 < len(run) <= MAX_RUN or not isinstance(number, int) or kind not in KINDS:
+        return None
+    return Said(
+        run=run,
+        number=number,
+        kind=kind,
+        shows=body.get("shows") is True,
+        has=body.get("has") is True,
+        busy=body.get("busy") is True,
+    )
+
+
+class LenaWhereView(HomeAssistantView):
+    """POST /api/lena/figure/where {"id": "<the app's own id>", "run", "number", "kind": "tablet", "tv" or "phone",
+    "shows", "has", "busy"}: a display her figure is switched on for says whether she'd be seen there now, whether it has
+    her, and whether something's happening there (somebody talks to her, she speaks, it rings). Answers {"here", "hurry",
+    "woken", "seconds"} when that changes, or after WAIT_SECONDS: whether it may show her, for so many seconds from when it asked.
+    [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more.
+    """
+
+    url = "/api/lena/figure/where"
+    name = "api:lena:figure:where"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Hears and answers one display."""
+        hass = request.app[KEY_HASS]
+        if denied := access.refused(self, request):  # admins and the users chosen in her options
+            return denied
+        core = loaded_core(hass)
+        if core is None:
+            return self.json_message("Lena isn't set up", status_code=404)
+        try:
+            body = await request.json()
+        except ValueError:
+            return self.json_message("Expected JSON", status_code=400)
+        said = read(body) if isinstance(body, dict) else None
+        if said is None:
+            return self.json_message("Expected run, number and kind", status_code=400)
+        device = _display(hass, core.entry.entry_id, str(body.get("id") or ""))
+        if device is None:
+            return self.json_message("Not a registered display: register first", status_code=404)
+        if body.get("gone") is True:
+            core.whereabouts.gone(device.id, said.run, said.number)
+            return self.json(Answer(here=False, hurry=False).as_dict())
+        return self.json((await core.whereabouts.ask(device.id, said)).as_dict())
+
+
+@callback
+def _display(hass: HomeAssistant, entry_id: str, display_id: str) -> dr.BaseDeviceEntry | None:
+    """The display with the app's own id."""
+    return next((d for d in displays(hass, entry_id) if display_id_of(d) == display_id), None)

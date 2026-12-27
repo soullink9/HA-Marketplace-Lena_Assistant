@@ -682,13 +682,28 @@ class HomeAssistant(
         call("POST", "/api/lena/story", body, readTimeoutMs = 10_000)
     }
 
-    /** Posts [body] to an address of the integration's that answers when it has something, and returns the answer. */
-    private suspend fun held(path: String, body: JSONObject): JSONObject = coroutineScope {
+    /** Whether her 3D figure is on this display now ([FigureWhere]): [here] for [ms] from when it asked; [hurry]: something's happening; [woken]: and she was asleep. */
+    data class Whereabouts(val here: Boolean, val hurry: Boolean, val woken: Boolean, val ms: Long)
+
+    /**
+     * Says what's going on on this display ([body]) and asks whether her 3D figure is here
+     * (POST /api/lena/figure/where). The integration holds the request until that changes, for a few seconds at most.
+     */
+    suspend fun whereIsShe(body: JSONObject): Whereabouts {
+        val r = held("/api/lena/figure/where", body, quietMs = 8_000)
+        return Whereabouts(r.getBoolean("here"), r.optBoolean("hurry"), r.optBoolean("woken"), r.optLong("seconds") * 1_000)
+    }
+
+    /**
+     * Posts [body] to an address of the integration's that answers when it has something, and returns the answer. Its
+     * connection may be quiet for [quietMs], longer than the integration waits (WAIT_SECONDS in showing.py and stories.py).
+     */
+    private suspend fun held(path: String, body: JSONObject, quietMs: Int = 60_000): JSONObject = coroutineScope {
         val conn = URL("$base$path").openConnection() as HttpURLConnection
         val dropper = launch(Dispatchers.IO) { try { awaitCancellation() } finally { conn.disconnect() } }
         try {
             withContext(Dispatchers.IO) {
-                conn.readTimeout = 60_000 // longer than the integration waits (WAIT_SECONDS in showing.py and stories.py)
+                conn.readTimeout = quietMs
                 val code = post(conn, "application/json", body.toString().toByteArray())
                 if (code !in 200..299) throw HaHttpException(code, null)
                 JSONObject(conn.inputStream.use { String(it.readBytes()) })

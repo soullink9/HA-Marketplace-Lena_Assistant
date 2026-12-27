@@ -84,6 +84,7 @@ from .together import Together
 from .tone import Tone
 from .unusual import Unusual
 from .wake import Arbiter
+from .whereabouts import Whereabouts
 from .with_you import WithYou
 
 _LOGGER = logging.getLogger(__name__)
@@ -192,6 +193,7 @@ class LenaCore:
         self.stories = Stories(hass, self)  # the ones she makes up, and how far they've got
         self.games = Games(hass, self)  # a quiz, riddles, twenty questions: the score, and whose turn it is
         self.calls = Calls(hass, self)  # two displays talking with each other
+        self.whereabouts = Whereabouts(hass, self)  # the one display her 3D figure is on
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day

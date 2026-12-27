@@ -38,6 +38,9 @@ const LIFT = 0.95; // how far she lifts her lower wings there, off what she sits
 const SETTLE = 1.6; // how fast she lies down and gets up again
 const BREATH_S = 4.5; // from one breath to the next while she's asleep
 const NIGHT = 'brightness(0.4) sepia(1) hue-rotate(-35deg) saturate(1.5)'; // asleep she's as dim and warm as the night clock she lies on
+const LEAST = 0.5; // the fewest dots she's drawn with on a slow display, for each of the page's
+const VIVID = 'saturate(1.35) contrast(1.08)'; // see [sized]
+const FEW = 160; // with fewer of the screen's dots than this across her picture, each has to count
 const LOOK_S = 2; // how long she wears an expression that comes without a motion
 const THIGH = 0.02; // half as thick as her leg, as a part of the picture: she sits this far below her knees' middle
 
@@ -145,8 +148,9 @@ export class Figure {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
     this.renderer.toneMapping = NeutralToneMapping; // keeps the model's own colors
     this.renderer.setClearAlpha(0);
-    // She's small, so on a coarse screen she's drawn with twice its dots: her face would be a blur otherwise.
-    this.sharpness = Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
+    this.density = window.devicePixelRatio || 1; // of the screen's own dots
+    this.sharpness = Math.min(Math.max(this.density, 2), 3); // how many of hers she's drawn with; see [sized]
+    this.least = LEAST; // she's never drawn with fewer than this
     canvas.addEventListener('webglcontextlost', () => { this.stop(); onLost(); });
 
     this.scene = new Scene();
@@ -371,8 +375,12 @@ export class Figure {
       this.lying = this.asleep ? 1 : 0;
       this.tucked = aside && !this.asleep ? 1 : 0;
     }
-    this.canvas.style.filter = this.asleep ? NIGHT : '';
+    this.tint();
     if (doing !== was.doing && (doing === 'listening' || doing === 'flying')) this.once = null; // that can't wait
+    if (doing === 'talking' && this.once && this.once === this.waking) { // her mouth is needed, and her hand is over it
+      this.once = null;
+      this.worn = null;
+    }
     if (this.mixer) {
       if (appears && doing === 'idle') this.once = null; // sitting already
       else if (sits !== was.sits && doing !== 'flying' && was.doing !== 'flying' && !this.asleep) this.begin(sits ? 'SitDown' : 'StandUp');
@@ -404,6 +412,19 @@ export class Figure {
     const clip = motion && !this.state.sits ? this.clips.get(plain(motion)) : null;
     if (look) this.worn = { name: look, until: this.time + (clip?.duration ?? LOOK_S) };
     if (clip) this.begin(motion);
+    this.animate();
+  }
+
+  /**
+   * Somebody woke her: she stretches and yawns on her way up, while she's listening already. With "WakeUp" when the model
+   * has it.
+   */
+  wake() {
+    if (!this.mixer || this.state.doing === 'talking') return;
+    this.waking = this.clips.get('wakeup') ?? this.clips.get('yawn') ?? null;
+    if (!this.waking) return;
+    this.worn = { name: 'Sleepy', until: this.time + this.waking.duration };
+    this.begin(this.waking.name);
     this.animate();
   }
 
@@ -509,7 +530,7 @@ export class Figure {
     this.late = since > Math.max(SLOW_MS, wait * 1.5) && since < 1000 ? this.late + since : 0;
     if (this.late < 3000) return;
     this.late = 0;
-    if (this.sharpness > 0.5) this.sharpness = Math.max(0.5, this.sharpness * 0.75);
+    if (this.sharpness > this.least) this.sharpness = Math.max(this.least, this.sharpness * 0.75);
     else this.rest = Math.min(REST_MS, Math.max(this.rest, SLOW_MS) * 1.5);
   }
 
@@ -684,9 +705,31 @@ export class Figure {
     }
   }
 
+  /**
+   * Her picture is [across] wide. An inch of a TV has so few dots that she's only about 45 of them tall there. Drawn with
+   * just those, the pattern of her wings and her dress runs together into something pale, so she's drawn with twice as
+   * many both ways, and a bit more color for what still runs together. That's next to no work at that size, so a slow
+   * display draws her less often there, instead of blurred.
+   */
+  sized(across) {
+    if (this.across === across) return;
+    this.across = across;
+    const few = across * this.density < FEW;
+    if (few) this.sharpness = 2 * this.density;
+    this.least = few ? 2 * this.density : LEAST;
+    this.color = few ? VIVID : '';
+    this.tint();
+  }
+
+  /** Colors her picture: as dim as the night clock while she's asleep, or stronger where she's small. */
+  tint() {
+    this.canvas.style.filter = this.asleep ? NIGHT : this.color ?? '';
+  }
+
   draw() {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
+    this.sized(w);
     if (this.drawn !== `${w}x${h}@${this.sharpness}`) {
       this.drawn = `${w}x${h}@${this.sharpness}`;
       this.renderer.setPixelRatio(this.sharpness);

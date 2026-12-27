@@ -70,6 +70,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Hearing
 import androidx.compose.material.icons.outlined.NotificationImportant
 import androidx.compose.material.icons.outlined.Notifications
@@ -782,14 +783,16 @@ class SettingsActivity : ComponentActivity() {
     private fun FigurePage() {
         val c = this
         var on by remember { mutableStateOf(Prefs.figure(c)) }
+        var second by remember { mutableStateOf(Prefs.secondFigure(c)) }
         // Downloading takes a moment, and giving up happens on another screen: look again while the page is open.
-        val state by produceState("", on) {
+        val state by produceState("", on, second) {
             while (true) {
                 value = when {
                     !FigureShow.offered(c) -> "Update the Lena integration in Home Assistant first: it brings her 3D model"
                     FigureShow.gaveUp(c) -> "Couldn't be shown on ${Tv.thisDevice(c)}. Logs says why."
                     on && !FigureShow.fetched(c) -> "Getting her from Home Assistant…"
-                    else -> "Always there on ${Tv.thisDevice(c)}, and she talks from there"
+                    second -> "Always there on ${Tv.thisDevice(c)}"
+                    else -> "She's on one display at a time, and comes here when you talk to her on ${Tv.thisDevice(c)}"
                 }
                 delay(1_000)
             }
@@ -798,6 +801,13 @@ class SettingsActivity : ComponentActivity() {
             SwitchItem(Icons.Outlined.Face, "Lena in 3D", state, on) {
                 on = it
                 FigureShow.switch(c, it)
+            }
+            if (on) SwitchItem(
+                Icons.Outlined.Group, "Allow a second Lena here permanently",
+                "For testing: one of her always stays on ${Tv.thisDevice(c)}, while she comes and goes on the others", second,
+            ) {
+                second = it
+                Prefs.setSecondFigure(c, it)
             }
             // She's as tall on every screen, which takes knowing how big this one is. Not every device does.
             var inches by remember { mutableStateOf(Prefs.screenInches(c)) }
@@ -831,6 +841,7 @@ class SettingsActivity : ComponentActivity() {
                 Room.chooseVoiceSpeaker(this, HERE)
                 set(Prefs.defaultsKeeping(s))
                 FigureShow.switch(this, false)
+                Prefs.setSecondFigure(this, false)
                 Toast.makeText(this, "Back to defaults", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { resetting = false },

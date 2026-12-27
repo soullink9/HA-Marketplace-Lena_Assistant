@@ -3,11 +3,13 @@
 import io.github.soullink9.lena.Act
 import io.github.soullink9.lena.Build
 import io.github.soullink9.lena.Card
+import io.github.soullink9.lena.Digits
 import io.github.soullink9.lena.DisplayPhase
 import io.github.soullink9.lena.End
 import io.github.soullink9.lena.FigureActs
 import io.github.soullink9.lena.FigureStage
 import io.github.soullink9.lena.FigureStage.Doing
+import io.github.soullink9.lena.FigureStay
 import io.github.soullink9.lena.FigureTries
 import io.github.soullink9.lena.Place
 import io.github.soullink9.lena.Saver
@@ -16,6 +18,7 @@ import io.github.soullink9.lena.Spot
 import io.github.soullink9.lena.Stage
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.system.exitProcess
@@ -30,6 +33,24 @@ private fun check(ok: Boolean, what: String) {
 /** Whether all of her is on the screen. */
 private fun Stage.holds(s: Spot): Boolean =
     s.x >= halfWide - 0.001f && s.x <= 1.001f - halfWide && s.y >= halfTall - 0.001f && s.y <= 1.001f - halfTall
+
+/** She's here only for as long as Home Assistant said, counted from when it was asked. */
+private fun oneOfHer() {
+    val stay = FigureStay()
+    check(!stay.has && stay.left(0) == 0L && !stay.over(0), "she isn't on a display that hasn't been told so")
+    stay.granted(asked = 1_000, ms = 10_000)
+    check(stay.has && !stay.over(9_000), "told so, she's there")
+    check(stay.left(3_000) in 1..8_000 && 1_000 + stay.left(1_000) < 11_000, "and gone before she can be anywhere else")
+    stay.granted(asked = 4_000, ms = 10_000)
+    check(!stay.over(11_000) && stay.over(14_000) && !stay.has, "asking again keeps her, and not being answered lets go of her")
+    check(!stay.over(20_000), "once")
+    stay.granted(asked = 20_000, ms = 10_000)
+    stay.gone()
+    check(!stay.has && stay.left(20_000) == 0L && !stay.over(40_000), "sent on, she's gone")
+    val stage = stage(2560, 1600, 10.1f)
+    val (left, right) = FigureStage.outside(stage, Spot(0.2f, 0.5f)) to FigureStage.outside(stage, Spot(0.9f, 0.7f))
+    check(left.x + stage.halfWide <= 0f && right.x - stage.halfWide >= 1f && right.y == 0.7f, "she leaves over the nearest side, all of her")
+}
 
 private fun voice(loud: Float, hertz: Int = 200) = FloatArray(800) { loud * sin(2 * PI * hertz * it / 16_000).toFloat() }
 
@@ -135,20 +156,63 @@ private fun clock() {
         val stage = stage(w, h, inches)
         val across = stage.side / w
         val time = Card(0.3f, 0.45f, 0.7f, 0.6f, emptyList())
-        val (right, left) = (0..1).map { FigureStage.onClock(stage, time, night = false, it)!! }
+        fun flat(box: Card) = Digits(box, List(200) { box.top }) // as if it were a card
+        val (right, left) = (0..1).map { FigureStage.onClock(stage, flat(time), night = false, it)!! }
         check(listOf(right, left).all { abs(it.sit!!.y + stage.seat!! - time.top) < 0.001f }, "on a $w x $h screen she sits on top of the time")
         check(right.onClock == End.RIGHT && abs(right.sit!!.x + HER.reach * across - time.right) < 0.001f &&
             left.onClock == End.LEFT && abs(left.sit!!.x - HER.reach * across - time.left) < 0.001f, "on one end of it, then the other")
-        val night = FigureStage.onClock(stage, time, night = true, 0)!!
+        val night = FigureStage.onClock(stage, flat(time), night = true, 0)!!
         check(night.onClock == End.ASLEEP && abs(night.sit!!.y + (HER.bed - 0.5f) * stage.side / h - time.top) < 0.001f &&
             abs(night.sit!!.x + (HER.middle - 0.5f) * across - 0.5f) < 0.001f, "at night she lies across the middle of it")
         val moved = time.copy(left = 0.31f, right = 0.71f, top = 0.46f)
-        check(FigureStage.onClock(stage, moved, night = false, 1, right.onClock)!!.sit!!.let { abs(it.x - right.sit!!.x - 0.01f) < 0.001f && abs(it.y - right.sit!!.y - 0.01f) < 0.001f },
+        check(FigureStage.onClock(stage, flat(moved), night = false, 1, right.onClock)!!.sit!!.let { abs(it.x - right.sit!!.x - 0.01f) < 0.001f && abs(it.y - right.sit!!.y - 0.01f) < 0.001f },
             "she goes along when it moves, and keeps to her end")
-        check(FigureStage.onClock(stage, time.copy(top = 0.02f), night = false, 0) == null, "with no room above it she's somewhere else")
+        check(FigureStage.onClock(stage, flat(time.copy(top = 0.02f)), night = false, 0) == null, "with no room above it she's somewhere else")
     }
-    check(FigureStage.onClock(Stage(1920, 1200, 200f), Card(0.3f, 0.45f, 0.7f, 0.6f, emptyList()), night = false, 0) == null, "and so is a model that can't sit")
+    check(FigureStage.onClock(Stage(1920, 1200, 200f), Digits(Card(0.3f, 0.45f, 0.7f, 0.6f, emptyList()), List(200) { 0.45f }), night = false, 0) == null, "and so is a model that can't sit")
 }
+
+/** Round digits: she sits on them and not beside them, also on a TV, where one is bigger than she is. */
+private fun digits() {
+    // The outline of two zeros, each [wide] x [high] dots, as Android gives it: how far along, across, down.
+    fun zeros(left: Float, top: Float, wide: Float, high: Float): FloatArray = (0..1).flatMap { zero ->
+        (0..100).flatMap { i ->
+            val turn = 2 * PI.toFloat() * i / 100
+            listOf((zero + i / 100f) / 2, left + wide * (1.2f * zero + 0.5f + 0.5f * cos(turn)), top + high * (0.5f + 0.5f * sin(turn)))
+        }
+    }.toFloatArray()
+    for ((what, size, inches, high) in listOf(Screen("a TV", 1920 to 1080, 55f, 170f), Screen("a tablet", 1920 to 1200, 11f, 150f))) {
+        val (w, h) = size
+        val stage = stage(w, h, inches)
+        val (left, top, wide) = Triple(700f, 400f, 0.65f * high)
+        val right = left + 2.2f * wide
+        val box = Card(left / w, top / h, right / w, (top + high) / h, emptyList())
+        val clock = Digits(box, FigureStage.tops(zeros(left, top, wide, high), left, right, 240).map { if (it == Digits.NOTHING) it else it / h })
+        check(clock.tops.first() > (top + high * 0.3f) / h && abs(clock.tops.min() - box.top) < 0.001f && clock.tops[120] == Digits.NOTHING,
+            "the tops of round digits are known on $what")
+        fun topAt(x: Float) = clock.tops[(((x - box.left) / (box.right - box.left)) * 240).toInt().coerceIn(0, 239)]
+        for (turn in 0..1) {
+            val on = FigureStage.onClock(stage, clock, night = false, turn)!!
+            val knees = on.sit!!.x + on.onClock!!.aside * HER.reach * stage.side / w
+            val lap = (0..20).map { topAt(knees - on.onClock!!.aside * 0.2f * stage.side / w * it / 20) }
+            val seat = on.sit!!.y + stage.seat!!
+            check(lap.min() >= seat - 0.001f && lap.count { it - seat < 0.055f * stage.side / h } >= 13, "she sits on them on $what (${on.onClock})")
+            val inside = abs(knees - (if (turn == 0) box.right else box.left)) * w / stage.side
+            check(if (inches > 40) inside > 0.1f else inside < 0.02f, "as far in as it takes, and at the end when there's enough")
+        }
+        val lies = FigureStage.onClock(stage, clock, night = true, 0)!!.sit!!
+        val bed = lies.y + (HER.bed - 0.5f) * stage.side / h
+        val middle = lies.x + (HER.middle - 0.5f) * stage.side / w
+        check(clock.tops.minOf { it } <= bed + 0.001f && topAt(middle - 0.1f * stage.side / w) - bed < 0.1f * stage.side / h || inches < 40,
+            "and lies on one of them on $what, not over the gap")
+        // The dots between the hours and the minutes, low in the gap, would hold her on a TV.
+        val gap = clock.tops.indices.filter { clock.tops[it] == Digits.NOTHING }
+        val dots = clock.copy(tops = clock.tops.mapIndexed { i, y -> if (i in gap) box.top + 0.3f * (box.bottom - box.top) else y })
+        check(gap.isNotEmpty() && FigureStage.onClock(stage, dots, night = true, 0)!!.sit == lies, "and not on the dots between them on $what")
+    }
+}
+
+private data class Screen(val what: String, val size: Pair<Int, Int>, val inches: Float, val high: Float)
 
 /** Something rings: she's beside it, off the words and the buttons, on any screen that has the room. */
 private fun ringing() {
@@ -222,9 +286,11 @@ fun main() {
     places()
     savers()
     clock()
+    digits()
     ringing()
     inches()
     acts()
+    oneOfHer()
 
     check(FigureStage.mouth(FloatArray(800)) == 0f && FigureStage.mouth(FloatArray(0)) == 0f, "her mouth is shut in a pause")
     check(FigureStage.mouth(voice(150f)) == 0f, "and for hiss")

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Adjustments for future 3D models.
+
 ## 2026.12.26.2
 
 Lena listens for "stop" while a timer rings, also on a wall display

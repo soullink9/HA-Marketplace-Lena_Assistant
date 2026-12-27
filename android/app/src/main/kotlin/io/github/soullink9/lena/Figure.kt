@@ -15,6 +15,17 @@ data class Spot(val x: Float, val y: Float)
 data class Card(val left: Float, val top: Float, val right: Float, val bottom: Float, val words: List<String>)
 
 /**
+ * The time on the clock: the edges of its digits ([box]), and how far down the screen the top of them is, from its left
+ * to its right end in even steps ([tops]; [NOTHING] between two digits).
+ */
+data class Digits(val box: Card, val tops: List<Float>) {
+    companion object {
+        /** Lower than anything on the screen. */
+        const val NOTHING = Float.MAX_VALUE
+    }
+}
+
+/**
  * How much of her (square) picture she takes, as the page found in the model: down to her [feet], how [wide] she is, and
  * down to the edge she sits on ([seat]), or null for a model that can't sit. [reach]: how far to the side of her middle the
  * end of the clock is when she sits on it, turned aside. Asleep she lies on something [bed] down the picture, with her
@@ -88,6 +99,17 @@ object FigureStage {
     private const val MARGIN = 0.015f
     /** From the side of a ringing stopwatch to her middle, as a part of her picture: an arm's length. */
     private const val BESIDE = 0.18f
+    /** On the clock: what's under her when she sits, from her knees back, and when she lies, as parts of her picture. */
+    private const val LAP = 0.2f
+    private const val LYING = 0.55f
+    /** Digits are round: she rests on what's no farther than this below their top, as a part of her picture, */
+    private const val ROUND = 0.05f
+    /** and that has to be this much of what's under her, or she'd seem to hang in the air. */
+    private const val ENOUGH = 0.65f
+    /** Lying down, less of it will do: she can lie from one digit to the next. */
+    private const val ENOUGH_LYING = 0.4f
+    /** How far in from the end of the time she looks for that, as a part of its height: about one digit. */
+    private const val DIGIT = 0.6f
     private const val EDGE = 16 // how many steps there are along the bottom of the screen
 
     /** How long she stays in one place before she flies to another. */
@@ -134,22 +156,81 @@ object FigureStage {
     }
 
     /**
-     * On top of the time ([clock]: the edges of its digits) on the screen saver: by day she sits on one of its ends, by
-     * turns, with her legs hanging beside it, so she covers none of it, and at [night] she lies on it asleep. [was]: the
-     * end she's on, which she keeps while the clock moves or changes. Null when there's no room above it, or she can't sit.
+     * On top of the time on the screen saver: by day she sits on one of its ends, by turns, with her legs hanging beside
+     * it, and at [night] she lies on it asleep. On a TV its digits are bigger than she is, and the end of an 8 is round
+     * and far below its top: there she sits as far in as it takes to have something under her. [was]: the end she's on,
+     * which she keeps while the clock moves or changes. Null when there's no room above it, or she can't sit.
      */
-    fun onClock(stage: Stage, clock: Card, night: Boolean, turn: Int, was: End? = null): Place? {
+    fun onClock(stage: Stage, clock: Digits, night: Boolean, turn: Int, was: End? = null): Place? {
+        val box = clock.box
         val across = stage.side / max(stage.width, 1)
         val down = stage.side / max(stage.height, 1)
         if (night) {
-            val lies = Spot((clock.left + clock.right) / 2 - (stage.build.middle - 0.5f) * across, clock.top - (stage.build.bed - 0.5f) * down)
-            return Place(Spot(lies.x, clock.top - stage.halfTall), lies, onClock = End.ASLEEP).takeIf { clock.top >= stage.halfTall }
+            val half = LYING * across / 2
+            val center = (box.left + box.right) / 2
+            val far = max(0f, (box.right - box.left) / 2 - half)
+            // Not on the dots between the hours and the minutes, where she'd fit on a TV.
+            val high = clock.copy(tops = clock.tops.map { if (it > box.top + 0.25f * (box.bottom - box.top)) Digits.NOTHING else it })
+            val (x, top) = rest(high, steps(far).flatMap { listOf(center - it, center + it) }, -half, half, ROUND * down, ENOUGH_LYING)
+            val lies = Spot(x - (stage.build.middle - 0.5f) * across, top - (stage.build.bed - 0.5f) * down)
+            return Place(Spot(lies.x, box.top - stage.halfTall), lies, onClock = End.ASLEEP).takeIf { box.top >= stage.halfTall }
         }
         val seat = stage.seat ?: return null
         val end = was?.takeIf { it != End.ASLEEP } ?: if (Math.floorMod(turn, 2) == 0) End.RIGHT else End.LEFT
-        val x = if (end == End.RIGHT) clock.right - stage.build.reach * across else clock.left + stage.build.reach * across
-        val sit = Spot(x, clock.top - seat)
-        return Place(Spot(x, clock.top - stage.halfTall), sit, onClock = end).takeIf { sit.y >= stage.halfTall }
+        val far = min(DIGIT * (box.bottom - box.top) * stage.height / max(stage.width, 1), (box.right - box.left) / 2)
+        val lap = LAP * across
+        val (knees, top) = if (end == End.RIGHT) rest(clock, steps(far).map { box.right - it }, -lap, 0f, ROUND * down, ENOUGH)
+        else rest(clock, steps(far).map { box.left + it }, 0f, lap, ROUND * down, ENOUGH)
+        val sit = Spot(knees - end.aside * stage.build.reach * across, top - seat)
+        return Place(Spot(sit.x, box.top - stage.halfTall), sit, onClock = end).takeIf { sit.y >= stage.halfTall }
+    }
+
+    /** From none of the way to [far], step by step. */
+    private fun steps(far: Float) = (0..STEPS).map { far * it / STEPS }
+    private const val STEPS = 40
+
+    /**
+     * Where she rests on the digits and how high they are there: the first of the [spots] with [enough] under her, [from]
+     * and [to] so far from there, or the one with the most, such as right on top of a 1.
+     */
+    private fun rest(clock: Digits, spots: List<Float>, from: Float, to: Float, round: Float, enough: Float): Pair<Float, Float> {
+        val (box, tops) = clock
+        val wide = max(box.right - box.left, 0.0001f)
+        val held = spots.map { spot ->
+            val under = tops.indices.filter { box.left + wide * (it + 0.5f) / tops.size in spot + from..spot + to }
+            val top = under.minOfOrNull { tops[it] } ?: Digits.NOTHING
+            val all = (to - from) / wide * tops.size
+            Triple(spot, top, if (top == Digits.NOTHING) 0f else under.count { tops[it] <= top + round } / max(all, 1f))
+        }
+        val most = held.maxOfOrNull { it.third } ?: 0f
+        if (most <= 0f) return spots.first() to box.top
+        val good = held.firstOrNull { it.third >= enough } ?: held.filter { it.third >= most - 0.02f }.let { it[it.size / 2] }
+        return good.first to good.second
+    }
+
+    /**
+     * The tops of something drawn, for [Digits]: the highest of its [outline] in each of [count] even steps from [left] to
+     * [right]. The outline comes as Android gives it (Path.approximate): how far along it, across and down, for each of its
+     * points; two points equally far along are two shapes.
+     */
+    fun tops(outline: FloatArray, left: Float, right: Float, count: Int): List<Float> {
+        val tops = MutableList(count) { Digits.NOTHING }
+        val step = (right - left) / count
+        for (i in 3 until outline.size - 2 step 3) {
+            if (outline[i] == outline[i - 3]) continue
+            val (a, b) = listOf(outline[i - 2] to outline[i - 1], outline[i + 1] to outline[i + 2]).sortedBy { it.first }
+            for (column in tops.indices) {
+                val (start, end) = left + column * step to left + (column + 1) * step
+                if (b.first < start || a.first > end) continue
+                // The straight piece between two points is highest at one of the two ends of it that are in this step.
+                for (x in listOf(max(a.first, start), min(b.first, end))) {
+                    val part = if (b.first > a.first) (x - a.first) / (b.first - a.first) else 0f
+                    val y = if (b.first > a.first) a.second + (b.second - a.second) * part else min(a.second, b.second)
+                    if (tops[column] == Digits.NOTHING || y < tops[column]) tops[column] = y
+                }
+            }
+        }
+        return tops
     }
 
     /**
@@ -243,6 +324,9 @@ object FigureStage {
         at.x < 0.5f -> min(at.x + stage.halfWide, 0.5f) to 0f
         else -> 0f to min(1 - at.x + stage.halfWide, 0.5f)
     }
+
+    /** Just off the side of the screen that's nearest to [spot], level with it: where she flies out, and comes in. */
+    fun outside(stage: Stage, spot: Spot): Spot = Spot(if (spot.x < 0.5f) -stage.halfWide else 1 + stage.halfWide, spot.y)
 
     /** Whether [x], [y] on the screen is behind her when she's at [spot]. */
     fun behind(stage: Stage, spot: Spot, x: Float, y: Float): Boolean =
@@ -339,6 +423,43 @@ object ScreenInches {
     /** The screen's size: what someone [chose], else what the device [said][said], else a guess. [steps]: its density. */
     fun of(chosen: Float?, said: Float?, tv: Boolean, width: Int, height: Int, steps: Int): Float =
         chosen ?: said ?: if (tv) TV else hypot(width.toFloat(), height.toFloat()) / max(steps, 1)
+}
+
+/**
+ * Whether she's on this device now. There's one of her, so Home Assistant says which display has her (the integration's
+ * whereabouts.py), and only for a few seconds at a time: a display that can't reach it any more stops showing her by
+ * itself, before she can be anywhere else. Counted from when the display asked, which is before Home Assistant starts
+ * counting, on a clock in milliseconds that doesn't jump.
+ */
+class FigureStay {
+    companion object {
+        /** She takes a moment to fade away, so she starts this long before the time is over. */
+        const val SOONER_MS = 700L
+    }
+
+    private var until = Long.MIN_VALUE
+
+    /** Whether this device has her; it stays so until [over] or [left], so she's told to go rather than forgotten. */
+    var has = false
+        private set
+
+    /** She may be here for [ms], said Home Assistant to what was asked at [asked]. */
+    fun granted(asked: Long, ms: Long) {
+        has = true
+        until = asked + ms - SOONER_MS
+    }
+
+    /** How long she still has at [now]. */
+    fun left(now: Long): Long = if (has) (until - now).coerceAtLeast(0) else 0
+
+    /** Whether her time was over at [now] without Home Assistant giving her more; she's gone then. */
+    fun over(now: Long): Boolean = (has && now >= until).also { if (it) gone() }
+
+    /** She isn't here any more. */
+    fun gone() {
+        has = false
+        until = Long.MIN_VALUE
+    }
 }
 
 /**

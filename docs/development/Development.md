@@ -56,6 +56,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── around.py                  goodnight, special days, the seasons, curiosity, music, the shopping list, upkeep, the photo on the wall, nicknames
 │   ├── together.py                talking with several people at once: who's in it, who said what, and staying out of it
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
+│   ├── whereabouts.py             which display her 3D figure is on: one at a time, by day, at night and in a conversation
 │   ├── rooms.py                   several displays in one room: which one does the talking
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, Lena Unusual, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes
@@ -125,7 +126,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── games_check/           a game on the display: the question, what she says around it, who's ahead, and people talking among themselves
 │   │   ├── echo_check/            hearing someone while she speaks: her own voice taken out, theirs left alone; an alarm's pauses
 │   │   ├── room_check/            tuning her to a room: what's best comes out, and nothing that lets her stop herself
-│   │   ├── figure_check/          her 3D figure: where she is and flies, and which expression goes with a feeling (in Node)
+│   │   ├── figure_check/          her 3D figure: where on the screen she is and flies, that she leaves in time, and which expression goes with a feeling (in Node)
 │   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
 │   │   ├── tone_check/            how something was said, against the tool its weights were learned with
 │   │   ├── commands_check/        what she understands on her own, on example sentences

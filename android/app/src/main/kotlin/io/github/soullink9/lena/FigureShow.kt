@@ -14,6 +14,7 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.dreams.DreamService
 import android.util.DisplayMetrics
 import android.view.Display
@@ -42,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -53,7 +55,7 @@ import kotlin.random.Random
 
 /**
  * Her 3D figure on this device: always there on the wall display, where she stands, sits on a card or flies to another
- * place, and there while you talk to her.
+ * place, and there while you talk to her. There's one of her in the house: she's here only while [FigureWhere] says so.
  *
  * The model comes from Home Assistant (custom_components/lena/figure.py). She's off at first, and switched on for one
  * device at a time (docs/development/Figure.md).
@@ -82,6 +84,8 @@ object FigureShow {
     /** Between two things she does while nobody needs her. */
     private const val IDLE_FROM_MS = 20_000L
     private const val IDLE_TO_MS = 60_000L
+    /** She's off the screen by then, however far she had to fly. */
+    private const val LEAVE_MS = 4_000L
     /** The cards have been still for this long: she can sit down on one again. */
     private const val STILL_MS = 1_500L
     /** Between two gestures that go with her words; more would be fidgeting. */
@@ -90,6 +94,10 @@ object FigureShow {
     private const val FUSS_MS = 3_600L
     /** Away for this long, she waves when she's back. */
     private const val LONG_MS = 30 * 60_000L
+    /** Asleep here less than this ago when somebody talks to her: that woke her. One screen takes a moment to follow another. */
+    private const val WOKEN_MS = 5_000L
+    /** No screen of Lena's in front for this long: it's not just one following another. */
+    private const val ABSENT_MS = 1_000L
 
     /**
      * What a screen says about itself: whether she's in the way there, whether her words are at its top, whether it's a
@@ -115,6 +123,8 @@ object FigureShow {
     /** The screen she's on: one of Lena's, or Android's screen saver ([LenaDream]), which is no activity. */
     private var host: Context? = null
     private var front: Activity? = null // Lena's screen in front, which the screen saver can be over
+    private var lena: Context? = null // the app
+    private var calling: Activity? = null // a call to another room, which she keeps out of
     private var layer: Layer? = null
     private var web: WebView? = null
     private var model: Model? = null // once her page is ready
@@ -132,7 +142,7 @@ object FigureShow {
     /** What's written on the screen saver, each piece by a key of its own. */
     private val texts = HashMap<Any, Card>()
     /** And the time on it, down to its digits' edges, for her to sit on. */
-    private val clocks = LinkedHashMap<Any, Card>()
+    private val clocks = LinkedHashMap<Any, Digits>()
 
     /** What rings on its screen, and the texts and buttons there. */
     private var alarm: Card? = null
@@ -162,14 +172,23 @@ object FigureShow {
 
     /** Follows Lena's screens (set up in [LenaApp]): she's on whichever of hers is in front. */
     fun followScreens(app: Application) {
+        lena = app
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
+                if (activity is CallActivity) {
+                    calling = activity
+                    report()
+                }
                 if (activity !is DashboardActivity && activity !is DisplayActivity && !talks(activity)) return
                 front = activity
                 arrive(activity)
             }
             override fun onActivityPaused(activity: Activity) {
                 if (front === activity) front = null
+                if (calling === activity) {
+                    calling = null
+                    main.postDelayed(absent, ABSENT_MS)
+                }
                 if (host === activity) leave()
             }
             override fun onActivityDestroyed(activity: Activity) {
@@ -229,10 +248,10 @@ object FigureShow {
      * The time on the clock is at [where], as exactly as can be; null when it's gone. The clock drifts a little every
      * minute, and she goes along with it, dot by dot.
      */
-    fun clock(key: Any, where: Card?) {
+    fun clock(key: Any, where: Digits?) {
         val was = if (where == null) clocks.remove(key) else clocks.put(key, where)
         if (was == where || scenes[host]?.saver != Saver.CLOCK) return
-        val home = place?.takeIf { shown && going == null && it.onClock != null && it.sit == at }
+        val home = place?.takeIf { shown && !leaving && going == null && it.onClock != null && it.sit == at }
         val now = if (home == null) null else stage()?.let { onClock(it, home.onClock) }
         if (now?.sit == null || FigureStage.flies(at, now.sit)) return soon()
         place = now
@@ -407,6 +426,108 @@ object FigureShow {
         }
     }
 
+    // ---- On this display, or on another ---------------------------------------------------------
+
+    /** Whether a second one of her stays here. This device is none of the displays she goes to then. */
+    private fun second(c: Context) = Prefs.figure(c) && Prefs.secondFigure(c)
+
+    /** Whether she's here now. */
+    private fun present(c: Context) = second(c) || FigureWhere.here
+
+    /** Whether she's to be shown on this device at all. */
+    private fun wanted(c: Context) = (Prefs.figure(c) || rehearsing != null) && fetched(c) && tries(c).allowed
+
+    /**
+     * Tells [FigureWhere] what's going on here. Something that needs her is a conversation, her voice, what rings, a call
+     * to another room, or a rehearsal; the wake word waiting for its turn isn't.
+     */
+    private fun report() {
+        val screen = host ?: calling ?: return
+        main.removeCallbacks(absent)
+        val app = screen.applicationContext
+        val scene = scenes[screen]
+        FigureWhere.says(app, if (!wanted(app) || second(app)) null else FigureWhere.Scene(
+            could = screen === host && scene != null && !scene.hidden,
+            happening = talks(screen) || calling != null || rehearsing != null || DisplayPhase.now != DisplayPhase.Phase.IDLE,
+        ))
+    }
+
+    private val absent = Runnable { if (host == null && calling == null) lena?.let { FigureWhere.says(it, null) } }
+
+    /** She's here now: something's happening, and she's there at once, or she flies in from the side. */
+    fun comes() {
+        woken = FigureWhere.woken
+        place = null
+        placed = false
+        soon()
+    }
+
+    /** Somebody woke her on the display she was on, or on this one, and she hasn't stretched yet. */
+    private var woken = false
+    private var sleptAt = 0L // when she was last seen asleep here, on a clock that doesn't jump
+
+    /** Woken by somebody talking to her, she stretches and yawns while she listens; an alarm is no time for it. */
+    private fun wake() {
+        if (asleep) sleptAt = SystemClock.elapsedRealtime()
+        if (!shown || !talks(host)) return
+        val now = woken || SystemClock.elapsedRealtime() - sleptAt < WOKEN_MS
+        woken = false
+        sleptAt = -WOKEN_MS
+        if (now && host !is RingActivity && heading == null) call("wake()")
+    }
+
+    /** She's on her way out. */
+    private var leaving = false
+
+    /**
+     * She goes to another display: out over the side of the screen, or, in a [hurry] and when she's asleep, she fades.
+     * Returns once nothing of her is left here.
+     */
+    suspend fun goes(hurry: Boolean) {
+        if (!shown) return
+        endRehearsal()
+        stopMoving()
+        leaving = true
+        try {
+            val stage = stage()
+            if (!hurry && !asleep && stage != null && !talks(host)) withTimeoutOrNull(LEAVE_MS) {
+                travel(FigureStage.outside(stage, at), null, quick = false)
+            }
+            vanish()
+            delay(FADE_MS)
+            placed = false
+            sits = false
+        } finally {
+            // Something may have started here meanwhile: then she turns round where she is.
+            leaving = false
+            going = null
+            heading = null
+            place = null
+            soon()
+        }
+    }
+
+    /** Home Assistant hasn't been heard from, so she may be on another display by now: she's gone at once. */
+    fun lost() {
+        endRehearsal("Lost the connection to Home Assistant.")
+        stopMoving()
+        vanish()
+        place = null
+        placed = false
+        sits = false
+    }
+
+    private fun vanish() {
+        gone()
+        web?.animate()?.alpha(0f)?.setDuration(FADE_MS)
+        tell()
+    }
+
+    /** Home Assistant doesn't know where she is: its Lena is older than this, or isn't set up. */
+    fun unknown() {
+        if (rehearsing != null) endRehearsal("Update the Lena integration in Home Assistant first.")
+    }
+
     // ---- On the screen --------------------------------------------------------------------------
 
     /** Lets every touch through to what's under it. */
@@ -443,6 +564,7 @@ object FigureShow {
         layer?.let { (it.parent as? ViewGroup)?.removeView(it) }
         layer = null
         if (web != null) main.postDelayed(closing, KEEP_MS)
+        main.postDelayed(absent, ABSENT_MS)
     }
 
     /** She isn't on the screen any more. */
@@ -494,7 +616,8 @@ object FigureShow {
         val screen = host ?: return
         val app = screen.applicationContext
         val scene = scenes[screen]
-        val here = scene != null && !scene.hidden && (Prefs.figure(app) || rehearsing != null) && fetched(app) && tries(app).allowed
+        report()
+        val here = scene != null && !scene.hidden && wanted(app)
         if (screen is DashboardActivity) {
             screen.watchCards(here && scene.cards)
             if (scene?.cards != true) {
@@ -521,7 +644,9 @@ object FigureShow {
             val page = web ?: open(app) ?: return
             if (page.parent == null) on.addView(page)
         }
-        val appears = here && model != null && (screen !is RingActivity || atAlarm() != null)
+        if (leaving) return // she has her own way out, and this follows
+        // Her page is ready on every display, so she's there the moment she's needed.
+        val appears = here && model != null && present(app) && (screen !is RingActivity || atAlarm() != null)
         if (appears != shown) {
             if (appears) shown = true else gone()
             web?.animate()?.alpha(if (appears) 1f else 0f)?.setDuration(FADE_MS)
@@ -679,8 +804,10 @@ object FigureShow {
         taken.value = FigureStage.room(stage, stand)
         if (!placed) { // she appears where she belongs
             placed = true
-            at = to
-            sits = sit != null
+            // By herself she comes in from the side; to someone talking to her, or asleep, she's just there.
+            val flies = atHome && !FigureWhere.hurried && !second(host ?: return) && rehearsing == null && home.onClock != End.ASLEEP
+            at = if (flies) FigureStage.outside(stage, to) else to
+            sits = sit != null && !flies
             gotDown = stand
             put()
         }
@@ -803,9 +930,11 @@ object FigureShow {
             .put("fuss", fusses.value ?: JSONObject.NULL)
             .put("feelings", feelings?.let { f -> JSONObject().put("mood", f.mood).put("energy", f.energy).put("moment", f.moment) } ?: JSONObject.NULL)
             .toString()
-        if (state == told) return
-        told = state
-        call("show($state)")
+        if (state != told) {
+            told = state
+            call("show($state)")
+        }
+        wake()
     }
 
     /** Where the photos she watches are, seen from her; null when she doesn't watch any. */
@@ -844,7 +973,7 @@ object FigureShow {
     /** Someone touched the screen at [x], [y], which goes on to what's there: she looks, and moves off it. */
     private fun touched(x: Float, y: Float) {
         val stage = stage() ?: return
-        if (!shown || rehearsing != null || going != null) return
+        if (!shown || leaving || rehearsing != null || going != null) return
         if (!talks(host) && FigureStage.behind(stage, at, x, y)) elsewhere(hurried = true)
         else call("glance(${FigureActs.glance(at, x)})")
     }

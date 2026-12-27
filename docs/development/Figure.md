@@ -2,7 +2,7 @@
 
 [← Back to Development](Development.md)
 
-Lena can have a body: a 3D model of her on a wall display that listens, thinks, talks, shows how she feels, flies around, sits on the dashboard's cards and points at what she's talking about. It's being tried out for future use, and it's off by default.
+Lena can have a body: a 3D model of her on a wall display that listens, thinks, talks, shows how she feels, flies around, sits on the dashboard's cards and points at what she's talking about. There's one of her in the house: she's on one display at a time, and goes from one to the next by herself. It's being tried out for future use, and it's off by default.
 
 ## Another model
 
@@ -60,6 +60,7 @@ These are played once, so each starts and ends in the pose of `Idle`. Left and r
 | `PointLeft`, `PointRight`, `PointUp`, `PointDown` | At the card she's talking about, and now and then at another |
 | `Greeting`, `Curtsy`, `Nod`, `ShakeHead`, `Shrug`, `Laugh`, `Cheer`, `Startled`, `Wink`, `Twirl` | With her words ("Good morning", "Sorry, I couldn't"), or when something happens |
 | `LookLeft`, `LookRight`, `Yawn` | Now and then, while nobody needs her |
+| `WakeUp` | Somebody talks to her while she's asleep: a stretch and a yawn, about 3 seconds. The app gets her up from lying at the same time, so it starts and ends standing, and it's cut short when she speaks. Without it, it's `Yawn`. |
 
 There can also be one for a feeling, played while nobody needs her: by one of the expressions below (`Sleepy`, `Annoyed`), or by any of her feelings' own names in [feelings.yaml](../../custom_components/lena/feelings.yaml) (`Grumpy`, `Delighted`).
 
@@ -96,7 +97,9 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 |---|---|
 | `custom_components/lena/figure.py` | Finds the model, refuses a file that isn't a whole `.glb`, and serves it at `/api/lena/figure`, to those who may use Lena |
 | `figure` in `/api/lena/context` | The model's version, or null while there's none. It changes with the file, so the app knows to download it again. She stays as she was until the new one is there. |
-| `Figure.kt` | Where she is: her perches, the cards she can sit on, how she flies, her mouth, and when a device gives up. Plain Kotlin, checked by `tests/app/figure_check`. |
+| `custom_components/lena/whereabouts.py` | Which display she's on, for the whole house, at `/api/lena/figure/where` ([One of her](#one-of-her)) |
+| `FigureWhere.kt` | Whether she's on this display: says what's going on here, and has her come and go as Home Assistant says |
+| `Figure.kt` | Where on the screen she is: her perches, the cards she can sit on, how she flies, her mouth, and when a device gives up. Plain Kotlin, checked by `tests/app/figure_check`. |
 | `FigureActs.kt` | What she does with her hands and face: with her words, when something happens, and by herself. Also which card she's talking about, and the order in which it goes through everything she can do. Plain Kotlin, checked the same way. |
 | `FigureShow.kt`, `FigureCaption.kt` | Downloads the model and shows her: one see-through web page in a layer over the wall display, the screen for talking to her and a ringing timer, handed from one to the other. Touches and the remote go through to what's under it. |
 | `window.lena.cards` in `assets/js/home_assistant.js` | Where the dashboard's cards are and what's written on them, twice a second while she's there. It stays in the app. |
@@ -104,12 +107,37 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 | `assets/figure/faces.json` | Which expressions make up each feeling. `tools/check.py` compares it with `feelings.yaml`. |
 | `assets/figure/engine/three.min.js` | The parts of [three.js](https://threejs.org/) she needs, made by `tools/figure/make_engine.sh`. It's in the app, so nothing is fetched from the internet. |
 
-- **Where she is.** She's 1.1 inches tall on every device (`FigureStage.TALL`), which takes knowing how big the screen is: what someone chose, else what the device says when that can be right, else a guess, 55 inches for a TV (`ScreenInches`). On the wall display she stands or hovers at the sides or sits on a card, where she's in front of the least, and goes somewhere else every four minutes. She goes along when the card under her shifts a little. When it moves away or goes, she gets up at once and sits down on another once the page is still. When someone taps what's behind her, she gets out of the way. She only acts: she never presses anything, and every tap goes to what's under her.
+- **Where on the screen she is.** She's 1.1 inches tall on every device (`FigureStage.TALL`), which takes knowing how big the screen is: what someone chose, else what the device says when that can be right, else a guess, 55 inches for a TV (`ScreenInches`). On the wall display she stands or hovers at the sides or sits on a card, where she's in front of the least, and goes somewhere else every four minutes. She goes along when the card under her shifts a little. When it moves away or goes, she gets up at once and sits down on another once the page is still. When someone taps what's behind her, she gets out of the way. She only acts: she never presses anything, and every tap goes to what's under her.
 - **Talking to her.** She stays where she is and talks from there, and the words keep to the other side of the screen. The **Orb** look is a dark screen around her logo, which would hide the dashboard she's on, so with her there it's **Subtitles** instead. On a phone held upright there's no room beside her, so she goes above the words.
-- **On the screen saver** she keeps off what's written there: `Modifier.written()` tells her where the time, the date and the rest are. With photos she sits on the bottom edge of the screen with her back to the room and her head up toward the middle of the picture, and looks it over from side to side now and then (`watch` and `along` in `figure.js`). She stays in that seat for as long as the photos last. On the clock she sits on one end of the time, by turns the right and the left, with her legs hanging beside the digits, and glides along when the clock drifts (`FigureStage.onClock`, `perched` in `figure.js`). On the night clock she lies on top of the time, asleep and as dim and warm as the digits, until someone talks to her. All that goes for the wall display's own screen saver, for display mode, and for Android's (`LenaDream`), which a TV box uses when Lena isn't its home screen.
+- **On the screen saver** she keeps off what's written there: `Modifier.written()` tells her where the time, the date and the rest are. With photos she sits on the bottom edge of the screen with her back to the room and her head up toward the middle of the picture, and looks it over from side to side now and then (`watch` and `along` in `figure.js`). She stays in that seat for as long as the photos last. On the clock she sits on one end of the time, by turns the right and the left, with her legs hanging beside the digits, and glides along when the clock drifts (`FigureStage.onClock`, `perched` in `figure.js`). She sits on the digits themselves, whose outline the clock tells her (`Digits`): on a TV one is bigger than she is, so on an 8 she sits as far in as it takes to have something under her. On the night clock she lies on top of the time, asleep and as dim and warm as the digits, until someone talks to her. All that goes for the wall display's own screen saver, for display mode, and for Android's (`LenaDream`), which a TV box uses when Lena isn't its home screen.
 - **When a timer or an alarm rings** she flies to the stopwatch and stands beside it, off the words and the buttons (`FigureStage.atAlarm`). She holds her ears while it rattles, pushes its button when she can reach it, and points at Stop in between. Pushing stops nothing: that's still for you to do. Holding her ears and pushing need no motion from the model either (`FUSSES` in `figure.js`). Where there's no room beside it, she isn't there.
-- **When she's away:** during a story, a game, typing, the apps list and while you show her something.
+- **When someone wakes her** by talking to her, she stretches and yawns on her way up, while she listens already. Woken from another display she's quick to leave it, and does that where she arrives (`woken` in `whereabouts.py`). What she says and hears doesn't wait for it, and a ringing alarm gets no yawn.
+- **On a TV she has few dots:** 1.1 inches of a 55 inch one are about 45 of them, also on a 4K TV, since a TV box draws its apps at 1080p. She's drawn with twice as many both ways there and gets a bit more color, or the pattern of her wings and dress runs together into something pale (`sized` in `figure.js`).
+- **When she's out of sight on her own display:** during a call, a story, a game, typing, the apps list and while you show her something.
 - **What she's talking about** is the card with the longest name on it that's in the sentence she's saying. Timers and alarms are at the top of the wall display, so for those she points up.
 - **Her mouth** follows the sound that comes out of the speaker at that moment. When a Home Assistant speaker says it, or the phone's own voice, the app can't hear the sound and moves her mouth on its own. Whether it's an "ee", an "oo" or an "mm" is told from how high or low the sound is, which is a guess that's good enough at her size.
-- **The dashboard comes first.** Android runs all of an app's web views on one thread, so time spent on her is taken from the dashboard behind her. She's drawn at most 30 times a second, 20 while she's resting, and never for more than a quarter of the time. A display that still can't keep up draws her less sharp, then less often. On an emulated tablet without a graphics chip, touches got lost before this rule and all arrived with it.
+- **The dashboard comes first.** Android runs all of an app's web views on one thread, so time spent on her is taken from the dashboard behind her. She's drawn at most 30 times a second, 20 while she's resting, and never for more than a quarter of the time. A display that still can't keep up draws her less sharp, then less often (where she's small anyway, as on a TV, only less often). On an emulated tablet without a graphics chip, touches got lost before this rule and all arrived with it.
 - **A model a device can't take** is given up after three crashes in a row, and one that can't be read at once. The log says why, and a new model starts over.
+
+## One of her
+
+She's one person, so she's on one display at a time, out of all those she's switched on for. Home Assistant decides which (`whereabouts.py`); a display only draws her while it has been told that she's there. Both sides need the version that knows this: a display with an older app draws her on its own, and one that finds an older integration doesn't show her.
+
+**Never on two.** Every display keeps one request open that says what's going on there, and it's answered the moment something changes. An answer gives a display Lena for 10 seconds, counted from when it asked, so its time is always over before Home Assistant thinks it is. To go somewhere else, she first leaves the display she's on; the other gets her only once the first has said that she's gone, or, when it lost its connection, once its time is up. After Home Assistant started nobody gets her for those 10 seconds, unless a display says that it still has her.
+
+**Where she goes,** the first of these that applies:
+
+| | Where | For how long |
+|---|---|---|
+| Something's happening on a display: someone talks to her there, she speaks, a timer rings, its camera is on her or on a call | There, at once: she fades out within half a second | Until all of it is over. A second display waits its turn, and she goes there afterward if it's still busy. |
+| An announcement or an alarm on several displays | One of them, in a room with someone in it | Until it's over |
+| It just ended | She stays | 2 minutes |
+| She's asleep | A bedroom with someone in it, else another room with someone in it, else an empty bedroom, else anywhere | She follows once someone has been in the other room for 5 minutes. With people in two bedrooms she stays. |
+| By day | 8 in 10 times a room with someone in it, else exploring. In a room with a tablet and a TV it's the tablet 9 in 10 times, and so it is between empty rooms with one and with the other. | 10 to 30 minutes |
+
+- What she says and hears never waits for her figure. The display you talk to answers, whether she's there yet or not.
+- She only goes to displays that are on and could show her right now. No screen is turned on for her.
+- On a phone she's there only while something happens on it, because a phone is with someone rather than in a room.
+- Which rooms have someone in them comes from the same sensors as everything else she does by room. The bedrooms are the ones chosen in Configure. Where there's only a motion sensor, someone lying still counts as gone.
+
+The rules are checked by `tests/home-assistant/tests/test_whereabouts.py`, which also runs a house of displays through thousands of random moments, with requests that get lost or come late and Home Assistant restarting, and looks for a second one of her at every step.
