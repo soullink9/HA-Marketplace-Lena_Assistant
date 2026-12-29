@@ -119,6 +119,8 @@ Hair, skirts and hanging jewels are worked out live (`sway.js`), so they also an
 
 A skirt that has slid off beside a leg may hang there, and being pushed out of her legs or the seat gives cloth no speed. Without either, it never comes to rest while she sits.
 
+Her hands and wrists (`forearm` to `f_middle.03`) aren't in a skirt's way either, or it would tremble against her fingers. Where one lies on it, only what's seen of the cloth goes in under it, softly.
+
 At an inch tall, a texture with fine strands of hair averages out to one flat color, and she looks as if she wore a cap. Give her fewer, wider strands that are real shapes, each with its own tint (vertex colors).
 
 ## Trying a model on a computer

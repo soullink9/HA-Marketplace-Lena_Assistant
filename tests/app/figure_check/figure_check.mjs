@@ -176,4 +176,41 @@ check(sized(240, 1).sharpness === 0.5 && !sized(240, 1).canvas.style.filter, "on
   check(most < 0.004, `her skirt lies still ten seconds after she sat down (it moves ${(most * 1000).toFixed(1)} mm)`);
 }
 
+// A skirt lies under a hand that's on it, and never bumps into it: it hangs in front of her leg, and her hand comes to rest there.
+{
+  const joints = new Map();
+  const joint = (name, parent, at) => {
+    const bone = Object.assign(new Group(), { isBone: true, name });
+    bone.position.set(...at);
+    parent.add(bone);
+    joints.set(name, bone);
+    return bone;
+  };
+  const body = joint('spine', new Group(), [0, 0, 0]);
+  for (const [side, x] of [['L', 0.1], ['R', -0.1]]) joint(`foot.${side}`, joint(`shin.${side}`, joint(`thigh.${side}`, body, [x, 0, 0]), [0, -0.45, 0]), [0, -0.45, 0]);
+  const hand = joint('hand.L', body, [0.1, -0.1, 0.6]); // held out in front of her
+  joint('f_middle.03.L', hand, [0, -0.12, 0]);
+  const strip = joint('strip', body, [0.1, 0, 0.2]);
+  strip.userData.sway = { tail: [0, -0.17, 0], stiff: 0.2, fall: 0.8, drag: 0.1, radius: 0.012, hits: 'skirt' };
+  const skirt = new Sway((name) => joints.get(name));
+  skirt.add(body);
+  const front = () => { // of the end of the strip
+    body.updateWorldMatrix(true, true);
+    skirt.step(1 / 30);
+    return skirt.chains[0].tail.clone().applyMatrix4(strip.matrixWorld).z;
+  };
+  let end = 0;
+  for (let i = 0; i < 60; i++) end = front();
+  check(Math.abs(end - 0.2) < 0.005, 'her skirt hangs as it was made while her hands are elsewhere');
+  hand.position.z = 0.18;
+  let most = 0; // from one picture to the next
+  for (let i = 0; i < 90; i++) {
+    const was = end;
+    end = front();
+    most = Math.max(most, Math.abs(end - was));
+  }
+  check(end < 0.16, `her skirt lies under her hand (${((0.18 - end) * 100).toFixed(1)} cm behind the middle of it)`);
+  check(most < 0.02 && Math.abs(front() - end) < 0.0005, 'and goes there softly, and lies still');
+}
+
 if (failures) process.exit(1);
