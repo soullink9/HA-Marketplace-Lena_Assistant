@@ -36,7 +36,7 @@ A display draws her all day, so keep her light:
 | | Comfortable | At most |
 |---|---|---|
 | File | 15 MB | 40 MB (a bigger one is refused, and Home Assistant's log says so) |
-| Triangles, with what she wears | 60,000 (the one that comes with Lena has 140,000 to 185,000) | |
+| Triangles, with what she wears | 60,000 (the one that comes with Lena has 163,000 to 207,000) | |
 | Textures | 2048 x 2048 | |
 
 ### Animations
@@ -117,6 +117,10 @@ Hair, skirts and hanging jewels are worked out live (`sway.js`), so they also an
 | `radius` | How thick it is, in meters, when it meets her body |
 | `hits` | What of her is in its way: `hair` or `skirt` |
 
+A skirt that has slid off beside a leg may hang there, and being pushed out of her legs or the seat gives cloth no speed. Without either, it never comes to rest while she sits.
+
+At an inch tall, a texture with fine strands of hair averages out to one flat color, and she looks as if she wore a cap. Give her fewer, wider strands that are real shapes, each with its own tint (vertex colors).
+
 ## Trying a model on a computer
 
 ```sh
@@ -153,7 +157,7 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 - **On the screen saver** she keeps off what's written there: `Modifier.written()` tells her where the time, the date and the rest are. With photos she sits on the bottom edge of the screen with her back to the room and her head up toward the middle of the picture, and looks it over from side to side now and then (`watch` and `along` in `figure.js`). She stays in that seat for as long as the photos last. On the clock she sits on one end of the time, by turns the right and the left, with her legs hanging beside the digits, and glides along when the clock drifts (`FigureStage.onClock`, `perched` in `figure.js`). She sits on the digits themselves, whose outline the clock tells her (`Digits`): on a TV one is bigger than she is, so on an 8 she sits as far in as it takes to have something under her. On the night clock she lies on top of the time, asleep and as dim and warm as the digits, until someone talks to her. All that goes for the wall display's own screen saver, for display mode, and for Android's (`LenaDream`), which a TV box uses when Lena isn't its home screen.
 - **When a timer or an alarm rings** she flies to the stopwatch and stands beside it, off the words and the buttons (`FigureStage.atAlarm`). She holds her ears while it rattles, pushes its button when she can reach it, and points at Stop in between. Pushing stops nothing: that's still for you to do. Where there's no room beside it, she isn't there.
 - **When someone wakes her** by talking to her, she stretches and yawns on her way up, while she listens already. Woken from another display she's quick to leave it, and does that where she arrives (`woken` in `whereabouts.py`). What she says and hears doesn't wait for it, and a ringing alarm gets no yawn.
-- **On a TV she has few dots:** 1.1 inches of a 55 inch one are about 45 of them, also on a 4K TV, since a TV box draws its apps at 1080p. She's drawn with twice as many both ways there and gets a bit more color, or the pattern of her wings and dress runs together into something pale (`sized` in `figure.js`).
+- **On a TV she has few dots:** 1.1 inches of a 55 inch one are about 45 of them, also on a 4K TV, since a TV box draws its apps at 1080p. She's drawn with twice the screen's dots both ways everywhere, up to four per point, and less on a display that can't keep up (`keepUp`). On a TV she also gets a bit more color, or the pattern of her wings and dress runs together into something pale (`sized` in `figure.js`).
 - **When she's out of sight on her own display:** during a call, a story, a game, typing, the apps list and while you show her something.
 - **What she's talking about** is the card with the longest name on it that's in the sentence she's saying. Timers and alarms are at the top of the wall display, so for those she points up.
 - **Her mouth** follows the sound that comes out of the speaker at that moment. When a Home Assistant speaker says it, or the phone's own voice, the app can't hear the sound and moves her mouth on its own. Whether it's an "ee", an "oo" or an "mm" is told from how high or low the sound is, which is a guess that's good enough at her size.

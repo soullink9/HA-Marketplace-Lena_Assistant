@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Adjustments for future 3D models.
+
 ## 2026.12.29.2
 
 Small adjustments for what's coming next

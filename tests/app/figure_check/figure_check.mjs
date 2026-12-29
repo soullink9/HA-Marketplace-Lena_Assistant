@@ -1,8 +1,9 @@
 // Checks which expressions go with how she feels and which motion comes next (assets/figure/figure.js and faces.json), and
 // that she gives way on a slow display. Run by run.sh, in Node.
 import { readFileSync } from 'node:fs';
-import { AnimationMixer, GLTFLoader, WebGLRenderer } from './figure/engine/three.min.js';
+import { AnimationMixer, GLTFLoader, Group, WebGLRenderer } from './figure/engine/three.min.js';
 import { ANIMATIONS, Figure, along, faceFor, lookFor, perched, plain, watch } from './figure/figure.js';
+import { Sway } from './figure/sway.js';
 
 let failures = 0;
 const check = (ok, what) => {
@@ -132,5 +133,42 @@ const sized = (across, density) => {
 };
 check(sized(30, 2).sharpness === 4 && sized(30, 2).rest === 250 && sized(30, 2).canvas.style.filter.includes('saturate'), "on a TV she keeps her dots, and has more color");
 check(sized(240, 1).sharpness === 0.5 && sized(240, 1).canvas.style.filter === '', "on a tablet she's as she was");
+
+// Her skirt comes to rest when she sits: a row of strips, some on top of her thighs and some that slide off beside them.
+{
+  const joints = new Map();
+  const joint = (name, parent, at, sway) => {
+    const bone = Object.assign(new Group(), { isBone: true, name });
+    bone.position.set(...at);
+    if (sway) bone.userData.sway = { tail: [0, -0.17, 0], stiff: 0.2, fall: 0.8, drag: 0.1, radius: 0.012, hits: 'skirt' };
+    parent.add(bone);
+    joints.set(name, bone);
+    return bone;
+  };
+  const body = joint('spine', new Group(), [0, 0, 0]);
+  for (const [side, x] of [['L', 0.1], ['R', -0.1]]) {
+    const thigh = joint(`thigh.${side}`, body, [x, 0, 0]);
+    joint(`foot.${side}`, joint(`shin.${side}`, thigh, [0, -0.45, 0]), [0, -0.45, 0]);
+  }
+  for (let i = 0; i <= 24; i++) {
+    const x = -0.24 + 0.02 * i;
+    joint(`end${i}`, joint(`strip${i}`, body, [x, -0.02, 0.12], true), [0, -0.17, 0], true);
+  }
+  const skirt = new Sway((name) => joints.get(name));
+  skirt.add(body);
+  for (const side of ['L', 'R']) {
+    joints.get(`thigh.${side}`).rotation.x = -Math.PI / 2;
+    joints.get(`shin.${side}`).rotation.x = Math.PI / 2;
+  }
+  skirt.floor = { y: -0.09, front: 0.45 };
+  let most = 0;
+  for (let i = 0; i < 400; i++) {
+    const before = skirt.chains.map((link) => link.now.clone());
+    body.updateWorldMatrix(true, true);
+    skirt.step(1 / 20);
+    if (i >= 200) most = Math.max(most, ...skirt.chains.map((link, k) => link.now.distanceTo(before[k])));
+  }
+  check(most < 0.004, `her skirt lies still ten seconds after she sat down (it moves ${(most * 1000).toFixed(1)} mm)`);
+}
 
 if (failures) process.exit(1);

@@ -33,12 +33,15 @@ const HITS = {
 const LEGS = ['legL', 'legR'];
 const NEAR = 0.16; // of what's this close to a leg at rest it's known which side it belongs on, in meters
 const REACH = 0.3; // and how far it can be on the wrong one
+const BESIDE = 0.7; // this much of a leg's thickness off its middle, it hangs down beside the leg instead of behind it
+const GRIP = 0.5; // how much of its speed cloth or hair loses in one step on what it lies on
 
 const a = new Vector3();
 const out = new Vector3();
 const b = new Vector3();
 const c = new Vector3();
 const force = new Vector3();
+const free = new Vector3();
 const turn = new Quaternion();
 const size = new Vector3();
 const where = new Vector3();
@@ -184,6 +187,8 @@ export class Sway {
       was.copy(b);
     }
     this.hold(now, head, length);
+    free.copy(now);
+    let lies = false;
     for (let i = 0; i < link.hits.length; i++) {
       const { it, less, side } = link.hits[i];
       const t = along(now, it.from, it.to, b);
@@ -192,21 +197,30 @@ export class Sway {
       if (side && t > 0.02 && t < 0.98 && far < REACH * scale) {
         out.copy(side).applyQuaternion(it.facing);
         const front = a.dot(out);
-        if (front < 0) { // it slipped behind her leg: back around it
-          now.addScaledVector(out, thick - front);
+        if (front < 0) {
+          const beside = a.addScaledVector(out, -front).length(); // [a] now goes straight to the side of her leg
+          if (beside >= thick) continue; // it hangs down next to it, as cloth does that slid off
+          if (beside > thick * BESIDE) now.addScaledVector(a, thick / beside - 1); // almost: the rest of the way
+          else now.addScaledVector(out, thick - front); // it slipped behind her leg: back around it
           this.hold(now, head, length);
+          lies = true;
           continue;
         }
       }
       if (far < thick && far > 1e-6) {
         now.copy(b).addScaledVector(a, thick / far);
         this.hold(now, head, length);
+        lies = true;
       }
     }
     if (this.floor && now.y < this.floor.y && now.z < this.floor.front) {
-      now.y = this.floor.y;
+      if (this.floor.y - now.y <= this.floor.front - now.z) now.y = this.floor.y;
+      else now.z = this.floor.front; // it hangs over the edge
       this.hold(now, head, length);
+      lies = true;
     }
+    // Being moved out of the way isn't a push: it goes on no faster than before, and what lies on something comes to rest.
+    if (lies) was.add(a.subVectors(now, free)).lerp(now, GRIP);
     // Turned from the way it is at rest to the way its weight is.
     turn.multiply(link.rest);
     a.subVectors(now, head).normalize().applyQuaternion(force4.copy(turn).invert());

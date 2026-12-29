@@ -63,6 +63,7 @@ const LIFT = 0.95; // how far she lifts her lower wings there, off what she sits
 const SETTLE = 1.6; // how fast she lies down and gets up again
 const BREATH_S = 4.5; // from one breath to the next while she's asleep
 const NIGHT = 'brightness(0.4) sepia(1) hue-rotate(-35deg) saturate(1.5)'; // asleep she's as dim and warm as the night clock she lies on
+const FINEST = 4; // the most dots she's drawn with, for each of the page's
 const LEAST = 0.5; // the fewest dots she's drawn with on a slow display, for each of the page's
 const VIVID = 'saturate(1.35) contrast(1.08)'; // see [sized]
 const FEW = 160; // with fewer of the screen's dots than this across her picture, each has to count
@@ -178,7 +179,9 @@ export class Figure {
     this.renderer.toneMapping = NeutralToneMapping; // keeps the model's own colors
     this.renderer.setClearAlpha(0);
     this.density = window.devicePixelRatio || 1; // of the screen's own dots
-    this.sharpness = Math.min(Math.max(this.density, 2), 3); // how many of hers she's drawn with; see [sized]
+    // How many of hers she's drawn with: twice as many both ways, or her hair and the pattern of her wings turn grainy at an
+    // inch tall. A display that can't keep up goes down from there ([keepUp]); see [sized] too.
+    this.sharpness = Math.min(Math.max(2 * this.density, 2), FINEST);
     this.least = LEAST; // she's never drawn with fewer than this
     canvas.addEventListener('webglcontextlost', () => { this.stop(); onLost(); });
 
@@ -784,11 +787,12 @@ export class Figure {
     const { wind, chains } = this.sway;
     if (!chains.length) return;
     const fast = doing !== 'flying' ? null : way === 'fly' ? [-0.7 * heading, 0.35, -0.7] : way === 'walk' || way === 'run' ? [-0.3 * heading, 0, 0] : null;
-    a.set(...(fast ?? [0.04 * Math.sin(this.time * 0.9), 0, 0.03 * Math.sin(this.time * 1.3)])); // or a breath of air
+    const air = sits || this.asleep ? 0.01 : 0.04; // or a breath of air, hardly any where she has settled down
+    a.set(...(fast ?? [air * Math.sin(this.time * 0.9), 0, 0.75 * air * Math.sin(this.time * 1.3)]));
     wind.lerp(a, 1 - Math.exp(-4 * dt));
     const { y } = this.body.position;
     this.sway.floor = this.asleep && this.bed !== undefined ? { y: this.bed, front: Infinity }
-      : sits && this.bench ? { y: this.bench.y + y, front: this.state.aside ? Infinity : this.bench.front }
+      : sits && this.bench ? { y: this.bench.y + y - this.raised, front: this.state.aside ? Infinity : this.bench.front }
         : doing === 'flying' || this.state.aloft ? null : { y: this.feet, front: Infinity };
     if (this.unsettled) {
       this.unsettled = false;
