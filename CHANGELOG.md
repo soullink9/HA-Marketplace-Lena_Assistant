@@ -2,7 +2,17 @@
 
 ## [Unreleased]
 
+## 2026.12.29.2
+
+Small adjustments for what's coming next
+
 - Adjustments for future 3D models.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.29
 
