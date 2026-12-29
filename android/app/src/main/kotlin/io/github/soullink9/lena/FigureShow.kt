@@ -9,15 +9,11 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.graphics.Color
-import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.dreams.DreamService
-import android.util.DisplayMetrics
-import android.view.Display
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -130,7 +126,7 @@ object FigureShow {
     private var lena: Context? = null // the app
     private var calling: Activity? = null // a call to another room, which she keeps out of
     private var layer: Layer? = null
-    private var web: WebView? = null
+    private var web: FigurePage? = null
     private var model: Model? = null // once her page is ready
     private var shown = false
     private var fetching: Job? = null
@@ -642,7 +638,7 @@ object FigureShow {
 
     private fun vanish() {
         gone()
-        web?.animate()?.alpha(0f)?.setDuration(FADE_MS)
+        web?.show(false, FADE_MS)
         tell()
     }
 
@@ -683,7 +679,7 @@ object FigureShow {
         stopMoving()
         gone()
         tell()
-        web?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        web?.leave()
         layer?.let { (it.parent as? ViewGroup)?.removeView(it) }
         layer = null
         if (web != null) main.postDelayed(closing, KEEP_MS)
@@ -712,7 +708,7 @@ object FigureShow {
         main.removeCallbacks(closing)
         main.removeCallbacks(fine)
         web?.let {
-            (it.parent as? ViewGroup)?.removeView(it)
+            it.leave()
             it.destroy()
         }
         web = null
@@ -765,14 +761,14 @@ object FigureShow {
                 rehearsing?.toFront()
             }
             val page = web ?: open(app) ?: return
-            if (page.parent == null) on.addView(page)
+            page.enter(on)
         }
         if (leaving) return // she has her own way out, and this follows
         // Her page is ready on every display, so she's there the moment she's needed.
         val appears = here && model != null && present(app) && (screen !is RingActivity || atAlarm() != null)
         if (appears != shown) {
             if (appears) shown = true else gone()
-            web?.animate()?.alpha(if (appears) 1f else 0f)?.setDuration(FADE_MS)
+            web?.show(appears, FADE_MS)
             if (appears && awaySince > 0 && System.currentTimeMillis() - awaySince > LONG_MS) main.postDelayed({ act(Act("Wave", "Cheerful")) }, FADE_MS)
         }
         if (!appears) {
@@ -854,21 +850,16 @@ object FigureShow {
     /** How many of the screen's pixels make an inch, looked up when her layer gets its size. */
     private var inch = 160f
 
-    private fun display(c: Context): Display? = c.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-
     /** How big the screen says it is, corner to corner in inches; null when it doesn't know. */
     fun screenSays(c: Context): Float? {
-        val screen = display(c) ?: return null
-        val now = metrics(screen)
+        val screen = ScreenDots.display(c) ?: return null
+        val now = ScreenDots.metrics(screen)
         // The screen's own pixels: a TV box may draw at 1080p on a 4K TV, and the pixels per inch are the TV's.
         return ScreenInches.said(Tv.isTv(c), screen.mode.physicalWidth, screen.mode.physicalHeight, now.xdpi, now.ydpi)
     }
 
-    @Suppress("DEPRECATION") // what replaced it leaves out the pixels per inch
-    private fun metrics(screen: Display) = DisplayMetrics().also(screen::getRealMetrics)
-
     private fun measure(c: Context) {
-        val now = metrics(display(c) ?: return)
+        val now = ScreenDots.metrics(ScreenDots.display(c) ?: return)
         val inches = ScreenInches.of(Prefs.screenInches(c), screenSays(c), Tv.isTv(c), now.widthPixels, now.heightPixels, now.densityDpi)
         inch = hypot(now.widthPixels.toFloat(), now.heightPixels.toFloat()) / inches
     }
@@ -1090,9 +1081,7 @@ object FigureShow {
         val page = web ?: return
         if (on.width == 0 || on.height == 0) return
         val side = (stage() ?: return).side.toInt()
-        if (page.layoutParams?.width != side) page.post { page.layoutParams = FrameLayout.LayoutParams(side, side) }
-        page.translationX = at.x * on.width - side / 2f
-        page.translationY = at.y * on.height - side / 2f
+        page.put(side, at.x * on.width - side / 2f, at.y * on.height - side / 2f)
     }
 
     // ---- What she does --------------------------------------------------------------------------
@@ -1366,7 +1355,7 @@ object FigureShow {
 
     /** Makes her page and starts loading the model; null when this device's web view is too old for it. */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun open(app: Context): WebView? {
+    private fun open(app: Context): FigurePage? {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             giveUp(app, "Android System WebView is too old here; update it in the Play Store")
             return null
@@ -1377,11 +1366,7 @@ object FigureShow {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app))
             .addPathHandler("/model/", WebViewAssetLoader.InternalStoragePathHandler(app, folder(app)))
             .build()
-        val page = WebView(app)
-        page.setBackgroundColor(Color.TRANSPARENT)
-        page.alpha = 0f
-        page.isFocusable = false
-        page.layoutParams = FrameLayout.LayoutParams(1, 1) // put() gives her size
+        val page = FigurePage(app, ScreenDots.finer(app))
         page.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false

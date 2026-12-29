@@ -1,8 +1,9 @@
 // Checks which expressions go with how she feels and which motion comes next (assets/figure/figure.js and faces.json), and
 // that she gives way on a slow display. Run by run.sh, in Node.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { AnimationMixer, GLTFLoader, Group, WebGLRenderer } from './figure/engine/three.min.js';
 import { ANIMATIONS, Figure, along, faceFor, lookFor, perched, plain, watch } from './figure/figure.js';
+import { Makeup } from './figure/makeup.js';
 import { Sway } from './figure/sway.js';
 
 let failures = 0;
@@ -22,6 +23,14 @@ check(same(faceFor({ mood: 'Grumpy', energy: 'Steady' }, map, (name) => name ===
 check(same(faceFor({ mood: 'Cheerful', energy: 'Drained' }, map, none), { Happy: 0.4, Sleepy: 0.7 }), 'tiredness goes over her mood');
 check(same(faceFor({ mood: 'Cheerful', energy: 'Drained', moment: 'Worried' }, map, none), { Worried: 1 }), 'something that just happened shows alone');
 check([null, {}, { mood: 'Unheard of', energy: 'New', moment: 'Other' }].every((f) => same(faceFor(f, map, none), {})), 'a feeling nobody knows leaves her face as it is');
+
+// The page has to run in the web view a Shield may still have, Chrome 83's, and Node knows more than that one.
+const page = new URL('./figure/', import.meta.url);
+const newer = /\.(at|replaceAll|findLast|findLastIndex)\(|\?\?=|\|\|=|&&=|\b(hasOwn|structuredClone)\(|\bstatic \{/;
+check(readdirSync(page).filter((name) => name.endsWith('.js')).every((name) => !newer.test(readFileSync(new URL(name, page), 'utf8'))), 'the page uses nothing that older web views lack');
+const plainFace = new Makeup(new Group(), new Group());
+plainFace.wear(100);
+check((plainFace.update(null, 0), true), 'a model with other eyes goes without makeup');
 
 const faces = Object.keys(map.faces);
 const used = ['moods', 'energy', 'moments'].flatMap((kind) => Object.values(map[kind]));

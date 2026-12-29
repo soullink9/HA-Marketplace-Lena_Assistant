@@ -13,6 +13,7 @@ import {
   AnimationMixer, Box3, DirectionalLight, GLTFLoader, Group, NeutralToneMapping, PerspectiveCamera, PMREMGenerator,
   Quaternion, RoomEnvironment, Scene, Vector3, WebGLRenderer,
 } from './engine/three.min.js';
+import { Makeup } from './makeup.js';
 import { Sway } from './sway.js';
 import { dress, finish, nameOf, undress } from './wardrobe.js';
 
@@ -66,7 +67,8 @@ const NIGHT = 'brightness(0.4) sepia(1) hue-rotate(-35deg) saturate(1.5)'; // as
 const FINEST = 4; // the most dots she's drawn with, for each of the page's
 const LEAST = 0.5; // the fewest dots she's drawn with on a slow display, for each of the page's
 const VIVID = 'saturate(1.35) contrast(1.08)'; // see [sized]
-const FEW = 160; // with fewer of the screen's dots than this across her picture, each has to count
+const FEW = 230; // with fewer of the screen's dots than this across her picture, each has to count
+const FAINT = 330; // and with fewer than this her face needs makeup
 const LOOK_S = 2; // how long she wears an expression that comes without a motion
 const THIGH = 0.02; // half as thick as her leg, as a part of the picture: she sits this far below her knees' middle
 
@@ -398,6 +400,7 @@ export class Figure {
       ...this.findSeat(model),
       ...(lies && this.clips.has('sleep') ? this.liesOn(lies, middle, whole) : this.findBed(model)),
     };
+    this.makeup = new Makeup(model, this.neck[this.neck.length - 1]);
     this.body.position.set(0, 0, 0);
     this.animate();
   }
@@ -990,6 +993,7 @@ export class Figure {
     if (few) this.sharpness = 2 * this.density;
     this.least = few ? 2 * this.density : LEAST;
     this.color = few ? VIVID : '';
+    this.makeup?.wear(across * this.density < FAINT ? across * this.density : null);
     this.tint();
   }
 
@@ -1009,6 +1013,7 @@ export class Figure {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
+    this.makeup?.update(this.camera, this.amounts?.get('Blink') ?? 0);
     this.renderer.render(this.scene, this.camera);
     this.warm = true;
   }

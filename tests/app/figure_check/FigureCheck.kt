@@ -5,6 +5,7 @@ import io.github.soullink9.lena.Beat
 import io.github.soullink9.lena.Build
 import io.github.soullink9.lena.Card
 import io.github.soullink9.lena.Digits
+import io.github.soullink9.lena.Dots
 import io.github.soullink9.lena.DisplayPhase
 import io.github.soullink9.lena.End
 import io.github.soullink9.lena.FigureActs
@@ -328,6 +329,12 @@ private fun ringing() {
 
 /** How big a screen is: what someone chose, what the device says when that can be right, or a guess. */
 private fun inches() {
+    check(Dots.finer(tv = true, 3840, 2160, 1920, 1080) == 2, "on a 4K TV whose box draws apps at 1080p, she gets all four dots of each")
+    check(Dots.finer(tv = true, 1920, 1080, 1920, 1080) == 1 && Dots.finer(tv = true, 3840, 2160, 3840, 2160) == 1, "and one where there's only one")
+    check(Dots.finer(tv = true, 1280, 720, 1920, 1080) == 1 && Dots.finer(tv = true, 7680, 4320, 1920, 1080) == 4, "never fewer, and more on an 8K one")
+    check(Dots.finer(tv = false, 1440, 3120, 720, 1560) == 1 && Dots.finer(tv = true, 3840, 2160, 0, 0) == 1, "a phone that saves power stays as it is")
+    check(Dots.fits(2, 1920, 1080, 2_000_000_000) == 2 && Dots.fits(4, 1920, 1080, 4_000_000_000) == 4, "the whole screen saver is as fine as the TV")
+    check(Dots.fits(4, 1920, 1080, 2_000_000_000) == 3 && Dots.fits(2, 1920, 1080, 700_000_000) == 1 && Dots.fits(1, 1280, 800, 1) == 1, "or as fine as the memory allows")
     val tablet = ScreenInches.said(tv = false, 1200, 1920, 205.8f, 206.1f)
     check(tablet != null && tablet in 10.9f..11.1f, "a tablet that knows its screen is believed")
     check(ScreenInches.said(tv = true, 3840, 2160, 80.6f, 80.1f)!! in 54f..56f, "and so is a TV")
