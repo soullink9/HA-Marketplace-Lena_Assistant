@@ -1,0 +1,16 @@
+{
+  "type": "micro",
+  "wake_word": "Lena",
+  "author": "Soullink",
+  "website": "https://github.com/soullink9/HA-Marketplace-Lena_Assistant",
+  "model": "lena_new.tflite",
+  "trained_languages": [
+    "en"
+  ],
+  "version": 2,
+  "micro": {
+    "probability_cutoff": 0.9,
+    "feature_step_size": 10,
+    "sliding_window_size": 5
+  }
+}

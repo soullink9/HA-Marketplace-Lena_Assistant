@@ -20,6 +20,8 @@ object About {
         Part("LiteRT", "Google · Apache 2.0", page = APACHE),
         Part("Kotlin and kotlinx.coroutines", "JetBrains · Apache 2.0", page = APACHE),
         Part("Hey Lena and Lena wake words", "TaterTotterson · MIT", "$FILES/hey_lena-LICENSE.txt"),
+        Part("What Hey Lena (new) and Lena (new) learned from", "People's Speech, AMI, LibriSpeech, VoxConverse, MUSAN and others · CC BY 4.0",
+            page = "$SOURCE_CODE/blob/main/THIRD_PARTY_NOTICES.md"),
         Part("Okay Nabu and Stop wake words", "Kevin Ahrendt, microWakeWord · Apache 2.0", "$FILES/microWakeWord-LICENSE.txt"),
         Part("Other microWakeWord wake words and voice detection", "Open Home Foundation · Apache 2.0", "$FILES/vad-LICENSE.txt"),
         Part("Notice for the Open Home Foundation's models", "Goes with the license above", "$FILES/vad-NOTICE.txt"),

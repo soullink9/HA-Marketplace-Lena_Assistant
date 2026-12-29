@@ -47,6 +47,8 @@ from .runtime import LenaConfigEntry
 WAKE_WORDS = {
     "HEY_LENA": "Hey Lena",
     "LENA": "Lena",
+    "HEY_LENA_NEW": "Hey Lena (new)",
+    "LENA_NEW": "Lena (new)",
     "JARVIS": "Hey Jarvis",
     "OKAY_NABU": "Okay Nabu",
     "HEY_MYCROFT": "Hey Mycroft",

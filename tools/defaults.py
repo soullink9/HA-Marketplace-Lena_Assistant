@@ -146,6 +146,8 @@ SETTINGS = [
         {
             "Hey Lena": "WakePhrase.HEY_LENA",
             "Lena": "WakePhrase.LENA",
+            "Hey Lena (new)": "WakePhrase.HEY_LENA_NEW",
+            "Lena (new)": "WakePhrase.LENA_NEW",
             "Hey Jarvis": "WakePhrase.JARVIS",
             "Okay Nabu": "WakePhrase.OKAY_NABU",
             "Hey Mycroft": "WakePhrase.HEY_MYCROFT",

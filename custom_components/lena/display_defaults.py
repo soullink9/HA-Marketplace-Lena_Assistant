@@ -17,6 +17,8 @@ CHOICES: dict[str, tuple[str | int, ...]] = {
     "display_wake_word": (
         "hey_lena",
         "lena",
+        "hey_lena_new",
+        "lena_new",
         "jarvis",
         "okay_nabu",
         "hey_mycroft",

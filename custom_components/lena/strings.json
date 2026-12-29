@@ -780,6 +780,8 @@
       "options": {
         "hey_lena": "Hey Lena",
         "lena": "Lena",
+        "hey_lena_new": "Hey Lena (new)",
+        "lena_new": "Lena (new)",
         "jarvis": "Hey Jarvis",
         "okay_nabu": "Okay Nabu",
         "hey_mycroft": "Hey Mycroft",

@@ -529,7 +529,7 @@ class RoomActivity : ComponentActivity() {
                 when (val now = step) {
                     Step.Start -> Start()
                     is Step.Names -> Progress(
-                        "Say \u201C${Prefs.wakePhrase(this@RoomActivity).label}\u201D (${minOf(now.heard + 1, NAMES)} of $NAMES)",
+                        "Say \u201C${Prefs.wakePhrase(this@RoomActivity).spoken}\u201D (${minOf(now.heard + 1, NAMES)} of $NAMES)",
                         now.note.ifEmpty { "In your normal voice, from where you usually talk to her. Wait a moment between each." },
                         null,
                     )

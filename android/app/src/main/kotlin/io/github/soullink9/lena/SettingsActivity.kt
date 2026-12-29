@@ -478,7 +478,7 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
     private fun ThisDevice(s: Settings, set: (Settings) -> Unit, open: (Page) -> Unit) {
         val scope = rememberCoroutineScope()
         val changes by SharedSettings.changes.collectAsState()
-        val name = remember(changes) { Prefs.wakePhrase(this).label }
+        val name = remember(changes) { Prefs.wakePhrase(this).spoken }
         /** Saves it, and tells Home Assistant what this display can do now. */
         fun tell(n: Settings) {
             set(n)

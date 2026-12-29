@@ -1164,7 +1164,7 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val why = f?.let { it.momentWhy.takeIf { w -> it.moment != null && w.isNotBlank() } ?: it.moodWhy }
                         Text(
-                            why?.ifBlank { null } ?: if (listening.value == Listening.ON) "Say “${Prefs.wakePhrase(this@DashboardActivity).label}” or tap" else "Tap to talk",
+                            why?.ifBlank { null } ?: if (listening.value == Listening.ON) "Say “${Prefs.wakePhrase(this@DashboardActivity).spoken}” or tap" else "Tap to talk",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )

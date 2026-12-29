@@ -1177,6 +1177,30 @@ if shutil.which("bash"):
     )
     check(parsed.returncode == 0, f"tools/devices/android-tv-home.sh parses ({parsed.stderr.strip() or 'bash -n'})")
 
+# ---- 14c. The wake words -----------------------------------------------------------------------------
+# A name that can be chosen in Home Assistant must be one the app knows, with its model in the app: a display that
+# doesn't know a name keeps the one it had, without saying so. microWakeWord models need the cutoff and the window in
+# the .json beside them; Hey Jarvis is openWakeWord's, which has none.
+
+prefs_text = (ROOT / "android/app/src/main/kotlin/io/github/soullink9/lena/Prefs.kt").read_text()
+phrases = re.search(r"enum class WakePhrase\(.*?\n}", prefs_text, re.S)
+in_app = re.findall(r'^    ([A-Z_]+)\("([^"]+)", "([^"]+\.tflite)"', phrases.group(0) if phrases else "", re.M)
+satellite_text = (ROOT / "custom_components/lena/assist_satellite.py").read_text()
+satellite = re.search(r"^WAKE_WORDS = \{(.*?)^}", satellite_text, re.S | re.M)
+in_home_assistant = re.findall(r'"([A-Z_]+)": "([^"]+)"', satellite.group(1) if satellite else "")
+check(
+    bool(in_app) and sorted(in_home_assistant) == sorted((key, label) for key, label, _ in in_app),
+    "the wake words that can be chosen in Home Assistant are the app's (WAKE_WORDS, WakePhrase)",
+)
+wake_models = ROOT / "android/app/src/main/assets/wakeword"
+for key, label, model in in_app:
+    settings = wake_models / model.replace(".tflite", ".json")
+    ready = (wake_models / model).is_file()
+    if key != "JARVIS":
+        micro = json.loads(settings.read_text()).get("micro", {}) if settings.is_file() else {}
+        ready = ready and 0 < micro.get("probability_cutoff", 0) < 1 and micro.get("sliding_window_size", 0) >= 1
+    check(ready, f"{label}: its model is in the app, with its cutoff and window")
+
 # ---- 15. The release scripts ---------------------------------------------------------------------
 # scripts/ checks the version, writes the notes, checks the APK and publishes on Gitea, in both release
 # workflows; tests/release/test_release.py tries each of them (against a fake Gitea), so a mistake shows up here

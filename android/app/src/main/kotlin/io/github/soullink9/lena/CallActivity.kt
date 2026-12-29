@@ -665,7 +665,7 @@ class CallActivity : ComponentActivity() {
                     if (remember { ShowCamera.lenses(this).isNotEmpty() }) Wide("Answer with video", Icons.Outlined.Videocam, GREEN) { meant { answer(withVideo = true) } }
                     Wide("Not now", Icons.Outlined.CallEnd, RED, Modifier.focusRequester(careful)) { meant { notNow() } }
                 }
-                val name = remember { Prefs.wakePhrase(this).label }
+                val name = remember { Prefs.wakePhrase(this).spoken }
                 Words(when {
                     listening.value -> "Listening. Say “answer” or “not now”."
                     byName.value -> "Or say “$name”, then “answer” or “not now”"

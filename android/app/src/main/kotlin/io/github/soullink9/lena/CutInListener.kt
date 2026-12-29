@@ -225,7 +225,7 @@ class CutInListener(
                 main.post(onStop)
                 break
             }
-            if ((name?.listen(chunk)?.heard == true || since != null) && System.currentTimeMillis() > deafUntil && !Words.says(now, phrase.label)) {
+            if ((name?.listen(chunk)?.heard == true || since != null) && System.currentTimeMillis() > deafUntil && !Words.says(now, phrase.spoken)) {
                 handOff = handOff(since.orEmpty().let { if (it.isEmpty()) it else it + chunk.copyOf() })
                 claim = WakeClaim.start(context, loudness.aboveNoise(), 1f, handheld)
                 main.post { onSomeone(true) }
