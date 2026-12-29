@@ -3,7 +3,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { AnimationMixer, GLTFLoader, Group, WebGLRenderer } from './figure/engine/three.min.js';
 import { ANIMATIONS, Figure, along, faceFor, lookFor, perched, plain, watch } from './figure/figure.js';
-import { Makeup } from './figure/makeup.js';
 import { Sway } from './figure/sway.js';
 
 let failures = 0;
@@ -28,9 +27,6 @@ check([null, {}, { mood: 'Unheard of', energy: 'New', moment: 'Other' }].every((
 const page = new URL('./figure/', import.meta.url);
 const newer = /\.(at|replaceAll|findLast|findLastIndex)\(|\?\?=|\|\|=|&&=|\b(hasOwn|structuredClone)\(|\bstatic \{/;
 check(readdirSync(page).filter((name) => name.endsWith('.js')).every((name) => !newer.test(readFileSync(new URL(name, page), 'utf8'))), 'the page uses nothing that older web views lack');
-const plainFace = new Makeup(new Group(), new Group());
-plainFace.wear(100);
-check((plainFace.update(null, 0), true), 'a model with other eyes goes without makeup');
 
 const faces = Object.keys(map.faces);
 const used = ['moods', 'energy', 'moments'].flatMap((kind) => Object.values(map[kind]));
@@ -140,8 +136,8 @@ const sized = (across, density) => {
   for (let i = 0; i < 100; i++) drawn.keepUp(300, 50);
   return drawn;
 };
-check(sized(30, 2).sharpness === 4 && sized(30, 2).rest === 250 && sized(30, 2).canvas.style.filter.includes('saturate'), "on a TV she keeps her dots, and has more color");
-check(sized(240, 1).sharpness === 0.5 && sized(240, 1).canvas.style.filter === '', "on a tablet she's as she was");
+check(sized(30, 2).sharpness === 4 && sized(30, 2).rest === 250 && !sized(30, 2).canvas.style.filter, "on a TV she keeps her dots, and her own colors");
+check(sized(240, 1).sharpness === 0.5 && !sized(240, 1).canvas.style.filter, "on a tablet she's as she was");
 
 // Her skirt comes to rest when she sits: a row of strips, some on top of her thighs and some that slide off beside them.
 {

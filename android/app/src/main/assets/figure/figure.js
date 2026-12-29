@@ -13,7 +13,6 @@ import {
   AnimationMixer, Box3, DirectionalLight, GLTFLoader, Group, NeutralToneMapping, PerspectiveCamera, PMREMGenerator,
   Quaternion, RoomEnvironment, Scene, Vector3, WebGLRenderer,
 } from './engine/three.min.js';
-import { Makeup } from './makeup.js';
 import { Sway } from './sway.js';
 import { dress, finish, nameOf, undress } from './wardrobe.js';
 
@@ -66,9 +65,7 @@ const BREATH_S = 4.5; // from one breath to the next while she's asleep
 const NIGHT = 'brightness(0.4) sepia(1) hue-rotate(-35deg) saturate(1.5)'; // asleep she's as dim and warm as the night clock she lies on
 const FINEST = 4; // the most dots she's drawn with, for each of the page's
 const LEAST = 0.5; // the fewest dots she's drawn with on a slow display, for each of the page's
-const VIVID = 'saturate(1.35) contrast(1.08)'; // see [sized]
 const FEW = 230; // with fewer of the screen's dots than this across her picture, each has to count
-const FAINT = 330; // and with fewer than this her face needs makeup
 const LOOK_S = 2; // how long she wears an expression that comes without a motion
 const THIGH = 0.02; // half as thick as her leg, as a part of the picture: she sits this far below her knees' middle
 
@@ -400,7 +397,6 @@ export class Figure {
       ...this.findSeat(model),
       ...(lies && this.clips.has('sleep') ? this.liesOn(lies, middle, whole) : this.findBed(model)),
     };
-    this.makeup = new Makeup(model, this.neck[this.neck.length - 1]);
     this.body.position.set(0, 0, 0);
     this.animate();
   }
@@ -983,8 +979,7 @@ export class Figure {
   /**
    * Her picture is [across] wide. An inch of a TV has so few dots that she's only about 45 of them tall there. Drawn with
    * just those, the pattern of her wings and her dress runs together into something pale, so she's drawn with twice as
-   * many both ways, and a bit more color for what still runs together. That's next to no work at that size, so a slow
-   * display draws her less often there, instead of blurred.
+   * many both ways. That's next to no work at that size, so a slow display draws her less often there, instead of blurred.
    */
   sized(across) {
     if (this.across === across) return;
@@ -992,14 +987,11 @@ export class Figure {
     const few = across * this.density < FEW;
     if (few) this.sharpness = 2 * this.density;
     this.least = few ? 2 * this.density : LEAST;
-    this.color = few ? VIVID : '';
-    this.makeup?.wear(across * this.density < FAINT ? across * this.density : null);
-    this.tint();
   }
 
-  /** Colors her picture: as dim as the night clock while she's asleep, or stronger where she's small. */
+  /** Her picture is as dim as the night clock while she's asleep, and otherwise has her own colors, however small she is. */
   tint() {
-    this.canvas.style.filter = this.asleep ? NIGHT : this.color ?? '';
+    this.canvas.style.filter = this.asleep ? NIGHT : '';
   }
 
   draw() {
@@ -1013,7 +1005,6 @@ export class Figure {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
-    this.makeup?.update(this.camera, this.amounts?.get('Blink') ?? 0);
     this.renderer.render(this.scene, this.camera);
     this.warm = true;
   }
