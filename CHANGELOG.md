@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 2026.12.29
+
+Lena leaves your automations alone, tells you why something happened, and plays hide and seek
+
 - **Your automations come first.** Lena no longer switches off what an automation turned on. A lamp that an automation turned on in an empty room was dimmed within the minute and off two minutes later, because she only looked at how long nobody had been there, not at when the lamp came on or why. What an automation turns on now stays on, in empty rooms and when everyone's out, until someone switches it. What one set within the hour she doesn't dim or close either, and when one puts back what she did, she leaves that thing alone for two weeks. [How it works](docs/home-assistant/Integration.md#taking-over).
 - **Ask her why.** "Why did the office lamp come on?", "Why didn't the hall light?" or "What does the bedtime automation do?" She looks up what caused it and reads the automation behind it, its blueprint with what you filled in, and what it really did that time, down to the condition that stopped it. When it was her own doing, she says so and why. She only reads automations, never changes them. Lock codes, messages, passwords, tokens and phone numbers in them are taken out before her model sees anything. [What she can and can't tell](docs/home-assistant/Integration.md#why-something-happened).
 - **"When did the front door last open?" gets the right answer.** Home Assistant keeps a door sensor's state as on and off. When her model asked about "open", she said the door hadn't been open all week.
@@ -26,6 +30,12 @@
 - **More ways to talk about alarms and timers.** "Turn my alarm off", "skip my alarm tomorrow", "get rid of all my alarms", "set an alarm for 7 AM called gym", "set two timers for 5 and 10 minutes" and "a quarter of an hour" are understood. "Wake me up at 7 and turn on the lights" does both, where it used to set only the alarm. Without the integration, "add 5 minutes to the timer" changes the timer that's running instead of starting a second one.
 - **Try two wake words that start by mistake less often.** Lena woke by mistake again and again, most of all while someone was on a call, and "Fewer false starts" didn't help enough. The models themselves were the cause: they took ordinary talk for her name. **Lena (new)** and **Hey Lena (new)** are models trained for her, beside the two there are. On 28 hours of recorded calls, "Lena" started by mistake about 15 times an hour and "Lena (new)" about once in 7 hours; "Hey Lena" 2.7 times an hour, "Hey Lena (new)" once in 3 or 4 hours. You still just say "Lena" or "Hey Lena". Choose one in Home Assistant under Lena's **Configure → Displays → Wake word**, once the app on your displays is updated too; until then a display keeps the name it has. They know her name as "LEE-nuh"; if you say "LAY-nuh", keep to the first two. If "Lena (new)" misses you, set **How sure she must be** to **Balanced**. [How they compare](docs/development/Wake-Words.md).
 - Adjustments for future 3D models.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.26.2
 
