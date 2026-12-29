@@ -19,6 +19,7 @@ from custom_components.lena.games import GameError, Hiding, NowhereToHideError
 from custom_components.lena.runtime import loaded_core
 from custom_components.lena.whereabouts import PHONE, Screen
 
+from .test_chatting import signed_in
 from .test_games import Referee, referee  # noqa: F401  (a fixture)
 from .test_lena import OPTIONS, _display, ordinary_day, setup_with_assist
 
@@ -97,8 +98,10 @@ class Home:
 @pytest.fixture
 async def home(hass: HomeAssistant, hass_client: Client, freezer: FrozenDateTimeFactory) -> Home:
     """[Home]."""
+    # Before she's set up: how much energy she has is up to the hour then, and at night she'd hide in no bedroom.
+    freezer.move_to(ordinary_day(hass) + timedelta(hours=15))
     await setup_with_assist(hass, dict(OPTIONS, bedrooms=["bedroom"]))
-    client = await hass_client()
+    client = await hass_client((await signed_in(hass))["Authorization"].removeprefix("Bearer "))
     core = loaded_core(hass)
     assert core is not None
     house = Home(hass, core, client, freezer)
@@ -111,7 +114,6 @@ async def home(hass: HomeAssistant, hass_client: Client, freezer: FrozenDateTime
         there = floors.async_get_floor_by_name(floor) or floors.async_create(floor)
         ar.async_get(hass).async_update(area.id, floor_id=there.floor_id)
     house.ids["phone"] = await _display(hass, client, "phone", "Alex's phone")
-    freezer.move_to(ordinary_day(hass) + timedelta(hours=15))
     core.games.rng = random.Random(3)
     core.games.can = {house.ids["office"]}
     house.heard_from(*ROOMS)
@@ -337,11 +339,12 @@ async def test_who_is_in_there(home: Home) -> None:
 
 async def _hide_in(home: Home, name: str) -> None:
     """A game with her in this room."""
-    while True:
+    for _ in range(100):
         await home.say("find Lena")
         if home.hid == name:
             return
         home.game.drop()
+    pytest.fail(f"She never hides in the {name}")
 
 
 async def test_warm_and_cold(home: Home) -> None:
