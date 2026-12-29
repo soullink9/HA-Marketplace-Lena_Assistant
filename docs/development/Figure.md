@@ -102,6 +102,8 @@ A model can keep its clothes in files of their own, so a display only downloads 
 
 A point's color is the cloth's. Its alpha is how much of it is metal, or how much one sees of it, as the material's custom property `alpha` says (`metal` or `seen`), so gold thread and stones need no pictures.
 
+Skin that an outfit covers in every pose can still come through where the two bend differently, such as her shoulders under a tee with her arms up. Make that skin an object of its own in the model, with the custom property `part` (`shoulders`, say). An outfit whose first object has `covers` = `["shoulders"]` then leaves it out while it's on.
+
 ### What moves by itself
 
 Hair, skirts and hanging jewels are worked out live (`sway.js`), so they also answer to her turning, flying and sitting down. A joint that hangs has the custom property `sway`:

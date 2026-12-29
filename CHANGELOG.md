@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Adjustments for future 3D models.
+
 ## 2026.12.29
 
 Lena leaves your automations alone, tells you why something happened, and plays hide and seek

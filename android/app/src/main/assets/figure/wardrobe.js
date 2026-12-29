@@ -25,14 +25,19 @@ export function finish(material) {
 
 /**
  * Puts the outfit [gltf] on her: its meshes follow the joints of her own that have the same names, and what hangs is
- * hung on them. [bones]: her joints by name. Returns what [undress] needs.
+ * hung on them. [bones]: her joints by name. What it covers of her in every pose ("covers" in its extras, by "part") is
+ * left out, so it can't show through where cloth and skin bend differently. Returns what [undress] needs.
  */
 export function dress(gltf, model, bones, skin) {
   const parts = [];
   const hung = [];
   gltf.scene.updateMatrixWorld(true);
   const own = new Map();
-  gltf.scene.traverse((part) => { if (part.isBone && part.userData.sway) own.set(nameOf(part), part); });
+  const covers = new Set();
+  gltf.scene.traverse((part) => {
+    if (part.isBone && part.userData.sway) own.set(nameOf(part), part);
+    for (const name of part.userData.covers ?? []) covers.add(name);
+  });
   for (const bone of own.values()) {
     if (bone.parent?.userData.sway) continue;
     const to = bones.get(nameOf(bone.parent));
@@ -53,11 +58,15 @@ export function dress(gltf, model, bones, skin) {
     mesh.frustumCulled = false;
     parts.push(mesh);
   }
-  return { parts, hung };
+  const under = [];
+  if (covers.size) model.traverse((part) => { if (covers.has(part.userData.part)) under.push(part); });
+  for (const part of under) part.visible = false;
+  return { parts, hung, under };
 }
 
 /** Takes it off again, and gives back the memory it took. */
-export function undress({ parts, hung }, skin) {
+export function undress({ parts, hung, under }, skin) {
+  for (const part of under) part.visible = true;
   for (const bone of hung) bone.removeFromParent();
   for (const mesh of parts) {
     mesh.removeFromParent();
