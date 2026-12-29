@@ -5,8 +5,8 @@
     python3 tools/figure/preview.py lena.glb --check    only the checks, no browser
 
 The page draws with the app's own code (android/app/src/main/assets/figure), so what works here works there. It reads
-the file again on each reload, so exporting from Blender over the same file is enough. What a model needs is in
-docs/development/Figure.md. Python's standard library only; nothing leaves this computer.
+the file again on each reload, so exporting from Blender over the same file is enough. The outfits in a folder "outfits"
+beside a model that says it wears them are there to try on. What a model needs is in docs/development/Figure.md. Python's standard library only; nothing leaves this computer.
 """
 
 import argparse
@@ -68,6 +68,13 @@ def picture_size(data: bytes) -> tuple[int, int] | None:
 def plain(name: str) -> str:
     """A name as the app compares it (plain in figure.js)."""
     return "".join(ch for ch in name.split("|")[-1] if ch not in " _.-").lower()
+
+
+def outfits(file: Path) -> list[Path]:
+    """What there is to wear for a model that has its clothes in files of their own (_outfits in figure.py)."""
+    with file.open("rb") as model:
+        bare = b'"wears"' in model.read(4096)
+    return sorted(file.with_name("outfits").glob("*.glb")) if bare else []
 
 
 def check(file: Path) -> tuple[list[str], list[str]]:
@@ -138,11 +145,17 @@ def server(file: Path, port: int) -> ThreadingHTTPServer:
                 source = HERE / "preview.html"
             elif path == "/model/lena.glb":
                 source = file
+            elif path.startswith("/model/outfits/"):
+                source = next((one for one in outfits(file) if one.name == path.rpartition("/")[2]), file.parent)
             elif path == "/check.json":
                 wrong, notes = check(file)
-                return self.answer(
-                    json.dumps({"file": file.name, "wrong": wrong, "notes": notes}).encode(), TYPES[".json"]
-                )
+                said = {
+                    "file": file.name,
+                    "wrong": wrong,
+                    "notes": notes,
+                    "outfits": [one.stem for one in outfits(file)],
+                }
+                return self.answer(json.dumps(said).encode(), TYPES[".json"])
             else:
                 source = (ASSETS / path.removeprefix("/figure/")).resolve()
                 if not path.startswith("/figure/") or not source.is_relative_to(ASSETS):

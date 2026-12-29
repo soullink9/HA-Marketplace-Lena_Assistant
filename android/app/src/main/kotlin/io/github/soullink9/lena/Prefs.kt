@@ -110,6 +110,10 @@ object Prefs {
     fun figure(c: Context): Boolean = p(c).getBoolean("figure", false)
     fun setFigure(c: Context, on: Boolean) = p(c).edit().putBoolean("figure", on).apply()
 
+    /** She has her wings there, and flies; without them she walks, hops and climbs. For a model that can go without. */
+    fun figureWings(c: Context): Boolean = p(c).getBoolean("figure_wings", true)
+    fun setFigureWings(c: Context, on: Boolean) = p(c).edit().putBoolean("figure_wings", on).apply()
+
     /** A second one of her stays on this device, for trying things out, whichever display she's on ([FigureWhere]). */
     fun secondFigure(c: Context): Boolean = p(c).getBoolean("second_figure", false)
     fun setSecondFigure(c: Context, on: Boolean) = p(c).edit().putBoolean("second_figure", on).apply()

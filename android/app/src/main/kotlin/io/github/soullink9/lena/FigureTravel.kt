@@ -43,49 +43,55 @@ data class Beat(
 object FigureTravel {
     /**
      * [words]: what it's called in a rehearsal. [small]: it keeps to the edge of the screen, for a screen saver someone may
-     * be watching. [calm]: for when she's tired, and for the night.
+     * be watching. [calm]: for when she's tired, and for the night. [flies]: only with her wings.
      */
-    enum class Entrance(val words: String, val small: Boolean = false, val calm: Boolean = false) {
+    enum class Entrance(val words: String, val small: Boolean = false, val calm: Boolean = false, val flies: Boolean = false) {
         PEEK("Peeks in, waves and comes in", small = true, calm = true),
         PERISCOPE("Pops up from below", small = true, calm = true),
         BACKWARD("Sneaks in backward", calm = true),
-        UPSIDE_DOWN("Hangs in from the top"),
+        UPSIDE_DOWN("Hangs in from the top", flies = true),
         CARTWHEEL("Cartwheels in and gets dizzy"),
-        TOO_FAR("Flies in too fast and misses"),
+        TOO_FAR("Flies in too fast and misses", flies = true),
     }
 
-    enum class Exit(val words: String, val small: Boolean = false, val calm: Boolean = false) {
+    enum class Exit(val words: String, val small: Boolean = false, val calm: Boolean = false, val flies: Boolean = false) {
         ONE_MORE_LOOK("Waves, leaves and looks in once more", small = true, calm = true),
         ELEVATOR("Goes down like an elevator", small = true, calm = true),
-        ROCKET("Takes off like a rocket"),
+        ROCKET("Takes off like a rocket", flies = true),
         CARTWHEEL("Cartwheels out"),
         BUMP("Bumps into the edge of the screen"),
     }
 
-    /** A show that fits, another one than [last]: [pick] chooses among them by their number. */
-    fun entrance(saver: Boolean, calm: Boolean, last: Entrance?, pick: (Int) -> Int): Entrance =
-        Entrance.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) }.let { it[pick(it.size)] }
+    /** A show that fits, another one than [last]: [pick] chooses among them by their number. [wings]: whether she has any. */
+    fun entrance(saver: Boolean, calm: Boolean, last: Entrance?, wings: Boolean = true, pick: (Int) -> Int): Entrance =
+        Entrance.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) && (wings || !it.flies) }.let { it[pick(it.size)] }
 
-    fun exit(saver: Boolean, calm: Boolean, last: Exit?, pick: (Int) -> Int): Exit =
-        Exit.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) }.let { it[pick(it.size)] }
+    fun exit(saver: Boolean, calm: Boolean, last: Exit?, wings: Boolean = true, pick: (Int) -> Int): Exit =
+        Exit.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) && (wings || !it.flies) }.let { it[pick(it.size)] }
 
     private const val HALF_TURN = PI.toFloat()
     private val WAVE = listOf("Wave", "Greeting")
     private val DIZZY = listOf("Dizzy", "ShakeHead")
     private val TIPTOE = listOf("Tiptoe")
     private val GOODBYE = listOf("Goodbye", "Wave", "Greeting")
+    private const val WHEEL = "Cartwheel"
+
+    /** Half as tall as a picture's side was when these distances were chosen. A model can have more room around it. */
+    private const val HALF = 0.37f
 
     /** Her middle is this far outside, in her picture's sides, when nothing of her shows, however she's turned. */
     const val OUT = 0.55f
 
+    private fun unit(stage: Stage) = stage.side * (stage.build.feet - 0.5f) / HALF
+
     /**
-     * The screen as a show sees it, from the side nearest to [spot]. Distances are in her picture's sides, so a show
-     * looks the same on a phone and on a TV. [way]: the way in from there, 1 (to the right) or -1.
+     * The screen as a show sees it, from the side nearest to [spot]. Distances go by her own size, so a show looks the
+     * same on a phone and on a TV. [way]: the way in from there, 1 (to the right) or -1.
      */
     private class Scenery(val stage: Stage, val spot: Spot) {
         val way = if (spot.x < 0.5f) 1f else -1f
-        private val across = stage.side / stage.width.coerceAtLeast(1)
-        private val down = stage.side / stage.height.coerceAtLeast(1)
+        private val across = unit(stage) / stage.width.coerceAtLeast(1)
+        private val down = unit(stage) / stage.height.coerceAtLeast(1)
 
         /** Her middle this far [inside] of the side she's nearest to, or of the [far] one; and [lower] than [spot]. */
         fun side(inside: Float, lower: Float = 0f, far: Boolean = false): Spot {
@@ -108,7 +114,7 @@ object FigureTravel {
      * How she comes in on her way to [to]. The first beat takes no time: it's where she starts, out of sight. After the
      * last she's upright and in sight, and flies on to her place.
      */
-    fun beats(show: Entrance, stage: Stage, to: Spot): List<Beat> = with(Scenery(stage, to)) {
+    fun beats(show: Entrance, stage: Stage, to: Spot, msOf: (String) -> Long? = { null }): List<Beat> = with(Scenery(stage, to)) {
         when (show) {
             Entrance.PEEK -> listOf(
                 Beat(side(-OUT), 0, lean(0.7f)),
@@ -146,9 +152,15 @@ object FigureTravel {
                 // Over the way in, or her head would swing out over the side of the screen.
                 Beat(top(0.75f, over = 0.3f), 800, Pose(if (way > 0) 2 * HALF_TURN else 0f), Pace.BRAKE, look = "Delighted"),
             )
-            Entrance.CARTWHEEL -> listOf(
+            Entrance.CARTWHEEL -> (msOf(WHEEL)?.let { ms -> // her own, which goes to the right
+                listOf(
+                    Beat(side(-OUT), 0, Pose(turn = if (way > 0) 0f else HALF_TURN)),
+                    Beat(side(1f), ms * 9 / 10, Pose(turn = if (way > 0) 0f else HALF_TURN), Pace.STEADY, listOf(WHEEL)),
+                )
+            } ?: listOf(
                 Beat(side(-OUT), 0),
                 Beat(side(1f), 1_500, Pose(-way * 4 * HALF_TURN), Pace.BRAKE, look = "Delighted"),
+            )) + listOf(
                 Beat(side(1.05f), 350, lean(0.3f), look = "Uneasy"),
                 Beat(side(0.95f), 450, lean(-0.25f)),
                 Beat(side(1f), 450, lean(0.15f)),
@@ -166,7 +178,7 @@ object FigureTravel {
     }
 
     /** How she goes out from where she is, [from], on her feet. After the last beat nothing of her shows. */
-    fun beats(show: Exit, stage: Stage, from: Spot): List<Beat> = with(Scenery(stage, from)) {
+    fun beats(show: Exit, stage: Stage, from: Spot, msOf: (String) -> Long? = { null }): List<Beat> = with(Scenery(stage, from)) {
         when (show) {
             Exit.ONE_MORE_LOOK -> listOf(
                 Beat(from, 300, motions = GOODBYE, look = "Cheerful"),
@@ -188,11 +200,13 @@ object FigureTravel {
                 Beat(by(from, -0.04f, 0.05f), 90, lean(-0.09f)),
                 Beat(top(-OUT).copy(x = from.x), 550, pace = Pace.RUSH, look = "Delighted", heading = 0f),
             )
-            Exit.CARTWHEEL -> listOf(
-                Beat(from, 300, motions = GOODBYE, look = "Playful"),
+            Exit.CARTWHEEL -> listOf(Beat(from, 300, motions = GOODBYE, look = "Playful")) + (msOf(WHEEL)?.let { ms ->
+                val turned = Pose(turn = if (way < 0) 0f else HALF_TURN)
+                listOf(Beat(from, 350, turned), Beat(side(-OUT), ms * 9 / 10, turned, Pace.RUSH, listOf(WHEEL)))
+            } ?: listOf(
                 Beat(by(from, 0.12f, 0f), 450, lean(0.35f)),
                 Beat(side(-OUT), 1_100, Pose(way * 4 * HALF_TURN), Pace.RUSH, look = "Delighted"),
-            )
+            ))
             Exit.BUMP -> listOf(
                 Beat(by(from, 0.5f, 0f), 700, lean(0f, turn = -0.9f), look = "Determined"),
                 Beat(side(0.14f), 300, lean(0f, turn = -0.9f), Pace.RUSH),
@@ -219,6 +233,6 @@ object FigureTravel {
     /** Whether nothing of her shows at [spot], however she's turned. */
     fun unseen(stage: Stage, spot: Spot): Boolean {
         val outside = maxOf(abs(spot.x - 0.5f) * stage.width - stage.width / 2f, abs(spot.y - 0.5f) * stage.height - stage.height / 2f)
-        return outside >= (OUT - 0.001f) * stage.side
+        return outside >= (OUT - 0.001f) * unit(stage)
     }
 }

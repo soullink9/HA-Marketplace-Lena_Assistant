@@ -86,6 +86,7 @@ from .together import Together
 from .tone import Tone
 from .unusual import Unusual
 from .wake import Arbiter
+from .wardrobe import Wardrobe
 from .whereabouts import Whereabouts
 from .with_you import WithYou
 
@@ -198,6 +199,7 @@ class LenaCore:
         self.calls = Calls(hass, self)  # two displays talking with each other
         self.opening = Opening(hass, self)  # what's on each display's screen, and changing it when asked
         self.whereabouts = Whereabouts(hass, self)  # the one display her 3D figure is on
+        self.wardrobe = Wardrobe(hass, self)  # and what it wears
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day

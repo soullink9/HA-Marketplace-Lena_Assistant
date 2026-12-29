@@ -110,8 +110,11 @@ object FigureShow {
         val voice: VoicePlayer?,
     )
 
-    /** What the model can do, as her page found: how long each motion takes in seconds, by its name, and her expressions. */
-    private class Model(val motions: Map<String, Float>, val looks: List<String>, val build: Build) {
+    /**
+     * What the model can do, as her page found: how long each motion takes in seconds, by its name, her expressions, and
+     * whether she can go without wings.
+     */
+    private class Model(val motions: Map<String, Float>, val looks: List<String>, val build: Build, val wings: Boolean, val ways: Set<String>) {
         /** How long [motion] takes; null when she can't do it. */
         fun msOf(motion: String): Long? =
             motions.entries.firstOrNull { it.key.equals(motion, ignoreCase = true) }?.let { (it.value * 1_000).toLong() }
@@ -162,7 +165,8 @@ object FigureShow {
     private var sits = false
     private var gotDown: Spot? = null // where she stood before she sat down, for getting up again
     private var going: Spot? = null // where she's on her way to; null once she's there
-    private var heading: Float? = null // which way she's flying; null while she isn't
+    private var heading: Float? = null // which way she's flying or walking; null while she isn't
+    private var way = Gait.FLY // and how
     private var trip: Job? = null
     private var gestured = 0L
     private var awaySince = 0L
@@ -313,13 +317,17 @@ object FigureShow {
         }
     }
 
-    /** What Home Assistant just said ([HomeAssistant.now]): how she feels, and which model there is, or null for none. */
-    fun heard(c: Context, feelings: Feelings?, version: String?) {
+    /**
+     * What Home Assistant just said ([HomeAssistant.now]): how she feels, which model there is, or null for none, and what
+     * she wears today when that has [outfit]s of its own.
+     */
+    fun heard(c: Context, feelings: Feelings?, version: String?, outfit: Outfit?) {
         val app = c.applicationContext
         main.post {
             val was = this.feelings?.moment
             this.feelings = feelings
             if (version != kept(app).getString(VERSION, null)) newModel(app, version)
+            if (outfit != wished(app)) kept(app).edit().putString(OUTFIT, outfit?.name).putString(OUTFIT_VERSION, outfit?.version).apply()
             if (version != null && (Prefs.figure(app) || rehearsing != null)) fetch(app, version)
             update()
             if (feelings?.moment != was) FigureActs.forMoment(feelings?.moment)?.let(::act)
@@ -331,6 +339,24 @@ object FigureShow {
     private const val VERSION = "version" // the model Home Assistant has
     private const val FETCHED = "fetched" // the one that's here
     private const val TRIES = "tries"
+    private const val OUTFIT = "outfit" // what she should wear
+    private const val OUTFIT_VERSION = "outfit_version"
+    private const val WEARS = "wears" // what she wears: the last one that's all here
+    private const val HAS = "has_" // the version of each outfit that's here
+
+    /** What Home Assistant says she should wear; null for a model that has its clothes on. */
+    private fun wished(c: Context): Outfit? =
+        kept(c).getString(OUTFIT, null)?.let { Outfit(it, kept(c).getString(OUTFIT_VERSION, null) ?: "") }
+
+    /** Whether her clothes are files of their own. Such a model can do without its wings, too. */
+    fun wearsOutfits(c: Context): Boolean = kept(c).getString(OUTFIT, null) != null
+
+    /** What she has on; null for a model that has its clothes on. */
+    private fun wears(c: Context): String? = kept(c).getString(WEARS, null)
+
+    private fun outfits(c: Context) = File(folder(c), "outfits")
+    private fun file(c: Context, outfit: Outfit) = File(outfits(c), "${outfit.name}.glb")
+    private fun has(c: Context, outfit: Outfit) = kept(c).getString(HAS + outfit.name, null) == outfit.version
 
     private fun kept(c: Context): SharedPreferences = c.getSharedPreferences("figure", Context.MODE_PRIVATE)
     private fun folder(c: Context) = File(c.filesDir, "figure")
@@ -350,7 +376,7 @@ object FigureShow {
     fun gaveUp(c: Context): Boolean = !tries(c).allowed
 
     /** Whether the model is on this device. */
-    fun fetched(c: Context): Boolean = kept(c).getString(FETCHED, null) != null
+    fun fetched(c: Context): Boolean = kept(c).getString(FETCHED, null) != null && (!wearsOutfits(c) || wears(c) != null)
 
     /** Switches her on or off on this device. On, a device that gave up tries again. */
     fun switch(c: Context, on: Boolean) {
@@ -377,41 +403,81 @@ object FigureShow {
         kept(c).edit().clear().putString(VERSION, version).apply()
     }
 
-    /** Downloads the model, unless it's here or on its way. When it fails, the next minute's look tries again. */
+    /**
+     * Downloads the model and what she wears today, unless they're here or on their way. When it fails, the next minute's
+     * look tries again. She stays as she is until all of it is here: another model's clothes may not fit her.
+     */
     private fun fetch(c: Context, version: String) {
-        if (kept(c).getString(FETCHED, null) == version || fetching?.isActive == true) return
+        val outfit = wished(c)
+        val model = kept(c).getString(FETCHED, null) != version
+        val clothes = outfit != null && !has(c, outfit)
+        if (fetching?.isActive == true) return
+        if (!model && !clothes) return wear(c, outfit)
+        if (outfit != null && !outfit.name.all { it.isLetterOrDigit() || it == '-' }) return // it becomes a file's name
         val house = HomeAssistant.from(c) ?: return
         fetching = scope.launch {
             val part = File(folder(c), "lena.part")
+            val sewn = File(folder(c), "outfit.part")
             try {
                 val same = withContext(Dispatchers.IO) {
-                    folder(c).mkdirs()
-                    val conn = house.openStream("/api/lena/figure")
-                    try {
-                        conn.inputStream.use { from -> part.outputStream().use { from.copyTo(it) } }
-                        val whole = conn.contentLengthLong
-                        if (whole >= 0 && part.length() != whole) throw IOException("the download was cut off")
-                    } finally {
-                        conn.disconnect()
-                    }
-                    file(c).sameAs(part)
+                    outfits(c).mkdirs()
+                    if (clothes) download(house, "/api/lena/figure/outfit/${outfit!!.name}", sewn)
+                    if (model) download(house, "/api/lena/figure", part)
+                    !model || file(c).sameAs(part)
                 }
-                if (same) part.delete() else {
+                if (!same) {
                     close() // she comes back as the new one
                     tries(c).fine()
                     if (!part.renameTo(file(c))) throw IOException("the model couldn't be stored")
                 }
-                kept(c).edit().putString(FETCHED, version).apply()
+                part.delete()
+                val now = kept(c).edit().putString(FETCHED, version)
+                if (clothes) {
+                    if (!sewn.renameTo(file(c, outfit!!))) throw IOException("the outfit couldn't be stored")
+                    now.putString(HAS + outfit.name, outfit.version)
+                }
+                if (outfit == null) now.remove(WEARS)
+                now.apply()
+                wear(c, outfit, again = clothes)
                 update()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 part.delete()
+                sewn.delete()
                 if (rehearsing != null) endRehearsal("Couldn't get her from Home Assistant. Logs says why.")
                 if (!Outage.failed(e)) Logs.w(TAG, "Couldn't get her 3D model", e)
             }
         }
     }
+
+    private fun download(house: HomeAssistant, path: String, to: File) {
+        val conn = house.openStream(path)
+        try {
+            conn.inputStream.use { from -> to.outputStream().use { from.copyTo(it) } }
+            val whole = conn.contentLengthLong
+            if (whole >= 0 && to.length() != whole) throw IOException("the download was cut off")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** She changes into [outfit], which is here; [again]: also when that's what she has on, since it's another file now. */
+    private fun wear(c: Context, outfit: Outfit?, again: Boolean = false) {
+        if (outfit == null || (outfit.name == wears(c) && !again)) return
+        kept(c).edit().putString(WEARS, outfit.name).apply()
+        if (model != null) change(outfit.name) // else once she's ready
+    }
+
+    private var worn: String? = null // what her page has her in, or is putting on her
+
+    private fun change(outfit: String) {
+        worn = outfit
+        call("wear(${JSONObject.quote(clothes(outfit))})")
+    }
+
+    /** Where her page finds an outfit. */
+    private fun clothes(name: String) = "/model/outfits/$name.glb"
 
     /** Whether both files hold the same bytes. */
     private fun File.sameAs(other: File): Boolean {
@@ -500,8 +566,9 @@ object FigureShow {
             for (beat in beats) {
                 if (mine != shows) break // cut short, and about to be cancelled
                 heading = beat.heading
-                tell()
                 call("strike(${beat.pose.run { "{roll: $roll, turn: $turn, side: $side, up: $up}" }}, ${beat.ms})")
+                way = if (grounded) Gait.RUN else Gait.FLY
+                tell()
                 val motion = beat.motions.firstOrNull { model?.msOf(it) != null }
                 if (motion != null || beat.look != null) call("act(${motion?.let(JSONObject::quote)}, ${beat.look?.let(JSONObject::quote)})")
                 if (beat.ms > 0) glide(beat.ms) { from, part -> FigureTravel.along(from, beat, part) }
@@ -536,9 +603,10 @@ object FigureShow {
             val stage = stage()
             if (!hurry && !asleep && stage != null && !talks(host)) withTimeoutOrNull(LEAVE_MS) {
                 if (sits) getUp()
-                val show = FigureTravel.exit(saver != null, calm, wentOut, Random::nextInt)
+                if (grounded) go(stage, stage.below(at), hurry = false)
+                val show = FigureTravel.exit(saver != null, calm, wentOut, !grounded, Random::nextInt)
                 wentOut = show
-                play(FigureTravel.beats(show, stage, at))
+                play(FigureTravel.beats(show, stage, at) { model?.msOf(it) })
             }
             vanish()
             delay(FADE_MS)
@@ -697,7 +765,7 @@ object FigureShow {
         if (appears != shown) {
             if (appears) shown = true else gone()
             web?.animate()?.alpha(if (appears) 1f else 0f)?.setDuration(FADE_MS)
-            if (appears && awaySince > 0 && System.currentTimeMillis() - awaySince > LONG_MS) main.postDelayed({ act(Act("Greeting", "Cheerful")) }, FADE_MS)
+            if (appears && awaySince > 0 && System.currentTimeMillis() - awaySince > LONG_MS) main.postDelayed({ act(Act("Wave", "Cheerful")) }, FADE_MS)
         }
         if (!appears) {
             stopMoving()
@@ -754,7 +822,7 @@ object FigureShow {
             if (DisplayPhase.now != DisplayPhase.Phase.IDLE) return
             round++
             val card = if (round % 4 == 0) cards.filter { it !== place?.card }.randomOrNull() else null
-            if (card != null && !sits) point(card, "Curious") else act(FigureActs.idle(feelings?.mood, feelings?.energy, round))
+            if (card != null && !sits) point(card, "Curious") else act(FigureActs.idle(feelings?.mood, feelings?.energy, round) { model?.msOf(it) != null })
         }
     }
 
@@ -763,7 +831,16 @@ object FigureShow {
     /** The screen she's on and how she's built; null until both are known. */
     private fun stage(): Stage? {
         val on = layer?.takeIf { it.width > 0 && it.height > 0 } ?: return null
-        return Stage(on.width, on.height, inch, model?.build ?: return null)
+        return Stage(on.width, on.height, inch, model?.build ?: return null, grounded)
+    }
+
+    /** Whether she goes without wings: she needs something under her feet then. */
+    private val grounded: Boolean get() = model?.run { wings && "walk" in ways } == true && lena?.let(Prefs::figureWings) == false
+
+    /** Somebody gave her wings or took them off: she goes where she can be now. */
+    fun wingsChanged() {
+        place = null
+        soon()
     }
 
     /** How many of the screen's pixels make an inch, looked up when her layer gets its size. */
@@ -856,8 +933,8 @@ object FigureShow {
             // By herself she comes in with a show; to someone talking to her, or asleep, she's just there. Hiding, she'd
             // rather not be noticed.
             val comes = atHome && !FigureWhere.hurried && !second(host ?: return) && rehearsing == null && home.onClock != End.ASLEEP
-            val show = if (comes && !FigureWhere.hiding) FigureTravel.entrance(saver != null, calm, cameIn, Random::nextInt) else null
-            val beats = show?.let { FigureTravel.beats(it, stage, stand) }
+            val show = if (comes && !FigureWhere.hiding) FigureTravel.entrance(saver != null, calm, cameIn, !grounded, Random::nextInt) else null
+            val beats = show?.let { FigureTravel.beats(it, stage, if (grounded) stage.below(stand) else stand) { motion -> model?.msOf(motion) } }
             at = beats?.first()?.to ?: if (comes) FigureStage.outside(stage, to) else to
             sits = sit != null && !comes
             gotDown = stand
@@ -920,15 +997,21 @@ object FigureShow {
     private suspend fun travel(stand: Spot, sit: Spot?, quick: Boolean) {
         val flying = aloft
         aloft = false
-        if (FigureStage.flies(at, sit ?: stand)) {
+        val stage = stage()
+        if (stage != null && FigureStage.flies(at, sit ?: stand)) {
             if (sits && quick) sits = false else if (sits) getUp()
-            if (!quick && !flying) perform("TakeOff")
-            heading = FigureStage.heading(at, stand)
-            tell()
-            glide(stand, FigureStage.flightMs(at, stand))
-            heading = null
-            tell()
-            if (!quick) perform("Land")
+            val hovers = FigureStage.aloft(stage, place, at)
+            if (grounded || (!hovers && "walk" in model?.ways.orEmpty() && FigureWays.strolls(stage, at, stand))) go(stage, stand, quick)
+            else {
+                if (!quick && !flying && !hovers) perform("TakeOff")
+                way = Gait.FLY
+                heading = FigureStage.heading(at, stand)
+                tell()
+                glide(stand, FigureStage.flightMs(at, stand))
+                heading = null
+                tell()
+                if (!quick && !FigureStage.aloft(stage, place, stand)) perform("Land")
+            }
         }
         val down = sit != null
         val ms = model?.msOf(if (down) "SitDown" else "StandUp")?.takeIf { down != sits } ?: FADE_MS
@@ -936,6 +1019,21 @@ object FigureShow {
         gotDown = stand
         tell()
         glide(sit ?: stand, ms)
+    }
+
+    /** Goes [to] a spot on her own feet: she walks, hops and climbs. */
+    private suspend fun go(stage: Stage, to: Spot, hurry: Boolean) {
+        for (leg in FigureWays.legs(stage, at, to, hurry)) {
+            way = leg.way
+            heading = leg.heading
+            tell()
+            glide(leg.ms) { from, part -> FigureWays.along(from, leg, part) }
+            at = leg.to
+            put()
+        }
+        heading = null
+        way = Gait.FLY
+        tell()
     }
 
     /** Gets up from what she sits on. */
@@ -1003,6 +1101,9 @@ object FigureShow {
             .put("shown", shown)
             .put("doing", doing.word)
             .put("heading", heading ?: 0f)
+            .put("way", way.word)
+            .put("wings", !grounded)
+            .put("aloft", !sits && heading == null && stage()?.let { FigureStage.aloft(it, place, at) } == true)
             .put("sits", sits)
             .put("watching", watched() ?: JSONObject.NULL)
             .put("aside", place?.onClock?.aside?.takeIf { sits && !talks(host) } ?: 0)
@@ -1161,7 +1262,9 @@ object FigureShow {
             val stage = stage() ?: return
             call("attempt()")
             sits = false
-            val shows = FigureTravel.Entrance.entries.size + FigureTravel.Exit.entries.size
+            val ins = FigureTravel.Entrance.entries.filter { !grounded || !it.flies }
+            val outs = FigureTravel.Exit.entries.filter { !grounded || !it.flies }
+            val shows = ins.size + outs.size
             var number = 0
             suspend fun show(words: String, beats: List<Beat>) {
                 WallDisplay.waitAgain()
@@ -1169,10 +1272,17 @@ object FigureShow {
                 play(beats)
             }
             val stand = FigureStage.perches(stage).first().stand
+            val long = { motion: String -> model?.msOf(motion) }
             // By turns, so she goes out before she comes in again.
-            for (i in 0 until maxOf(FigureTravel.Entrance.entries.size, FigureTravel.Exit.entries.size)) {
-                FigureTravel.Exit.entries.getOrNull(i)?.let { show(it.words, FigureTravel.beats(it, stage, at)) }
-                FigureTravel.Entrance.entries.getOrNull(i)?.let { show(it.words, FigureTravel.beats(it, stage, stand)) }
+            if (grounded) go(stage, stage.below(at), hurry = false)
+            for (i in 0 until maxOf(ins.size, outs.size)) {
+                outs.getOrNull(i)?.let { show(it.words, FigureTravel.beats(it, stage, at, long)) }
+                ins.getOrNull(i)?.let { show(it.words, FigureTravel.beats(it, stage, stand, long)) }
+                if (grounded) {
+                    go(stage, stand, hurry = false)
+                    continue
+                }
+                way = Gait.FLY
                 heading = FigureStage.heading(at, stand)
                 tell()
                 glide(stand, FigureStage.flightMs(at, stand))
@@ -1189,7 +1299,10 @@ object FigureShow {
                 "Flying" -> {
                     val seat = FigureStage.next(stage, cards, 1, at)
                     val there = FigureStage.next(stage, cards, 0, seat.stand)
-                    for (to in listOf(there.stand, seat.stand)) {
+                    if (grounded) for (to in listOf(there.stand, seat.stand)) {
+                        call("attempt()")
+                        go(stage, to, hurry = false)
+                    } else for (to in listOf(there.stand, seat.stand)) {
                         heading = FigureStage.heading(at, to)
                         call("attempt()")
                         tell()
@@ -1285,6 +1398,7 @@ object FigureShow {
             if (web === view && said != null) when {
                 said.optBoolean("ready") -> {
                     model = able(said)
+                    wears(app)?.let { if (it != worn) change(it) }
                     main.postDelayed(fine, FINE_MS)
                     update()
                 }
@@ -1294,7 +1408,8 @@ object FigureShow {
         }
         web = page
         placed = false
-        page.loadUrl(PAGE)
+        worn = wears(app)
+        page.loadUrl(worn?.let { "$PAGE?wears=${clothes(it)}" } ?: PAGE)
         return page
     }
 
@@ -1313,6 +1428,8 @@ object FigureShow {
                 bed = said.getDouble("bed").toFloat(),
                 middle = said.getDouble("middle").toFloat(),
             ),
+            said.optBoolean("wings"),
+            said.optJSONArray("ways")?.let { ways -> (0 until ways.length()).map(ways::getString).toSet() }.orEmpty(),
         )
     }
 

@@ -33,7 +33,7 @@ check(map.smiling.every((name) => name in map.faces || name in map.moods || name
 // What she does next, with a model that has every motion: only their names and lengths matter here.
 const her = Object.assign(Object.create(Figure.prototype), {
   map, time: 0, state: { doing: 'idle', feelings: null, shown: true, sits: false }, faces: new Map(), once: null, worn: null, tried: null,
-  canvas: { style: {} }, lean: {}, told: true,
+  canvas: { style: {} }, lean: {}, told: true, wings: [], rises: new Map(),
   clips: new Map([...Object.values(ANIMATIONS), 'Nod', 'Sit', 'SitDown', 'StandUp'].map((name) => [plain(name), { name, duration: 2 }])),
   mixer: { clipAction: () => ({ reset() { return this; }, fadeIn() { return this; }, fadeOut() {}, play() {} }) },
   start() {}, stop() {},
@@ -70,6 +70,28 @@ her.show({ shown: false, sits: false, sleeps: false });
 check(doing(() => her.show({ shown: true, sits: true, aside: 1 })) === 'Sit' && her.lean.turn > 1, "when she appears she's sitting there already");
 her.show({ sits: true, aside: 0, sleeps: true });
 check(doing(() => her.show({ doing: 'listening', sits: false, sleeps: false })) === 'StandUp' && !her.asleep && her.canvas.style.filter === '', 'and is awake, in her own colors, when someone talks to her');
+
+// A model with motions of its own for what's made up for the others.
+her.show({ doing: 'idle', sits: false, sleeps: false, aside: 0 });
+over();
+for (const name of ['Sleep', 'LieDown', 'WakeUp', 'Stretch', 'SitListening', 'SitCrossLegged', 'SitLookUp', 'SitLaugh', 'Walk', 'Climb', 'Jump', 'Hover', 'CoverEars', 'Wave', 'Laugh']) {
+  her.clips.set(plain(name), { name, duration: 2 });
+}
+check(doing(() => her.show({ sits: true, sleeps: true })) === 'LieDown' && doing(over) === 'Sleep', 'with a motion for it she lies down before she sleeps');
+check(doing(() => { her.show({ doing: 'listening', sits: false, sleeps: false }); her.wake(); }) === 'WakeUp' && doing(over) === 'Listening', 'and gets up from there when someone talks to her');
+her.time += 5;
+check(doing(() => her.wake()) === 'Stretch', 'woken somewhere else she only stretches: she was never lying here');
+over();
+her.time = 0;
+check(doing(() => her.show({ sits: true })) === 'SitDown' && doing(over) === 'SitListening', 'she listens sitting down');
+check(doing(() => her.show({ doing: 'idle' })) === 'Sit' && doing(() => { her.time = 100; her.animate(); }) === 'SitCrossLegged', 'and sits another way now and then');
+check(doing(() => her.act('Laugh')) === 'SitLaugh' && doing(over) === 'SitCrossLegged' && doing(() => her.show({ watching: { x: 0, y: 0, half: 1 } })) === 'SitLookUp', 'laughs there, and looks up at the photos');
+her.show({ sits: false, watching: null });
+over();
+check(['walk', 'climb', 'hop', 'fly', 'run'].map((way) => doing(() => her.show({ doing: 'flying', heading: 1, way }))).join() === 'Walk,Climb,Jump,Flying,Flying', 'she gets around as she is told, or flies where the model has nothing for it');
+check(doing(() => her.show({ doing: 'idle', aloft: true })) === 'Hover' && doing(() => her.show({ aloft: false, fuss: 'ears' })) === 'CoverEars', 'she hovers where nothing is under her, and holds her ears');
+her.show({ fuss: null });
+check(doing(() => her.act('Greeting')) === 'Wave' && doing(over) === 'Idle', "a motion that isn't there has the nearest one stand in");
 
 // Shows on her way in and out turn all of her, on top of what she's doing.
 const turned = Object.assign(Object.create(Figure.prototype), { time: 0, posed: { roll: 0, turn: 0, side: 0, up: 0 }, striking: null });

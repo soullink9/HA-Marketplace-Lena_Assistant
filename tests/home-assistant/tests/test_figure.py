@@ -6,7 +6,7 @@ import struct
 from homeassistant.core import HomeAssistant
 import pytest
 
-from custom_components.lena import figure
+from custom_components.lena import figure, wardrobe
 
 from .test_lena import setup
 
@@ -35,6 +35,23 @@ def put(hass: HomeAssistant, data: bytes) -> Path:
 async def offered(client) -> str | None:
     """Which model the app is told about."""
     return (await (await client.get("/api/lena/context")).json())["figure"]
+
+
+async def her(client) -> tuple[str | None, dict | None]:
+    """The whole of what the app is told about her: a model as it is, and one with clothes of its own."""
+    said = await (await client.get("/api/lena/context")).json()
+    return said["figure"], said["dressed"]
+
+
+BARE = b'{"nodes":[{"extras":{"wears":"outfits"}}]}'
+
+
+def hang(shipped: Path, name: str, data: bytes) -> Path:
+    """Puts an outfit beside the model that comes with Lena."""
+    folder = shipped.parent / figure.OUTFITS
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}.glb").write_bytes(data)
+    return folder / f"{name}.glb"
 
 
 async def test_without_a_model(hass: HomeAssistant, hass_client) -> None:
@@ -113,4 +130,67 @@ async def test_only_who_may_use_lena(hass: HomeAssistant, hass_client_no_auth) -
     kid = MockUser(name="Kid").add_to_hass(hass)
     token = hass.auth.async_create_access_token(await hass.auth.async_create_refresh_token(kid, CLIENT_ID))
     client = await hass_client_no_auth()
-    assert (await client.get("/api/lena/figure", headers={"Authorization": f"Bearer {token}"})).status == 403
+    for url in ("/api/lena/figure", "/api/lena/figure/outfit/fairy-dress"):
+        assert (await client.get(url, headers={"Authorization": f"Bearer {token}"})).status == 403
+
+
+async def test_dressed(hass: HomeAssistant, hass_client, nothing_shipped: Path, monkeypatch) -> None:
+    """A model with clothes of its own is told apart from one that's whole, always with something to wear."""
+    monkeypatch.setattr(wardrobe, "choose", lambda *args, **kwargs: ["pajamas", "fairy-dress"])
+    await setup(hass)
+    client = await hass_client()
+    nothing_shipped.write_bytes(model(BARE))
+    assert await her(client) == (None, None)  # nothing to wear, so nobody's shown
+    dress = hang(nothing_shipped, "fairy-dress", model(b"petals"))
+    whole, dressed = await her(client)
+    assert whole is None  # what an older app looks at: it would show her without the dress
+    assert dressed and dressed["outfit"] == "fairy-dress"
+    response = await client.get("/api/lena/figure/outfit/fairy-dress")
+    assert response.status == 200
+    assert await response.read() == model(b"petals")
+    # Another dress under the same name is fetched again; she isn't.
+    dress.write_bytes(model(b"longer petals"))
+    _, again = await her(client)
+    assert again["version"] == dressed["version"]
+    assert again["outfit_version"] != dressed["outfit_version"]
+    hang(nothing_shipped, "pajamas", model(b"stars"))
+    assert (await her(client))[1]["outfit"] == "pajamas"
+
+
+async def test_written_again(hass: HomeAssistant, hass_client, nothing_shipped: Path) -> None:
+    """An update of Lena writes every file again: what's in them is the same, so no display downloads them again."""
+    import os
+
+    await setup(hass)
+    client = await hass_client()
+    nothing_shipped.write_bytes(model(b"her"))
+    first = await offered(client)
+    os.utime(nothing_shipped, (1, 1))
+    assert await offered(client) == first
+
+
+async def test_outfits_of_the_households_own(hass: HomeAssistant, nothing_shipped: Path) -> None:
+    """One in the configuration folder goes over the one with the same name, and joins the others."""
+    nothing_shipped.write_bytes(model(BARE))
+    hang(nothing_shipped, "fairy-dress", model(b"everyone's"))
+    hang(nothing_shipped, "christmas", model(b"red"))
+    own = Path(hass.config.path("lena", figure.NAME))
+    own.parent.mkdir(exist_ok=True)
+    ours = hang(own, "fairy-dress", model(b"ours"))
+    found = figure.look_for(own)
+    assert found and found.bare
+    assert found.path == nothing_shipped
+    assert found.outfits["fairy-dress"].path == ours
+    assert set(found.outfits) == {"fairy-dress", "christmas"}
+
+
+async def test_an_outfit_that_isnt_there(hass: HomeAssistant, hass_client, nothing_shipped: Path) -> None:
+    """Only what was found is sent, whatever name is asked for."""
+    await setup(hass)
+    client = await hass_client()
+    assert (await client.get("/api/lena/figure/outfit/fairy-dress")).status == 404
+    nothing_shipped.write_bytes(model(BARE))
+    hang(nothing_shipped, "fairy-dress", model())
+    assert (await client.get("/api/lena/figure/outfit/tutu")).status == 404
+    for name in ("..%2Fshipped", "..%2F..%2Fsecrets.yaml"):  # Home Assistant itself refuses most of these
+        assert (await client.get(f"/api/lena/figure/outfit/{name}")).status in (400, 404)

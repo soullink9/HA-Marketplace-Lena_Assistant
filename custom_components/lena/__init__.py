@@ -38,7 +38,7 @@ from .calls import LenaCallSoundView, LenaCallView
 from .const import DOMAIN
 from .core import LenaCore, load_catalog
 from .displays import LenaDisplayView, display_id_of, displays
-from .figure import LenaFigureView
+from .figure import LenaFigureView, LenaOutfitView
 from .hub import LenaSyncView, TargetError
 from .llm_api import LenaAPI, load_character
 from .migration import async_migrate
@@ -90,6 +90,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         LenaShownView(),
         LenaStoryView(),
         LenaFigureView(),
+        LenaOutfitView(),
         LenaWhereView(),
         LenaCallView(),
         LenaCallSoundView(),

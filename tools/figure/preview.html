@@ -32,6 +32,8 @@
   <div id="problem" class="wrong"></div>
   <h2>What she's doing</h2><div class="row" id="doing"></div>
   <h2>Every motion and expression</h2><div class="row" id="all"></div>
+  <div id="wardrobe" hidden><h2>What she wears</h2><div class="row" id="wears"></div>
+  <h2>Wings</h2><div class="row" id="wings"></div></div>
   <h2>Mood</h2><div class="row" id="mood"></div>
   <h2>Energy</h2><div class="row" id="energy"></div>
   <h2>Something just happened</h2><div class="row" id="moment"></div>
@@ -66,7 +68,9 @@ at('problem').textContent = checked.wrong.join('\n');
 try {
   const figure = new Figure(at('figure'));
   window.figure = figure; // for trying things in the browser's console
-  await figure.load('/model/lena.glb');
+  const outfit = (name) => `/model/outfits/${name}.glb`;
+  const first = checked.outfits.find((name) => name === 'fairy-dress') ?? checked.outfits[0];
+  await figure.load('/model/lena.glb', first ? outfit(first) : null);
   const map = figure.map;
   const feelings = { mood: 'Content', energy: 'Steady', moment: null };
   const show = () => figure.show({ feelings: { ...feelings } });
@@ -80,6 +84,11 @@ try {
   const { motions, looks } = figure.abilities();
   choices('all', [[null, 'None'], ...motions.map(({ name }) => [{ motion: name }, name]), ...looks.map((look) => [{ look }, `${look} (face)`])], null,
     (one) => figure.attempt(one?.motion, one?.look));
+  if (first) {
+    at('wardrobe').hidden = false;
+    choices('wears', same(checked.outfits), first, (name) => figure.wear(outfit(name)));
+    choices('wings', [[true, 'With'], [false, 'Without']], true, (wings) => figure.show({ wings }));
+  }
   const report = figure.report();
   line(`${report.triangles.toLocaleString()} triangles`, '');
   for (const { name, there } of report.animations) line(there ? `${name} animation` : `No ${name} animation`, there ? 'good' : '');

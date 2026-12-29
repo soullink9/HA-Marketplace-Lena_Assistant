@@ -2,11 +2,11 @@
 
 [← Back to Development](Development.md)
 
-Lena can have a body: a 3D model of her on a wall display that listens, thinks, talks, shows how she feels, flies around, sits on the dashboard's cards and points at what she's talking about. There's one of her in the house: she's on one display at a time, and goes from one to the next by herself. It's being tried out for future use, and it's off by default.
+Lena can have a body: a 3D model of her on a wall display that listens, thinks, talks, shows how she feels, dresses for the day, flies around or walks, sits on the dashboard's cards and points at what she's talking about. There's one of her in the house: she's on one display at a time, and goes from one to the next by herself. It's being tried out for future use, and it's off by default.
 
 ## Another model
 
-The one that comes with Lena is `custom_components/lena/lena.glb`, made for her by this project's author. To use another:
+The one that comes with Lena is `custom_components/lena/lena.glb`, made for her by this project's author in Blender, with [her outfits](#outfits) beside it in `custom_components/lena/outfits/`. The Blender files are thousands of times too heavy for a display and aren't in the repository: these are light versions of them, with the fine detail painted on. To use another model:
 
 One file, named exactly `lena.glb`, in one of two places:
 
@@ -29,17 +29,19 @@ Only the first part is a must. Whatever else is missing is made up for or left o
 - No compression (Draco, Meshopt or KTX2 textures): the decoders aren't in the app. Leave **Compression** off.
 - She faces the front view in Blender (Numpad 1). Any size and place will do; she's centered and scaled to fit. Put her in a pose that shows how much room she takes, wings included, since that's what is measured.
 - No cameras, lights or background: the app brings its own light and draws her over the screen.
-- See-through parts such as wings: alpha blending. Glass-like **transmission** makes a wall tablet draw everything twice.
+- See-through parts such as wings: alpha blending. To let her go [without her wings](#with-or-without-wings), put them in an object of their own with the custom property `part` = `wings`. Glass-like **transmission** makes a wall tablet draw everything twice.
 
 A display draws her all day, so keep her light:
 
 | | Comfortable | At most |
 |---|---|---|
 | File | 15 MB | 40 MB (a bigger one is refused, and Home Assistant's log says so) |
-| Triangles | 60,000 | |
+| Triangles, with what she wears | 60,000 (the one that comes with Lena has 140,000 to 185,000) | |
 | Textures | 2048 x 2048 | |
 
 ### Animations
+
+What she holds in some of them (a cup, a book) belongs in the same file. Let an action scale it to 0 while it isn't in her hands: at that size it isn't drawn, so it costs nothing.
 
 Each is an action of its own that loops without a jump. Case, spaces and an armature's name in front (`Armature|Idle`) don't matter.
 
@@ -56,12 +58,25 @@ These are played once, so each starts and ends in the pose of `Idle`. Left and r
 | Name | When |
 |---|---|
 | `TakeOff`, `Land` | Before and after a flight, when there's no hurry |
-| `SitDown`, `Sit`, `StandUp` | On the top of a card. `Sit` loops, and the other two lead into it and out of it. The edge she sits on is taken to be under her knees (bones called `shin`, `calf`, `knee` or `lowerleg`). To look up at the photos on the screen saver she turns the bones called `chest`, `neck` and `head`. On the clock she lifts her lower wings (`lower_scapula_L`, `lower_scapula_R`) and her skirt (`skirt…`) off the digits. She needs no motion for lying asleep: that pose is made from `Idle` with the bones `ASLEEP` in `figure.js` names (`thigh_01_L`, `shin_01_L`, `upper_arm_01_L`, `scapula_L` and so on). |
+| `SitDown`, `Sit`, `StandUp` | On the top of a card. `Sit` loops, and the other two lead into it and out of it. The edge she sits on is taken to be under her knees (bones called `shin`, `calf`, `knee` or `lowerleg`). To look up at the photos on the screen saver she turns the bones called `chest`, `neck` and `head`. On the clock she lifts her lower wings (`lower_scapula_L`, `lower_scapula_R`) and her skirt (`skirt…`) off the digits. |
 | `PointLeft`, `PointRight`, `PointUp`, `PointDown` | At the card she's talking about, and now and then at another |
 | `Greeting`, `Curtsy`, `Nod`, `ShakeHead`, `Shrug`, `Laugh`, `Cheer`, `Startled`, `Wink`, `Twirl` | With her words ("Good morning", "Sorry, I couldn't"), or when something happens |
 | `LookLeft`, `LookRight`, `Yawn` | Now and then, while nobody needs her |
 | `Wave`, `Goodbye` | Hello and goodbye when she comes and goes by herself. Without them it's `Greeting`. Those shows also use some of the motions above. |
 | `WakeUp` | Somebody talks to her while she's asleep: a stretch and a yawn, about 3 seconds. The app gets her up from lying at the same time, so it starts and ends standing, and it's cut short when she speaks. Without it, it's `Yawn`. |
+
+The model that comes with Lena has 119 animations. The app also uses these, and does something else without them:
+
+| Name | When | Without it |
+|---|---|---|
+| `Walk`, `Run`, `Tiptoe`, `Jump`, `Climb` | Getting around [without wings](#with-or-without-wings). Each loops in place, and `Climb` faces what she climbs. | It's drawn as a flight |
+| `SitListening`, `SitThinking`, `SitTalking`, `SitLaugh` | The same as standing, on a card | She sits as she does |
+| `LieDown`, `Sleep`, `SleepStir` | On the night clock | Lying down is made from `Idle` with the bones that `ASLEEP` in `figure.js` names |
+| `CoverEars`, `Push` | At a ringing timer | Made from the bones in `FUSSES` |
+| `Giggle`, `Clap`, `BlowKiss`, `OfferHug`, `HandOnHeart`, `HeartHands`, `EyeRoll`, `Shush`, `TapWrist` | With her words | The nearest of the others, or only an expression |
+| `Dance`, `Read`, `Drink`, `Preen`, `PlayWithHair`, `HairFlip`, `Butterfly`, `FairyDust`, `Peekaboo`, `Stretch`, `Dust` and more in `FigureActs.kt` | Now and then, while nobody needs her | She leaves it out |
+
+An animation can bring its own expression, timed with the motion: then that one shows instead of the one for her feeling.
 
 There can also be one for a feeling, played while nobody needs her: by one of the expressions below (`Sleepy`, `Annoyed`), or by any of her feelings' own names in [feelings.yaml](../../custom_components/lena/feelings.yaml) (`Grumpy`, `Delighted`).
 
@@ -81,6 +96,25 @@ Shape keys, on any of her meshes. A key with the same name on several meshes (fa
 - A face with **ARKit**'s 52 blend shapes (`jawOpen`, `eyeBlinkLeft`, `mouthSmileLeft` and so on) works as it is.
 - The app puts her face together from her mood, her mouth and blinking. An animation can move these keys too (a wink in `Wink`): that goes on top.
 
+### Outfits
+
+A model can keep its clothes in files of their own, so a display only downloads and draws what she wears today. It says so with the custom property `wears` = `outfits` on its first object, and has no clothes itself: it's never shown until it has something on. Each outfit is a `.glb` in the folder `outfits` beside the model, named after it (`fairy-dress.glb`), and made on the model's own joints by the same names. It can bring joints of its own, for what hangs on her. `<configuration folder>/lena/outfits` works too: one there goes over the one with the same name.
+
+A point's color is the cloth's. Its alpha is how much of it is metal, or how much one sees of it, as the material's custom property `alpha` says (`metal` or `seen`), so gold thread and stones need no pictures.
+
+### What moves by itself
+
+Hair, skirts and hanging jewels are worked out live (`sway.js`), so they also answer to her turning, flying and sitting down. A joint that hangs has the custom property `sway`:
+
+| | |
+|---|---|
+| `length`, or `tail` | How long it is, or where its end is, in meters |
+| `stiff` | How strongly it goes back to the way it was made, 0 to 1 |
+| `drag` | How soon it comes to rest, 0 to 1 |
+| `fall` | How much gravity pulls at it |
+| `radius` | How thick it is, in meters, when it meets her body |
+| `hits` | What of her is in its way: `hair` or `skirt` |
+
 ## Trying a model on a computer
 
 ```sh
@@ -88,7 +122,7 @@ python3 tools/figure/preview.py lena.glb            # opens it in your browser, 
 python3 tools/figure/preview.py lena.glb --check    # only says what's missing or too heavy
 ```
 
-It needs only Python, draws with the app's own code, and reads the file again on every reload, so export over the same file and reload. `tools/figure/stand_in.py` makes a plain gray mannequin with every animation and expression, in Blender's Python (`pip install bpy`), for trying the app without a real model. It isn't in the app, and isn't meant to be her.
+Her outfits and her wings have buttons too. It needs only Python, draws with the app's own code, and reads the file again on every reload, so export over the same file and reload. `tools/figure/stand_in.py` makes a plain gray mannequin with every animation and expression, in Blender's Python (`pip install bpy`), for trying the app without a real model. It isn't in the app, and isn't meant to be her.
 
 To see it in the app, put the file in Home Assistant's `lena` folder and wait a minute.
 
@@ -97,22 +131,25 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 | Part | What it does |
 |---|---|
 | `custom_components/lena/figure.py` | Finds the model, refuses a file that isn't a whole `.glb`, and serves it at `/api/lena/figure`, to those who may use Lena |
-| `figure` in `/api/lena/context` | The model's version, or null while there's none. It changes with the file, so the app knows to download it again. She stays as she was until the new one is there. |
+| `figure` in `/api/lena/context` | The version of a model that's whole as it is, or null. It's made from what's in the file, so the app downloads it again when that changes, and only then: not after every update of Lena. She stays as she was until the new one is there. |
+| `dressed` in `/api/lena/context` | The same for a model with outfits: its version, what she wears now and that outfit's version, or null. It's apart from `figure` because an older app only knows that one, and would show her without her clothes. |
+| `custom_components/lena/wardrobe.py` | [What she wears](#what-she-wears). The outfits are at `/api/lena/figure/outfit/<name>`. |
 | `custom_components/lena/whereabouts.py` | Which display she's on, for the whole house, at `/api/lena/figure/where` ([One of her](#one-of-her)) |
 | `FigureWhere.kt` | Whether she's on this display: says what's going on here, and has her come and go as Home Assistant says |
 | `Figure.kt` | Where on the screen she is: her perches, the cards she can sit on, how she flies, her mouth, and when a device gives up. Plain Kotlin, checked by `tests/app/figure_check`. |
 | `FigureActs.kt` | What she does with her hands and face: with her words, when something happens, and by herself. Also which card she's talking about, and the order in which it goes through everything she can do. Plain Kotlin, checked the same way. |
 | `FigureTravel.kt` | How she comes in and goes out by herself: a show each time ([Coming and going](#coming-and-going)). Plain Kotlin, checked the same way. |
+| `FigureWays.kt` | How she gets from one place to another without wings: which parts she walks, hops and climbs. Plain Kotlin, checked the same way. |
 | `FigureShow.kt`, `FigureCaption.kt` | Downloads the model and shows her: one see-through web page in a layer over the wall display, the screen for talking to her and a ringing timer, handed from one to the other. Touches and the remote go through to what's under it. |
 | `window.lena.cards` in `assets/js/home_assistant.js` | Where the dashboard's cards are and what's written on them, twice a second while she's there. It stays in the app. |
-| `assets/figure/figure.js` | Draws her with three.js: animations, expressions, blinking, hovering. Also what the preview uses. |
+| `assets/figure/figure.js` | Draws her with three.js: animations, expressions, blinking, hovering. Also what the preview uses. `wardrobe.js` puts her clothes on, and `sway.js` moves what hangs. |
 | `assets/figure/faces.json` | Which expressions make up each feeling. `tools/check.py` compares it with `feelings.yaml`. |
 | `assets/figure/engine/three.min.js` | The parts of [three.js](https://threejs.org/) she needs, made by `tools/figure/make_engine.sh`. It's in the app, so nothing is fetched from the internet. |
 
 - **Where on the screen she is.** She's 1.1 inches tall on every device (`FigureStage.TALL`), which takes knowing how big the screen is: what someone chose, else what the device says when that can be right, else a guess, 55 inches for a TV (`ScreenInches`). On the wall display she stands or hovers at the sides or sits on a card, where she's in front of the least, and goes somewhere else every four minutes. She goes along when the card under her shifts a little. When it moves away or goes, she gets up at once and sits down on another once the page is still. When someone taps what's behind her, she gets out of the way. She only acts: she never presses anything, and every tap goes to what's under her.
 - **Talking to her.** She stays where she is and talks from there, and the words keep to the other side of the screen. The **Orb** look is a dark screen around her logo, which would hide the dashboard she's on, so with her there it's **Subtitles** instead. On a phone held upright there's no room beside her, so she goes above the words.
 - **On the screen saver** she keeps off what's written there: `Modifier.written()` tells her where the time, the date and the rest are. With photos she sits on the bottom edge of the screen with her back to the room and her head up toward the middle of the picture, and looks it over from side to side now and then (`watch` and `along` in `figure.js`). She stays in that seat for as long as the photos last. On the clock she sits on one end of the time, by turns the right and the left, with her legs hanging beside the digits, and glides along when the clock drifts (`FigureStage.onClock`, `perched` in `figure.js`). She sits on the digits themselves, whose outline the clock tells her (`Digits`): on a TV one is bigger than she is, so on an 8 she sits as far in as it takes to have something under her. On the night clock she lies on top of the time, asleep and as dim and warm as the digits, until someone talks to her. All that goes for the wall display's own screen saver, for display mode, and for Android's (`LenaDream`), which a TV box uses when Lena isn't its home screen.
-- **When a timer or an alarm rings** she flies to the stopwatch and stands beside it, off the words and the buttons (`FigureStage.atAlarm`). She holds her ears while it rattles, pushes its button when she can reach it, and points at Stop in between. Pushing stops nothing: that's still for you to do. Holding her ears and pushing need no motion from the model either (`FUSSES` in `figure.js`). Where there's no room beside it, she isn't there.
+- **When a timer or an alarm rings** she flies to the stopwatch and stands beside it, off the words and the buttons (`FigureStage.atAlarm`). She holds her ears while it rattles, pushes its button when she can reach it, and points at Stop in between. Pushing stops nothing: that's still for you to do. Where there's no room beside it, she isn't there.
 - **When someone wakes her** by talking to her, she stretches and yawns on her way up, while she listens already. Woken from another display she's quick to leave it, and does that where she arrives (`woken` in `whereabouts.py`). What she says and hears doesn't wait for it, and a ringing alarm gets no yawn.
 - **On a TV she has few dots:** 1.1 inches of a 55 inch one are about 45 of them, also on a 4K TV, since a TV box draws its apps at 1080p. She's drawn with twice as many both ways there and gets a bit more color, or the pattern of her wings and dress runs together into something pale (`sized` in `figure.js`).
 - **When she's out of sight on her own display:** during a call, a story, a game, typing, the apps list and while you show her something.
@@ -120,6 +157,25 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 - **Her mouth** follows the sound that comes out of the speaker at that moment. When a Home Assistant speaker says it, or the phone's own voice, the app can't hear the sound and moves her mouth on its own. Whether it's an "ee", an "oo" or an "mm" is told from how high or low the sound is, which is a guess that's good enough at her size.
 - **The dashboard comes first.** Android runs all of an app's web views on one thread, so time spent on her is taken from the dashboard behind her. She's drawn at most 30 times a second, 20 while she's resting, and never for more than a quarter of the time. A display that still can't keep up draws her less sharp, then less often (where she's small anyway, as on a TV, only less often). On an emulated tablet without a graphics chip, touches got lost before this rule and all arrived with it.
 - **A model a device can't take** is given up after three crashes in a row, and one that can't be read at once. The log says why, and a new model starts over.
+
+## What she wears
+
+Home Assistant decides, once for all displays, and she changes with a twirl when someone's there to see it. The first of these that fits:
+
+| When | What |
+|---|---|
+| At night, and while she's asleep | Pajamas |
+| New Year's Eve and New Year's Day, Valentine's Day, St. Patrick's Day, Easter, Halloween, December 24 and 25 | That holiday's dress |
+| Thanksgiving, where Lena knows the day; Memorial Day and Independence Day with the United States as the country in Home Assistant | That holiday's dress |
+| Something with swimming, a pool, the beach or the ocean is on one of the house's calendars today | What she swims in |
+| One day in four from March to May, June to August and September to November (half a year later south of the equator) | Woodland, Sunburst and Forest |
+| Every other day | Her fairy dress |
+
+The calendars are looked at every 15 minutes. "Carpool" or "pool guy" doesn't count as swimming (`SWIM` in `wardrobe.py`). An outfit that isn't there is passed over. The rules are checked by `tests/home-assistant/tests/test_wardrobe.py`.
+
+## With or without wings
+
+She can have her wings on or leave them off, on each display. Without them she doesn't fly: she stands at the bottom of the screen, walks along it (or runs when there's a hurry), climbs up to a card to sit on it, and hops down again. The shows in which she flies in or out are left out, and nothing hovers.
 
 ## Coming and going
 

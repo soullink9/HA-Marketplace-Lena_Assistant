@@ -51,8 +51,11 @@ enum class Saver { CLOCK, PHOTOS }
 /** How her mouth is formed at a moment, each from 0 to 1: stretched ("ee"), [round] ("oo"), or lips together ("mm"). */
 data class MouthShape(val wide: Float = 0f, val round: Float = 0f, val press: Float = 0f)
 
-/** The screen she's on, in pixels, how many of them make an [inch], and how she's built. */
-data class Stage(val width: Int, val height: Int, val inch: Float, val build: Build = Build()) {
+/**
+ * The screen she's on, in pixels, how many of them make an [inch], and how she's built. [grounded]: she has no wings today,
+ * so she needs something under her feet.
+ */
+data class Stage(val width: Int, val height: Int, val inch: Float, val build: Build = Build(), val grounded: Boolean = false) {
     /** Her picture's side, in pixels. */
     val side: Float = min(FigureStage.TALL * inch / max(2 * (build.feet - 0.5f), 0.1f), FigureStage.MOST * min(width, height))
 
@@ -69,6 +72,9 @@ data class Stage(val width: Int, val height: Int, val inch: Float, val build: Bu
     /** [spot] moved in from the edges, so all of her is on the screen. */
     fun fitted(spot: Spot): Spot =
         Spot(spot.x.coerceIn(halfWide, 1 - halfWide), spot.y.coerceIn(halfTall, 1 - halfTall))
+
+    /** Right below [spot], on the bottom edge of the screen. */
+    fun below(spot: Spot): Spot = Spot(spot.x, 1 - halfTall)
 }
 
 /**
@@ -91,6 +97,9 @@ object FigureStage {
 
     /** Where she stands or hovers on the wall display: at the sides, out of the way of what's in the middle. */
     private val PERCHES = listOf(Spot(1f, 1f), Spot(0f, 1f), Spot(1f, 0.38f), Spot(0f, 0.38f))
+
+    /** And where she stands without her wings. */
+    private val GROUND = listOf(Spot(1f, 1f), Spot(0f, 1f), Spot(0.82f, 1f), Spot(0.18f, 1f))
 
     /** How far from the edge she may reach on a screen lying down, so her words always have room beside her. */
     private const val SIDEWAYS = 0.45f
@@ -122,8 +131,12 @@ object FigureStage {
         DisplayPhase.Phase.RESPONDING -> Doing.TALKING
     }
 
+    /** Whether there's nothing under her feet at [spot], where she'd [stand][Place.stand] by herself: then she hovers. */
+    fun aloft(stage: Stage, place: Place?, spot: Spot): Boolean =
+        !stage.grounded && spot.y < stage.below(spot).y - 0.02f && !(place != null && place.sit != null && place.stand == spot)
+
     /** The perches on this [stage]. */
-    fun perches(stage: Stage): List<Place> = PERCHES.map { Place(stage.fitted(it)) }.distinct()
+    fun perches(stage: Stage): List<Place> = (if (stage.grounded) GROUND else PERCHES).map { Place(stage.fitted(it)) }.distinct()
 
     /**
      * The cards she can sit on: they're at least as wide as she is, all of her fits above their top edge, and she leaves

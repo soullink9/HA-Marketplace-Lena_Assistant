@@ -10,7 +10,8 @@ data class Try(val motion: String?, val look: String?, val ms: Long, val name: S
 
 /**
  * What her 3D figure does with her hands and face: along with her words, when something happens, and now and then while
- * nobody needs her. The names are the model's (docs/development/Figure.md); one it doesn't have is left out by the page.
+ * nobody needs her. The names are the model's (docs/development/Figure.md); for one it doesn't have the page takes
+ * what's nearest, or leaves it out.
  * Plain Kotlin, checked by tests/app/figure_check.
  */
 object FigureActs {
@@ -21,26 +22,33 @@ object FigureActs {
 
     /** What goes with a sentence of hers; the first that fits wins, so what's rarer and says more comes first. */
     private val SAID = listOf(
-        Regex("\\[(?:laugh|chuckle)]", RegexOption.IGNORE_CASE) to Act("Laugh", "Amused"),
+        Regex("\\[laugh]", RegexOption.IGNORE_CASE) to Act("Laugh", "Amused"),
+        Regex("\\[chuckle]", RegexOption.IGNORE_CASE) to Act("Giggle", "Amused"),
         Regex("\\[gasp]", RegexOption.IGNORE_CASE) to Act("Startled", "Surprised"),
-        Regex("\\[(?:sigh|groan)]", RegexOption.IGNORE_CASE) to Act("Shrug", "Exasperated"),
-        words("ha ?ha(?: ?ha)*|hehe|that's hilarious") to Act("Laugh", "Amused"),
-        words("congratulations|hooray|happy birthday|well done|you did it|we did it|you found me|you got me|there you are") to Act("Cheer", "Delighted"),
-        words("good ?night|sleep well|sweet dreams") to Act("Curtsy", "Tender"),
+        Regex("\\[(?:sigh|groan)]", RegexOption.IGNORE_CASE) to Act("EyeRoll", "Exasperated"),
+        words("hehe|tee-?hee") to Act("Giggle", "Amused"),
+        words("ha ?ha(?: ?ha)*|that's hilarious") to Act("Laugh", "Amused"),
+        words("well done|good job|great job|bravo|proud of you") to Act("Clap", "Delighted"),
+        words("congratulations|hooray|happy birthday|you did it|we did it|you found me|you got me|there you are") to Act("Cheer", "Delighted"),
+        words("good ?night|sleep well|sweet dreams") to Act("BlowKiss", "Tender"),
+        words("hugs?") to Act("OfferHug", "Tender"),
         words("thank you|thanks|my pleasure|you're welcome|at your service") to Act("Curtsy", "Fond"),
-        words("hello|hi|hey|good morning|good evening|good afternoon|welcome (?:home|back)|goodbye|bye|see you") to Act("Greeting", "Cheerful"),
+        words("goodbye|bye|see you") to Act("Goodbye", "Cheerful"),
+        words("hello|hi|hey|good morning|good evening|good afternoon|welcome (?:home|back)") to Act("Wave", "Cheerful"),
         words("watch out|careful|warning|leak|smoke|alarm went off") to Act("Startled", "Afraid"),
         words("wow|no way|oh my|really\\?|you're kidding") to Act("Startled", "Surprised"),
         words("yuck|eww?|gross|disgusting") to Act("ShakeHead", "Disgusted"),
-        words("i love|my favorite|adorable|gorgeous") to Act(null, "Delighted"),
-        words("just kidding|kidding|between you and me|our secret|you know i'm right|told you") to Act("Wink", "Smug"),
+        words("i love|my favorite|adorable|gorgeous") to Act("HeartHands", "Delighted"),
+        words("our secret|between you and me|quiet|hush|shh+") to Act("Shush", "Playful"),
+        words("just kidding|kidding|you know i'm right|told you") to Act("Wink", "Smug"),
+        words("time to go|running late|you're late|hurry") to Act("TapWrist", "Curious"),
         words("i(?:'ll| will) (?:handle|take care|make sure|see to)|consider it done|leave it to me") to Act("Nod", "Determined"),
         words("sorry|i can't|i couldn't|couldn't|unfortunately|that didn't work|unable") to Act("ShakeHead", "Uneasy"),
         words("if you insist|if you say so|whatever you say|must i") to Act("Shrug", "Contemptuous"),
         words("how dare you|that's outrageous") to Act("ShakeHead", "Angry"),
         words("i don't know|no idea|not sure|who knows|up to you|your call") to Act("Shrug", "Curious"),
         words("i miss|that's sad|poor thing") to Act(null, "Sad"),
-        words("aww?|you're sweet|flattered|blush") to Act(null, "Shy"),
+        words("aww?|you're sweet|flattered|blush") to Act("HandOnHeart", "Shy"),
         words("let me (?:see|think|check)|hmm+|interesting|i wonder") to Act(null, "Focused"),
         words("phew|finally|that's a relief") to Act("Nod", "Relieved"),
         starting("no(?! problem| worries)|nope|never|not a chance") to Act("ShakeHead"),
@@ -57,9 +65,9 @@ object FigureActs {
         "Amused" -> Act("Laugh")
         "Delighted" -> Act("Cheer")
         "Proud" -> Act("Twirl")
-        "Touched" -> Act("Curtsy", "Tender")
+        "Touched" -> Act("HandOnHeart", "Tender")
         "Relieved" -> Act("Nod")
-        "Exasperated" -> Act("Shrug")
+        "Exasperated" -> Act("EyeRoll")
         "Offended" -> Act("ShakeHead")
         else -> null
     }
@@ -76,18 +84,24 @@ object FigureActs {
     /** What she does about the ringing the [turn]th time: she holds her ears or, when it's [near] enough, pushes its button. */
     fun fuss(turn: Int, near: Boolean): String = if (near && turn % 2 != 0) "push" else "ears"
 
-    /** Something small to do while nobody needs her, by her [mood] and [energy]: [turn] picks one. */
-    fun idle(mood: String?, energy: String?, turn: Int): Act {
+    /** Something small to do while nobody needs her, by her [mood] and [energy]: [turn] picks one of those she [can]. */
+    fun idle(mood: String?, energy: String?, turn: Int, can: (String) -> Boolean = { true }): Act {
         val own = when {
-            energy == "Drained" || energy == "Groggy" -> listOf(Act("Yawn"), Act("LookLeft"), Act("Yawn"), Act("LookRight"))
+            energy == "Drained" || energy == "Groggy" -> listOf(Act("Yawn"), Act("LookLeft"), Act("Yawn"), Act("LookRight"), Act("Yawn"), Act("Drink"), Act("Stretch"))
             else -> when (mood) {
-                "Cheerful", "Playful", "Smug", "Restless" -> listOf(Act("Twirl", "Playful"), Act("Wink"), Act("LookLeft"), Act("Curtsy", "Playful"), Act("LookRight"))
-                "Grumpy" -> listOf(Act("LookLeft"), Act("Shrug"), Act("LookRight"), Act("ShakeHead"))
-                "Wistful", "Uneasy" -> listOf(Act("LookLeft"), Act(null, "Tender"), Act("LookRight"), Act(null, "Sad"))
-                else -> listOf(Act("LookLeft", "Curious"), Act("Nod", "Content"), Act("LookRight", "Curious"), Act(null, "Content"), Act("Twirl", "Happy"))
+                "Cheerful", "Playful", "Smug", "Restless" -> listOf(
+                    Act("Twirl", "Playful"), Act("Wink"), Act("LookLeft"), Act("Dance"), Act("Curtsy", "Playful"), Act("HairFlip"), Act("LookRight"),
+                    Act("FairyDust"), Act("HappyWiggle"), Act("Peekaboo"), Act("Butterfly"), Act("Toss"), Act("WingShake"),
+                )
+                "Grumpy" -> listOf(Act("LookLeft"), Act("Shrug"), Act("LookRight"), Act("ShakeHead"), Act("EyeRoll"), Act("HandsOnHips"), Act("Dust"))
+                "Wistful", "Uneasy" -> listOf(Act("LookLeft"), Act(null, "Tender"), Act("LookRight"), Act(null, "Sad"), Act("PlayWithHair"), Act("Butterfly"), Act("LookUp"))
+                else -> listOf(
+                    Act("LookLeft", "Curious"), Act("Read"), Act("Nod", "Content"), Act("Preen"), Act("LookRight", "Curious"), Act("Drink"), Act(null, "Content"),
+                    Act("PlayWithHair"), Act("Twirl", "Happy"), Act("Dust"), Act("Butterfly"), Act("Stretch"), Act("WingShake"),
+                )
             }
-        }
-        return own[Math.floorMod(turn, own.size)]
+        }.filter { it.motion == null || can(it.motion) }
+        return if (own.isEmpty()) Act(null, "Content") else own[Math.floorMod(turn, own.size)]
     }
 
     /** Pointing from where she is ([from]) at [x], [y] on the screen; the model's left and right are the viewer's. */

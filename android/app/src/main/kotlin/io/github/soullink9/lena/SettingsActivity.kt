@@ -4,6 +4,7 @@ package io.github.soullink9.lena
 
 import android.content.Context
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.QrCode2
@@ -820,6 +821,14 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
                 on = it
                 FigureShow.switch(c, it)
             }
+            var wings by remember { mutableStateOf(Prefs.figureWings(c)) }
+            if (on && FigureShow.wearsOutfits(c)) SwitchItem(
+                Icons.Outlined.Air, "Wings", if (wings) "She flies" else "She walks, hops and climbs", wings,
+            ) {
+                wings = it
+                Prefs.setFigureWings(c, it)
+                FigureShow.wingsChanged()
+            }
             if (on) SwitchItem(
                 Icons.Outlined.Group, "Allow a second Lena here permanently",
                 "For testing: one of her always stays on ${Tv.thisDevice(c)}, while she comes and goes on the others", second,
@@ -860,6 +869,8 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
                 set(Prefs.defaultsKeeping(s))
                 FigureShow.switch(this, false)
                 Prefs.setSecondFigure(this, false)
+                Prefs.setFigureWings(this, true)
+                FigureShow.wingsChanged()
                 Toast.makeText(this, "Back to defaults", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { resetting = false },

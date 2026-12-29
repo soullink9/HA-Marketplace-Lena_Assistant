@@ -12,6 +12,8 @@ import io.github.soullink9.lena.FigureStage
 import io.github.soullink9.lena.FigureStage.Doing
 import io.github.soullink9.lena.FigureStay
 import io.github.soullink9.lena.FigureTravel
+import io.github.soullink9.lena.FigureWays
+import io.github.soullink9.lena.Gait
 import io.github.soullink9.lena.FigureTries
 import io.github.soullink9.lena.Pace
 import io.github.soullink9.lena.Place
@@ -60,11 +62,12 @@ private fun oneOfHer() {
 private fun travel() {
     val has = mapOf(
         "greeting" to 3_200L, "nod" to 1_400L, "shakehead" to 1_600L, "curtsy" to 2_600L, "takeoff" to 1_800L, "cheer" to 2_270L,
-        "shrug" to 1_800L, "startled" to 1_470L, "wink" to 2_000L,
+        "shrug" to 1_800L, "startled" to 1_470L, "wink" to 2_000L, "cartwheel" to 2_400L,
     )
     val msOf = { name: String -> has[name.lowercase()] }
     val screens = listOf(stage(2560, 1600, 10.1f), stage(1600, 2560, 10.1f), stage(1920, 1080, 55f), stage(1080, 2400, 6.5f))
-    val from = screens.flatMap { stage -> (FigureStage.perches(stage).map { it.stand } + Spot(0.5f, 1 - stage.halfTall)).map { stage to it } }
+    val roomy = Build(feet = 0.8125f, wide = 0.53f, seat = 0.6f) // a model with more room around it
+    val from = (screens + screens.map { it.copy(build = roomy) }).flatMap { stage -> (FigureStage.perches(stage).map { it.stand } + Spot(0.5f, 1 - stage.halfTall)).map { stage to it } }
     val ins = from.flatMap { (stage, at) -> FigureTravel.Entrance.entries.map { Triple(stage, at, FigureTravel.beats(it, stage, at)) } }
     val outs = from.flatMap { (stage, at) -> FigureTravel.Exit.entries.map { Triple(stage, at, FigureTravel.beats(it, stage, at)) } }
     check(ins.all { (stage, _, beats) -> beats.first().ms == 0L && FigureTravel.unseen(stage, beats.first().to) }, "she comes in from out of sight")
@@ -82,6 +85,10 @@ private fun travel() {
         return false
     }
     check(ins.none { (_, _, beats) -> jumps(beats.first().to, beats) } && outs.none { (_, at, beats) -> jumps(at, beats) }, "she goes all the way herself, without a jump")
+    val wheels = from.filter { (stage, _) -> stage.build == roomy }.flatMap { (stage, at) ->
+        listOf(FigureTravel.beats(FigureTravel.Entrance.CARTWHEEL, stage, at, msOf), FigureTravel.beats(FigureTravel.Exit.CARTWHEEL, stage, at, msOf))
+    }
+    check(wheels.all { beats -> beats.any { "Cartwheel" in it.motions } && beats.none { abs(it.pose.roll) > 1f } && FigureTravel.lasts(beats, msOf) < 6_500 }, "a model with a cartwheel of its own does that one")
     val lengths = (ins + outs).map { FigureTravel.lasts(it.third, msOf) }
     check(lengths.all { it in 2_000..6_500 }, "a show takes a few seconds (${lengths.min()} to ${lengths.max()} ms)")
     check((ins + outs).all { FigureTravel.lasts(it.third) { null } in 1_000..6_000 }, "also with a model that has none of the motions")
@@ -89,12 +96,44 @@ private fun travel() {
 
     var last: FigureTravel.Entrance? = null
     val chance = Random(5)
-    val seen = (0 until 60).map { FigureTravel.entrance(saver = false, calm = false, last, chance::nextInt).also { last = it } }
+    val seen = (0 until 60).map { FigureTravel.entrance(saver = false, calm = false, last, pick = chance::nextInt).also { last = it } }
     check(seen.zipWithNext().none { (a, b) -> a == b } && seen.toSet().size == FigureTravel.Entrance.entries.size, "she comes in another way each time, and all of them get their turn")
     check((0..9).all { FigureTravel.entrance(true, true, null) { n -> it % n }.run { small && calm } && FigureTravel.exit(true, true, null) { n -> it % n }.run { small && calm } },
         "over photos she keeps to the edge, and tired she doesn't do cartwheels")
     check(FigureTravel.Entrance.entries.all { one -> FigureTravel.entrance(true, true, one) { 0 } != one } && FigureTravel.Exit.entries.all { one -> FigureTravel.exit(true, true, one) { 0 } != one },
         "and has another way even then")
+    check((0..9).none { FigureTravel.entrance(false, false, null, wings = false) { n -> it % n }.flies || FigureTravel.exit(false, false, null, wings = false) { n -> it % n }.flies }, "without wings she leaves out what takes some")
+}
+
+/** Getting around on her own feet, on every screen. */
+private fun walks() {
+    val roomy = Build(feet = 0.8125f, wide = 0.53f, seat = 0.6f)
+    for (stage in listOf(stage(2560, 1600, 10.1f), stage(1600, 2560, 10.1f), stage(1920, 1080, 55f)).map { it.copy(build = roomy, grounded = true) }) {
+        val ground = 1 - stage.halfTall
+        val perches = FigureStage.perches(stage)
+        check(perches.size == 4 && perches.all { stage.holds(it.stand) && it.stand.y == ground }, "without wings she stays at the bottom of a ${stage.width} x ${stage.height} screen")
+        val card = Card(0.55f, 0.4f, 0.9f, 0.6f, listOf("Kitchen"))
+        val seat = FigureStage.seats(stage, listOf(card)).single()
+        val spots = perches.map { it.stand } + seat.stand + Spot(0.7f, 0.2f)
+        val ways = spots.flatMap { a -> spots.filter { it != a }.map { b -> a to b } }.flatMap { (a, b) -> listOf(false, true).map { hurry -> Triple(a, FigureWays.legs(stage, a, b, hurry), b) } }
+        check(ways.all { (_, legs, b) -> legs.last().to == b && legs.all { it.ms in 1..4_000 } }, "and gets everywhere on her own feet")
+        check(ways.all { (a, legs, _) ->
+            var now = a
+            legs.all { leg -> (FigureWays.along(now, leg, 0f) == now && FigureWays.along(now, leg, 1f).let { abs(it.x - leg.to.x) + abs(it.y - leg.to.y) } < 0.001f).also { now = leg.to } }
+        }, "without a jump in between")
+        val up = FigureWays.legs(stage, perches.first { it.stand.x < 0.3f }.stand, seat.stand)
+        val down = FigureWays.legs(stage, seat.stand, perches.first { it.stand.x < 0.3f }.stand)
+        check(up.map { it.way }.let { it.last() == Gait.CLIMB && it.first() in setOf(Gait.WALK, Gait.RUN) } && up.last().to.x == up.first().to.x, "she walks to a card and climbs it")
+        check(down.first().way == Gait.HOP && down.first().to.x < seat.stand.x && down.last().to.y == ground, "hops down from it on the side she goes to, and walks on")
+        check(FigureWays.legs(stage, seat.stand, perches.first().stand, hurry = true).sumOf { it.ms } <= 1_500, "and nobody waits long for her")
+        check(!FigureStage.aloft(stage, null, Spot(0.7f, 0.2f)), "she never hovers then")
+    }
+    val stage = stage(2560, 1600, 10.1f).copy(build = roomy)
+    val (low, high) = FigureStage.perches(stage).partition { it.stand.y == 1 - stage.halfTall }
+    check(low.none { FigureStage.aloft(stage, it, it.stand) } && high.all { FigureStage.aloft(stage, it, it.stand) }, "with wings she hovers where there's nothing to stand on")
+    val card = FigureStage.seats(stage, listOf(Card(0.55f, 0.4f, 0.9f, 0.6f, listOf("Kitchen")))).single()
+    check(!FigureStage.aloft(stage, card, card.stand), "and stands on a card")
+    check(FigureWays.strolls(stage, Spot(0.2f, 0.9f), Spot(0.3f, 0.9f)) && !FigureWays.strolls(stage, Spot(0.2f, 0.9f), Spot(0.3f, 0.3f)), "a few steps she walks, wings or not")
 }
 
 private fun voice(loud: Float, hertz: Int = 200) = FloatArray(800) { loud * sin(2 * PI * hertz * it / 16_000).toFloat() }
@@ -301,7 +340,7 @@ private fun inches() {
 
 private fun acts() {
     val said = mapOf(
-        "Good morning, sunshine." to "Greeting", "Good night. Sleep well." to "Curtsy", "[laugh] You wish." to "Laugh",
+        "Good morning, sunshine." to "Wave", "Good night. Sleep well." to "BlowKiss", "[laugh] You wish." to "Laugh",
         "Done. The kitchen light is off." to "Nod", "Sorry, I couldn’t reach the lock." to "ShakeHead", "No. Absolutely not." to "ShakeHead",
         "I don't know, honestly." to "Shrug", "Congratulations!" to "Cheer", "Wow, you're up early." to "Startled",
     )
@@ -341,6 +380,7 @@ fun main() {
     acts()
     oneOfHer()
     travel()
+    walks()
 
     check(FigureStage.mouth(FloatArray(800)) == 0f && FigureStage.mouth(FloatArray(0)) == 0f, "her mouth is shut in a pause")
     check(FigureStage.mouth(voice(150f)) == 0f, "and for hiss")
