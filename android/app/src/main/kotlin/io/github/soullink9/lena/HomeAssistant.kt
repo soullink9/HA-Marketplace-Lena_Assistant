@@ -323,9 +323,9 @@ class HomeAssistant(
             .sortedBy { it.name.lowercase() }
     }
 
-    /** The photos in a folder, as paths on Home Assistant. */
-    suspend fun photos(id: String): List<String> {
-        val a = JSONObject(call("GET", "/api/lena/media?id=${enc(id)}&photos=1")).optJSONArray("photos") ?: JSONArray()
+    /** The photos in a folder, as paths on Home Assistant, for a screen whose longer side is [long] dots (0: small ones will do). */
+    suspend fun photos(id: String, long: Int): List<String> {
+        val a = JSONObject(call("GET", "/api/lena/media?id=${enc(id)}&photos=1&long=$long")).optJSONArray("photos") ?: JSONArray()
         return List(a.length()) { a.getString(it) }.filter { it.startsWith("/") && !it.startsWith("//") }
     }
 

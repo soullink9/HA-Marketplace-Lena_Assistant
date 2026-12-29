@@ -108,6 +108,7 @@ fun PhotoFrame(
     overlay: Boolean = Defaults.SLIDE_OVERLAY,
 ) {
     val context = LocalContext.current
+    val finer = LocalFiner.current
     var shown by remember { mutableStateOf<Shown?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
 
@@ -122,7 +123,7 @@ fun PhotoFrame(
         while (true) {
             if (list.isEmpty() || System.currentTimeMillis() - listedAt > 30 * 60_000L) {
                 val photos = try {
-                    ha.photos(slides.album)
+                    ha.photos(slides.album, if (Connections.metered(context)) 0 else longest(context, finer))
                 } catch (e: CancellationException) {
                     throw e // the slideshow closed while it was listing, which isn't a problem
                 } catch (e: Exception) {
@@ -142,7 +143,7 @@ fun PhotoFrame(
             val started = System.currentTimeMillis()
             val address = list[at % list.size]
             val photo = try {
-                load(context, ha, address)
+                load(context, ha, address, finer)
             } catch (e: CancellationException) {
                 throw e // the slideshow is gone, which isn't the photo's fault
             } catch (e: Exception) {
@@ -323,10 +324,9 @@ private suspend fun whyNotShown(ha: HomeAssistant, address: String, error: Excep
 }
 
 /** Downloads a photo from Home Assistant, decodes it at about screen size, the right way up, and finds its faces. */
-private suspend fun load(context: Context, ha: HomeAssistant, path: String): Loaded = withContext(Dispatchers.IO) {
+private suspend fun load(context: Context, ha: HomeAssistant, path: String, finer: Int): Loaded = withContext(Dispatchers.IO) {
     val bytes = ha.bytes(path, log = false)
-    val screen = context.resources.displayMetrics
-    val longest = maxOf(screen.widthPixels, screen.heightPixels).coerceAtLeast(1280)
+    val longest = longest(context, finer).coerceAtLeast(1280)
     val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // readable, for finding faces
         val w = info.size.width
@@ -335,8 +335,14 @@ private suspend fun load(context: Context, ha: HomeAssistant, path: String): Loa
         if (scale < 1f) decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
     }
     val (fx, fy) = focusOf(bitmap)
-    Loaded(bitmap.asImageBitmap(), fx, fy)
+    // Kept where it's drawn from, not a second time in the app's memory: at 4K that's 40 MB for each photo.
+    val drawn = bitmap.copy(Bitmap.Config.HARDWARE, false)?.also { bitmap.recycle() } ?: bitmap
+    Loaded(drawn.asImageBitmap(), fx, fy)
 }
+
+/** How many dots the longer side of the screen has, on a TV its own rather than its apps' ([Dots]). */
+private fun longest(context: Context, finer: Int): Int =
+    context.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) } * finer
 
 /**
  * Where to keep a photo's middle when it's cropped: the faces in it (Android's own face finder,

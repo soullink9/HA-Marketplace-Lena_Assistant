@@ -1,17 +1,18 @@
 """Asking Immich itself about a photo, through the Immich integration's own connection details.
 
-around.py asks what a photo shows; view.py asks why one can't be shown. Home Assistant answers a photo it
+around.py asks what a photo shows; view.py asks why one can't be shown, and for one as sharp as Immich has it. Home Assistant answers a photo it
 can't get with a bare 404 whatever Immich said (deleted, no permission, no preview made yet), so only Immich
 can say why.
 """
 
 import asyncio
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 import json
 import re
 from typing import Any
 
-from aiohttp import ClientError
+from aiohttp import ClientError, ClientResponse
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -19,7 +20,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .replies import as_dict, as_str
 
 ANSWER_MAX = 1024 * 1024  # bytes of Immich's answer read at most; an asset's details are a few kilobytes
-_PHOTO = re.compile(r"^/immich/([^/]+)/([^/]+)/")
+PICTURE_MAX = 40 * 1024 * 1024  # and of a picture; the biggest cameras' JPEGs are about 30 MB
+_PHOTO = re.compile(r"^(?:/immich|/api/lena/photo)/([^/]+)/([^/]+)")
+# The kinds of picture every Android the app runs on can show, and Immich gives out as they are.
+SHOWN_EVERYWHERE = ("image/jpeg", "image/png", "image/webp")
 # Immich's asset IDs are UUIDs; anything else isn't put into a request to it.
 _ASSET_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -49,23 +53,67 @@ async def ask(hass: HomeAssistant, entry: ConfigEntry[Any], path: str, params: d
     """GETs /api/<path> from Immich. Raises ClientError or TimeoutError when it can't be reached, and
     ValueError when the answer is too big. A picture's content isn't read.
     """
-    data = entry.data
-    url = f"{'https' if data.get('ssl') else 'http'}://{data.get('host')}:{data.get('port')}/api/{path}"
-    session = async_get_clientsession(hass, bool(data.get("verify_ssl", True)))
-    async with asyncio.timeout(10):
-        # No redirects: the request carries Immich's API key, which must never go to another address.
-        async with session.get(
-            url,
-            params=params,
-            headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json, application/octet-stream"},
-            allow_redirects=False,
-        ) as reply:
-            if reply.status == 200 and reply.content_type != "application/json":
-                return Answer(reply.status, reply.content_type, b"")
-            body = await reply.content.read(ANSWER_MAX + 1)
+    async with asyncio.timeout(10), _get(hass, entry, path, params) as reply:
+        if reply.status == 200 and reply.content_type != "application/json":
+            return Answer(reply.status, reply.content_type, b"")
+        body = await reply.content.read(ANSWER_MAX + 1)
     if len(body) > ANSWER_MAX:
         raise ValueError("Immich's answer is too big")
     return Answer(reply.status, reply.content_type, body)
+
+
+def _get(
+    hass: HomeAssistant, entry: ConfigEntry[Any], path: str, params: dict[str, str] | None
+) -> AbstractAsyncContextManager[ClientResponse]:
+    """GETs /api/<path> from Immich."""
+    data = entry.data
+    url = f"{'https' if data.get('ssl') else 'http'}://{data.get('host')}:{data.get('port')}/api/{path}"
+    session = async_get_clientsession(hass, bool(data.get("verify_ssl", True)))
+    # No redirects: the request carries Immich's API key, which must never go to another address.
+    return session.get(
+        url,
+        params=params,
+        headers={"x-api-key": data.get("api_key", ""), "Accept": "application/json, application/octet-stream"},
+        allow_redirects=False,
+    )
+
+
+async def sharpest(hass: HomeAssistant, account: str, asset: str) -> Answer | None:
+    """The photo with the most dots Immich has it in and every display can show: the photo itself, for a HEIC or a
+    camera's raw file the full-size JPEG if Immich makes those, and otherwise its preview. None when it has none.
+
+    Home Assistant's own address for the full size won't do. It asks for the photo as edited in Immich, and for one
+    that never was, Immich then answers with the preview.
+    """
+    entry = account_entry(hass, account)
+    if entry is None or entry.state is not ConfigEntryState.LOADED or not _ASSET_ID.match(asset):
+        return None
+    try:
+        about = as_dict(json.loads((await ask(hass, entry, f"assets/{asset}")).body))
+    except ClientError, TimeoutError, ValueError:
+        return None  # the app asks why_not_shown for the reason
+    whole = about.get("isEdited") is True or about.get("originalMimeType") in SHOWN_EVERYWHERE
+    return await _picture(
+        hass, entry, f"assets/{asset}/{'original' if whole else 'thumbnail'}", {} if whole else {"size": "fullsize"}
+    ) or await _picture(hass, entry, f"assets/{asset}/thumbnail", {"size": "preview"})
+
+
+async def _picture(hass: HomeAssistant, entry: ConfigEntry[Any], path: str, params: dict[str, str]) -> Answer | None:
+    """A picture from Immich, as edited there. None unless it's one that's SHOWN_EVERYWHERE, within PICTURE_MAX and
+    here in time for the app, which waits 30 seconds for both tries.
+    """
+    try:
+        async with asyncio.timeout(12), _get(hass, entry, path, {**params, "edited": "true"}) as reply:
+            if reply.status != 200 or reply.content_type not in SHOWN_EVERYWHERE:
+                return None
+            body = bytearray()
+            async for piece in reply.content.iter_chunked(256 * 1024):
+                body += piece
+                if len(body) > PICTURE_MAX:
+                    return None
+            return Answer(reply.status, reply.content_type, bytes(body))
+    except ClientError, TimeoutError:
+        return None
 
 
 async def why_not_shown(hass: HomeAssistant, photo: str) -> str | None:

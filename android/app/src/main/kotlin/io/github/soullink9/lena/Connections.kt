@@ -96,6 +96,9 @@ object Connections {
         return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    /** Whether the network is one that may be paid for by the byte, such as a phone's own. */
+    fun metered(c: Context): Boolean = c.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+
     /**
      * Asks Android to say whenever the device's network changes, for as long as the app runs (started with
      * the app, [LenaApp]). A return counts in [networkReturns], which wakes [awaitNetwork], the wall

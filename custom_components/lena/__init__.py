@@ -49,7 +49,7 @@ from .showing import LenaShownView, LenaShowView
 from .speaker import LenaHeardView, LenaVoicesView, async_forget_all
 from .stories import LenaStoryView
 from .talking import LenaCutInView
-from .view import LenaContextView, LenaMediaView
+from .view import LenaContextView, LenaMediaView, LenaPhotoView
 from .wake import LenaWakeView
 from .whereabouts import LenaWhereView
 
@@ -77,6 +77,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for view in (
         LenaContextView(),
         LenaMediaView(),
+        LenaPhotoView(),
         LenaDisplayView(),
         LenaSyncView(),
         LenaReminderView(),

@@ -443,6 +443,79 @@ async def test_why_a_photo_is_missing_without_asking(hass: HomeAssistant, aiocli
     assert aioclient_mock.call_count == 0
 
 
+JPEG = {"content": b"whole", "headers": {"content-type": "image/jpeg"}}
+PREVIEW = {"content": b"preview", "headers": {"content-type": "image/jpeg"}}
+
+
+@pytest.mark.parametrize(
+    ("about", "asked", "reply", "shown"),
+    [
+        ({"json": {"originalMimeType": "image/jpeg"}}, "original?edited=true", JPEG, b"whole"),
+        ({"json": {"originalMimeType": "image/heic"}}, "thumbnail?edited=true&size=fullsize", JPEG, b"whole"),
+        ({"json": {"originalMimeType": "image/heic", "isEdited": True}}, "original?edited=true", JPEG, b"whole"),
+        # Immich makes no full-size JPEGs of a HEIC unless it's set to, and sends to the preview.
+        (
+            {"json": {"originalMimeType": "image/heic"}},
+            "thumbnail?edited=true&size=fullsize",
+            {"status": 302},
+            b"preview",
+        ),
+        ({"json": {"originalMimeType": "image/jpeg"}}, "original?edited=true", {"status": 403}, b"preview"),
+        ({"json": {"originalMimeType": "image/jpeg"}}, "original?edited=true", {"exc": TimeoutError()}, b"preview"),
+        (
+            {"json": {"originalMimeType": "image/jpeg"}},
+            "original?edited=true",
+            {"content": b"x" * 2000, "headers": {"content-type": "image/jpeg"}},
+            b"preview",
+        ),
+        (
+            {"json": {"originalMimeType": "image/jpeg"}},
+            "original?edited=true",
+            {"content": b"<svg>", "headers": {"content-type": "image/svg+xml"}},
+            b"preview",
+        ),
+        ({"exc": TimeoutError()}, "original?edited=true", JPEG, None),
+    ],
+)
+async def test_sharpest_photo(
+    hass: HomeAssistant,
+    hass_client,
+    aioclient_mock: AiohttpClientMocker,
+    monkeypatch,
+    about: dict,
+    asked: str,
+    reply: dict,
+    shown: bytes | None,
+) -> None:
+    """A 4K TV gets the photo itself, or the best that Immich gives instead."""
+    monkeypatch.setattr("custom_components.lena.immich.PICTURE_MAX", 1000)
+    immich = MockConfigEntry(
+        domain="immich", unique_id="acct", data={"host": "immich.lan", "port": 2283, "api_key": "key"}
+    )
+    immich.add_to_hass(hass)
+    immich.mock_state(hass, ConfigEntryState.LOADED)
+    here = f"http://immich.lan:2283/api/assets/{ASSET}"
+    aioclient_mock.get(here, headers={"content-type": "application/json"}, **about)
+    aioclient_mock.get(f"{here}/{asked}", **reply)
+    aioclient_mock.get(f"{here}/thumbnail?edited=true&size=preview", **PREVIEW)
+    await _core(hass)
+    client = await hass_client()
+    answer = await client.get(f"/api/lena/photo/acct/{ASSET}")
+    assert answer.status == (404 if shown is None else 200)
+    if shown is not None:
+        assert await answer.read() == shown and answer.content_type == "image/jpeg"
+    assert (await client.get("/api/lena/photo/acct/not-an-id")).status == 404
+    assert (await client.get(f"/api/lena/photo/gone/{ASSET}")).status == 404
+    immich.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+async def test_sharp_photo_is_known(hass: HomeAssistant) -> None:
+    """A photo from the sharper address is still known as Immich's, for what it shows and why it's missing."""
+    from custom_components.lena.immich import find
+
+    assert find(f"/api/lena/photo/acct/{ASSET}") == find(f"/immich/acct/{ASSET}/preview/image/jpeg") == ("acct", ASSET)
+
+
 async def test_photo_cache_is_bounded(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """Only the newest photos' details are kept."""
     from custom_components.lena import around

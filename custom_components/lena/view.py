@@ -72,6 +72,8 @@ class LenaMediaView(HomeAssistantView):
     ?id=<media-source://...> lists a folder (no id: the top level, such as Immich and My media):
     {"title", "children": [{"id", "title", "folder", "photo"}]}. Add &photos=1 to get the folder's
     photos instead, as addresses on this Home Assistant: {"title", "photos": ["/immich/...", ...]}.
+    Add &long=<dots> for how long the longer side of the screen is; from PREVIEW_LONG up, Immich's photos come
+    as sharp as it has them (LenaPhotoView).
     ?missing=</immich/...> says why a photo from that list can't be shown: {"why"}, null when it isn't
     known (Home Assistant's own answer is a bare 404 whatever the reason).
     An admin's token works, or one of a user chosen in her options (access.py).
@@ -119,6 +121,10 @@ class LenaMediaView(HomeAssistantView):
                 }
             )
 
+        try:
+            long = int(request.query.get("long", "0"))
+        except ValueError:
+            return self.json_message("long is a number of dots", status_code=400)
         photos: list[str] = []
         for c in children:
             if c.can_expand or not albums.is_photo(c):
@@ -127,7 +133,7 @@ class LenaMediaView(HomeAssistantView):
                 resolved = await media_source.async_resolve_media(hass, c.media_content_id, None)
             except Exception:  # noqa: BLE001 - skip what can't be shown
                 continue
-            photos.append(_screen_sized(resolved.url))
+            photos.append(_screen_sized(resolved.url, long))
             if len(photos) >= MAX_PHOTOS:
                 break
         return self.json({"title": folder.title, "photos": photos})
@@ -138,12 +144,35 @@ MAX_PHOTOS = 5000
 # Immich serves originals at /immich/<account>/<asset>/fullsize/<type>: often huge, or HEIC.
 # Its "preview" size is a JPEG made for screens.
 _IMMICH = re.compile(r"^/immich/([^/]+)/([^/]+)/fullsize/")
+# That preview has 1440 dots the short way unless Immich is set otherwise, so a photo of the usual 4:3 is this long.
+PREVIEW_LONG = 1920
 
 
-def _screen_sized(url: str) -> str:
-    """Immich serves full-size originals by default; the screen-sized preview is enough for a photo
-    frame and many times smaller to send to a tablet.
+def _screen_sized(url: str, long: int = 0) -> str:
+    """Immich serves full-size originals by default; the screen-sized preview is enough for most screens and many
+    times smaller to send to a tablet. A screen that's longer than that, such as a 4K TV, gets the sharpest there is.
     """
     if m := _IMMICH.match(url):
+        if long > PREVIEW_LONG:
+            return f"/api/lena/photo/{m.group(1)}/{m.group(2)}"
         return f"/immich/{m.group(1)}/{m.group(2)}/preview/image/jpeg"
     return url
+
+
+class LenaPhotoView(HomeAssistantView):
+    """GET /api/lena/photo/<account>/<asset>: an Immich photo with as many dots as Immich has (immich.sharpest).
+
+    An admin's token works, or one of a user chosen in her options (access.py).
+    """
+
+    url = "/api/lena/photo/{account}/{asset}"
+    name = "api:lena:photo"
+    requires_auth = True
+
+    async def get(self, request: web.Request, account: str, asset: str) -> web.Response:
+        """The picture, or 404 when Immich gives none; /api/lena/media?missing= then says why."""
+        if denied := access.refused(self, request):
+            return denied
+        if (picture := await immich.sharpest(request.app[KEY_HASS], account, asset)) is None:
+            return self.json_message("Immich has no picture of it", status_code=404)
+        return web.Response(body=picture.body, content_type=picture.content_type)

@@ -628,6 +628,14 @@ async def test_media_view(hass: HomeAssistant, hass_client, tmp_path) -> None:
 
     assert _screen_sized("/immich/abc/123/fullsize/image/heic") == "/immich/abc/123/preview/image/jpeg"
     assert _screen_sized("/media/local/beach.jpg") == "/media/local/beach.jpg"
+    # A screen longer than Immich's preview gets the sharpest one, and a photo that isn't Immich's stays as it is.
+    assert _screen_sized("/immich/abc/123/fullsize/image/heic", 1920) == "/immich/abc/123/preview/image/jpeg"
+    assert _screen_sized("/immich/abc/123/fullsize/image/heic", 3840) == "/api/lena/photo/abc/123"
+    assert _screen_sized("/media/local/beach.jpg", 3840) == "/media/local/beach.jpg"
+    wrong = await client.get(
+        "/api/lena/media", params={"id": "media-source://media_source/local/.", "photos": "1", "long": "wide"}
+    )
+    assert wrong.status == 400
 
 
 async def _calendars(hass: HomeAssistant):

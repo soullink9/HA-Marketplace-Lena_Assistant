@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- On a 4K or 8K TV, the photos and the clock of the screen saver are shown in the TV's full resolution instead of 1080p.
+- Immich photos on displays with more dots than Immich's preview pictures are now as sharp as the display.
 - Adjustments for future 3D models.
 
 ## 2026.12.29.3

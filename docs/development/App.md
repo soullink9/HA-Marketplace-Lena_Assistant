@@ -23,6 +23,7 @@ The app is the Gradle project in `android/`. All app code is in `android/app/src
 | `DashboardWeb.kt` | Keeps the dashboards' web view when its screen closes and hands it to the next one, so Home Assistant isn't loaded again. Page messages go to the screen showing it. |
 | `assets/js/home_assistant.js` | The wall display's script inside Home Assistant's page (top frame of the frontend only, not frames or proxied apps): sign-in bridge, hiding its header (and the Ingress Proxy integration's toolbar; on Settings and Profile, all but the tabs and buttons only that row has), Lena's Apps and Settings at the bottom of its menu, reporting its views. |
 | `Display.kt` | Her clock and the screen saver (`DisplayActivity` and `LenaDream`). |
+| `Finest.kt`, `Dots.kt` | Drawing something with every dot of a 4K or 8K TV, which an app's window doesn't have: the screen saver. |
 | `Slideshow.kt` | The photo frame: loading albums, face-aware framing, transitions, the album picker. |
 | `SlideProblems.kt` | The photos the slideshow couldn't show: one log entry for each reason, and how long to wait before the next photo. Plain Kotlin, checked by `tests/app/connection_check`. |
 | `WakeWord.kt` | The wake word engines (microWakeWord and openWakeWord with LiteRT), the voice check, the listening loop, and the "stop" word (`StopWord`). |
@@ -138,7 +139,7 @@ The app talks only to your Home Assistant, with the token from its settings (and
 | `POST /api/lena/show`, then `/api/lena/show/{look}` | While a question is open: whether she wants to see something, held open until she does; then the picture, or why there's none |
 | `POST /api/lena/cut_in` | Someone cut in on her answer, and how much of it they'd heard |
 | `GET /api/lena/media`, `?photos=1` | Picking the slideshow's album, and its photos |
-| The photos' own paths (`/immich/…`, `/media/…`) | The slideshow; only paths on your Home Assistant, never another address |
+| The photos' own paths (`/immich/…`, `/api/lena/photo/…`, `/media/…`) | The slideshow; only paths on your Home Assistant, never another address |
 | `/api/websocket`, `/api/camera_proxy/…`, `/api/camera_proxy_stream/…`, `/api/hls/…` | Camera mode, and making a token when you sign in from your phone |
 | Home Assistant's own pages | The wall display's dashboards, in a web view signed in with the token |
 

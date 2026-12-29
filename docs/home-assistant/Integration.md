@@ -1015,10 +1015,12 @@ For the Lena app's photo slideshow: Home Assistant's media browser (the same one
 GET /api/lena/media                                  the top level: Immich, My media...
 GET /api/lena/media?id=media-source://immich/...     a folder: {"title", "children": [{"id", "title", "folder", "photo"}]}
 GET /api/lena/media?id=...&photos=1                  its photos: {"title", "photos": ["/immich/.../preview/image/jpeg", ...]}
+GET /api/lena/media?id=...&photos=1&long=3840         the same for a screen that long: ["/api/lena/photo/...", ...]
+GET /api/lena/photo/<account>/<asset>                one of those, as sharp as Immich has it
 GET /api/lena/media?missing=/immich/...              why that photo can't be shown: {"why"}
 ```
 
-Photos are paths on this Home Assistant (fetch them with the same token). Immich photos come at its screen-sized "preview" quality. Folders and photos only; videos and other files are left out. Home Assistant answers "404 Not Found" for an Immich photo it can't get, whatever the reason, so `missing` asks Immich for the same picture and says why in a sentence for the app's log; `why` is null for a photo that isn't Immich's. An admin's token works, or one of a user chosen under **Who may use Lena**.
+Photos are paths on this Home Assistant (fetch them with the same token). Immich photos come at its screen-sized "preview" quality, which is about 1920 dots long. For a screen with more than that (`long`, its longer side) they come through Lena instead, as the photo itself when it's a JPEG, PNG or WebP of up to 40 MB, as edited in Immich. Others, such as an iPhone's HEIC, come as the full-size JPEG if Immich makes those (**Administration → Settings → Image settings → Full-size image settings**), and otherwise as the preview. Folders and photos only; videos and other files are left out. Home Assistant answers "404 Not Found" for an Immich photo it can't get, whatever the reason, so `missing` asks Immich for the same picture and says why in a sentence for the app's log; `why` is null for a photo that isn't Immich's. An admin's token works, or one of a user chosen under **Who may use Lena**.
 
 ## Tests
 

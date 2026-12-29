@@ -150,81 +150,83 @@ fun LenaDisplay(
     }
     SideEffect { onShows(if (photos) Saver.PHOTOS else Saver.CLOCK, night) }
     if (photos) {
-        PhotoFrame(slides, now, house, locked, listening, onTalk)
+        Finest { PhotoFrame(slides, now, house, locked, listening, onTalk) }
         return
     }
     val dx by animateDpAsState(((shift % 17) - 8).dp, label = "dx")
     val dy by animateDpAsState(((shift / 17 % 17) - 8).dp, label = "dy")
 
-    Box(
-        Modifier.fillMaxSize().background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Talk to Lena", onClick = onTalk),
-    ) {
-        Column(
-            Modifier.fillMaxSize().offset(dx, dy).padding(horizontal = 40.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+    Finest {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Talk to Lena", onClick = onTalk),
         ) {
-            // Date and weather
-            Row(Modifier.fillMaxWidth().written(), verticalAlignment = Alignment.CenterVertically) {
-                Text(DateFormat.format("EEEE, MMMM d", now).toString(), color = soft, style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f))
-                house?.weather?.let { w ->
-                    Icon(weatherIcon(w.condition, night || hour >= 19 || hour < 7), null, tint = soft, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.size(8.dp))
+            Column(
+                Modifier.fillMaxSize().offset(dx, dy).padding(horizontal = 40.dp, vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Date and weather
+                Row(Modifier.fillMaxWidth().written(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(DateFormat.format("EEEE, MMMM d", now).toString(), color = soft, style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f))
+                    house?.weather?.let { w ->
+                        Icon(weatherIcon(w.condition, night || hour >= 19 || hour < 7), null, tint = soft, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            listOfNotNull(w.temperature?.let { "%.0f%s".format(it, w.unit.ifBlank { "°" }) }, weatherWords(w.condition)).joinToString("  "),
+                            color = soft, style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+
+                // The clock, smaller on a narrow screen (a foldable's outer screen) so it fits on one line
+                val clockSize = (112 * displayScale()).sp
+                var digits by remember { mutableStateOf<TextLayoutResult?>(null) }
+                Text(
+                    DateFormat.getTimeFormat(context).format(now).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?$"), ""),
+                    color = ink, fontSize = clockSize, fontWeight = FontWeight.Light, lineHeight = clockSize, maxLines = 1,
+                    onTextLayout = { digits = it }, modifier = Modifier.written().clock { digits },
+                )
+                // The next timer or alarm, if one is set
+                NextCountdown(Modifier.padding(top = 8.dp).written(), color = soft, style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(20.dp))
+
+                // How she feels
+                Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.clip(CircleShape)) { LenaAvatar(40.dp) }
+                    val f = house?.feelings
+                    Column {
+                        Text(
+                            listOfNotNull("Lena", f?.mood, f?.moment).joinToString(" · "),
+                            color = ink, style = MaterialTheme.typography.titleMedium,
+                        )
+                        val why = f?.let { it.momentWhy.takeIf { w -> it.moment != null && w.isNotBlank() } ?: it.moodWhy }
+                        if (!locked && !why.isNullOrBlank()) Text(why, color = soft, style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+
+                // The last thing she said
+                AnimatedVisibility(visible = !night && !locked && !said.isNullOrBlank(), enter = fadeIn(), exit = fadeOut()) {
                     Text(
-                        listOfNotNull(w.temperature?.let { "%.0f%s".format(it, w.unit.ifBlank { "°" }) }, weatherWords(w.condition)).joinToString("  "),
-                        color = soft, style = MaterialTheme.typography.titleMedium,
+                        "“${Markdown.plain(said ?: "")}”",
+                        color = soft, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp).padding(bottom = 16.dp).written(),
                     )
                 }
-            }
-            Spacer(Modifier.weight(1f))
-
-            // The clock, smaller on a narrow screen (a foldable's outer screen) so it fits on one line
-            val clockSize = (112 * displayScale()).sp
-            var digits by remember { mutableStateOf<TextLayoutResult?>(null) }
-            Text(
-                DateFormat.getTimeFormat(context).format(now).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?$"), ""),
-                color = ink, fontSize = clockSize, fontWeight = FontWeight.Light, lineHeight = clockSize, maxLines = 1,
-                onTextLayout = { digits = it }, modifier = Modifier.written().clock { digits },
-            )
-            // The next timer or alarm, if one is set
-            NextCountdown(Modifier.padding(top = 8.dp).written(), color = soft, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(20.dp))
-
-            // How she feels
-            Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.clip(CircleShape)) { LenaAvatar(40.dp) }
-                val f = house?.feelings
-                Column {
+                Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (listening == Listening.ON) Icon(Icons.Rounded.Mic, null, tint = soft, modifier = Modifier.size(16.dp))
                     Text(
-                        listOfNotNull("Lena", f?.mood, f?.moment).joinToString(" · "),
-                        color = ink, style = MaterialTheme.typography.titleMedium,
+                        when (listening) {
+                            Listening.ON -> "Say \u201C${Prefs.wakePhrase(context).spoken}\u201D or tap to talk"
+                            Listening.BLOCKED -> "Tap to talk (the phone won't let her listen here)"
+                            Listening.OFF -> "Tap to talk"
+                        },
+                        color = soft.copy(alpha = 0.5f), style = MaterialTheme.typography.labelLarge,
                     )
-                    val why = f?.let { it.momentWhy.takeIf { w -> it.moment != null && w.isNotBlank() } ?: it.moodWhy }
-                    if (!locked && !why.isNullOrBlank()) Text(why, color = soft, style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            Spacer(Modifier.weight(1f))
-
-            // The last thing she said
-            AnimatedVisibility(visible = !night && !locked && !said.isNullOrBlank(), enter = fadeIn(), exit = fadeOut()) {
-                Text(
-                    "“${Markdown.plain(said ?: "")}”",
-                    color = soft, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 560.dp).padding(bottom = 16.dp).written(),
-                )
-            }
-            Row(Modifier.written(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (listening == Listening.ON) Icon(Icons.Rounded.Mic, null, tint = soft, modifier = Modifier.size(16.dp))
-                Text(
-                    when (listening) {
-                        Listening.ON -> "Say \u201C${Prefs.wakePhrase(context).spoken}\u201D or tap to talk"
-                        Listening.BLOCKED -> "Tap to talk (the phone won't let her listen here)"
-                        Listening.OFF -> "Tap to talk"
-                    },
-                    color = soft.copy(alpha = 0.5f), style = MaterialTheme.typography.labelLarge,
-                )
             }
         }
     }
@@ -239,10 +241,11 @@ internal fun Modifier.written(): Modifier = places(FigureShow::written)
 internal fun Modifier.places(tell: (key: Any, where: Card?) -> Unit): Modifier {
     val key = remember { Any() }
     val view = LocalView.current
+    val finer = LocalFiner.current
     DisposableEffect(key) { onDispose { tell(key, null) } }
     return onGloballyPositioned {
         val at = it.boundsInWindow()
-        val (width, height) = view.rootView.width to view.rootView.height
+        val (width, height) = view.rootView.width * finer to view.rootView.height * finer
         // In hundredths of the screen: the clock drifts a little, and that needn't be told dot by dot.
         fun part(px: Float, whole: Int) = (px / whole * 100).roundToInt() / 100f
         tell(key, if (width == 0 || height == 0 || at.isEmpty) null
@@ -255,11 +258,12 @@ internal fun Modifier.places(tell: (key: Any, where: Card?) -> Unit): Modifier {
 private fun Modifier.clock(digits: () -> TextLayoutResult?): Modifier {
     val key = remember { Any() }
     val view = LocalView.current
+    val finer = LocalFiner.current
     var of by remember { mutableStateOf<TextLayoutResult?>(null) }
     var ink by remember { mutableStateOf<Pair<Rect, List<Float>>?>(null) }
     DisposableEffect(key) { onDispose { FigureShow.clock(key, null) } }
     return onGloballyPositioned {
-        val (width, height) = view.rootView.width to view.rootView.height
+        val (width, height) = view.rootView.width * finer to view.rootView.height * finer
         val text = digits()
         if (text !== of) ink = text?.let(::inkOf) // looked up once for each time that's shown, not for every dot it drifts
         of = text
