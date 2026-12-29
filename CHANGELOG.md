@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Adjustments for future 3D models.
+
 ## 2026.12.29.4
 
 The screen saver in your TV's full resolution

@@ -36,7 +36,7 @@ A display draws her all day, so keep her light:
 | | Comfortable | At most |
 |---|---|---|
 | File | 15 MB | 40 MB (a bigger one is refused, and Home Assistant's log says so) |
-| Triangles, with what she wears | 60,000 (the one that comes with Lena has 163,000 to 207,000) | |
+| Triangles, with what she wears | 60,000 (the one that comes with Lena has 273,000 to 330,000) | |
 | Textures | 2048 x 2048 | |
 
 ### Animations
@@ -121,7 +121,7 @@ A skirt that has slid off beside a leg may hang there, and being pushed out of h
 
 Her hands and wrists (`forearm` to `f_middle.03`) aren't in a skirt's way either, or it would tremble against her fingers. Where one lies on it, only what's seen of the cloth goes in under it, softly.
 
-At an inch tall, a texture with fine strands of hair averages out to one flat color, and she looks as if she wore a cap. Give her fewer, wider strands that are real shapes, each with its own tint (vertex colors).
+At an inch tall, a texture with fine strands of hair averages out to one flat color, and she looks as if she wore a cap. Give her fewer, wider strands that are real shapes, each with its own tint (vertex colors). Under them she needs a scalp in the color of her hair, or skin shows between them.
 
 ## Trying a model on a computer
 
