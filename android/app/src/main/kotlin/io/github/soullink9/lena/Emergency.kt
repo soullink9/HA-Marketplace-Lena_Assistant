@@ -334,6 +334,7 @@ class EmergencyActivity : ComponentActivity() {
                 ear.release()
             }
         }
+        MicRelay.drop() // what was said while the device's own couldn't listen, without a Home Assistant's to hear it
     }
 
     /**

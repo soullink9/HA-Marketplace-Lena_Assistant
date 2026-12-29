@@ -162,7 +162,7 @@ class CutInListener(
 
         /** Hands over to the sheet, unless it has moved on meanwhile (she finished, or was stopped). */
         fun cutIn(byTalking: Boolean) {
-            if (running) main.post { onCutIn(byTalking) } else MicRelay.drop()
+            if (running) main.post { onCutIn(byTalking) } else handOff?.drop()
             running = false
         }
 
@@ -175,7 +175,7 @@ class CutInListener(
                 }
                 false -> {
                     claim = null
-                    MicRelay.drop()
+                    handOff?.drop()
                     // She finished meanwhile and the sheet is already listening to this sound: leave it that.
                     if (running) {
                         handOff?.finish()

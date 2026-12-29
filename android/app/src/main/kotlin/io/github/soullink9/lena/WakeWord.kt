@@ -502,16 +502,16 @@ class WakeListener(
                         } else {
                             // Stopped while deciding (the screen went away): no sheet is coming for the sound.
                             handOff?.finish()
+                            handOff?.drop()
                             handOff = null
-                            MicRelay.drop()
                         }
                     }
                     false -> {
                         claim = null
                         Logs.i("Wake word", "Another display heard \u201C$phrase\u201D better and answers")
                         handOff?.finish()
+                        handOff?.drop() // the sound kept for this display's sheet isn't needed
                         handOff = null
-                        MicRelay.drop() // the sound kept for this display's sheet isn't needed
                         deafUntil = System.currentTimeMillis() + 2_000
                     }
                     null -> Unit
@@ -594,72 +594,42 @@ class WakeListener(
 }
 
 /**
- * The wake word's microphone passed on to the sheet ([MicRelay]): a pipe, with its own thread writing to
- * it, so a slow reader never holds up the microphone (up to [BUFFER_CHUNKS] of sound wait in between).
- * It ends when the sheet closes its side, or after [MAX_MS] at the most.
+ * The wake word's microphone passed on to the sheet ([MicRelay]). The sound is kept until the sheet is done with it
+ * ([QuestionSound]), so a slow reader never holds up the microphone. It ends when the sheet closes it, or after
+ * [MAX_MS] at the most.
  *
  * [lead] is the sound from just before, when someone talked over her ([CutInListener]): your first words, noticed
  * only once you'd said them. It goes first, and is the one part that may hold a trace of her own voice, so [turn]
  * (whose voice this is, [VoiceId]) gets everything but that.
  */
 internal class HandOff(private val turn: VoiceId.Turn?, lead: Collection<ShortArray> = emptyList()) {
-    companion object {
-        private const val BUFFER_CHUNKS = 150 // 12 seconds
-        private const val MAX_MS = 45_000L
+    private companion object {
+        const val MAX_MS = 45_000L
     }
 
-    private val queue = java.util.concurrent.LinkedBlockingQueue<ByteArray>(BUFFER_CHUNKS)
+    private val sound = QuestionSound()
+    private val relay = MicRelay.Relay(sound) { turn?.ended() }
     private val until = android.os.SystemClock.elapsedRealtime() + MAX_MS
-    @Volatile private var ended = false
 
     /** True while the sheet still wants the sound. */
-    val open: Boolean get() = !ended && android.os.SystemClock.elapsedRealtime() < until
+    val open: Boolean get() = !sound.ended && android.os.SystemClock.elapsedRealtime() < until
 
     init {
-        val (read, write) = android.os.ParcelFileDescriptor.createPipe()
-        val out = android.os.ParcelFileDescriptor.AutoCloseOutputStream(write)
-        Thread({
-            try {
-                while (true) {
-                    val bytes = queue.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS)
-                    if (bytes == null) {
-                        if (!open) break
-                        continue
-                    }
-                    out.write(bytes)
-                }
-            } catch (_: java.io.IOException) {
-                // The sheet closed its side: it has what it needs.
-            } finally {
-                ended = true
-                runCatching { out.close() }
-                turn?.ended()
-            }
-        }, "lena-mic-relay").start()
-        lead.forEach { pass(it) }
-        MicRelay.offer(MicRelay.Relay(read) { ended = true })
+        lead.forEach { sound.add(it) }
+        MicRelay.offer(relay)
     }
 
-    /** Passes a piece of sound on, 80 ms (dropped if the sheet is more than 12 seconds behind). */
+    /** Passes a piece of sound on. */
     fun send(chunk: ShortArray) {
         turn?.heard(chunk)
-        pass(chunk)
+        sound.add(chunk)
     }
 
-    private fun pass(chunk: ShortArray) {
-        val bytes = ByteArray(chunk.size * 2)
-        for (i in chunk.indices) {
-            val v = chunk[i].toInt()
-            bytes[2 * i] = (v and 0xff).toByte()
-            bytes[2 * i + 1] = ((v shr 8) and 0xff).toByte()
-        }
-        queue.offer(bytes)
-    }
+    /** No more sound; whoever listens to it still gets all there is. */
+    fun finish() = relay.close()
 
-    /** No more sound: the writer finishes what's queued and closes the pipe. */
-    fun finish() {
-        ended = true
-    }
+    /** Nobody is to answer this one after all. Left alone when the sheet is already listening to it. */
+    fun drop() = MicRelay.drop(relay)
 }
 
 /**

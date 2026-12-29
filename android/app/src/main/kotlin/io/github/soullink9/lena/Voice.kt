@@ -12,6 +12,7 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -62,12 +63,24 @@ interface Ear {
     /** Listens until you stop talking and returns what you said, or "" if nothing was heard. */
     suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String
 
+    /**
+     * Why the last [listen] brought no words although somebody could be heard speaking, for the log; null when nobody could,
+     * or it did.
+     */
+    val missed: String?
+
     /** Stop listening now and use what was heard so far. */
     fun finish()
 
     /** Frees the microphone and any recognizer. Called when the sheet closes; an ear can't be used after it. */
     fun release()
 }
+
+/** Heard for this long, somebody was speaking, and it wasn't just the end of her name or a knock ([Ear.missed]). */
+private const val SPOKE_MS = 400
+
+/** Milliseconds as seconds, for the log. */
+private fun seconds(ms: Number): String = "%.1f s".format(ms.toLong() / 1_000.0)
 
 /** The usual [Ear.patienceMs]. */
 const val PATIENCE_MS = 7_000L
@@ -202,17 +215,22 @@ class PhoneEar(private val context: Context) : Ear {
     /** Whether the last session listened through Lena's microphone ([MicRelay], [MicFeed]). */
     private var lastRelayed = false
 
+    /** How the last session ended without words, and what happened before it, for [missed]. */
+    private var wordless = ""
+    override var missed: String? = null
+        private set
+
     /**
-     * Free-form speech with partial results, so your words appear as you speak. With [relay], the sound
+     * Free-form speech with partial results, so your words appear as you speak. With [pipe], the sound
      * comes from Lena's microphone (the wake word's, which never closed, or [MicFeed]'s) instead of the
      * recognizer opening its own.
      */
-    private fun request(relay: MicRelay.Relay? = null) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    private fun request(pipe: ParcelFileDescriptor? = null) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .apply {
-            if (relay != null && Compat.recognizerTakesAudio) {
-                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, relay.pipe)
+            if (pipe != null && Compat.recognizerTakesAudio) {
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, MicRelay.RATE)
@@ -225,36 +243,52 @@ class PhoneEar(private val context: Context) : Ear {
 
     /**
      * Listens once. If the service was still busy (error 10, or "busy"), waits and tries again, up to
-     * twice. If the recognizer broke or never got ready, starts over with a new one once. Each try gets Lena's
-     * microphone again, so she still hears whose voice it is ([VoiceId]). A recognizer that can't take it is an
-     * error here, and Home Assistant hears you instead; only one that hears through a TV's remote opens its own.
+     * twice. If the recognizer broke or never got ready, starts over with a new one once. Lena's microphone stays open
+     * through all of it and each try gets the question from its first word ([MicRelay.Relay.pipe]): you're talking
+     * meanwhile. A recognizer that can't take it is an error here. Then the question waits in [MicRelay] for Home
+     * Assistant's speech-to-text, or for whoever called this to drop it. Only one that hears through a TV's remote opens its own.
      */
     override suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
         var reconnected = false
         var busyTries = 0
         var relayFailed = false
-        while (true) {
-            try {
+        var relay: MicRelay.Relay? = null
+        val troubles = mutableListOf<String>()
+        missed = null
+        try {
+            while (true) try {
                 // The recognizer listens through Lena's microphone: the wake word's, still open after her
                 // name, or else one opened for this question ([MicFeed]); the phone's recognizer doesn't
                 // open its own (a Galaxy Z Fold6's got only silence that way). On a TV it does, since that's
                 // what hears through the remote, and before Android 13 it always does: only Android 13 and
                 // later can give it Lena's microphone.
-                val relay = when {
+                relay = when {
                     relayFailed || !Compat.recognizerTakesAudio -> null.also { MicRelay.drop() }
-                    else -> MicRelay.take() ?: if (onDevice(context)) MicFeed.open(context, onLevel) else null
+                    else -> relay ?: MicRelay.take() ?: if (onDevice(context)) MicFeed.open(context, onLevel) else null
                 }
                 if (relay == null) VoiceId.notHeard("its own speech recognition kept the sound to itself, so she couldn't tell whose voice it was")
-                return once(onPartial, onLevel, relay = relay).also { if (it.isNotBlank()) trustAgain(context) }
+                val said = once(onPartial, onLevel, relay)
+                val sound = relay?.sound
+                if (said.isNotBlank()) trustAgain(context)
+                else if (sound != null && sound.spokenMs >= SPOKE_MS) {
+                    val before = if (troubles.isEmpty()) "" else ", after ${troubles.joinToString(", then ")}"
+                    missed = "this device's own speech recognition made no words of ${seconds(sound.ms)} of sound with " +
+                        "${seconds(sound.spokenMs)} of a voice in it ($wordless$before)"
+                }
+                return said
             } catch (e: EarUnavailable) {
+                relay = relay.leave()
                 passOver(context, "it doesn't have your language yet")
                 throw e
             } catch (e: EarError) {
+                troubles += e.describe()
                 when {
                     // It couldn't use Lena's microphone, but has one of its own that may hear: a TV's remote.
                     lastRelayed && !relayFailed && !givesSound(context) -> {
                         Logs.i("Voice", "The recognizer couldn't take Lena's microphone (${e.describe()}); it opens its own")
                         relayFailed = true
+                        relay?.close()
+                        relay = null
                         delay(SETTLE_MS)
                     }
                     e.code in BUSY && busyTries < BUSY_RETRY_MS.size -> {
@@ -268,20 +302,29 @@ class PhoneEar(private val context: Context) : Ear {
                         delay(SETTLE_MS)
                     }
                     else -> {
+                        relay = relay.leave()
                         // Given Lena's microphone, a microphone error means that it can't take the sound.
                         if (e.broken || lastRelayed && e.code == SpeechRecognizer.ERROR_AUDIO) passOver(context, e.describe()) else Logs.w("Voice", "The phone couldn't listen: ${e.describe()}")
                         throw e
                     }
                 }
             }
+        } finally {
+            relay?.close()
         }
+    }
+
+    /** Leaves the question, from its first word, to whatever tries next; there's none here any more. */
+    private fun MicRelay.Relay?.leave(): MicRelay.Relay? {
+        this?.let(MicRelay::offer)
+        return null
     }
 
     /**
      * One recognition, turned from the recognizer's callbacks into a suspending call that returns the text.
-     * Recognizers must be driven from the main thread.
+     * Recognizers must be driven from the main thread. After an error, [relay] is left open for another try.
      */
-    private suspend fun once(onPartial: (String) -> Unit, onLevel: (Float) -> Unit, relay: MicRelay.Relay? = null): String =
+    private suspend fun once(onPartial: (String) -> Unit, onLevel: (Float) -> Unit, relay: MicRelay.Relay?): String =
         withContext(Dispatchers.Main) {
             lastRelayed = relay != null
             val r = recognizer ?: newRecognizer().also { recognizer = it }
@@ -293,21 +336,27 @@ class PhoneEar(private val context: Context) : Ear {
             }
             val mine = ++session
             val main = android.os.Handler(android.os.Looper.getMainLooper())
+            val pipe = relay?.pipe()
             suspendCancellableCoroutine { cont ->
                 var latest = ""
                 var ready = false
+                val asked = SystemClock.elapsedRealtime()
+                var readyAt = asked
                 lateinit var watchdog: Runnable
                 lateinit var endpointer: Runnable
-                /** Ends this session's bookkeeping, if it's still the current one, and lets go of the relay. */
+                /** Ends this session's bookkeeping, if it's still the current one, and lets go of its pipe. */
                 fun close() {
                     main.removeCallbacks(watchdog)
                     main.removeCallbacks(endpointer)
-                    relay?.close()
+                    runCatching { pipe?.close() }
                     if (session == mine) sessionOpen = false
                 }
                 /** Finishes with the text, once: the recognizer can call back more than once. */
-                fun done(text: String) {
+                fun done(text: String, how: String) {
                     close()
+                    relay?.close() // the question is over
+                    val now = SystemClock.elapsedRealtime()
+                    if (session == mine) wordless = "$how; ready after ${seconds(readyAt - asked)}, over ${seconds(now - readyAt)} later"
                     if (cont.isActive) cont.resume(text)
                 }
                 /** Fails with the error, once. */
@@ -328,10 +377,10 @@ class PhoneEar(private val context: Context) : Ear {
                         (latest.isBlank() && now - started > patienceMs) || now - started > LONGEST_MS
                     if (!stopping && finished && session == mine) {
                         stopping = true
-                        relay?.close() // the end of the sound
+                        relay?.close() // the end of the sound: the pipe ends once the recognizer has all of it
                         runCatching { r.stopListening() }
                         // If the result still doesn't come, use what was heard.
-                        main.postDelayed({ if (session == mine) { runCatching { r.cancel() }; done(latest) } }, RESULT_WAIT_MS)
+                        main.postDelayed({ if (session == mine) { runCatching { r.cancel() }; done(latest, "it never answered") } }, RESULT_WAIT_MS)
                     } else if (!stopping) {
                         main.postDelayed(endpointer, 200)
                     }
@@ -353,6 +402,7 @@ class PhoneEar(private val context: Context) : Ear {
                     /** The microphone is open: from here on it's only a matter of you speaking. */
                     override fun onReadyForSpeech(params: Bundle?) {
                         ready = true
+                        readyAt = SystemClock.elapsedRealtime()
                         main.removeCallbacks(watchdog)
                         if (relay != null) main.postDelayed(endpointer, 200)
                     }
@@ -380,7 +430,7 @@ class PhoneEar(private val context: Context) : Ear {
                     /** The final text, or the last partial one if the recognizer returned nothing better. */
                     override fun onResults(results: Bundle?) {
                         val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        done(text?.takeIf { it.isNotBlank() } ?: latest)
+                        done(text?.takeIf { it.isNotBlank() } ?: latest, "its answer was empty")
                     }
 
                     /**
@@ -389,8 +439,8 @@ class PhoneEar(private val context: Context) : Ear {
                      */
                     override fun onError(error: Int) {
                         when {
-                            latest.isNotBlank() -> done(latest) // we heard you; use it
-                            error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> done("")
+                            latest.isNotBlank() -> done(latest, "") // we heard you; use it
+                            error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> done("", "it heard no words, error $error")
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                                 error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
                                 // Android 13 can start the on-device model's download, for next time.
@@ -404,14 +454,15 @@ class PhoneEar(private val context: Context) : Ear {
                     }
                 })
                 sessionOpen = true
-                r.startListening(request(relay))
+                r.startListening(request(pipe))
                 main.postDelayed(watchdog, READY_TIMEOUT_MS)
                 cont.invokeOnCancellation {
                     // Can come from any thread; the recognizer only takes calls on the main one. Only this
                     // session is cancelled, never a newer one that started meanwhile.
                     main.post {
                         main.removeCallbacks(watchdog)
-                        relay?.close()
+                        main.removeCallbacks(endpointer)
+                        runCatching { pipe?.close() }
                         if (session == mine && sessionOpen) {
                             runCatching { r.cancel() }
                             sessionOpen = false
@@ -480,15 +531,25 @@ abstract class RecordingEar(private val context: Context? = null, private val th
     @Volatile
     private var finishNow = false
 
+    override var missed: String? = null
+        protected set
+
     /** Turns 16 kHz, 16-bit mono PCM into text. */
     protected abstract suspend fun transcribe(pcm: ByteArray): String
 
     override suspend fun listen(onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
         finishNow = false
-        val pcm = withContext(Dispatchers.IO) { record(onLevel) }
-        if (pcm.isEmpty()) return ""
-        onLevel(0f)
-        return transcribe(pcm).trim()
+        missed = null
+        val levels = mutableListOf<Level>()
+        val pcm = withContext(Dispatchers.IO) { record(onLevel, levels) }
+        if (pcm.isNotEmpty()) onLevel(0f)
+        val said = if (pcm.isEmpty()) "" else transcribe(pcm).trim()
+        val spoken = Level.spokenMs(levels)
+        if (said.isBlank() && spoken >= SPOKE_MS) {
+            val why = if (pcm.isEmpty()) "it was too quiet to be taken for a question" else "Home Assistant's speech-to-text made no words of it"
+            missed = "$why (${seconds(levels.sumOf { it.ms })} of sound with ${seconds(spoken)} of a voice in it, ${levels.maxOf { it.db }.toInt()} dB at the loudest)"
+        }
+        return said
     }
 
     /**
@@ -496,10 +557,10 @@ abstract class RecordingEar(private val context: Context? = null, private val th
      * seconds, or finish()), so you don't have to tap to stop. "Talking" is measured against the room: the first
      * 200 ms learn its background noise. After her name you may already be talking then, so the room is never
      * taken to be louder than the wake word heard it before. Returns the raw audio, or nothing if you didn't
-     * speak within [patienceMs].
+     * speak within [patienceMs]. [levels] gets how loud each piece of it was.
      */
     @android.annotation.SuppressLint("MissingPermission") // the sheet asks for the microphone before it listens
-    private suspend fun record(onLevel: (Float) -> Unit): ByteArray {
+    private suspend fun record(onLevel: (Float) -> Unit, levels: MutableList<Level>): ByteArray {
         val frame = RATE / 50 // 20 ms
         // Opened by her name: the wake word's microphone, which never closed ([MicRelay]); otherwise its own.
         val relayed = MicRelay.take()?.let { MicRelay.Reader(it) }
@@ -527,6 +588,7 @@ abstract class RecordingEar(private val context: Context? = null, private val th
                 val n = rec?.read(buf, 0, frame) ?: relayed!!.read(buf, 0, frame)
                 if (n <= 0) break
                 turn?.heard(buf, n)
+                levels += Level.of(buf, n)
                 var sum = 0.0
                 for (i in 0 until n) {
                     val s = buf[i].toInt()

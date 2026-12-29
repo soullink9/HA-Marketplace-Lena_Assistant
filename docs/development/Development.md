@@ -135,7 +135,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   │   ├── echo_check/            hearing someone while she speaks: her own voice taken out, theirs left alone; an alarm's pauses
 │   │   ├── room_check/            tuning her to a room: what's best comes out, and nothing that lets her stop herself
 │   │   ├── figure_check/          her 3D figure: where on the screen she is and flies, that she leaves in time, and which expression goes with a feeling (in Node)
-│   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers
+│   │   ├── voice_check/           what the voice model hears, against Kaldi's own numbers, and that a question's sound stays whole
 │   │   ├── tone_check/            how something was said, against the tool its weights were learned with
 │   │   ├── commands_check/        what she understands on her own, on example sentences
 │   │   └── pairing_check/         Set up from your phone: QR codes, the page used as a phone would, its cipher (in Node) against Java's

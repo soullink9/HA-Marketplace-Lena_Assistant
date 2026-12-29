@@ -401,7 +401,16 @@ class AskActivity : ComponentActivity() {
     /** Unlocked while the sheet was open: the private lock-screen mode ends. */
     override fun onResume() {
         super.onResume()
+        leftAt = Long.MAX_VALUE
         if (locked.value) locked.value = keyguard.isKeyguardLocked
+    }
+
+    /** When it last stopped being in front; [Long.MAX_VALUE] while it is, or never was. */
+    private var leftAt = Long.MAX_VALUE
+
+    override fun onPause() {
+        leftAt = SystemClock.elapsedRealtime()
+        super.onPause()
     }
 
     /** Runs [action] now, or once you've unlocked the phone if the sheet is on the lock screen. */
@@ -474,7 +483,7 @@ class AskActivity : ComponentActivity() {
             Storytime.ended(this, it, "closed")
             telling = null
         }
-        MicRelay.drop()
+        MicRelay.dropFrom(leftAt) // not a later one: she may have been called again before Android got round to this
         Busy.set(this, false)
         DisplayPhase.set(this, DisplayPhase.Phase.IDLE)
         WallDisplay.waitAgain()
@@ -892,7 +901,7 @@ class AskActivity : ComponentActivity() {
 
         // Home Assistant's speech-to-text, for when the phone's recognizer can't listen this time.
         suspend fun hearViaServer(patience: Long, onPartial: (String) -> Unit, onLevel: (Float) -> Unit): String {
-            val other = Ears.house(this@AskActivity) ?: return ""
+            val other = Ears.house(this@AskActivity) ?: return "".also { MicRelay.drop() }
             return try {
                 other.also { fallbackEar = it; it.patienceMs = patience }.listen(onPartial, onLevel)
             } catch (c: CancellationException) {
@@ -917,6 +926,7 @@ class AskActivity : ComponentActivity() {
             if (!MicRelay.waiting()) withTimeoutOrNull(1_000) {
                 while (WakeListener.micsOpen > 0) delay(50)
             }
+            fallbackEar = null
             val e = ear ?: Ears.first(this@AskActivity).also { ear = it }
             e.patienceMs = patience
             return try {
@@ -928,6 +938,7 @@ class AskActivity : ComponentActivity() {
                 e.release()
                 val other = Ears.house(this@AskActivity)
                 if (other == null) {
+                    MicRelay.drop()
                     ear = null
                     note = "The phone's speech model is downloading. Try again in a minute."
                     ""
@@ -937,6 +948,7 @@ class AskActivity : ComponentActivity() {
                 }
             } catch (err: EarError) {
                 if (err.code == android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    MicRelay.drop()
                     note = "Lena needs the microphone to hear you."
                     ""
                 } else {
@@ -1161,7 +1173,11 @@ class AskActivity : ComponentActivity() {
                 if (said.isBlank()) {
                     phase = Phase.IDLE
                     // Saying nothing after a reply just ends the conversation; no warning.
-                    if (note == null && !followUp) note = "Didn't catch that."
+                    if (note == null && !followUp) {
+                        note = "Didn't catch that."
+                        // Somebody spoke and got nowhere, which is worth knowing the reason of.
+                        (fallbackEar?.missed ?: ear?.missed)?.let { Logs.w("Voice", "Didn't catch what was said: $it") }
+                    }
                     // From a wall screen, silence means you're done: back to it. In a game somebody may be thinking.
                     if (Games.on != null) {
                         note = null

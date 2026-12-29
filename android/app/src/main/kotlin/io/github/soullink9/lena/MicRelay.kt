@@ -8,7 +8,6 @@ import android.media.MediaRecorder
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import java.io.Closeable
-import java.io.FileInputStream
 import java.io.IOException
 import kotlin.math.sqrt
 
@@ -18,8 +17,9 @@ import kotlin.math.sqrt
  * Before, the wake word closed the microphone when it heard her name, the sheet opened, and the speech
  * recognizer opened it again: a second or two with no microphone, so what you said straight after her
  * name was lost, and sometimes the recognizer found the microphone still busy. Now the wake word keeps
- * recording and passes the sound on through a pipe ([offer]); the sheet takes it ([take]) and gives it to
- * the recognizer (Android's EXTRA_AUDIO_SOURCE) or to Home Assistant's speech-to-text. Closing the relay
+ * recording and passes the sound on ([offer]); the sheet takes it ([take]) and gives it to the recognizer through
+ * a pipe (Android's EXTRA_AUDIO_SOURCE) or to Home Assistant's speech-to-text. The whole question is kept until then
+ * ([QuestionSound]), so one that has to start again, or takes over, hears it from the first word. Closing the relay
  * ends the hand-off, and the wake word lets go of the microphone.
  *
  * The audio is 16 kHz, 16-bit, mono PCM, little-endian, the same the wake word listens to.
@@ -30,56 +30,87 @@ object MicRelay {
 
     const val RATE = 16_000
 
-    /** The sound from the wake word's microphone, until [close]. */
-    class Relay(val pipe: ParcelFileDescriptor, private val onClose: () -> Unit) : Closeable {
-        val offeredAt = SystemClock.elapsedRealtime()
-        @Volatile private var closed = false
+    /** One question's [sound] from Lena's microphone, which goes on until [close]. */
+    class Relay(val sound: QuestionSound, private val onClose: () -> Unit) : Closeable {
+        /**
+         * A new pipe with the question from its first word on. Everything that tries to turn it into words gets one of its
+         * own, so what you said while an earlier try failed isn't lost. Whoever asked for it closes it.
+         */
+        fun pipe(): ParcelFileDescriptor {
+            val (read, write) = ParcelFileDescriptor.createPipe()
+            Thread({
+                try {
+                    ParcelFileDescriptor.AutoCloseOutputStream(write).use { sound.copyTo(it) }
+                } catch (_: IOException) {
+                    // The reader closed its side: it has what it needs.
+                }
+            }, "lena-mic-relay").start()
+            return read
+        }
 
-        /** Ends the hand-off: the wake word stops recording for it. Safe to call more than once. */
+        /** Ends the question: the microphone stops recording for it. Safe to call more than once. */
         override fun close() {
-            if (closed) return
-            closed = true
-            runCatching { pipe.close() }
+            if (sound.ended) return
+            sound.end()
             onClose()
         }
     }
 
     private var pending: Relay? = null
+    private var pendingSince = 0L
 
-    /** The wake word heard her name and is passing its microphone on. Replaces an older, untaken relay. */
+    /**
+     * The wake word heard her name and is passing its microphone on, or something that couldn't turn the question into words
+     * leaves it to the next. Replaces an older, untaken relay.
+     */
     @Synchronized
     fun offer(relay: Relay) {
-        pending?.close()
+        if (pending !== relay) pending?.close()
         pending = relay
+        pendingSince = SystemClock.elapsedRealtime()
     }
 
     /** Whether a relay is waiting to be taken: the sheet then listens at once, without waiting for the mic. */
     @Synchronized
     fun waiting(): Boolean {
-        val r = pending ?: return false
-        if (SystemClock.elapsedRealtime() - r.offeredAt <= TAKE_WITHIN_MS) return true
-        r.close()
-        pending = null
+        if (pending == null) return false
+        if (SystemClock.elapsedRealtime() - pendingSince <= TAKE_WITHIN_MS) return true
+        drop()
         return false
     }
 
-    /** Takes the waiting relay, if there's a fresh one. The taker must close it when done. */
+    /** Takes the waiting relay, if there's a fresh one. The taker must close it when done, or offer it again. */
     @Synchronized
     fun take(): Relay? {
         if (!waiting()) return null
         return pending.also { pending = null }
     }
 
-    /** Closes a waiting relay nobody took (the sheet was closed before listening). */
+    /** Closes a waiting relay nobody will take. */
     @Synchronized
     fun drop() {
         pending?.close()
         pending = null
     }
 
+    /** The same for this one, if it's still waiting; another that waits is somebody else's. */
+    @Synchronized
+    fun drop(relay: Relay) {
+        if (pending === relay) drop()
+    }
+
+    /**
+     * The same for one that has been waiting since [left] or longer. Android may tell a sheet that it's gone as much as ten
+     * seconds after it closed, when somebody can be calling her again: that question belongs to the next sheet.
+     */
+    @Synchronized
+    fun dropFrom(left: Long) {
+        if (pendingSince <= left) drop()
+    }
+
     /** Reads a relay as 16-bit samples, the way an AudioRecord would. */
     class Reader(private val relay: Relay) : Closeable {
-        private val input = FileInputStream(relay.pipe.fileDescriptor)
+        private val input = ParcelFileDescriptor.AutoCloseInputStream(relay.pipe())
         private var bytes = ByteArray(0)
 
         /** Fills up to [count] samples into [into] from [offset]; returns how many, or -1 at the end. */
@@ -137,42 +168,31 @@ object MicFeed {
             rec?.release()
             return null
         }
-        val (read, write) = ParcelFileDescriptor.createPipe()
-        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
         val turn = VoiceId.begin(context)
-        val relay = MicRelay.Relay(read) { stopped.set(true) }
+        val sound = QuestionSound()
         Thread({
-            val out = ParcelFileDescriptor.AutoCloseOutputStream(write)
             val buf = ShortArray(FRAME)
-            val bytes = ByteArray(FRAME * 2)
             val until = SystemClock.elapsedRealtime() + MAX_MS
             try {
                 rec.startRecording()
-                while (!stopped.get() && SystemClock.elapsedRealtime() < until) {
+                while (!sound.ended && SystemClock.elapsedRealtime() < until) {
                     val n = rec.read(buf, 0, FRAME)
                     if (n <= 0) break
                     turn?.heard(buf, n)
+                    sound.add(buf, n)
                     var sum = 0.0
-                    for (i in 0 until n) {
-                        val v = buf[i].toInt()
-                        sum += (v * v).toDouble()
-                        bytes[2 * i] = (v and 0xff).toByte()
-                        bytes[2 * i + 1] = ((v shr 8) and 0xff).toByte()
-                    }
+                    for (i in 0 until n) sum += buf[i].toDouble() * buf[i]
                     onLevel((sqrt(sum / n) / 3_000.0).toFloat().coerceIn(0f, 1f))
-                    out.write(bytes, 0, n * 2)
                 }
-            } catch (_: IOException) {
-                // The recognizer closed its side: it has what it needs.
             } catch (e: IllegalStateException) {
                 Logs.w("Voice", "The microphone stopped recording for the phone's recognizer", e)
             } finally {
                 runCatching { rec.stop() }
                 rec.release()
-                runCatching { out.close() }
+                sound.end()
                 turn?.ended()
             }
         }, "lena-mic-feed").start()
-        return relay
+        return MicRelay.Relay(sound) {} // the thread sees that the question has ended
     }
 }

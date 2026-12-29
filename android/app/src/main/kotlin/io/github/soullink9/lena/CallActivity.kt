@@ -573,7 +573,8 @@ class CallActivity : ComponentActivity() {
     /** What someone says to a call that's ringing; null when this device can't hear them. */
     private suspend fun hear(): String? {
         val first = Ears.first(this)
-        return hearWith(first) ?: if (first is PhoneEar) Ears.house(this)?.let { hearWith(it) } else null
+        // What was said while the device's own couldn't listen waits for Home Assistant's; nobody else is to have it.
+        return (hearWith(first) ?: if (first is PhoneEar) Ears.house(this)?.let { hearWith(it) } else null).also { MicRelay.drop() }
     }
 
     private suspend fun hearWith(ear: Ear): String? {

@@ -283,7 +283,7 @@ Share text or a link from any app and pick **Ask Lena**. It goes into the sheet'
 | A TV | The TV's own voice search, the only one that hears the remote's microphone. Home Assistant's with a USB microphone, webcam or headset plugged in |
 | A watch, and your car | Home Assistant's |
 
-When a device's own recognition fails, Home Assistant's takes over for that question. The log says why. If it's the recognition itself that's broken, she leaves it alone for an hour, and if it then fails again for a day, a week and a month. The refresh button in Settings has her try it again right away.
+When a device's own recognition fails, Home Assistant's takes over for that question, with what you've said so far. The log says why. If it's the recognition itself that's broken, she leaves it alone for an hour, and if it then fails again for a day, a week and a month. The refresh button in Settings has her try it again right away.
 
 ## No phone calls
 

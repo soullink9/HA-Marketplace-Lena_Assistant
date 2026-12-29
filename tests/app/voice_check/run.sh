@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks what the voice model hears (VoiceFeatures.kt) away from Android: the same numbers as Kaldi, which it was
-# trained on (reference.txt), and speech without the silence around it. Plain Kotlin, so it runs on any computer
+# trained on (reference.txt), and speech without the silence around it. Also that a question's sound stays whole for
+# whatever turns it into words (QuestionSound.kt). Plain Kotlin, so it runs on any computer
 # with kotlinc or Gradle (Gradle's own Kotlin compiler, as commands_check does).
 #
 #   tests/app/voice_check/run.sh        (nothing is downloaded)
@@ -10,7 +11,7 @@ repo="$(cd "$here/../../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 src="$repo/android/app/src/main/kotlin/io/github/soullink9/lena"
-sources=("$src/VoiceFeatures.kt" "$here/VoiceCheck.kt")
+sources=("$src/VoiceFeatures.kt" "$src/QuestionSound.kt" "$here/VoiceCheck.kt")
 
 if command -v kotlinc >/dev/null; then
   kotlinc -nowarn "${sources[@]}" -include-runtime -d "$work/check.jar" 2>&1 | grep -v "^warning" || true
