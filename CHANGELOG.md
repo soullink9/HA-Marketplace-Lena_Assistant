@@ -2,9 +2,19 @@
 
 ## [Unreleased]
 
+## 2026.12.29.4
+
+The screen saver in your TV's full resolution
+
 - On a 4K or 8K TV, the photos and the clock of the screen saver are shown in the TV's full resolution instead of 1080p.
 - Immich photos on displays with more dots than Immich's preview pictures are now as sharp as the display.
 - Adjustments for future 3D models.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.29.3
 
