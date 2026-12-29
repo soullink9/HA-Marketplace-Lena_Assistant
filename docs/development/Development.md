@@ -64,6 +64,7 @@ How the repository is organized and how to change it without breaking things. Th
 │   ├── together.py                talking with several people at once: who's in it, who said what, and staying out of it
 │   ├── wake.py                    one display answers: the wake word claims and who heard best
 │   ├── whereabouts.py             which display her 3D figure is on: one at a time, by day, at night, in a conversation and while she's hiding
+│   ├── looks.py                   what she knows of her own looks: what her 3D figure looks like and wears, and where it can be seen
 │   ├── rooms.py                   several displays in one room: which one does the talking
 │   ├── sensor.py, switch.py       Lena Spoke first, Lena Routines, Lena Taken over, Lena Thoughts, Lena Unusual, and Do not disturb
 │   ├── tidy.py                    her memory tidy: the request, checking the answer, the changes

@@ -140,6 +140,7 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 | `figure` in `/api/lena/context` | The version of a model that's whole as it is, or null. It's made from what's in the file, so the app downloads it again when that changes, and only then: not after every update of Lena. She stays as she was until the new one is there. |
 | `dressed` in `/api/lena/context` | The same for a model with outfits: its version, what she wears now and that outfit's version, or null. It's apart from `figure` because an older app only knows that one, and would show her without her clothes. |
 | `custom_components/lena/wardrobe.py` | [What she wears](#what-she-wears). The outfits are at `/api/lena/figure/outfit/<name>`. |
+| `custom_components/lena/looks.py` | [What she knows of her looks](#what-she-knows-of-her-looks) |
 | `custom_components/lena/whereabouts.py` | Which display she's on, for the whole house, at `/api/lena/figure/where` ([One of her](#one-of-her)) |
 | `FigureWhere.kt` | Whether she's on this display: says what's going on here, and has her come and go as Home Assistant says |
 | `Figure.kt` | Where on the screen she is: her perches, the cards she can sit on, how she flies, her mouth, and when a device gives up. Plain Kotlin, checked by `tests/app/figure_check`. |
@@ -182,6 +183,15 @@ The calendars are looked at every 15 minutes. "Carpool" or "pool guy" doesn't co
 ## With or without wings
 
 She can have her wings on or leave them off, on each display. Without them she doesn't fly: she stands at the bottom of the screen, walks along it (or runs when there's a hurry), climbs up to a card to sit on it, and hops down again. The shows in which she flies in or out are left out, and nothing hovers.
+
+## What she knows of her looks
+
+Ask her what she looks like or what she's wearing, and she tells you what's really on the screen: her hair, her wings or that she's left them off, the outfit and why she has it on today (`looks.py`). While she isn't switched on for any display, nothing is said to her about looks, so she has no body.
+
+- **She has one body in the whole house.** Asked in the office while she's on the kitchen display, or on a phone she isn't switched on for, she still knows what she looks like, and says that she's in the kitchen. While she hides in hide and seek, she isn't told where she is.
+- **It's what the displays were last told she wears,** so it changes with her outfit, about a minute later at most. Each display says with its sync whether she's switched on there, has her wings, and has a second one of her that always stays.
+- **She can't change on request,** and says so. What she wears goes by the day.
+- **The words are written by hand,** in `HERSELF` and `CLOTHES`. Another look for the model that comes with Lena, or another outfit beside it, needs new ones: `tests/home-assistant/tests/test_looks.py` fails while an outfit has none. Your own model or outfit in the configuration folder isn't described: she says that she doesn't know it in detail, and of an outfit she knows the file's name.
 
 ## Coming and going
 

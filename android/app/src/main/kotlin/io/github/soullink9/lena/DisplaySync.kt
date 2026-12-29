@@ -171,6 +171,8 @@ object DisplaySync {
             .put("calls", Calls.can(c))
             // What she can show on this screen, and what's up on it now.
             .put("screen", Shows.report(c) ?: JSONObject.NULL)
+            // Whether her 3D figure is switched on here, so she knows that she has looks, and which.
+            .put("figure", FigureShow.report(c) ?: JSONObject.NULL)
             // A wall display syncs every few seconds while it shows her, so Home Assistant can tell when it
             // stops (it's off, or another app is in front) and show its Assist satellite as unavailable.
             // Phones sync only after an answer, so they never say this.

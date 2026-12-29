@@ -400,10 +400,11 @@ def find_area(hass: HomeAssistant, room: str) -> ar.AreaEntry | None:
 class LenaSyncView(HomeAssistantView):
     """POST /api/lena/display/sync {"id", "after", "boot", "countdowns": [...], "volume": 0-100, "wake_word",
     "phase", "photo", "place", "wall", "tv", "used", "feeling", "camera", "stories", "games",
-    "calls", "screen", "had"}: a display reports what it has and what it's doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
+    "calls", "screen", "figure", "had"}: a display reports what it has and what it's doing (the photo its slideshow shows, as its address on Home Assistant; "watch" or "car" when it's with someone
     rather than in a room; whether it's a TV, and how many seconds ago someone last used it, rooms.py; whether it speaks
     with feeling, whether it has a camera she may look through, showing.py, whether it can tell a story, stories.py,
-    whether it shows games, games.py, whether it can have calls, calls.py, and what it can show on its screen and has up now, opening.py), and collects what it's been asked to do.
+    whether it shows games, games.py, whether it can have calls, calls.py, what it can show on its screen and has up now, opening.py, and whether her figure is
+    switched on there, looks.py), and collects what it's been asked to do.
     "had" is what was set on the display itself before v2026.12.24's shared settings; the app sends it until it has got
     those (display_settings.adopt).
     Answers {"boot", "seq", "commands": [...], "quiet", "voices", "tone", "emergency", "call", "game", "settings"}:
@@ -476,6 +477,7 @@ class LenaSyncView(HomeAssistantView):
         core.games.report(device.id, body.get("games"))
         core.calls.report(device.id, body.get("calls"))
         core.opening.report(device.id, body.get("screen"))
+        core.looks.report(device.id, body.get("figure"))
         if isinstance(had := body.get("had"), dict):
             user = request.get(KEY_HASS_USER)
             display_settings.adopt(

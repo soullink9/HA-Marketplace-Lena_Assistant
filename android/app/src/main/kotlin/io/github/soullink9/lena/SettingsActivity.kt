@@ -829,6 +829,8 @@ class SettingsActivity : ComponentActivity(), ShowScreen {
                 Prefs.setFigureWings(c, it)
                 FigureShow.wingsChanged()
             }
+            // Home Assistant hears of it right away, so she knows what she looks like here ([FigureShow.report]).
+            LaunchedEffect(state, wings, second) { DisplaySync.now(c) }
             if (on) SwitchItem(
                 Icons.Outlined.Group, "Allow a second Lena here permanently",
                 "For testing: one of her always stays on ${Tv.thisDevice(c)}, while she comes and goes on the others", second,

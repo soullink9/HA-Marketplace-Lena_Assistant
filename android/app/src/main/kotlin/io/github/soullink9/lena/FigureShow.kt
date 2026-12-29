@@ -372,6 +372,14 @@ object FigureShow {
     /** Whether she's on this device's screens. */
     fun lives(c: Context): Boolean = Prefs.figure(c) && fetched(c) && !gaveUp(c)
 
+    /**
+     * What Home Assistant is told of her here (looks.py), so she knows what she looks like when you ask her: whether she has
+     * her wings, and whether a second one of her always stays here. Null while she isn't on this device's screens.
+     */
+    fun report(c: Context): JSONObject? =
+        if (!lives(c)) null
+        else JSONObject().put("wings", !wearsOutfits(c) || Prefs.figureWings(c)).put("stays", Prefs.secondFigure(c))
+
     /** Whether this device gave up on the model; the log says why. */
     fun gaveUp(c: Context): Boolean = !tries(c).allowed
 

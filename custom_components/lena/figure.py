@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from . import access
+from .looks import Shown
 
 if TYPE_CHECKING:
     from .core import LenaCore
@@ -140,13 +141,17 @@ async def find(hass: HomeAssistant) -> Figure | None:
 async def told(hass: HomeAssistant, core: LenaCore) -> dict[str, Any]:
     """What the app is told: "figure", the version of a model that's whole as it is, or "dressed", one with clothes of its
     own: {"version", "outfit", "outfit_version"}. They're apart because an older app only knows the first, and would
-    show the other without anything on.
+    show the other without anything on. She's told as well (looks.py), so she knows what she looks like.
     """
     model = await find(hass)
+    ours = model is not None and model.path == SHIPPED
     if model is None or not model.bare:
+        core.looks.shown = Shown(ours) if model else None
         return {"figure": model.version if model else None, "dressed": None}
     if (outfit := await core.wardrobe.outfit(model.outfits)) is None:  # nobody's shown, rather than half of her
+        core.looks.shown = None
         return {"figure": None, "dressed": None}
+    core.looks.shown = Shown(ours, outfit, model.outfits[outfit].path.parent == SHIPPED.parent / OUTFITS)
     dressed = {"version": model.version, "outfit": outfit, "outfit_version": model.outfits[outfit].version}
     return {"figure": None, "dressed": dressed}
 

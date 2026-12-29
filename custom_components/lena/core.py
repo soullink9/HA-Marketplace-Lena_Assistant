@@ -67,6 +67,7 @@ from .duties import Duties
 from .emergency import Emergency
 from .games import Games
 from .hub import Hub
+from .looks import Looks
 from .opening import Opening
 from .papers import Papers
 from .promises import Promises
@@ -200,6 +201,7 @@ class LenaCore:
         self.opening = Opening(hass, self)  # what's on each display's screen, and changing it when asked
         self.whereabouts = Whereabouts(hass, self)  # the one display her 3D figure is on
         self.wardrobe = Wardrobe(hass, self)  # and what it wears
+        self.looks = Looks(hass, self)  # and what she knows of all that
         self.glows: list[dict[str, Any]] = []  # what lingers from moments that ended (brain.afterglow_of)
         # Who she's talked with ({person: {"last", "before"}}), what she's said first today, Do not disturb.
         # ... the worries snoozed for a while ({entity_id: until}, snooze_worries), who's having a bad day
@@ -792,6 +794,8 @@ class LenaCore:
                 parts.append(paper)
             if on_screen := self.opening.context(device_id):
                 parts.append(on_screen)
+            if looks := self.looks.context(device_id):
+                parts.append(looks)
         parts.append(brain.describe(self.feelings, self.catalog, with_reasons, still))
         if snoozes := self.snoozes():
             parts.append(brain.snoozed_line(snoozes))
