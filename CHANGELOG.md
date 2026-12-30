@@ -2,9 +2,19 @@
 
 ## [Unreleased]
 
-- **She no longer loses what you say right after her name.** When a tablet's own speech recognition was busy or slow to start, Lena started it again but threw away what you'd said until then, and then showed "Didn't catch that". Now her microphone stays open and every try, also Home Assistant's speech-to-text when it takes over, gets your question from the first word. The same went for calling her again within a few seconds of the last conversation: while that one was still closing, it could throw away your new question.
+## 2026.12.29.5
+
+Two ways your question could get lost right after her name
+
+- **What you say right after her name is kept until it has been turned into words.** When a tablet's own speech recognition was busy or slow to start, Lena started it again but threw away what you'd said until then, and then showed "Didn't catch that". Now her microphone stays open and every try, also Home Assistant's speech-to-text when it takes over, gets your question from the first word. The same went for calling her again within a few seconds of the last conversation: while that one was still closing, it could throw away your new question.
 - **"Didn't catch that" has a reason in the log.** When somebody could be heard speaking and no words came of it, **Settings → Software version → Logs** says what heard it and how it ended.
 - Adjustments for future 3D models.
+
+### What to update
+
+- Lena HA Integration: Need to update
+- Lena Android App: Need to update
+- Lena Voice Server: No update needed (oldest working v2026.12.24)
 
 ## 2026.12.29.4
 
