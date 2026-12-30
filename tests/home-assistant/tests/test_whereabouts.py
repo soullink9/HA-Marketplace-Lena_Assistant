@@ -24,9 +24,13 @@ from custom_components.lena.whereabouts import (
     COMPANY_SECONDS,
     LEASE_SECONDS,
     LOOK_SECONDS,
+    LOOKING_SECONDS,
+    MOST_SPOTS,
+    NOWHERE_SECONDS,
     PHONE,
     REST_SECONDS,
     SETTLED_SECONDS,
+    SPOT_SECONDS,
     TV,
     Answer,
     Said,
@@ -208,6 +212,11 @@ async def test_one_place_whatever_goes_wrong(house: House, show: float) -> None:
             if chance.random() < 0.0005:  # its app starts again
                 tablet.run, tablet.number, tablet.has = f"{chance.random()}", 0, False
                 tablet.out_at = None
+            if chance.random() < 0.0005:  # a game of hide and seek begins, or is over
+                if house.where.hidden:
+                    house.where.come_out()
+                else:
+                    house.where.hide(tablet.device_id, [t.device_id for t in tablets])
             if chance.random() < 0.0005:
                 tablet.has, tablet.out_at = False, None
                 tablet.number += 1
@@ -382,6 +391,99 @@ async def test_on_a_phone(house: House, hass: HomeAssistant, hass_client: Client
     # With nothing but phones, she lives there.
     house.tablets = {"phone": Tablet(house.where, device_id, PHONE, run="second")}
     assert await house.go_on(LEASE_SECONDS + BACK_SECONDS + 5) == "phone"
+
+
+# ---- Hide and seek --------------------------------------------------------------------------
+
+
+async def _watch(house: House, seconds: float) -> list[tuple[str | None, bool]]:
+    """Where she's seen for so long, one display after another, and whether she's hiding there."""
+    seen: list[tuple[str | None, bool]] = []
+    for _ in range(int(seconds * 4)):
+        house.now += 0.25
+        name = await house.go_on()
+        hides = name is not None and house.where._hides(house.tablets[name].device_id)
+        if not seen or seen[-1] != (name, hides):
+            seen.append((name, hides))
+    return seen
+
+
+async def test_looking_for_a_spot(house: House) -> None:
+    """While they count she goes from display to display, never the same twice in a row, is nowhere for a moment, and then
+    hides. Nobody talking to her elsewhere stops her, and she isn't in the way where somebody is.
+    """
+    ids = {name: t.device_id for name, t in house.tablets.items()}
+    others = ["kitchen", "bedroom", "tv", "kitchen-tv"]
+    for round_ in range(12):
+        await house.put("office")
+        hid = others[round_ % 4]
+        house.tablets["office"].busy = True  # they're still at it there
+        house.where.hide(ids[hid], [ids[name] for name in others])
+        seen = await _watch(house, LOOKING_SECONDS + NOWHERE_SECONDS[1] + 1)
+        looks = [name for name, hides in seen if name and not hides and name != "office"]
+        assert len(looks) == MOST_SPOTS and set(looks) == set(others)
+        assert all(a != b for a, b in pairwise(looks))
+        assert seen[-2:] == [(None, False), (hid, True)]
+        assert await _watch(house, 60) == [(hid, True)]
+        house.tablets["office"].busy = False
+        house.where.come_out()
+
+    # One she can't be seen on any more is passed over, and so is one where somebody's talking to her.
+    await house.put("office")
+    house.where.hide(ids["bedroom"], [ids[name] for name in others])
+    house.tablets["tv"].shows = False
+    house.tablets["kitchen"].busy = True
+    seen = await _watch(house, LOOKING_SECONDS + NOWHERE_SECONDS[1])
+    assert {name for name, _ in seen} == {"bedroom", "kitchen-tv", None}
+
+
+async def test_where_she_looks_gives_nothing_away(house: House) -> None:
+    """Wherever she hides, she looks around the same way."""
+    ids = [t.device_id for t in house.tablets.values()]
+    await house.go_on()
+    lasts = {}
+    for hid in ids[:2]:
+        house.where.rng = random.Random(4)
+        looks = []
+        for _ in range(4_000):
+            house.where.hide(hid, ids)
+            looks.append(tuple(house.where.looks))
+        lasts[hid] = looks
+    assert lasts[ids[0]] == lasts[ids[1]]
+    last = Counter(looks[-1] for looks in lasts[ids[0]])
+    assert set(last) == set(ids) and min(last.values()) > 600
+    house.where.come_out()
+
+
+async def test_looking_with_few_displays(house: House) -> None:
+    """With two others it's to and fro; to the only one there is she comes once, goes, and is back to hide. A display that
+    doesn't answer in time doesn't keep her from hiding.
+    """
+    ids = {name: t.device_id for name, t in house.tablets.items()}
+    await house.put("office")
+    house.where.hide(ids["bedroom"], [ids["bedroom"], ids["kitchen"]])
+    names = {device_id: name for name, device_id in ids.items()}
+    assert Counter(names[i] for i in house.where.looks) in ({"bedroom": 3, "kitchen": 2}, {"bedroom": 2, "kitchen": 3})
+    house.where.come_out()
+
+    await house.put("office")
+    house.where.hide(ids["bedroom"], [ids["bedroom"]])
+    seen = await _watch(house, SPOT_SECONDS + NOWHERE_SECONDS[1] + 2)
+    assert seen == [("bedroom", False), (None, False), ("bedroom", True)]
+    # Found there, the display is told at once, and she stays.
+    bedroom = house.tablets["bedroom"]
+    screen = house.where.screens[bedroom.device_id]
+    assert screen.hides and not house.where._news(screen)
+    house.where.come_out()
+    assert house.where._news(screen)
+    assert await bedroom.ask() and not screen.hides and not house.where._news(screen)
+
+    await house.put("office")
+    office = house.tablets.pop("office")  # lost its connection with her on it
+    house.where.hide(ids["bedroom"], [ids["bedroom"], ids["kitchen"]])
+    seen = await _watch(house, LOOKING_SECONDS + NOWHERE_SECONDS[1] + 1)
+    assert seen[0] == (None, False) and seen[-1] == ("bedroom", True)
+    assert not office.has or office.until <= house.now
 
 
 # ---- By herself -----------------------------------------------------------------------------
@@ -648,6 +750,7 @@ async def test_the_request(hass: HomeAssistant, hass_client: Client, monkeypatch
         "hurry": False,
         "woken": False,
         "hiding": False,
+        "looking": False,
         "leaving": False,
         "seconds": 5,
     }
@@ -655,7 +758,15 @@ async def test_the_request(hass: HomeAssistant, hass_client: Client, monkeypatch
     while not (core.whereabouts.screens and next(iter(core.whereabouts.screens.values())).waiting):
         await asyncio.sleep(0.01)
     wanted = asyncio.create_task(ask("two", busy=True))
-    assert await held == {"here": False, "hurry": True, "woken": False, "hiding": False, "leaving": False, "seconds": 5}
+    assert await held == {
+        "here": False,
+        "hurry": True,
+        "woken": False,
+        "hiding": False,
+        "looking": False,
+        "leaving": False,
+        "seconds": 5,
+    }
     assert not wanted.done()
     left = asyncio.create_task(ask("one"))
     assert (await wanted)["here"] is True
@@ -670,7 +781,15 @@ async def test_the_request(hass: HomeAssistant, hass_client: Client, monkeypatch
 
     # On her way out by herself she has time for it, until it has to be quick.
     core.whereabouts.hide("another")
-    out = {"here": False, "hurry": False, "woken": False, "hiding": False, "leaving": True, "seconds": 5}
+    out = {
+        "here": False,
+        "hurry": False,
+        "woken": False,
+        "hiding": False,
+        "looking": False,
+        "leaving": True,
+        "seconds": 5,
+    }
     monkeypatch.setattr(whereabouts, "WAIT_SECONDS", 0.05)
     assert await ask("two", has=True, busy=True) == out | {"leaving": False}
     assert await ask("two", has=True, busy=True, leaving=True) == out

@@ -9,6 +9,7 @@ import io.github.soullink9.lena.Dots
 import io.github.soullink9.lena.DisplayPhase
 import io.github.soullink9.lena.End
 import io.github.soullink9.lena.FigureActs
+import io.github.soullink9.lena.FigureNooks
 import io.github.soullink9.lena.FigureStage
 import io.github.soullink9.lena.FigureStage.Doing
 import io.github.soullink9.lena.FigureStay
@@ -16,6 +17,8 @@ import io.github.soullink9.lena.FigureTravel
 import io.github.soullink9.lena.FigureWays
 import io.github.soullink9.lena.Gait
 import io.github.soullink9.lena.FigureTries
+import io.github.soullink9.lena.Hole
+import io.github.soullink9.lena.Nook
 import io.github.soullink9.lena.Pace
 import io.github.soullink9.lena.Place
 import io.github.soullink9.lena.Saver
@@ -104,6 +107,84 @@ private fun travel() {
     check(FigureTravel.Entrance.entries.all { one -> FigureTravel.entrance(true, true, one) { 0 } != one } && FigureTravel.Exit.entries.all { one -> FigureTravel.exit(true, true, one) { 0 } != one },
         "and has another way even then")
     check((0..9).none { FigureTravel.entrance(false, false, null, wings = false) { n -> it % n }.flies || FigureTravel.exit(false, false, null, wings = false) { n -> it % n }.flies }, "without wings she leaves out what takes some")
+}
+
+/** Somebody calls her: one quick move out of the one display, and one into the other. */
+private fun called() {
+    val roomy = Build(feet = 0.8125f, wide = 0.53f, seat = 0.6f)
+    for (stage in listOf(stage(2560, 1600, 10.1f), stage(1600, 2560, 10.1f), stage(1920, 1080, 55f), stage(1080, 2400, 6.5f)).map { it.copy(build = roomy) }) {
+        val spots = FigureStage.perches(stage).map { it.stand } + Spot(0.5f, 0.4f)
+        val outs = spots.flatMap { at -> FigureTravel.Dash.entries.map { at to FigureTravel.leaves(it, stage, at) } }
+        val ins = spots.flatMap { at -> FigureTravel.Dash.entries.map { at to FigureTravel.arrives(it, stage, at) } }
+        val what = "on a ${stage.width} x ${stage.height} screen"
+        fun far(a: Spot, b: Spot) = hypot((a.x - b.x) * stage.width, (a.y - b.y) * stage.height) / stage.side
+        check(outs.all { (_, beat) -> beat.ms < 500 && beat.motions.isEmpty() }, "called away $what she's gone in under half a second")
+        check(outs.all { (at, beat) -> far(at, beat.to) in 0.2f..3f && (FigureTravel.unseen(stage, beat.to) || far(at, beat.to) > 2f) }, "out of sight, or so far that she has faded by then")
+        check(ins.all { (at, beats) -> beats.first().ms == 0L && beats.last().to == at && beats.sumOf { it.ms } < 700 && beats.last().pose.roll == 0f && cos(beats.last().pose.turn) > 0.999f },
+            "and where she's called she's in her place just as soon, upright")
+        check(ins.all { (at, beats) -> far(at, beats.first().to) in 0.2f..3f }, "having come from somewhere")
+    }
+    var last: FigureTravel.Dash? = null
+    val seen = (0 until 30).map { FigureTravel.dash(last) { n -> Random(it).nextInt(n) }.also { last = it } }
+    check(seen.zipWithNext().none { (a, b) -> a == b } && seen.toSet().size == 3, "another way each time")
+    check((0 until 9).none { FigureTravel.dash(null, wings = false) { n -> it % n }.flies }, "and without wings only what takes none")
+}
+
+/** Hide and seek: where she can hide on a screen, that a bit of her always shows there, and how she looks for a spot. */
+private fun nooks() {
+    val roomy = Build(feet = 0.8125f, wide = 0.53f, seat = 0.6f)
+    val big = Card(0.3f, 0.4f, 0.7f, 0.8f, listOf("Camera"))
+    val cards = listOf(big, Card(0.1f, 0.5f, 0.11f, 0.6f, listOf("Tiny")), Card(0.3f, 0.01f, 0.7f, 0.2f, listOf("Top")))
+    val digits = Digits(Card(0.35f, 0.5f, 0.65f, 0.6f, emptyList()), List(240) { if (it in 100..140) Digits.NOTHING else 0.5f + 0.02f * abs(it % 80 - 40) / 40 })
+    for (stage in listOf(stage(2560, 1600, 10.1f), stage(1600, 2560, 10.1f), stage(1920, 1080, 55f)).map { it.copy(build = roomy) }) {
+        val what = "on a ${stage.width} x ${stage.height} screen"
+        val all = FigureNooks.all(stage, cards, digits, emptyList())
+        check(all.map { it.hole }.toSet() == Hole.entries.toSet(), "$what she can hide at every edge, behind a card and behind the clock")
+        check(all.filter { it.hole == Hole.CARD }.all { it.card == big }, "not behind a card that's too small, or with no room over it")
+        // Her head's end, half as tall as she is from her middle, toward the screen or over what she's behind.
+        val half = (roomy.feet - 0.5f) * stage.side
+        fun shows(nook: Nook, at: Spot): Float = when (nook.hole) {
+            Hole.TOP -> at.y * stage.height + half
+            Hole.BOTTOM -> stage.height - at.y * stage.height + half
+            Hole.LEFT -> at.x * stage.width + half * sin(0.7f)
+            Hole.RIGHT -> (1 - at.x) * stage.width + half * sin(0.7f)
+            else -> nook.cover!!.tops.min() * stage.height - at.y * stage.height + half
+        } / (2 * half)
+        check(all.all { shows(it, it.low) in -0.02f..0.3f && shows(it, it.up) in 0.15f..0.55f && shows(it, it.up) > shows(it, it.low) + 0.1f }, "with a bit of her to be seen, and more when she peeks")
+        check(all.filter { it.cover == null }.all { FigureTravel.unseen(stage, it.out) } && all.all { shows(it, it.out) < 0f }, "and nothing when she's out")
+        check(all.all { stage.holds(it.open) }, "found, she's all there")
+        check(all.all { nook -> listOf(nook.low, nook.up).all { FigureStage.caught(stage, it, it.x.coerceIn(0f, 1f), if (nook.cover != null) nook.cover!!.tops.min() else it.y.coerceIn(0f, 1f)) } }, "touching what's seen of her finds her")
+        check(all.none { FigureStage.caught(stage, it.out, it.out.x.coerceIn(0f, 1f), it.out.y.coerceIn(0f, 1f)) && it.cover == null }, "but not while she's away")
+        for (nook in all) {
+            val beats = FigureNooks.slipsIn(nook) + FigureNooks.peeks(nook, 1) + FigureNooks.ducks(nook)
+            if (beats.first().to != nook.out || beats.last().to != nook.out || beats.any { it.motions.isNotEmpty() }) check(false, "she keeps to her nook ($nook)")
+        }
+        val words = listOf(Card(0f, 0.7f, 1f, 1f, emptyList()))
+        check(FigureNooks.all(stage, emptyList(), null, words).let { some -> some.isNotEmpty() && some.none { it.hole == Hole.BOTTOM } }, "she doesn't peek out in front of what's written")
+
+        val behind = all.first { it.hole == Hole.CLOCK }
+        val shoulders = 0.2f * FigureTravel.unit(stage) / stage.width
+        check(all.filter { it.hole == Hole.CLOCK }.all { nook ->
+            val cover = nook.cover!!
+            val under = cover.tops.filterIndexed { i, _ -> abs(cover.left + (cover.right - cover.left) * (i + 0.5f) / cover.tops.size - nook.low.x) < shoulders }
+            under.isNotEmpty() && under.max() * stage.height - under.min() * stage.height < 0.12f * FigureTravel.unit(stage)
+        }, "nothing of her is cut off in the air, where the digits have no top")
+        val drifted = digits.copy(box = digits.box.copy(left = 0.36f, right = 0.66f, top = 0.51f, bottom = 0.61f), tops = digits.tops.map { if (it == Digits.NOTHING) it else it + 0.01f })
+        check(FigureNooks.follow(stage, behind, cards, drifted)!!.let { abs(it.low.y - behind.low.y - 0.01f) < 0.002f && it.hole == Hole.CLOCK }, "she goes along when the clock drifts")
+        check(FigureNooks.follow(stage, behind, cards, null) == null && FigureNooks.follow(stage, all.first { it.hole == Hole.CARD }, listOf(big.copy(top = 0.6f, bottom = 1f)), null) == null,
+            "and finds another nook when what she's behind is gone")
+
+        for (turn in 0..1) for (on in listOf(stage, stage.copy(grounded = true))) {
+            val beats = FigureNooks.looksAround(on, turn)
+            check(FigureTravel.unseen(on, beats.first().to) && stage.holds(beats.last().to) && beats.sumOf { it.ms } in 2_500..3_900, "looking for a spot she's in, around and done before she's off to the next")
+        }
+    }
+    val chance = Random(2)
+    val all = FigureNooks.all(stage(2560, 1600, 10.1f).copy(build = roomy), List(9) { big.copy(top = 0.4f + it / 100f, words = listOf("$it")) }, digits, emptyList())
+    var last: Nook? = null
+    val been = (0 until 600).map { FigureNooks.pick(all, last, chance::nextInt)!!.also { nook -> last = nook } }
+    check(been.zipWithNext().none { (a, b) -> a.hole == b.hole && a.card == b.card } && Hole.entries.all { hole -> been.count { it.hole == hole } > 60 }, "each time another kind of nook, and all of them get their turn")
+    check(FigureNooks.pick(emptyList(), null) { 0 } == null, "none when there's none")
 }
 
 /** Getting around on her own feet, on every screen. */
@@ -387,6 +468,8 @@ fun main() {
     acts()
     oneOfHer()
     travel()
+    called()
+    nooks()
     walks()
 
     check(FigureStage.mouth(FloatArray(800)) == 0f && FigureStage.mouth(FloatArray(0)) == 0f, "her mouth is shut in a pause")

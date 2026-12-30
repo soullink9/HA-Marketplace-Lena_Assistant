@@ -30,7 +30,7 @@ GOOD_TRIANGLES = 60_000
 GOOD_TEXTURE = 2048
 
 ANIMATIONS = ("Idle", "Listening", "Thinking", "Talking", "Flying")
-# Done once, between those (FigureActs.kt, FigureTravel.kt and FigureShow.kt in the app).
+# Done once, between those (FigureActs.kt, FigureTravel.kt, FigureNooks.kt and FigureShow.kt in the app).
 ONCE = (
     *("TakeOff", "Land", "SitDown", "Sit", "StandUp", "PointLeft", "PointRight", "PointUp", "PointDown", "LookLeft"),
     *("LookRight", "Greeting", "Curtsy", "Nod", "ShakeHead", "Shrug", "Laugh", "Cheer", "Startled", "Wink", "Twirl"),

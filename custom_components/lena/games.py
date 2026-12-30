@@ -1024,9 +1024,10 @@ class Hiding(Game):
         return name if re.match(r"(?:the|my|our|\w+['’]s)\s", name, re.IGNORECASE) else f"the {name}"
 
     def begin(self) -> str:
-        """What to do; she's gone before she has said it."""
+        """What to do. She's off to look for a spot before she has said it, and has one before they've counted."""
         self.question = "Where am I?"
-        how = "touch me or say" if self.spot.seen and not self.spot.tv else "say"
+        # Not going by where she is, or it would be the first hint.
+        how = "touch me or say" if any(spot.seen and not spot.tv for spot in self.among) else "say"
         return self.line(
             "Close your eyes and count to twenty. No peeking!",
             f"When you've found me, {how} found you, right there in the room.",
@@ -1385,7 +1386,7 @@ class Games:
         elif kind == HIDE:
             spot = hiding.pick(spots, self.hid_last, self.rng)
             game = Hiding(self, device_id, them, easiest, spot=spot, among=spots)
-            self.core.whereabouts.hide(spot.device_id)
+            self.core.whereabouts.hide(spot.device_id, [spot.device_id for spot in spots])
             self.hass.loop.call_soon(game.look)
         else:
             game = Chain(self, device_id, them, easiest)

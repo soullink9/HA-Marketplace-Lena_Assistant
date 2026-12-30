@@ -9,6 +9,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Canvas
+import android.graphics.Path
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -165,6 +168,10 @@ object FigureShow {
     private var way = Gait.FLY // and how
     private var trip: Job? = null
     private var gestured = 0L
+
+    /** Where she's hiding, in a game of hide and seek; null when she isn't. */
+    private var nook: Nook? = null
+    private var peeked = 0
     private var awaySince = 0L
 
     /** How much of the screen's width her words leave free for her, from the left and from the right ([FigureStage.room]). */
@@ -252,6 +259,7 @@ object FigureShow {
     fun clock(key: Any, where: Digits?) {
         val was = if (where == null) clocks.remove(key) else clocks.put(key, where)
         if (was == where || scenes[host]?.saver != Saver.CLOCK) return
+        if (nook != null) return soon()
         val home = place?.takeIf { shown && !leaving && going == null && it.onClock != null && it.sit == at }
         val now = if (home == null) null else stage()?.let { onClock(it, home.onClock) }
         if (now?.sit == null || FigureStage.flies(at, now.sit)) return soon()
@@ -528,10 +536,14 @@ object FigureShow {
     /** She's here now: something's happening, and she's there at once, or she comes in by herself, with a show. */
     fun comes() {
         woken = FigureWhere.woken
+        hid = false
         place = null
         placed = false
         soon()
     }
+
+    /** She has begun to hide right here, or she's been found. */
+    fun hidesOrNot() = soon()
 
     /** Somebody woke her on the display she was on, or on this one, and she hasn't stretched yet. */
     private var woken = false
@@ -540,11 +552,11 @@ object FigureShow {
     /** Woken by somebody talking to her, she stretches and yawns while she listens; an alarm is no time for it. */
     private fun wake() {
         if (asleep) sleptAt = SystemClock.elapsedRealtime()
-        if (!shown || !talks(host)) return
+        if (!shown || !talks(host) || heading != null) return // she's just coming in, and does it then
         val now = woken || SystemClock.elapsedRealtime() - sleptAt < WOKEN_MS
         woken = false
         sleptAt = -WOKEN_MS
-        if (now && host !is RingActivity && heading == null) call("wake()")
+        if (now && host !is RingActivity) call("wake()")
     }
 
     /** She's on her way out. */
@@ -555,6 +567,10 @@ object FigureShow {
     private var shows = 0
     private var cameIn: FigureTravel.Entrance? = null
     private var wentOut: FigureTravel.Exit? = null
+    private var dashed: FigureTravel.Dash? = null
+
+    /** Somebody called her here, and she's on her way in: too short to be cut shorter. */
+    private var dashes = false
 
     /** She has just come in and is still in the air, so she doesn't take off for the rest of the way. */
     private var aloft = false
@@ -562,8 +578,8 @@ object FigureShow {
     /** No acrobatics then: she's tired, or people are going to bed. */
     private val calm: Boolean get() = feelings?.energy == "Groggy" || isNight(LocalTime.now().hour, feelings)
 
-    /** Goes through a show, beat by beat. */
-    private suspend fun play(beats: List<Beat>) {
+    /** Goes through a show, beat by beat. After it she's upright again, unless she [keeps] the way she's turned. */
+    private suspend fun play(beats: List<Beat>, keeps: Boolean = false) {
         val mine = ++shows
         showing = true
         try {
@@ -581,7 +597,7 @@ object FigureShow {
                 delay(FigureTravel.stays(beat) { model?.msOf(it) })
             }
         } finally {
-            if (mine == shows) endShow() // one that was cut short gets here late, when there may be another
+            if (mine == shows && !keeps) endShow() // one that was cut short gets here late, when there may be another
         }
     }
 
@@ -595,13 +611,15 @@ object FigureShow {
     }
 
     /**
-     * She goes to another display: with a show, or, in a [hurry] and when she's asleep, she fades. Returns once nothing of
-     * her is left here.
+     * She goes to another display: with a show, or, in a [hurry], in one quick move. Asleep she fades. Returns once nothing
+     * of her is left here.
      */
     suspend fun goes(hurry: Boolean) {
         if (!shown) return
         endRehearsal()
         stopMoving()
+        nook = null
+        behind(null)
         leaving = true
         try {
             val stage = stage()
@@ -612,8 +630,10 @@ object FigureShow {
                 wentOut = show
                 play(FigureTravel.beats(show, stage, at) { model?.msOf(it) })
             }
-            vanish()
-            delay(FADE_MS)
+            if (hurry && stage != null) dashOff(stage) else {
+                vanish()
+                delay(FADE_MS)
+            }
             placed = false
             sits = false
         } finally {
@@ -624,6 +644,25 @@ object FigureShow {
             place = null
             soon()
         }
+    }
+
+    /** Somebody called her to another display: she's off before they've noticed that she isn't there yet. */
+    private suspend fun dashOff(stage: Stage) {
+        sits = false
+        val dash = FigureTravel.dash(dashed, !grounded, Random::nextInt)
+        dashed = dash
+        try {
+            coroutineScope {
+                launch {
+                    delay(FigureTravel.DASH_MS - FigureTravel.DASH_FADE_MS)
+                    web?.show(false, FigureTravel.DASH_FADE_MS)
+                }
+                play(listOf(FigureTravel.leaves(dash, stage, at)))
+            }
+        } finally {
+            gone() // also when she's wanted here after all: then she comes in again
+        }
+        tell()
     }
 
     /** Home Assistant hasn't been heard from, so she may be on another display by now: she's gone at once. */
@@ -658,12 +697,31 @@ object FigureShow {
             clipChildren = false
         }
 
+        /** What's in front of her where she hides; null when nothing is. */
+        var cover: Path? = null
+            set(path) {
+                field = path
+                invalidate()
+            }
+
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+            val path = cover?.takeIf { child is WebView } ?: return super.drawChild(canvas, child, drawingTime)
+            val saved = canvas.save()
+            canvas.leaveOut(path, child.x, child.y, child.width)
+            return super.drawChild(canvas, child, drawingTime).also { canvas.restoreToCount(saved) }
+        }
+
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_DOWN && width > 0 && height > 0) touched(event.x / width, event.y / height)
             return false
         }
 
         override fun dispatchGenericMotionEvent(event: MotionEvent) = false
+    }
+
+    /** The screen saver keeps this touch to itself, which wakes the display; but it finds her when she's hiding there. */
+    fun saverTouched(event: MotionEvent) {
+        if (FigureWhere.hiding) layer?.dispatchTouchEvent(event)
     }
 
     private fun arrive(screen: Context) {
@@ -688,6 +746,8 @@ object FigureShow {
 
     /** She isn't on the screen any more. */
     private fun gone() {
+        nook = null
+        behind(null)
         if (shown) awaySince = System.currentTimeMillis()
         shown = false
         taken.value = 0f to 0f
@@ -799,6 +859,8 @@ object FigureShow {
         fussing = null
         fusses.value = null
         endShow()
+        dashes = false
+        hides = false
         going = null
         heading = null
         aloft = false
@@ -813,7 +875,7 @@ object FigureShow {
     private val restless = object : Runnable {
         override fun run() {
             // Watching the photos she stays in her seat: on the way to another she'd face the room. And she isn't woken.
-            if ((saver == Saver.PHOTOS && sits) || asleep) main.postDelayed(this, FigureStage.PERCH_MS) else elsewhere()
+            if ((saver == Saver.PHOTOS && sits) || asleep || nook != null) main.postDelayed(this, FigureStage.PERCH_MS) else elsewhere()
         }
     }
 
@@ -920,6 +982,9 @@ object FigureShow {
     /** Goes to where she should be, unless she's there or on her way. */
     private fun settle(scene: Scene) {
         val stage = stage() ?: return // once it's laid out, again
+        if (dashes) return
+        if (FigureWhere.hiding && rehearsing == null && host?.let(::second) == false) return hide(stage, scene)
+        nook?.let { return comeOut(it) }
         val atHome = !talks(host)
         if (place == null || (atHome && rehearsing == null)) place = checked(stage)
         val home = place ?: return
@@ -929,16 +994,27 @@ object FigureShow {
         taken.value = FigureStage.room(stage, stand)
         if (!placed) { // she appears where she belongs
             placed = true
-            // By herself she comes in with a show; to someone talking to her, or asleep, she's just there. Hiding, she'd
-            // rather not be noticed.
-            val comes = atHome && !FigureWhere.hurried && !second(host ?: return) && rehearsing == null && home.onClock != End.ASLEEP
-            val show = if (comes && !FigureWhere.hiding) FigureTravel.entrance(saver != null, calm, cameIn, !grounded, Random::nextInt) else null
-            val beats = show?.let { FigureTravel.beats(it, stage, if (grounded) stage.below(stand) else stand) { motion -> model?.msOf(motion) } }
-            at = beats?.first()?.to ?: if (comes) FigureStage.outside(stage, to) else to
-            sits = sit != null && !comes
+            // By herself she comes in with a show, and to somebody who calls her in one quick move. Asleep she's just there,
+            // and so is one who stays on this display.
+            val travels = !second(host ?: return) && rehearsing == null && (!atHome || home.onClock != End.ASLEEP)
+            val beats = when {
+                !travels -> null
+                atHome && FigureWhere.looking -> FigureNooks.looksAround(stage, Random.nextInt(2))
+                FigureWhere.hurried -> FigureTravel.dash(dashed, !grounded, Random::nextInt).let {
+                    dashed = it
+                    FigureTravel.arrives(it, stage, stand)
+                }
+                atHome -> FigureTravel.entrance(saver != null, calm, cameIn, !grounded, Random::nextInt).let {
+                    cameIn = it
+                    FigureTravel.beats(it, stage, if (grounded) stage.below(stand) else stand) { motion -> model?.msOf(motion) }
+                }
+                else -> null
+            }
+            at = beats?.first()?.to ?: to
+            sits = sit != null && beats == null
             gotDown = stand
             put()
-            if (beats != null) return comeIn(show, beats)
+            if (beats != null) return comeIn(beats, dash = FigureWhere.hurried && !FigureWhere.looking)
         }
         if (showing && rehearsing == null) {
             if (atHome && DisplayPhase.now == DisplayPhase.Phase.IDLE) return // her place is looked up again when she's done
@@ -961,17 +1037,123 @@ object FigureShow {
         }
     }
 
-    /** Comes in with a [show], and then goes to her place, wherever that is by then. */
-    private fun comeIn(show: FigureTravel.Entrance, beats: List<Beat>) {
-        cameIn = show
+    /** Comes in the way these [beats] say, and then goes to her place, wherever that is by then. A [dash] isn't cut short. */
+    private fun comeIn(beats: List<Beat>, dash: Boolean = false) {
         trip?.cancel()
         going = beats.last().to
+        dashes = dash
         trip = scope.launch {
             play(beats)
+            dashes = false
             aloft = true
             going = null
             soon()
         }
+    }
+
+    // ---- Hide and seek --------------------------------------------------------------------------
+
+    /** Whether she's busy hiding, and whether she was already on the screen before this one. */
+    private var hides = false
+    private var hid = false
+
+    /** The nooks of this screen as it is now. Where her words are, only its edges: what's behind them isn't there. */
+    private fun nooks(stage: Stage, scene: Scene): List<Nook> = FigureNooks.all(
+        stage, if (scene.cards && host is DashboardActivity && saver == null) cards else emptyList(),
+        clocks.values.lastOrNull()?.takeIf { scene.saver == Saver.CLOCK }, if (scene.saver != null) texts.values.toList() else emptyList(),
+    )
+
+    /** Hides on this screen, in one nook after another, or goes on with it: what she's behind may have moved. */
+    private fun hide(stage: Stage, scene: Scene) {
+        val clock = clocks.values.lastOrNull()?.takeIf { scene.saver == Saver.CLOCK }
+        val now = nook?.let { FigureNooks.follow(stage, it, if (scene.cards && saver == null) cards else emptyList(), clock) }
+        val was = nook
+        if (hides && now != null && was != null) {
+            if (now == was) return
+            nook = now
+            at = Spot(at.x + now.up.x - was.up.x, at.y + now.up.y - was.up.y)
+            behind(now.cover)
+            put()
+            return
+        }
+        val here = placed && !hid // she hides where she already is, for all to see
+        hid = true
+        trip?.cancel()
+        endShow()
+        sits = false
+        going = null
+        placed = true
+        place = null
+        taken.value = 0f to 0f
+        hides = true
+        trip = scope.launch {
+            if (here) play(listOf(FigureTravel.leaves(FigureTravel.Dash.ASIDE, stage, at)))
+            var next = now
+            while (true) {
+                next = next ?: FigureNooks.pick(stage()?.let { nooks(it, scenes[host] ?: scene) }.orEmpty(), nook, Random::nextInt)
+                if (next == null) { // the screen is full of words just now
+                    delay(FigureNooks.PEEK_MS.first)
+                    continue
+                }
+                nook = next
+                at = next.out
+                behind(next.cover)
+                web?.blank()
+                play(FigureNooks.slipsIn(next), keeps = true)
+                lurk()
+                nook?.let { play(FigureNooks.ducks(it)) }
+                next = null
+            }
+        }
+    }
+
+    /** Keeps low in her nook, and peeks out now and then, until it's time for another. */
+    private suspend fun lurk() {
+        val until = SystemClock.elapsedRealtime() + FigureNooks.STAY_MS.random()
+        while (SystemClock.elapsedRealtime() < until) {
+            delay(FigureNooks.PEEK_MS.random())
+            nook?.let { play(FigureNooks.peeks(it, peeked++), keeps = true) }
+        }
+    }
+
+    /** Somebody touched the screen close by: she's gone, and comes out again when the coast is clear. */
+    private fun duck() {
+        val now = nook?.takeIf { hides } ?: return
+        trip?.cancel()
+        hides = false
+        trip = scope.launch {
+            play(FigureNooks.ducks(now), keeps = true)
+            delay(FigureNooks.PEEK_MS.first)
+            soon() // [hide] goes on in the same nook
+        }
+    }
+
+    /** Found, or the game is over: she jumps out, and goes about her business. */
+    private fun comeOut(from: Nook) {
+        nook = null
+        hides = false
+        hid = false
+        behind(null)
+        place = null
+        comeIn(FigureNooks.comesOut(from))
+    }
+
+    /** Puts [cover] in front of her, or nothing any more. */
+    private fun behind(cover: Cover?) {
+        val on = layer
+        val path = if (cover == null || on == null) null else Path().apply {
+            val (wide, high) = on.width.toFloat() to on.height.toFloat()
+            val step = (cover.right - cover.left) / cover.tops.size
+            moveTo(cover.left * wide, high)
+            cover.tops.forEachIndexed { i, top ->
+                lineTo((cover.left + i * step) * wide, top * high)
+                lineTo((cover.left + (i + 1) * step) * wide, top * high)
+            }
+            lineTo(cover.right * wide, high)
+            close()
+        }
+        on?.cover = path
+        web?.cover = path
     }
 
     /** The size of the screen her [place] is for. */
@@ -1105,6 +1287,7 @@ object FigureShow {
             .put("watching", watched() ?: JSONObject.NULL)
             .put("aside", place?.onClock?.aside?.takeIf { sits && !talks(host) } ?: 0)
             .put("sleeps", asleep)
+            .put("dim", scenes[host]?.night == true)
             .put("fuss", fusses.value ?: JSONObject.NULL)
             .put("feelings", feelings?.let { f -> JSONObject().put("mood", f.mood).put("energy", f.energy).put("moment", f.moment) } ?: JSONObject.NULL)
             .toString()
@@ -1124,9 +1307,9 @@ object FigureShow {
         }
     }
 
-    /** Has her do something once, unless she's flying, coming or going, asleep or rehearsing. */
+    /** Has her do something once, unless she's flying, coming or going, hiding, asleep or rehearsing. */
     fun act(what: Act) {
-        if (!shown || asleep || heading != null || showing || rehearsing != null) return
+        if (!shown || asleep || nook != null || heading != null || showing || rehearsing != null) return
         call("act(${what.motion?.let(JSONObject::quote)}, ${what.look?.let(JSONObject::quote)})")
     }
 
@@ -1150,16 +1333,17 @@ object FigureShow {
 
     /**
      * Someone touched the screen at [x], [y], which goes on to what's there: she looks, and moves off it. Hiding here, she's
-     * been found when it's her they touched, also in mid-flight.
+     * been found when it's her they touched, and ducks when they missed.
      */
     private fun touched(x: Float, y: Float) {
         val stage = stage() ?: return
         if (!shown || leaving || rehearsing != null) return
         if (FigureWhere.hiding && FigureStage.caught(stage, at, x, y)) {
             lena?.let(FigureWhere::found)
-            act(FigureActs.FOUND)
+            soon() // out she comes
             return
         }
+        if (nook != null) return duck()
         if (going != null) return
         if (!talks(host) && FigureStage.behind(stage, at, x, y)) elsewhere(hurried = true)
         else call("glance(${FigureActs.glance(at, x)})")
@@ -1176,7 +1360,7 @@ object FigureShow {
         }
         val rehearsal = rehearsing
         if (rehearsal != null) rehearsal.cardsMoved()
-        else if (place?.card != null) update()
+        else if (place?.card != null || nook?.card != null) update()
     }
 
     // ---- A rehearsal ----------------------------------------------------------------------------
@@ -1203,6 +1387,7 @@ object FigureShow {
         rehearsing = null
         was.end(why)
         endShow()
+        behind(null)
         call("attempt()")
         placed = false // back to where she belongs
         trip?.cancel()
@@ -1261,7 +1446,9 @@ object FigureShow {
             sits = false
             val ins = FigureTravel.Entrance.entries.filter { !grounded || !it.flies }
             val outs = FigureTravel.Exit.entries.filter { !grounded || !it.flies }
-            val shows = ins.size + outs.size
+            val dashes = FigureTravel.Dash.entries.filter { !grounded || !it.flies }
+            val hides = scenes[host]?.let { nooks(stage, it) }.orEmpty().groupBy { it.hole }.values.map { it.random() }
+            val shows = ins.size + outs.size + 2 * dashes.size + 1 + hides.size
             var number = 0
             suspend fun show(words: String, beats: List<Beat>) {
                 WallDisplay.waitAgain()
@@ -1286,6 +1473,21 @@ object FigureShow {
                 heading = null
                 tell()
             }
+            // And when somebody calls her, and in hide and seek.
+            for (dash in dashes) {
+                show(dash.leaves, listOf(FigureTravel.leaves(dash, stage, at)))
+                delay(FADE_MS)
+                show(dash.comes, FigureTravel.arrives(dash, stage, if (grounded) stage.below(stand) else stand))
+                delay(FADE_MS)
+            }
+            show("Looks for a spot to hide", FigureNooks.looksAround(stage, 0))
+            play(listOf(FigureTravel.leaves(FigureTravel.Dash.ASIDE, stage, at)))
+            for (nook in hides) {
+                behind(nook.cover)
+                web?.blank()
+                show(nook.hole.words, FigureNooks.slipsIn(nook) + FigureNooks.peeks(nook, 0) + FigureNooks.ducks(nook))
+            }
+            behind(null)
         }
 
         private suspend fun run(step: Try, can: Model) {

@@ -289,7 +289,7 @@ object FigureStage {
         !stage.lying || min(spot.x, 1 - spot.x) + stage.halfWide <= max(SIDEWAYS, 2 * stage.halfWide + 0.001f)
 
     /** How much of the [cards] she'd be in front of at [spot]. */
-    private fun covers(stage: Stage, spot: Spot, cards: List<Card>): Float = cards.sumOf { card ->
+    internal fun covers(stage: Stage, spot: Spot, cards: List<Card>): Float = cards.sumOf { card ->
         val across = min(spot.x + stage.halfWide, card.right) - max(spot.x - stage.halfWide, card.left)
         val down = min(spot.y + stage.halfTall, card.bottom) - max(spot.y - stage.halfTall, card.top)
         (max(0f, across) * max(0f, down)).toDouble()

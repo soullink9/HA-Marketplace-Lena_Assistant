@@ -14,7 +14,9 @@ long, and is told at once when she's needed somewhere else by then.
 **Where to**, the first of these that says something:
 
 0. *She's hiding* (hide and seek, games.py): on the display she hid on, whatever goes on elsewhere, or she'd give herself
-   away by coming to whoever asks for a hint. It has her stay out of sight when that one doesn't show her at all.
+   away by coming to whoever asks for a hint. It has her stay out of sight when that one doesn't show her at all. While
+   they're still counting she's looking for a spot: she flies from one display to the next, never for long, and is
+   nowhere for a moment before she hides. Where she looks says nothing about where she hides.
 1. *Something's happening on a display*: somebody talks to her there, she speaks, it rings, its camera or a call is on.
    She goes there at once, and stays until it's over. A second one waits its turn, except for what comes out of several
    displays at the same moment (an announcement): then it's one in a room with someone in it.
@@ -82,6 +84,12 @@ BACK_SECONDS = 10
 # somebody does: every request of every display has her look.
 LOOK_SECONDS = 10
 SENSORS_SECONDS = 2
+# Looking for a spot to hide: how long she's on each display, how long she's nowhere before she goes back to the same one or
+# hides, how many displays she looks at, and when she has to be done, because by then they've counted to twenty.
+SPOT_SECONDS = 4
+NOWHERE_SECONDS = (1, 3)
+MOST_SPOTS = 5
+LOOKING_SECONDS = 22
 # The night clock's hours in the app (isNight in Display.kt), when she lies on it asleep.
 NIGHT_FROM = 22
 NIGHT_UNTIL = 6
@@ -107,6 +115,7 @@ class Screen:
     run: str = ""  # which start of its app says so
     number: int = 0  # and which of its requests, so one that got here late changes nothing
     waiting: asyncio.Future[None] | None = None
+    hides: bool = False  # what it was last told about her hiding there
 
 
 @dataclass
@@ -133,13 +142,15 @@ class Said:
 @dataclass(frozen=True)
 class Answer:
     """What it's told: whether she's [here], whether to be quick about a change, whether that woke her, whether she's
-    [hiding] there, so touching her finds her, and whether she's [leaving] and has time for it.
+    [hiding] there, so touching her finds her, whether she's only [looking] for a spot to hide there, and whether she's
+    [leaving] and has time for it.
     """
 
     here: bool
     hurry: bool
     woken: bool = False
     hiding: bool = False
+    looking: bool = False
     leaving: bool = False
 
     def as_dict(self) -> dict[str, Any]:
@@ -149,6 +160,7 @@ class Answer:
             "hurry": self.hurry,
             "woken": self.woken,
             "hiding": self.hiding,
+            "looking": self.looking,
             "leaving": self.leaving,
             "seconds": LEASE_SECONDS,
         }
@@ -169,6 +181,10 @@ class Whereabouts:
     hurry: bool = False  # something's happening where she's going
     woken: bool = False  # and she was asleep until then
     hidden: str | None = None  # the display she's hiding on, in a game of hide and seek
+    looks: list[str] = field(default_factory=list)  # the displays where she looks for a spot first, one after another
+    _looks_until: float = 0.0  # when she has to be done with it
+    _next_at: float | None = None  # when she goes on from the one she's on
+    _nowhere_until: float = 0.0  # until then she's on none of them
     _sleeps: bool = False
     rooms: dict[str, Room] = field(default_factory=dict)  # by area, those where something can tell
     _people: dict[str, bool] = field(default_factory=dict)  # whether someone's in each of them this moment
@@ -217,11 +233,13 @@ class Whereabouts:
                 return Answer(here=False, hurry=False)
             screen.waiting = None
         here = self._here(screen)
+        screen.hides = here and self._hides(device_id)
         screen.seen = self.clock()
         leaving = screen.leaving and self.on == device_id != self.to and not self.hurry
         if here or leaving:
             self.until = screen.seen + LEASE_SECONDS
-        return Answer(here, self.hurry, here and self.woken, here and self.hidden == device_id, leaving)
+        looking = here and self.hidden is not None and not screen.hides
+        return Answer(here, self.hurry, here and self.woken, screen.hides, looking, leaving)
 
     @callback
     def _hear(self, device_id: str, said: Said) -> Screen | None:
@@ -272,10 +290,16 @@ class Whereabouts:
 
     def _news(self, screen: Screen) -> bool:
         """Whether there's something to tell a display. One she's leaving knows that much: only whether it has to be quick
-        now, or whether she stays after all.
+        now, or whether she stays after all. One that has her is told when she has been found there.
         """
         here = self._here(screen)
-        return here or self.hurry if screen.leaving else here != screen.has
+        if screen.leaving:
+            return here or self.hurry
+        return here != screen.has or (here and screen.hides != self._hides(screen.device_id))
+
+    def _hides(self, device_id: str) -> bool:
+        """Whether she's hiding on a display, and not just looking there for a spot."""
+        return self.hidden == device_id and not self.looks
 
     @staticmethod
     def _answer(screen: Screen) -> None:
@@ -297,15 +321,59 @@ class Whereabouts:
         return screen is not None and (screen.shows or screen.busy is not None)
 
     @callback
-    def hide(self, device_id: str) -> None:
-        """She goes to this display and stays there until she comes out. On one that doesn't show her, she's nowhere."""
+    def hide(self, device_id: str, among: list[str] | None = None) -> None:
+        """She goes to this display and stays there until she comes out. On one that doesn't show her, she's nowhere. While
+        they count she looks for a spot on the displays [among] which she's hiding, as far as she can be seen there: some
+        of them, in any order, and more than once where there are few. The last one can be the one she hides on.
+        """
         self.hidden = device_id
+        self.looks.clear()
+        places = sorted(set(among or ()) & set(self.on_screen()))
+        while places and len(self.looks) < MOST_SPOTS:
+            self.rng.shuffle(places)
+            if len(places) > 1 and self.looks[-1:] == places[:1]:
+                places.append(places.pop(0))
+            self.looks += places
+            if len(places) == 1:
+                break  # back and forth to the only one there is would be silly
+        del self.looks[MOST_SPOTS:]
+        self._looks_until = self.clock() + LOOKING_SECONDS
+        self._next_at = None
+        self._nowhere_until = 0.0
         self.look()
+
+    def _spot(self, now: float) -> str | None:
+        """Where she is in a game of hide and seek: on the next display where she looks for a spot, or on the one she
+        hides on. In between she may be nowhere.
+        """
+        if self.looks and now >= self._looks_until:
+            self.looks.clear()
+            self._pause(now)
+        while self.looks:
+            there = self.screens.get(self.looks[0])
+            if there is None or not there.shows or there.busy is not None:
+                self._next_at = None  # she isn't in anybody's way
+            elif self.on != self.looks[0] or self._next_at is None:
+                self._next_at = now + SPOT_SECONDS if self.on == self.looks[0] else None
+                return self.looks[0]
+            elif now < self._next_at:
+                return self.looks[0]
+            else:
+                self._next_at = None
+            self.looks.pop(0)
+            if not self.looks:
+                self._pause(now)
+        return None if now < self._nowhere_until else self.hidden
+
+    def _pause(self, now: float) -> None:
+        """She has looked at enough, and for a moment nobody sees her."""
+        self._nowhere_until = now + self.rng.uniform(*NOWHERE_SECONDS)
 
     @callback
     def come_out(self) -> None:
         """The game is over: she stays where she was found for a moment, and then goes about the house as always."""
         self.hidden = None
+        self.looks.clear()
         now = self.clock()
         self._rest_until = now + REST_SECONDS
         if (here := self.screens.get(self.to or "")) is not None:
@@ -332,6 +400,8 @@ class Whereabouts:
             self.to = to
         if self.on is None and self.to in self.screens and now >= self._free_at:
             self.on, self.until = self.to, now + LEASE_SECONDS
+            if self.hidden is not None:
+                self._spot(now)  # from now on her time there counts
         for screen in self.screens.values():
             if self._news(screen):
                 self._answer(screen)
@@ -344,15 +414,20 @@ class Whereabouts:
             self._timer()
             self._timer = None
         if self.screens:
-            due = [at - now for at in (self.until, self._free_at, self._rest_until, self._roam_at) if at > now]
+            soon: list[float] = [self.until, self._free_at, self._rest_until, self._roam_at]
+            if self.hidden is not None:
+                soon += [self._next_at or 0.0, self._nowhere_until, self._looks_until]
+            due = [at - now for at in soon if at > now]
             self._timer = async_call_later(self.hass, min([LOOK_SECONDS, *due]) + 0.05, self.look)
 
     def _where(self, now: float) -> str | None:
         """The display she belongs on now; the module's text says by which rules."""
         if self.hidden is not None:
-            self.hurry = self.woken = False
-            self._missed_at = None
-            return self.hidden
+            self.woken, self._missed_at = False, None
+            to = self._spot(now)
+            # From one spot to the next, she doesn't dawdle.
+            self.hurry = bool(self.looks) or now < self._nowhere_until
+            return to
         here = self.screens.get(self.to or "")
         if busy := self._busiest(here, now):
             if not self.hurry or busy is not here:
@@ -507,9 +582,9 @@ class LenaWhereView(HomeAssistantView):
     """POST /api/lena/figure/where {"id": "<the app's own id>", "run", "number", "kind": "tablet", "tv" or "phone",
     "shows", "has", "busy", "leaving"}: a display her figure is switched on for says whether she'd be seen there now,
     whether it has her, whether something's happening there (somebody talks to her, she speaks, it rings), and whether
-    she's on her way out. Answers {"here", "hurry", "woken", "hiding", "leaving", "seconds"} when that changes, or after
-    WAIT_SECONDS: whether it may show her, or she's [leaving] and it may until she's out, for so many seconds from when it
-    asked. [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more. {"id",
+    she's on her way out. Answers {"here", "hurry", "woken", "hiding", "looking", "leaving", "seconds"} when that changes,
+    or after WAIT_SECONDS: whether it may show her, or she's [leaving] and it may until she's out, for so many seconds
+    from when it asked. [run] and [number] tell its requests apart. With "gone": true it doesn't show Lena any more. {"id",
     "found": true} says that somebody touched her there while she was hiding (games.py), and answers {"found"}.
     """
 

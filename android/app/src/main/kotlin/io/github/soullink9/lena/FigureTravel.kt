@@ -2,6 +2,7 @@ package io.github.soullink9.lena
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /** How she gets from one spot to the next: gently, popping up a little too far, faster and faster, slowing down, or evenly. */
 enum class Pace {
@@ -35,7 +36,7 @@ data class Beat(
 
 /**
  * How she comes in and goes out by herself, on her way from one display to another: a bit of a show, another one each
- * time. Someone who talks to her never waits for it ([FigureShow] cuts it short).
+ * time. Someone who talks to her never waits for it ([FigureShow] cuts it short): for them there's only a [Dash].
  *
  * A show moves her across the screen, turns her as a whole, and uses motions by name with others to stand in for them, so
  * it goes with any model. Plain Kotlin, checked by tests/app/figure_check.
@@ -62,6 +63,46 @@ object FigureTravel {
         BUMP("Bumps into the edge of the screen"),
     }
 
+    /**
+     * The same when somebody calls her: off at once here and there at once, so it's one quick move. [leaves] and [comes]:
+     * what they're called in a rehearsal.
+     */
+    enum class Dash(val leaves: String, val comes: String, val flies: Boolean = false) {
+        ASIDE("Called: off to the side", "Called: in from the side"),
+        UP("Called: up and away", "Called: twirls down from above", flies = true),
+        DOWN("Called: drops out of sight", "Called: jumps up from below"),
+    }
+
+    /** One of them, another one than [last]. */
+    fun dash(last: Dash?, wings: Boolean = true, pick: (Int) -> Int): Dash =
+        Dash.entries.filter { it != last && (wings || !it.flies) }.let { it[pick(it.size)] }
+
+    /** Leaving a display takes this long when somebody calls her: with the word to Home Assistant it's under half a second. */
+    const val DASH_MS = 380L
+    /** Meanwhile she fades: from the middle of a big screen she can't get to the end of it in that time. */
+    const val DASH_FADE_MS = 200L
+    private const val ARRIVE_MS = 550L
+    /** She never dashes farther than this, in her picture's sides, or she'd be too fast to be seen at all. */
+    private const val DASH_FAR = 2.6f
+
+    /** Off she goes from where she is, [from]. */
+    fun leaves(dash: Dash, stage: Stage, from: Spot): Beat = with(Scenery(stage, from)) {
+        when (dash) {
+            Dash.ASIDE -> Beat(near(from, side(-OUT)), DASH_MS, lean(-0.35f), Pace.RUSH, look = "Surprised", heading = -way)
+            Dash.UP -> Beat(near(from, top(-OUT).copy(x = from.x)), DASH_MS, Pose(turn = way * 2 * HALF_TURN), Pace.RUSH, look = "Surprised", heading = 0f)
+            Dash.DOWN -> Beat(near(from, bottom(-OUT).copy(x = from.x)), DASH_MS, pace = Pace.RUSH, look = "Surprised")
+        }
+    }
+
+    /** And there she is, where somebody called her: out of sight at first, and [to] her place in one go. */
+    fun arrives(dash: Dash, stage: Stage, to: Spot): List<Beat> = with(Scenery(stage, to)) {
+        when (dash) {
+            Dash.ASIDE -> listOf(Beat(near(to, side(-OUT)), 0, lean(0.35f)), Beat(to, ARRIVE_MS, pace = Pace.POP, look = "Delighted", heading = way))
+            Dash.UP -> listOf(Beat(near(to, top(-OUT).copy(x = to.x)), 0), Beat(to, ARRIVE_MS, Pose(turn = way * 2 * HALF_TURN), Pace.BRAKE, look = "Delighted"))
+            Dash.DOWN -> listOf(Beat(near(to, bottom(-OUT).copy(x = to.x)), 0), Beat(to, ARRIVE_MS, pace = Pace.POP, look = "Delighted"))
+        }
+    }
+
     /** A show that fits, another one than [last]: [pick] chooses among them by their number. [wings]: whether she has any. */
     fun entrance(saver: Boolean, calm: Boolean, last: Entrance?, wings: Boolean = true, pick: (Int) -> Int): Entrance =
         Entrance.entries.filter { it != last && (it.small || !saver) && (it.calm || !calm) && (wings || !it.flies) }.let { it[pick(it.size)] }
@@ -82,7 +123,8 @@ object FigureTravel {
     /** Her middle is this far outside, in her picture's sides, when nothing of her shows, however she's turned. */
     const val OUT = 0.55f
 
-    private fun unit(stage: Stage) = stage.side * (stage.build.feet - 0.5f) / HALF
+    /** How big she is on this [stage], in pixels: what all distances of a show are in. */
+    internal fun unit(stage: Stage) = stage.side * (stage.build.feet - 0.5f) / HALF
 
     /**
      * The screen as a show sees it, from the side nearest to [spot]. Distances go by her own size, so a show looks the
@@ -102,6 +144,13 @@ object FigureTravel {
         /** This far below the top of the screen, above its bottom, or away from [from]: [over] to the way in. */
         fun top(inside: Float, over: Float = 0f) = Spot(within(spot.x + way * over * across), inside * down)
         fun bottom(inside: Float, over: Float = 0f) = Spot(within(spot.x + way * over * across), 1 - inside * down)
+
+        /** [there], or as far that way from [here] as she gets in a dash. */
+        fun near(here: Spot, there: Spot): Spot {
+            val far = hypot((there.x - here.x) / across, (there.y - here.y) / down)
+            val part = if (far > DASH_FAR) DASH_FAR / far else 1f
+            return Spot(here.x + (there.x - here.x) * part, here.y + (there.y - here.y) * part)
+        }
         fun by(from: Spot, over: Float, lower: Float) = Spot(from.x + way * over * across, from.y + lower * down)
 
         private fun within(x: Float) = x.coerceIn(stage.halfWide, 1 - stage.halfWide)

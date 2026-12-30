@@ -749,6 +749,7 @@ class DashboardActivity : ComponentActivity(), ShowScreen {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             WallDisplay.touched()
             if (dimmed.value) {
+                FigureShow.saverTouched(ev)
                 wakeUp()
                 return true // the touch that wakes it doesn't also press a button
             }

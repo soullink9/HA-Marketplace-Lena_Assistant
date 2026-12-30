@@ -145,10 +145,11 @@ To see it in the app, put the file in Home Assistant's `lena` folder and wait a 
 | `custom_components/lena/looks.py` | [What she knows of her looks](#what-she-knows-of-her-looks) |
 | `custom_components/lena/whereabouts.py` | Which display she's on, for the whole house, at `/api/lena/figure/where` ([One of her](#one-of-her)) |
 | `FigureWhere.kt` | Whether she's on this display: says what's going on here, and has her come and go as Home Assistant says |
-| `FigurePage.kt` | The page she's drawn on, as fine as the screen is |
+| `FigurePage.kt` | The page she's drawn on, as fine as the screen is, less what she's behind |
 | `Figure.kt` | Where on the screen she is: her perches, the cards she can sit on, how she flies, her mouth, and when a device gives up. Plain Kotlin, checked by `tests/app/figure_check`. |
 | `FigureActs.kt` | What she does with her hands and face: with her words, when something happens, and by herself. Also which card she's talking about, and the order in which it goes through everything she can do. Plain Kotlin, checked the same way. |
 | `FigureTravel.kt` | How she comes in and goes out by herself: a show each time ([Coming and going](#coming-and-going)). Plain Kotlin, checked the same way. |
+| `FigureNooks.kt` | Where on a screen she can hide, and what she does there ([Hiding on the screen](#hiding-on-the-screen)). Plain Kotlin, checked the same way. |
 | `FigureWays.kt` | How she gets from one place to another without wings: which parts she walks, hops and climbs. Plain Kotlin, checked the same way. |
 | `FigureShow.kt`, `FigureCaption.kt` | Downloads the model and shows her: one see-through web page in a layer over the wall display, the screen for talking to her and a ringing timer, handed from one to the other. Touches and the remote go through to what's under it. |
 | `window.lena.cards` in `assets/js/home_assistant.js` | Where the dashboard's cards are and what's written on them, twice a second while she's there. It stays in the app. |
@@ -211,8 +212,26 @@ When she goes from one display to another by herself, she makes a bit of a show 
 
 - A show is a list of beats: where she gets to and how fast, how all of her is turned, and a motion and an expression by name. Distances are in her own size, so it looks the same on every screen. The page turns her as a whole and moves her head (`strike` in `figure.js`), so a show needs nothing of a model but its motions, and leaves out those it doesn't have.
 - **Nobody waits for it.** It takes two to six seconds, and only happens while nobody needs her. When someone talks to her, there or on another display, it's over at once. While she's on her way out, the display keeps asking Home Assistant, which tells it so (`leaving` in `whereabouts.py`), and the next display gets her only once she's out.
+- **Called to another display,** she's quick, but doesn't just vanish: she darts off to the side, shoots up or drops down, and is gone in 380 ms. On the other display she comes in the same kind of way within half a second, and stretches and yawns there if she was asleep. What she hears and says goes on meanwhile (`Dash` in `FigureTravel.kt`).
 - On a screen saver she keeps to the ones at the edge of the screen, tired or at night she leaves out the acrobatics, and asleep she just fades. Coming to a display to hide there, she slips in.
 - Going through everything she can do ends with all of them.
+
+## Hiding on the screen
+
+In hide and seek she isn't just there on the display she hid on, she's hidden (`FigureNooks.kt`):
+
+| Where | How |
+|---|---|
+| At the left or the right edge | Leaning in from outside, with only a bit of her to be seen |
+| At the bottom | The top of her head and the tips of her wings |
+| At the top | The same, upside down |
+| Behind a card | The same, over its top edge |
+| Behind the time on the clock | The same, over a digit; on a TV, where a digit is bigger than she is, only where its top is about level |
+
+- Every few seconds she peeks out, looks one way and the other, and ducks. After about a minute she's off to another nook of the same screen, so in a home with few displays she's still something to look for.
+- A touch on her finds her: she jumps out and cheers. One close by that misses makes her duck, and she's back after a moment. On the screen saver, which takes the first touch to wake the display, that touch counts too.
+- She's really behind the card or the digits: everything below their tops is left out of her picture (`cover` in `FigurePage.kt` and `FigureShow.kt`), so nothing is drawn over them. She goes along when the card or the clock moves a little.
+- On a screen saver she doesn't peek out in front of what's written there. On the night clock she's as dim as the digits, and awake.
 
 ## One of her
 
@@ -224,15 +243,16 @@ She's one person, so she's on one display at a time, out of all those she's swit
 
 | | Where | For how long |
 |---|---|---|
-| She's hiding, in a game of [hide and seek](../home-assistant/Integration.md#hide-and-seek) | The display she hid on, whatever goes on elsewhere: coming to whoever asks for a hint would give her away | Until she's found, or the game is over some other way. Then she stays 2 minutes. |
-| Something's happening on a display: someone talks to her there, she speaks, a timer rings, its camera is on her or on a call | There, at once: she fades out within half a second | Until all of it is over. A second display waits its turn, and she goes there afterward if it's still busy. |
+| She's hiding, in a game of [hide and seek](../home-assistant/Integration.md#hide-and-seek) | While they count, a few displays to look for a spot, then the one she hides on, whatever goes on elsewhere: coming to whoever asks for a hint would give her away | Until she's found, or the game is over some other way. Then she stays 2 minutes. |
+| Something's happening on a display: someone talks to her there, she speaks, a timer rings, its camera is on her or on a call | There, at once: she's off [in one quick move](#coming-and-going), in under half a second | Until all of it is over. A second display waits its turn, and she goes there afterward if it's still busy. |
 | An announcement or an alarm on several displays | One of them, in a room with someone in it | Until it's over |
 | It just ended | She stays | 2 minutes |
 | She's asleep | A bedroom with someone in it, else another room with someone in it, else an empty bedroom, else anywhere | She follows once someone has been in the other room for 5 minutes. With people in two bedrooms she stays. |
 | By day | Always another room. Half of the time one with someone in it, if there's one besides hers, else exploring. Rooms she hasn't been in for a while are likelier, up to three hours back. In a room with a tablet and a TV it's the tablet 9 in 10 times, and so it is between empty rooms with one and with the other. | 15 to 45 minutes with someone who's there when she comes, 6 to 20 alone |
 
 - By day she lives there too, rather than following anyone around: she keeps you company, wanders off through the house, and looks in again. Someone who walks out leaves her where she is until she feels like going. In simulated days with one person at home she's with them about half of the time, and in sight within ten minutes after one in four of their moves to another room, some of that by chance.
-- In hide and seek she hides where she can be seen when she's switched on for displays in two rooms or more besides the one she's asked in, or for all there are. Touching her there finds her, also if it's just beside her (`caught` in `Figure.kt`, `hiding` in the answer to a display). With fewer she'd always be in the same place, so then she hides by voice alone, as in a home without her figure, and is on no screen until the game is over, unless it's one of hers that she picked.
+- In hide and seek she hides where she can be seen when she's switched on for displays in two rooms or more besides the one she's asked in, or for all there are. Touching her there finds her, also if it's just beside her (`caught` in `Figure.kt`, `hiding` in the answer to a display). With fewer she'd always be in the same place, so then she picks among all displays, as in a home without her figure, and is only to be seen when it's one of hers.
+- **While they count, she looks for a spot.** She flies from one display to another, comes in, looks around, tries an edge of the screen and shakes her head: up to five displays, about four seconds each (`looking` in the answer to a display). Peeking doesn't help. The displays and their order are drawn by lot and have nothing to do with where she'll hide, which can be one she has looked at, the last one too, or another. She does the same on each, and in between she's nowhere for a moment. After 22 seconds at most she's in her hiding place.
 - What she says and hears never waits for her figure. The display you talk to answers, whether she's there yet or not.
 - She only goes to displays that are on and could show her right now. No screen is turned on for her.
 - On a phone she's there only while something happens on it, because a phone is with someone rather than in a room.

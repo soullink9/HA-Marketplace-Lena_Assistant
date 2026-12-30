@@ -17,7 +17,7 @@ from custom_components.lena import gamebook as book, games, hiding, rooms
 from custom_components.lena.core import LenaCore
 from custom_components.lena.games import GameError, Hiding, NowhereToHideError
 from custom_components.lena.runtime import loaded_core
-from custom_components.lena.whereabouts import PHONE, Screen
+from custom_components.lena.whereabouts import NOWHERE_SECONDS, PHONE, Screen
 
 from .test_chatting import signed_in
 from .test_games import Referee, referee  # noqa: F401  (a fixture)
@@ -228,24 +228,23 @@ async def test_nowhere_to_hide(home: Home) -> None:
 
 async def test_displays_she_can_be_seen_on(home: Home) -> None:
     """Two rooms with her figure are enough to hide in just those. With one, she'd always be there: then it's any display,
-    and she isn't seen at all.
+    and she's only seen on that one. What she says first is the same wherever she is.
     """
     home.figure("office", "kitchen", "den")
     for _ in range(6):
         assert "touch me" in (await home.say("find Lena") or "")
         assert home.hid in ("kitchen", "den") and home.game.spot.seen
-        assert home.core.whereabouts.on == home.game.spot.device_id or home.core.whereabouts.on is None
+        assert home.core.whereabouts.hidden == home.game.spot.device_id
         await home.say("stop playing")
 
     home.core.whereabouts.screens.clear()
     home.figure("office", "kitchen")
     places = set()
     for _ in range(12):
-        assert "touch me" not in (await home.say("find Lena") or "")
+        assert "touch me" in (await home.say("find Lena") or "")
         places.add(home.hid)
-        assert not home.game.spot.seen
-        if home.hid != "kitchen":
-            assert home.core.whereabouts.to == home.game.spot.device_id not in home.core.whereabouts.screens
+        assert home.game.spot.seen == (home.hid == "kitchen")
+        assert home.core.whereabouts.looks == [home.ids["kitchen"]]
         await home.say("stop playing")
     assert len(places) == 3
 
@@ -262,8 +261,12 @@ async def test_she_stays_hidden(home: Home) -> None:
     home.figure(*ROOMS)
     await home.say("find Lena")
     hid = home.ids[home.hid]
+    assert set(where.looks) == {home.ids[name] for name in ROOMS if name != "office"}
     for screen in where.screens.values():
         screen.busy = where.clock()
+    where.look()
+    later = where.clock() + NOWHERE_SECONDS[1]
+    where.clock = lambda: later
     where.look()
     assert where.to == hid and not where.hurry
     where.come_out()

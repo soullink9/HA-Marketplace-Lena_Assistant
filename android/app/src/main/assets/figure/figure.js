@@ -513,7 +513,7 @@ export class Figure {
    * [aside]: she sits on the end of something, the left (-1) or the right (1) one, with her legs hanging beside it; 0
    * when she doesn't. [sleeps]: she lies there asleep, unless someone talks to her. [fuss]: what she
    * does about a ringing alarm, one of [FUSSES], or null. [wings]: whether she has any today. [way]: how she gets around
-   * while she's "flying", one of [WAYS]. [aloft]: there's nothing under her feet where she is.
+   * while she's "flying", one of [WAYS]. [aloft]: there's nothing under her feet where she is. [dim]: she's on the night clock.
    */
   show(state) {
     const was = this.state;
@@ -991,7 +991,7 @@ export class Figure {
 
   /** Her picture is as dim as the night clock while she's asleep, and otherwise has her own colors, however small she is. */
   tint() {
-    this.canvas.style.filter = this.asleep ? NIGHT : '';
+    this.canvas.style.filter = this.asleep || this.state.dim ? NIGHT : '';
   }
 
   draw() {

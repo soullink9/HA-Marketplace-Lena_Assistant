@@ -75,9 +75,6 @@ object FigureActs {
     /** She couldn't do what was asked, or didn't hear it. */
     val FAILED = Act("ShakeHead", "Uneasy")
 
-    /** Somebody touched her where she was hiding (hide and seek). */
-    val FOUND = Act("Cheer", "Surprised")
-
     /** A timer or an alarm starts ringing beside her, and what she does then ([fuss]), by turns with pointing at Stop. */
     val RINGS = Act("Startled", "Surprised")
 

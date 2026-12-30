@@ -6,7 +6,8 @@ a fridge where there's none. No hint names the room. The ones that fit most room
 comes last.
 
 She hides on a display that's on, never in the room she's asked in, and in no bedroom at night. Where her figure is switched
-on for enough displays she can be seen there (whereabouts.py). Otherwise it's a room with a display to say "found you" to.
+on for enough displays she can be seen there (whereabouts.py): she looks at a few of them for a spot first. Otherwise it's
+a room with a display to say "found you" to, and she's only seen when it's one of hers that she picked.
 """
 
 from dataclasses import dataclass
@@ -73,7 +74,7 @@ class Spot:
 @callback
 def spots(core: LenaCore, start: str) -> list[Spot]:
     """Where she could hide when she's asked on the display [start]. Displays that show her count alone when they're in two
-    rooms or more, or when that's every room there is.
+    rooms or more, or when that's every room there is. With just one of those she'd always be there, so any display counts.
     """
     on_screen = core.whereabouts.on_screen()
     here, _ = core.area_of(start)
@@ -94,7 +95,7 @@ def spots(core: LenaCore, start: str) -> list[Spot]:
     seen_rooms = {spot.area_id for spot in seen}
     if len(seen_rooms) >= 2 or (seen_rooms and seen_rooms == {spot.area_id for spot in every}):
         return seen
-    return [Spot(spot.device_id, spot.area_id, spot.tv, False) for spot in every]
+    return every
 
 
 def pick(among: list[Spot], last: str | None, rng: random.Random) -> Spot:

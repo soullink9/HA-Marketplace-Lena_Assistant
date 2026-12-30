@@ -57,9 +57,18 @@ object FigureWhere {
     var hiding = false
         private set
 
+    /** Whether she's only here to look for a spot to hide, while they count: not for long, and in a hurry when she goes. */
+    var looking = false
+        private set
+
+    /** When somebody touched her: an answer from before that may still say that she's hiding. */
+    private var foundAt = -FOUND_MS
+    private const val FOUND_MS = 2_000L
+
     /** Somebody touched her where she's hiding. Home Assistant has her say so; a second touch isn't another game. */
     fun found(c: Context) {
         hiding = false
+        foundAt = SystemClock.elapsedRealtime()
         val app = c.applicationContext
         scope.launch {
             try {
@@ -101,8 +110,11 @@ object FigureWhere {
                 answer == null -> delay(AGAIN_MS)
                 answer.here -> {
                     val had = stay.has // her time here may have run out while this was on its way
-                    hiding = answer.hiding
+                    val hid = hiding
+                    hiding = answer.hiding && SystemClock.elapsedRealtime() - foundAt > FOUND_MS
+                    looking = answer.looking
                     granted(asked, answer.ms)
+                    if (had && hid != hiding) FigureShow.hidesOrNot()
                     if (!had) {
                         hurried = answer.hurry
                         woken = answer.woken
